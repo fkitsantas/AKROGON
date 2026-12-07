@@ -23,7 +23,7 @@ export async function writeRow() {
 }
 export async function sendEmail() {
   await requireAccess()
-  await record('email', await sendTestEmail().catch((error) => ({ failed: error.code ?? error.message })))
+  await record('email', await sendTestEmail().catch((error) => ({ failed: error.code ?? 'unknown error' })))
   refresh()
 }
 export async function restartApp() {

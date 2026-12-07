@@ -1,7 +1,7 @@
 // npm run release: builds dist/akrogon-<version>.zip, ready to extract on the host.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -33,6 +33,7 @@ if (secrets.length) throw new Error('Configuration files in the release: ' + sec
 const links = files.filter((f) => f.isSymbolicLink())
 if (links.length) throw new Error('Symbolic links in the release: ' + links.map((f) => f.name).join(', '))
 
+chmodSync(path.join(home, 'shared'), 0o700) // secrets are typed in here before the app first starts
 const zip = path.join(dist, `akrogon-${version}.zip`)
 execFileSync('zip', ['-qr', zip, 'akrogon'], { cwd: dist })
 const sha256 = createHash('sha256').update(readFileSync(zip)).digest('hex')

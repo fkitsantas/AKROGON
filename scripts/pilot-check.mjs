@@ -3,6 +3,10 @@
 const base = process.argv[2]?.replace(/\/$/, '')
 const secret = process.env.PILOT_SECRET
 if (!base || !secret) throw new Error('Usage: PILOT_SECRET=... npm run pilot:check -- https://host')
+const { protocol, hostname } = new URL(base)
+if (protocol !== 'https:' && !['127.0.0.1', 'localhost'].includes(hostname)) throw new Error('Use https://, or the secret is sent unencrypted')
+// Following a redirect could hand the secret to another site.
+const fetch = (url, options) => globalThis.fetch(url, { redirect: 'error', ...options })
 const auth = { 'x-akrogon-pilot': secret }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 let failures = 0
