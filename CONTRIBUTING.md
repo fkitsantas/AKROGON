@@ -2,6 +2,8 @@
 
 Thank you for helping. Akrogon is in early development: only the Phase 0 hosting pilot exists, and every product feature is planned. Read the [roadmap](https://github.com/fkitsantas/AKROGON/blob/Development/docs/development-roadmap.md) first, so you know what is being built now.
 
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Report or propose
 
 - **Bugs and ideas:** [open an issue](https://github.com/fkitsantas/AKROGON/issues/new/choose). Say what you expected, what happened and how to repeat it.
