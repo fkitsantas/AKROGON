@@ -68,7 +68,9 @@ PILOT_SECRET=... npm run pilot:check -- https://host
 - Work in small increments with tests alongside. Run type check, lint, tests and build, and report real results.
 - No mock standing in for a required feature.
 - Use the status words in `docs/acceptance-criteria.md`. Planned is not implemented.
+- Work on `Development` and target it with every change. `main` holds only production-ready work, plus the README, licence and community files that GitHub reads from there. When one of those files changes, update both branches.
 - Commit only when asked. Record roadmap changes in `docs/development-roadmap.md`.
+- When a phase ends, a feature ships or a host is tested, update the wiki as its maintenance page describes. `docs/` stays the source of truth.
 
 ## Known limitations
 

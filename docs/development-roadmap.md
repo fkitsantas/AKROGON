@@ -6,7 +6,7 @@ Each phase ends with tests run, documentation updated and a report covering: com
 
 ## Decisions for approval
 
-**Approved on 7 December 2026:** 1, 2 and 4. **Changed by the owner:** 3, with the design below proposed. **Open:** 5, 6 and 7.
+**Approved on 7 December 2026:** 1, 2, 4 and 5. **Changed by the owner:** 3, with the design below proposed. **Open:** 6 and 7.
 
 | # | Decision | Options | Recommendation and consequence |
 |---|---|---|---|
@@ -18,7 +18,7 @@ Each phase ends with tests run, documentation updated and a report covering: com
 | 6 | Banking order | Statement import first; bank link first | **Import first.** Each lodge will link its own account through a provider it signs up to itself, with no Akrogon.org involvement. Import works for every bank now; the link waits until a provider that accepts small lodges is confirmed |
 | 7 | Officer session length | 12 hours in total and 1 hour idle; longer | **12 hours and 1 hour, adjustable only to be stricter.** Safer for mailboxes and finance, but a Secretary will enter a code most times they sit down. Passkeys would make this painless |
 
-Decisions 1 to 4 shape Phases 0 to 3 and should be settled before coding. Decision 7 is needed in Phase 2. Decision 5 is needed before the first public release or outside contribution.
+Decisions 1 to 4 shape Phases 0 to 3 and should be settled before coding. Decision 7 is needed in Phase 2.
 
 ## Phase 0 — Pilot
 
@@ -30,7 +30,7 @@ Guide and results: [pilot/README.md](pilot/README.md). A skeleton app and launch
 
 Repository, lint and boundary rules, CI on all five database versions; configuration and keys; MikroORM with both migration sets and the migration lock; release build with the native-file check; Docker Compose package for the free route; setup wizard; lodge settings and domain handling; jobs and tick; backup, restore and the update screen; first Administrator, using the minimum of sign-in.
 
-Repository files: README, licence (decision 5), development setup, contribution guide with DCO, code of conduct, security policy, release process, installation and upgrade guides. Architecture decision records start once the decisions above are approved.
+Repository files: the README, licence, contribution guide with DCO, security policy, issue forms and wiki were brought forward to Phase 0. Still to write: code of conduct (it needs a contact address), automated checks (CI), release process, installation and upgrade guides. Architecture decision records start once the decisions above are approved.
 
 ### Wizard steps by phase
 

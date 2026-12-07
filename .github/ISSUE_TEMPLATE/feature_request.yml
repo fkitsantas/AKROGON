@@ -1,0 +1,72 @@
+name: "Feature request"
+description: "Suggest something Akrogon could do for a lodge"
+title: "Idea: "
+labels:
+  - "enhancement"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for sharing an idea. Please describe the problem first, and the solution second. Plain words are best.
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: "Before you start"
+      options:
+        - label: "I have searched the existing issues and could not find the same idea."
+          required: true
+        - label: "This request contains no passwords, secrets or real member information. Issues are public."
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What problem would this solve?"
+      placeholder: "For example: the Treasurer has to copy payments into a spreadsheet by hand each month."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: who
+    attributes:
+      label: "Who would it help?"
+      description: "Choose one or more."
+      multiple: true
+      options:
+        - "Administrator"
+        - "Secretary"
+        - "Treasurer"
+        - "Master"
+        - "Almoner"
+        - "Other officer"
+        - "Member"
+        - "Website visitor"
+        - "Developer"
+    validations:
+      required: false
+
+  - type: textarea
+    id: today
+    attributes:
+      label: "How is it done today?"
+      description: "Say what you do now, even if it is on paper or in another program."
+    validations:
+      required: false
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "Your suggestion"
+      description: "Describe what Akrogon should do. You do not need to suggest how it is built."
+    validations:
+      required: true
+
+  - type: input
+    id: jurisdiction
+    attributes:
+      label: "Jurisdiction, if it matters"
+      description: "For example the Grand Lodge, province or district. Leave blank if it does not matter."
+      placeholder: "For example United Grand Lodge of England"
+    validations:
+      required: false
