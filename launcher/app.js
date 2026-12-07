@@ -42,9 +42,9 @@ function restart() {
 // The watchdog, started below. It has its own thread because a stuck version can block the main one, and the host may
 // never restart a process that listens but does not answer.
 if (!isMainThread) {
-  setTimeout(() => safely(() => {
+  setInterval(() => safely(() => {
     const now = pendingUpdate()
-    if (now) safely(() => goBack(now, 'did not answer'))
+    if (now && !now.quiet) safely(() => goBack(now, 'did not answer'))
     // Also when another process went back first: this one still runs the bad version.
     if (read(pointer) !== workerData) process.kill(process.pid, 'SIGKILL')
   }), 45_000)
@@ -54,22 +54,29 @@ if (!isMainThread) {
 safely(() => {
   const update = pendingUpdate()
   if (!update) return
-  // The host keeps stopping it before the watchdog can act. Hosts also start several copies at once, so a minute must pass.
+  // An earlier start gave no good answer, and the host stopped it before the watchdog could act. A minute must pass,
+  // because hosts start several copies at once.
   const firstStart = update.firstStart ?? Date.now()
-  if (update.starts >= 3 && Date.now() - firstStart > 60_000) return goBack(update, 'did not start')
+  if (!update.quiet && Date.now() - firstStart > 60_000) return goBack(update, 'did not start')
   new Worker(__filename, { workerData: update.to }).on('error', (error) => console.error('Akrogon update:', error.message)).unref()
   // 130 and 143 are ordinary stops by the host.
   process.on('exit', (code) => safely(() => { const now = pendingUpdate(); if (now && ![0, 130, 143].includes(code)) goBack(now, 'stopped while starting') }))
-  let errors = 0
+  let errors = 0, asked = false
   const { emit } = http.Server.prototype
   http.Server.prototype.emit = function (event, request, response) {
     // Ask for the first answer ourselves: a quiet site may have no visitor before the watchdog acts.
     if (event === 'listening') safely(() => {
       const at = this.address()
       http.get({ ...(typeof at === 'string' ? { socketPath: at } : { host: '127.0.0.1', port: at.port }), path: '/api/health' }, (answer) => answer.resume())
-        .on('error', () => {}) // a visitor's answer counts as well
+        // LiteSpeed does not let the app use its own socket. Until a visitor asks, silence then proves nothing.
+        .on('error', () => safely(() => { const now = pendingUpdate(); if (now && !asked) write(stateFile, JSON.stringify({ ...now, quiet: true })) }))
     })
     const address = event === 'request' && request.url // Next may rewrite it later
+    if (event === 'request') safely(() => {
+      asked = true
+      const now = pendingUpdate()
+      if (now?.quiet) write(stateFile, JSON.stringify({ ...now, quiet: false }))
+    })
     if (event === 'request') response.once('finish', () => safely(() => {
       const now = pendingUpdate()
       if (!now) http.Server.prototype.emit = emit
