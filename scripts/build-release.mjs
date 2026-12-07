@@ -38,4 +38,10 @@ const zip = path.join(dist, `akrogon-${version}.zip`)
 execFileSync('zip', ['-qr', zip, 'akrogon'], { cwd: dist })
 const sha256 = createHash('sha256').update(readFileSync(zip)).digest('hex')
 writeFileSync(zip + '.sha256', `${sha256}  ${path.basename(zip)}\n`)
+
+// The same release as one flat folder, for scripts/deploy. Both names, because hosts differ in the startup file they expect.
+const slot = path.join(dist, 'slot')
+cpSync(release, slot, { recursive: true })
+cpSync(path.join(home, 'log'), path.join(slot, 'log'), { recursive: true })
+for (const name of ['app.js', 'app.cjs']) cpSync(path.join(root, 'launcher/app.js'), path.join(slot, name))
 console.log(`${path.relative(root, zip)}: ${files.length} files, sha256 ${sha256}`)

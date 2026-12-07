@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import path from 'node:path'
-import { config, home } from '../../platform/config'
+import { config, home, shared } from '../../platform/config'
 import { entityManager, pendingMigrations, query } from '../../platform/db'
 import { PilotEvent } from './entities'
 
@@ -68,7 +68,7 @@ export async function report(requestHeaders: Headers) {
     },
     limits: await attempt(() => readFileSync('/proc/self/limits', 'utf8').split('\n').filter((l) => /processes|open files|address space/i.test(l)).map((l) => l.trim().replace(/\s+/g, ' '))),
     files: {
-      sharedWritable: await attempt(() => { accessSync(path.join(home(), 'shared'), constants.W_OK); return true }),
+      sharedWritable: await attempt(() => { accessSync(shared(), constants.W_OK); return true }),
       freeMB: Math.round((bavail * bsize) / 1048576), totalMB: Math.round((blocks * bsize) / 1048576), freeInodes: ffree,
     },
     forwardedHeaders: Object.fromEntries([...requestHeaders].filter(([name]) => shown.test(name))),

@@ -14,7 +14,7 @@ const config: NextConfig = {
   turbopack: { resolveAlias: Object.fromEntries(['tinyglobby', 'pg-native'].map((name) => [name, './src/platform/not-installed.ts'])) },
   images: { unoptimized: true },
   poweredByHeader: false,
-  deploymentId: pkg.version.replaceAll('.', '-'),
-  env: { AKROGON_VERSION: pkg.version },
+  deploymentId: process.env.BUILD_SHA ?? pkg.version.replaceAll('.', '-'),
+  env: { AKROGON_VERSION: pkg.version, AKROGON_BUILD: process.env.BUILD_SHA ?? 'local' },
 }
 export default config

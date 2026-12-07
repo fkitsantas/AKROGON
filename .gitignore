@@ -6,3 +6,4 @@ shared/
 next-env.d.ts
 .env*
 .DS_Store
+.deploy-cache/

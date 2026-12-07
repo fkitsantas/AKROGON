@@ -1,4 +1,5 @@
-// Stable entry point for cPanel. Survives upgrades; picks the active release.
+// Entry point for cPanel. Beside releases/ it picks the active release and survives upgrades. In a deploy slot
+// (docs/deploy-over-ftps.md) the release is in the same folder, and shared/ is outside the slots.
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -15,13 +16,22 @@ function activeVersion() {
   }
 }
 
-const version = activeVersion()
-if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error('current.txt does not contain a version number')
+function activeRelease() {
+  const version = activeVersion()
+  if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error('current.txt does not contain a version number')
+  return path.join(releases, version)
+}
+
+const slot = fs.existsSync(path.join(home, 'server.js'))
+const release = slot ? home : activeRelease()
+const shared = path.join(home, slot ? '../../shared' : 'shared')
 
 // Other accounts on a shared server must not read the configuration, keys or uploads.
-fs.chmodSync(path.join(home, 'shared'), 0o700)
+fs.mkdirSync(shared, { recursive: true, mode: 0o700 })
+fs.chmodSync(shared, 0o700)
 
 process.env.AKROGON_HOME = home
+process.env.AKROGON_SHARED = shared
 process.env.NODE_ENV = 'production'
 // Security control, do not remove. The host replaces listen() with a private socket, but Next still
 // fetches http://HOSTNAME:PORT, with the user's cookies, when a Server Action redirects. Another
@@ -29,4 +39,4 @@ process.env.NODE_ENV = 'production'
 process.env.PORT = '1'
 process.env.HOSTNAME = '127.0.0.1'
 
-require(path.join(releases, version, 'server.js'))
+require(path.join(release, 'server.js'))

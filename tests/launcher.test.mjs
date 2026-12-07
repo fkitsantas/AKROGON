@@ -66,3 +66,14 @@ test('example, weak or repeated secrets are refused, and the config file is stil
     } finally { await app.stop() }
   }
 })
+
+test('a deploy slot runs with its configuration outside the slot', async () => {
+  const app = await startApp({ database, slot: true })
+  try {
+    const report = await app.report()
+    assert.equal(report.files.sharedWritable, true)
+    assert.equal(report.process.nextInternalOrigin, 'http://127.0.0.1:1')
+    assert.equal(statSync(app.shared).mode & 0o777, 0o700)
+    assert.equal(statSync(path.join(app.shared, 'config.json')).mode & 0o777, 0o600)
+  } finally { await app.stop() }
+})

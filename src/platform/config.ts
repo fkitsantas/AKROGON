@@ -12,11 +12,12 @@ export type Config = {
 }
 
 export const home = () => process.env.AKROGON_HOME ?? process.cwd()
+export const shared = () => process.env.AKROGON_SHARED ?? path.join(home(), 'shared')
 
 let cached: Config | undefined
 export function config(): Config {
   if (cached) return cached
-  const file = path.join(home(), 'shared', 'config.json')
+  const file = path.join(shared(), 'config.json')
   chmodSync(file, 0o600) // before anything can fail: File Manager usually extracts files as world-readable
   const value = JSON.parse(readFileSync(file, 'utf8')) as Config
   for (const key of ['pilotSecret', 'tickSecret'] as const) {
