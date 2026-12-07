@@ -2,11 +2,11 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "nextjs", "typescript", "oxc", "unicorn"],
   "categories": { "correctness": "error" },
-  "ignorePatterns": ["dist/**", ".next/**", "node_modules/**", "docs/research/**"],
+  "ignorePatterns": [".claude/**", "dist/**", ".next/**", "node_modules/**", "docs/research/**"],
   "rules": {
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
-    // Style preference, not correctness (and it fired in scripts the release owner edits).
+    // Style preference, not correctness.
     "unicorn/prefer-string-starts-ends-with": "off",
     // Plain links are deliberate: these pages are server-rendered and gated, so no client prefetching.
     "nextjs/no-html-link-for-pages": "off",
