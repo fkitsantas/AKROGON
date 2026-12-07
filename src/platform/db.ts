@@ -30,21 +30,25 @@ export async function query<T = Record<string, unknown>>(sql: string): Promise<T
 
 export const pendingMigrations = async () => (await (await orm()).migrator.getPending()).map((m) => m.name)
 
-// MikroORM's migrator takes no lock. This one belongs to the connection held by the outer transaction,
-// so the database releases it if the process dies.
-export async function migrate(): Promise<string[]> {
+// MikroORM's migrator takes no lock. This one belongs to the connection held by the outer transaction.
+// MySQL releases it if the process dies. On PostgreSQL it is a transaction lock, so a failed transaction cannot leave it behind.
+// Migrations and backups share it, so they never overlap. A snapshot is repeatable read and read only.
+export type Run = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
+export async function exclusive<T>(busy: string, work: (run: Run) => Promise<T>, snapshot = false): Promise<T> {
   const db = await orm()
   const postgres = config().database.server === 'postgres'
   return db.em.fork().transactional(async (em) => {
-    const run = (sql: string) => em.getConnection().execute(sql, [], 'all', em.getTransactionContext())
+    const run: Run = (sql, params = []) => em.getConnection().execute(sql, params, 'all', em.getTransactionContext())
     // MySQL lock names are server-wide, so include the database: other lodges may share this server.
     const name = "left(concat('akrogon:', database()), 64)"
-    const [lock] = await run(postgres ? 'select pg_try_advisory_lock(4711001) as ok' : `select get_lock(${name}, 0) as ok`)
-    if (!lock?.ok || Number(lock.ok) !== 1) throw new Error('MIGRATION_IN_PROGRESS')
+    const [lock] = await run(postgres ? 'select pg_try_advisory_xact_lock(4711001) as ok' : `select get_lock(${name}, 0) as ok`)
+    if (!lock?.ok || Number(lock.ok) !== 1) throw Object.assign(new Error(busy), { code: busy })
     try {
-      return (await db.migrator.up()).map((m) => m.name)
+      return await work(run)
     } finally {
-      await run(postgres ? 'select pg_advisory_unlock(4711001)' : `select release_lock(${name})`)
+      if (!postgres) await run(`select release_lock(${name})`).catch(() => {}) // when the connection is gone, so is the lock
     }
-  })
+  }, snapshot ? { isolationLevel: 'repeatable read', readOnly: true } : {})
 }
+
+export const migrate = (): Promise<string[]> => exclusive('MIGRATION_IN_PROGRESS', async () => (await (await orm()).migrator.up()).map((m) => m.name))

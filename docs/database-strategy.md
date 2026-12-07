@@ -63,7 +63,7 @@ One Next.js standalone build, with native files excluded, also ran its bundled m
 
 ### Migration lock
 
-MikroORM's migrator takes no lock. Akrogon takes its own on a separate connection: `GET_LOCK` on MySQL/MariaDB and an advisory lock on PostgreSQL (`migrate()` in `src/platform/db.ts`). The lock name includes the database, because other lodges may share a MySQL server. `tests/database.test.mjs` holds the lock from outside and runs two updates at once; it passed on MariaDB 11.4, MySQL 8.4 and PostgreSQL 17.
+MikroORM's migrator takes no lock. Akrogon takes its own on a separate connection: `GET_LOCK` on MySQL/MariaDB and a transaction-scoped advisory lock on PostgreSQL, so a failed transaction cannot leave it held (`exclusive()` in `src/platform/db.ts`, used by `migrate()`). A backup takes the same lock, so the two never overlap. The lock name includes the database, because other lodges may share a MySQL server. `tests/database.test.mjs` holds the lock from outside and runs two updates at once; it passed on MariaDB 11.4, MySQL 8.4 and PostgreSQL 17.
 
 ### Failed migrations
 

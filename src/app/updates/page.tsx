@@ -14,7 +14,7 @@ export default async function Updates() {
   const available = check?.available && newer(check.available.version, running) ? check.available : null
   return <main>
     <h1>Updates</h1>
-    <p>This site is running Akrogon <strong>{running}</strong>.</p>
+    <p>This site is running Akrogon <strong>{running}</strong>. <a href="/backups">Backups</a></p>
     {state?.state === 'failed' && newer(state.to, running) && <p role="alert">Version {state.to} did not work on this site, so the previous version was put back.</p>}
     {channel === 'off' ? <p>Updates are switched off in the configuration.</p> : <>
       {available ? <>

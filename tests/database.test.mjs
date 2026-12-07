@@ -1,9 +1,14 @@
 // Needs EMPTY throwaway databases: TEST_DATABASES='[{"server":"mariadb","url":"mysql://..."}]'
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import mysql from 'mysql2/promise'
 import pg from 'pg'
 import { startApp, tickSecret } from './support/app.mjs'
+import { auth, backupAction, backupsFolder, connect, download, killBackup, listed, lockHolder, readBackup, row, sleep, waitForBackup } from './support/backups.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('database tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -42,5 +47,203 @@ for (const database of databases) {
       assert.equal(report.events.find((e) => e.kind === 'write').detail.text, 'Ακρογωνιαίος λίθος')
       assert.ok(report.events.some((e) => e.kind === 'tick'))
     } finally { await Promise.all(apps.map((app) => app.stop())) }
+  })
+}
+
+// Backups. These run after the test above, on the same database, and put it back as they found it.
+const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+const last = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
+const types = {
+  mysql: {
+    add: ['t_big bigint null', 't_ubig bigint unsigned null', 't_dec decimal(30,10) null', 't_json json null', 't_bool tinyint(1) null', 't_bin varbinary(16) null', 't_ts timestamp(3) null', 't_dt datetime(3) null', 't_txt text null', 't_dbl double null'],
+    a: { t_big: '9223372036854775807', t_ubig: '18446744073709551615', t_dec: '12345678901234567890.1234567891', t_bool: 1, t_bin: Buffer.from('00ff10', 'hex'), t_ts: '2026-03-01 12:00:00.123', t_dt: '2026-03-01 12:00:00.123', t_dbl: 0.1 },
+    expected: { t_big: '9223372036854775807', t_ubig: '18446744073709551615', t_dec: '12345678901234567890.1234567891', t_bool: '1', t_bin: '00ff10', t_ts: '2026-03-01 10:00:00.123', t_dt: '2026-03-01 12:00:00.123', t_dbl: '0.1' },
+  },
+  postgres: {
+    add: ['t_big bigint', 't_dec numeric(30,10)', 't_json jsonb', 't_bool boolean', 't_bin bytea', 't_ts timestamptz(3)', 't_txt text', 't_dbl double precision'],
+    a: { t_big: '9223372036854775807', t_dec: '12345678901234567890.1234567891', t_bool: true, t_bin: Buffer.from('00ff10', 'hex'), t_ts: '2026-03-01 12:00:00.123+02', t_dbl: 0.1 },
+    expected: { t_big: '9223372036854775807', t_dec: '12345678901234567890.1234567891', t_bool: 'true', t_bin: '00ff10', t_ts: '2026-03-01 10:00:00.123+00', t_dbl: '0.1' },
+  },
+}
+const json = { a: [1, 2, { b: 'Ακρογωνιαίος 🏛' }], n: null }
+const greek = 'Ακρογωνιαίος λίθος 🏛'
+const heapMB = Number(process.env.BACKUP_TEST_HEAP_MB ?? 64)
+const fileName =/akrogon-\d{8}T\d{9}Z-[^"]+\.ndjson\.gz/
+
+for (const database of databases) {
+  const spec = types[database.server === 'postgres' ? 'postgres' : 'mysql']
+  describe(`backups on ${database.server}`, () => {
+    let db, app, folder, oldZone
+    const names = () => (existsSync(folder) ? readdirSync(folder) : []).sort()
+    const backup = async () => { const r = await backupAction(app); assert.match(r.text, fileName, r.text.slice(0, 300)); return r.text.match(fileName)[0] }
+    const insert = (id, kind, extra = {}) => {
+      const values = { id, kind, process_id: 'p', detail: '{"x":1}', created_at: db.postgres ? '2026-01-02 03:04:05.678+00' : '2026-01-02 03:04:05.678', ...extra }
+      const marks = Object.keys(values).map((_, i) => (db.postgres ? `$${i + 1}` : '?'))
+      return db.query(`insert into pilot_events (${Object.keys(values).join(', ')}) values (${marks})`, Object.values(values))
+    }
+
+    before(async () => {
+      db = await connect(database)
+      if (!db.postgres) { oldZone = (await db.query('select @@global.time_zone as z'))[0].z; await db.query("set global time_zone = '+05:00'") } // a pooled connection must not keep local time
+      app = await startApp({ database })
+      await app.act(1)
+      folder = backupsFolder(app)
+      await db.query(`alter table pilot_events ${spec.add.map((c) => `add column ${c}`)}`)
+      await db.query(db.postgres ? "set time zone '+02'" : "set time_zone = '+02:00'")
+      await insert(uuid(1), 'bk-typed', { ...spec.a, t_json: JSON.stringify(json), t_txt: greek })
+      await insert(uuid(2), 'bk-typed', { t_json: 'null', t_txt: '' })
+      await insert(uuid(3), 'bk-typed')
+    })
+    after(async () => {
+      await app?.stop()
+      await db.query("delete from pilot_events where kind like 'bk-%'")
+      await db.query(`alter table pilot_events ${spec.add.map((c) => `drop column ${c.split(' ')[0]}`)}`)
+      if (!db.postgres) await db.query(`set global time_zone = '${oldZone}'`)
+      await db.end()
+    })
+
+    test('a backup keeps every value exactly, in a private file that can be downloaded', async () => {
+      assert.deepEqual(await listed(app), [])
+      const name = await backup()
+      assert.equal(statSync(folder).mode & 0o777, 0o700)
+      assert.equal(statSync(path.join(folder, name)).mode & 0o777, 0o600)
+      assert.deepEqual(names(), [name], 'no temporary file is left')
+      assert.deepEqual(await listed(app), [{ name, state: 'ok' }])
+
+      const { header, tables, trailer, hashMatches } = readBackup(path.join(folder, name))
+      assert.equal(header.format, 1)
+      assert.equal(header.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
+      assert.equal(header.database, db.postgres ? 'postgres' : 'mysql')
+      assert.deepEqual(header.migrations, ['Migration20261207155227_pilot'])
+      assert.ok(Math.abs(Date.parse(header.createdAt) - Date.now()) < 60_000)
+      assert.ok(hashMatches, 'the trailer hash covers everything before it')
+      const events = tables.pilot_events
+      assert.deepEqual(trailer.rows, { pilot_events: events.rows.length })
+      assert.ok(events.columns.some((c) => c.name === 't_big' && typeof c.type === 'string'))
+
+      const a = row(events, uuid(1))
+      for (const [column, value] of Object.entries(spec.expected)) assert.equal(a[column], value, column)
+      assert.deepEqual(JSON.parse(a.t_json), json)
+      assert.equal(a.t_txt, greek)
+      assert.equal(a.created_at.slice(0, 23), '2026-01-02 03:04:05.678')
+      const b = row(events, uuid(2))
+      assert.equal(b.t_json, 'null', 'a JSON null is the text null')
+      assert.equal(b.t_txt, '', 'an empty string is not a missing value')
+      const c = row(events, uuid(3))
+      assert.equal(c.t_json, null, 'an SQL null is null')
+      assert.equal(c.t_txt, null)
+      assert.equal(c.t_big, null)
+
+      const downloaded = await download(app, name)
+      assert.equal(downloaded.status, 200)
+      assert.deepEqual(downloaded.body, readFileSync(path.join(folder, name)), 'the download is the file')
+      assert.equal(downloaded.headers['content-type'], 'application/gzip')
+      assert.equal(downloaded.headers['content-disposition'], `attachment; filename="${name}"`)
+      assert.equal(downloaded.headers['cache-control'], 'no-store, private')
+      assert.equal(downloaded.headers['x-content-type-options'], 'nosniff')
+    })
+
+    test('strangers get nothing and names that are not backups are refused', async () => {
+      const [{ name }] = await listed(app)
+      const before = names()
+      assert.equal((await app.request('GET', `/api/backups/${name}`)).status, 403)
+      assert.equal((await app.request('GET', `/api/backups/${name}`, { 'x-akrogon-pilot': 'wrong' })).status, 403)
+      assert.ok((await backupAction(app, {})).status >= 400, 'the action checks access itself')
+      assert.deepEqual(names(), before)
+      assert.doesNotMatch((await app.request('GET', '/backups')).text, /akrogon-\d{8}T/)
+      for (const bad of ['config.json', '..%2Fconfig.json', '%2e%2e%2f%2e%2e%2fshared%2fconfig.json', 'akrogon-20200101T000000000Z-0.0.6.ndjson.gz', '.akrogon-backup-1.tmp', `${name}%00`, `${name}%2f..`]) {
+        const response = await app.request('GET', `/api/backups/${bad}`, auth)
+        assert.ok([400, 404].includes(response.status), `${bad} gave ${response.status}`)
+        assert.doesNotMatch(response.text, /pilotSecret/)
+      }
+    })
+
+    test('only the newest three are kept', async () => {
+      const made = [(await listed(app))[0].name]
+      for (let i = 0; i < 4; i++) made.push(await backup())
+      assert.deepEqual(names(), made.slice(-3))
+      assert.deepEqual((await listed(app)).map((f) => f.name), made.slice(-3).reverse())
+    })
+
+    test('a truncated, altered or unfinished file is not a backup', async () => {
+      const good = names().at(-1)
+      const bytes = readFileSync(path.join(folder, good))
+      const text = gunzipSync(bytes).toString('utf8')
+      const lines = text.split('\n')
+      const bad = {
+        'akrogon-29990101T000000001Z-0.0.6.ndjson.gz': bytes.subarray(0, bytes.length >> 1),
+        'akrogon-29990101T000000002Z-0.0.6.ndjson.gz': gzipSync(text.replace('bk-typed', 'bk-typeX')),
+        'akrogon-29990101T000000003Z-0.0.6.ndjson.gz': gzipSync(lines.slice(0, -2).join('\n') + '\n'),
+        'akrogon-29990101T000000004Z-0.0.6.ndjson.gz': gzipSync(''),
+      }
+      try {
+        for (const [name, content] of Object.entries(bad)) writeFileSync(path.join(folder, name), content)
+        const states = Object.fromEntries((await listed(app)).map((f) => [f.name, f.state]))
+        for (const name of Object.keys(bad)) assert.equal(states[name], 'damaged', name)
+        assert.equal(states[good], 'ok')
+      } finally { for (const name of Object.keys(bad)) rmSync(path.join(folder, name), { force: true }) }
+    })
+
+    test('leftovers of a killed backup are removed by the next one', async () => {
+      const stale = path.join(folder, '.akrogon-backup-00000000-0000-4000-8000-000000000000.tmp')
+      writeFileSync(stale, 'half a backup')
+      const name = await backup()
+      assert.equal(existsSync(stale), false)
+      assert.ok(names().includes(name))
+    })
+
+    describe('with 100,000 rows', () => {
+      const N = 100_000
+      before(async () => {
+        if (db.postgres) await db.query("insert into pilot_events (id, kind, process_id, detail, created_at) select gen_random_uuid(), 'bk-bulk', 'p', jsonb_build_object('p', repeat('x', 1000)), now() from generate_series(1, $1)", [N])
+        else for (let i = 0; i < N; i += 500) {
+          const rows = Array.from({ length: 500 }, () => [randomUUID(), 'bk-bulk', 'p', JSON.stringify({ p: 'x'.repeat(1000) }), '2026-01-02 03:04:05.678'])
+          await db.query(`insert into pilot_events (id, kind, process_id, detail, created_at) values ${rows.map(() => '(?,?,?,?,?)').join(',')}`, rows.flat())
+        }
+      })
+
+      test('rows written during a backup are left out, two at once are refused', async () => {
+        const total = Number((await db.query('select count(*) as n from pilot_events'))[0].n)
+        const running = backupAction(app)
+        await waitForBackup(db)
+        await sleep(300)
+        await insert(last, 'bk-marker') // sorts after every other row, so a reader without a snapshot would find it
+        const second = await backupAction(app)
+        assert.match(second.text, /already being made/)
+        assert.ok((await app.act(1)).status >= 500, 'a migration is refused while a backup runs')
+        const first = await running
+        const name = first.text.match(fileName)?.[0]
+        assert.ok(name, first.text.slice(0, 300))
+        const { tables, hashMatches } = readBackup(path.join(folder, name))
+        assert.equal(row(tables.pilot_events, last), undefined, 'the row written during the backup is absent')
+        assert.equal(tables.pilot_events.rows.length, total)
+        assert.ok(hashMatches)
+      })
+
+      test('a connection lost halfway leaves no file and the next backup works', async () => {
+        const before = names()
+        const running = backupAction(app)
+        await waitForBackup(db)
+        await sleep(500)
+        await killBackup(db)
+        assert.match((await running).text, /could not be made/)
+        assert.deepEqual(names(), before)
+        assert.equal(await lockHolder(db), undefined, 'the lock is free')
+        assert.ok(await backup())
+      })
+
+      test('a backup of about 100 MB of records fits in a small memory limit', async () => {
+        // A copy that held the rows in memory would run out of memory here: the backup is about 110 MB before compression.
+        const small = await startApp({ database, env: { NODE_OPTIONS: `--max-old-space-size=${heapMB}` } })
+        try {
+          const r = await backupAction(small)
+          const name = r.text.match(fileName)?.[0]
+          assert.ok(name, r.text.slice(0, 300) + small.log().slice(-500))
+          assert.ok(statSync(path.join(backupsFolder(small), name)).size > 0)
+          assert.ok(gunzipSync(readFileSync(path.join(backupsFolder(small), name))).length > 100 * 2 ** 20, 'the backup really is that large')
+          assert.deepEqual((await listed(small)).map((f) => f.state), ['ok'])
+        } finally { await small.stop() }
+      })
+    })
   })
 }

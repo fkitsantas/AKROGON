@@ -131,8 +131,13 @@ Rollback to the previous release is a pointer change, and is safe only while mig
 
 cPanel users can create a full backup but [cannot restore one themselves](https://docs.cpanel.net/cpanel/files/backup-wizard/), so Akrogon has its own.
 
+**Status.** Making and downloading a database backup (the `/backups` page, [#36](https://github.com/fkitsantas/AKROGON/issues/36)) is *Implemented*, and its tests passed locally on MariaDB 11.4, MySQL 8.4 and PostgreSQL 17 (the other versions in CI are not yet run). The time limit and the disk-space check are written but untested. *Planned*: restore, uploaded files, scheduled backups.
+
 - **Contents:** every table as newline-delimited JSON, uploaded files, and a manifest with version and checksums. It needs no `mysqldump`.
-- **Consistency:** taken in maintenance mode, or from one database snapshot for scheduled backups.
+- **File:** `shared/backups/akrogon-<UTC time>-<version>.ndjson.gz`, folder 0700, file 0600. Gzip of: a header line (`format` 1, version, database family `mysql` or `postgres`, applied migrations, time); for each table a line with its name and columns (name and database type), then one line per row; a trailer with row counts and the sha256 of every line before it. A file without a valid trailer is not a backup.
+- **Values:** each is read as text by the database, so nothing becomes a rounded number or a local time. Binary is lower-case hex, SQL null is JSON null, times are UTC. A restore converts the text back using the column types in the table line. The tables are the ORM's; the columns and types are read from the database.
+- **Consistency:** one repeatable-read, read-only transaction, in primary-key pages, under the migration lock, so a backup and a migration never overlap and only one backup runs. Tables need a primary key that is not binary.
+- **Safety:** written under a temporary name, synced, read back and checked, then renamed. Nothing but earlier backups is left after a failure. The newest three are kept; older ones go only after the new one is checked. It stops after 25 seconds, and when free space is short.
 - **Keys are exported separately.** A backup without its key restores everything except saved mailbox passwords, which are re-entered.
 - **Off-site:** download first; S3-compatible storage later.
 - **Restore:** into an empty installation of the same version, then upgrade.
