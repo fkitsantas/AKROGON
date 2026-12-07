@@ -71,10 +71,13 @@ The full list is in [CLAUDE.md](https://github.com/fkitsantas/AKROGON/blob/Devel
 
 ## Branches and pull requests
 
-1. Fork the repository and branch from `Development`.
-2. Keep each pull request small and focused.
-3. Open the pull request against `Development`. The `main` branch holds production-ready work only, and nothing is merged to it directly.
-4. Fill in the pull request template and say what you ran and what the result was.
+1. Make sure there is an issue for the fix or feature, and open one if not. This keeps a history and stops problems being forgotten. Vulnerabilities are the exception: report them privately.
+2. Fork the repository and branch from `Development`.
+3. Keep each pull request small and focused, and name the issue in it.
+4. Open the pull request against `Development`. The `main` branch holds production-ready work only, and nothing is merged to it directly.
+5. Fill in the pull request template and say what you ran and what the result was.
+
+A maintainer closes the issue once the fix is on `Development` and checked, with a note of the commit and how it was checked.
 
 ## Sign-off (DCO)
 
