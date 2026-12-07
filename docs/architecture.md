@@ -27,7 +27,7 @@ Versions were current on 7 December 2026. Exact versions are pinned in Phase 1.
 | Area | Choice | Why, and what was rejected |
 |---|---|---|
 | Framework | Next.js 16.5, React 19.3, TypeScript | Preferred in the brief. Standalone output suits a prebuilt zip |
-| Runtime | Node 24, minimum 22.17 | See [deployment-strategy.md](deployment-strategy.md) |
+| Runtime | Node 26, also 24 and 22 (minimum 22.17) | See [deployment-strategy.md](deployment-strategy.md) |
 | Data | MikroORM 7 | Entity Framework style. See [database-strategy.md](database-strategy.md) |
 | Sign-in | Small own implementation on `node:crypto` | Narrow scope and own schema. Better Auth is the alternative; see [authentication-and-permissions.md](authentication-and-permissions.md) |
 | Mail | ImapFlow, Nodemailer, postal-mime, sanitize-html | Maintained, permissive licences, no native code |

@@ -44,7 +44,7 @@ Two containers, the app and MariaDB, plus a small scheduler that calls the tick 
 
 | Requirement | Value | Why |
 |---|---|---|
-| Node.js | 24 preferred, **22.17 minimum** | MikroORM needs >= 22.17.0. Node 22 reaches end of life on 30 April 2027 |
+| Node.js | The newest the host offers of 26, 24 and 22, **22.17 minimum** | MikroORM needs >= 22.17.0. One release, built on 26.14, passed all tests on 26.14, 24.23, 22.23.5 and 22.17.0 (macOS, 7 December 2026). Node 22 reaches end of life on 30 April 2027 |
 | Control panel | cPanel with "Setup Node.js App" on CloudLinux 9 or 10, x86-64 | The per-account Node feature. CloudLinux 8 only if it offers a new enough Node; its ceiling needs rechecking |
 | Database | MariaDB 10.11+ or MySQL 8.4 | Older versions offered by cPanel are past end of life |
 | Memory | 1 GB minimum, 2 GB recommended | CloudLinux's default account limit is 1 GB |

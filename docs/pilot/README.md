@@ -21,7 +21,7 @@ Node 24.21 on Debian (Arm), MariaDB 11.4, 1 GB memory limit, the final 4.9 MB re
 
 Both runs predate version 0.0.2, which added the stricter secrets, private folder and session expiry. They have not been repeated since.
 
-`npm test` passes 8 of 8 with MariaDB 11.4, MySQL 8.4 and PostgreSQL 17, including two simultaneous updates and the cookie leak with and without the launcher.
+`npm test` passes 8 of 8 on Node 26, 24 and 22, with MariaDB 11.4, MySQL 8.4 and PostgreSQL 17, including two simultaneous updates and the cookie leak with and without the launcher.
 
 A container is not a cPanel account: no CloudLinux limits, no cPanel interface, no HTTPS, and Arm instead of x86-64. Shared hosts usually run LiteSpeed's commercial server, not OpenLiteSpeed. The setups are in [containers/](containers/); each needs the release zip and a `config.json` beside its `Dockerfile`.
 
@@ -40,7 +40,7 @@ You need an account with **Setup Node.js App** offering Node 22.17 or later, a s
 2. **Database:** in *MySQL Databases*, create an empty database and a user, and give the user all privileges on it.
 3. **Upload:** in *File Manager*, upload the zip to your home folder, **not** `public_html`, and extract it. You get `~/akrogon`.
 4. **Configure:** first check in File Manager that the permissions of `~/akrogon/shared` are `0700`, and set them if not, so other accounts on the server cannot read your secrets. In that folder, copy `config.example.json` to `config.json` and fill it in. Make each secret separately with `openssl rand -hex 32`; anything else, or the same one twice, is refused. Special characters in the database password must be URL-encoded. Remove the `smtp` and `imapHost` entries if you are not testing email.
-5. **Create the app:** in *Setup Node.js App*, choose Node 24 (or 22.17+), mode *Production*, root `akrogon`, your subdomain as the URL, and startup file `app.js`. **Do not click "Run NPM Install".**
+5. **Create the app:** in *Setup Node.js App*, choose the newest of Node 26, 24 or 22 (22.17 or later), mode *Production*, root `akrogon`, your subdomain as the URL, and startup file `app.js`. **Do not click "Run NPM Install".**
 6. **Open** `https://your-subdomain/pilot`, enter the pilot secret, and click the buttons in order.
 7. **Cron:** in *Cron Jobs*, every 15 minutes. First create `~/akrogon/shared/tick-header` containing `x-akrogon-tick: YOUR_TICK_SECRET` with permissions `0600`, then use:
    ```

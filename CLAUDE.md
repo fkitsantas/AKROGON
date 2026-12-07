@@ -28,7 +28,7 @@ Each fact has one home. Update it there and link to it; do not copy it.
 
 ## Stack
 
-Next.js 16 standalone, React 19, TypeScript, MikroORM 7, MariaDB 10.11+ / MySQL 8.4 first, PostgreSQL alternative. Node 24, minimum 22.17.
+Next.js 16 standalone, React 19, TypeScript, MikroORM 7, MariaDB 10.11+ / MySQL 8.4 first, PostgreSQL alternative. Develop on Node 26; releases must also run on 24 and 22 (minimum 22.17). The type check uses Node 26 types, so it accepts APIs that 22 lacks: run the tests on 22 before a release.
 
 ## Commands
 

@@ -11,7 +11,7 @@ Reviewed at the end of every phase. **Rating** combines likelihood and harm.
 | R5 | Non-technical upgrade goes wrong | **High** | Signed zip, one update screen, kept previous release | Phase 1, then volunteers |
 | R6 | Mailbox compromise equals account compromise | **High** | Short officer sessions, recent-code checks, passkeys early | After Phase 2 |
 | R7 | Scope: the brief describes several products | **High** | Strict phases; each phase usable alone | Every phase |
-| R8 | Node 22 ends 30 April 2027, while some hosts stop at 22 | Medium | Recommend 24; drop 22 in a planned release | Early 2027 |
+| R8 | Node 22 ends 30 April 2027, while some hosts stop at 22 | Medium | Recommend the newest version the host offers; drop 22 in a planned release | Early 2027 |
 | R9 | Login codes delayed or filtered as spam | Medium | Delivery test at setup; SPF, DKIM and DMARC guidance; recovery through the hosting account | Pilot |
 | R10 | Host caps or blocks email | Medium | Configurable hourly rate, quota reserved for codes, port tests | Pilot |
 | R11 | IMAP over short connections is too slow | Medium | Cached headers; prototype before the Phase 5 interface | Start of Phase 5 |
