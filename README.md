@@ -10,7 +10,7 @@ It is made by the **Akrogoniaios Lithos** project (Ακρογωνιαίος Λί
 ![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
 
 > **Status: early development. Akrogon cannot be used by a lodge yet.**
-> Only Phase 0 exists: a small hosting test that checks whether Akrogon can run on ordinary cPanel hosting. It has passed in local containers (Apache with Passenger, and OpenLiteSpeed). It has not been tried on a real cPanel host. No releases are published. Every feature below is **planned**, not built.
+> Only Phase 0 exists: a small hosting test that checks whether Akrogon can run on ordinary cPanel hosting. It has passed in local containers (Apache with Passenger, and OpenLiteSpeed). It also starts on one real cPanel host, where testing has begun. Only test versions are published, marked as pre-releases. Every feature below is **planned**, not built.
 
 ## Who it is for
 
