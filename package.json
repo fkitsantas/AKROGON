@@ -15,7 +15,8 @@
     "test": "node --test --test-timeout=60000 tests/*.test.mjs scripts/deploy/*.test.mjs && bash scripts/deploy/local-env.test.sh && bash scripts/deploy/local-smoke.test.sh && bash scripts/deploy/certificates.test.sh",
     "publish:release": "node scripts/publish-release.mjs",
     "deploy": "bash scripts/deploy/local.sh",
-    "pilot:check": "node scripts/pilot-check.mjs"
+    "pilot:check": "node scripts/pilot-check.mjs",
+    "lint": "oxlint --deny-warnings"
   },
   "dependencies": {
     "@mikro-orm/core": "7.2.13",
@@ -32,6 +33,7 @@
     "@types/node": "26.6.11",
     "@types/nodemailer": "8.0.2",
     "@types/react": "19.3.3",
+    "oxlint": "1.97.0",
     "typescript": "7.0.2"
   }
 }

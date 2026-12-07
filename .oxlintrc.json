@@ -1,0 +1,100 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "nextjs", "typescript", "oxc", "unicorn"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["dist/**", ".next/**", "node_modules/**", "docs/research/**"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    // Style preference, not correctness (and it fired in scripts the release owner edits).
+    "unicorn/prefer-string-starts-ends-with": "off",
+    // Plain links are deliberate: these pages are server-rendered and gated, so no client prefetching.
+    "nextjs/no-html-link-for-pages": "off",
+    "no-restricted-imports": ["error", {
+      "paths": [
+        { "name": "next/navigation", "importNames": ["redirect", "permanentRedirect"], "message": "Never call redirect() in a Server Action: it can leak the session cookie (docs/deployment-strategy.md). Return a result and let the client navigate." }
+      ]
+    }]
+  },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [
+            { "name": "next/navigation", "importNames": ["redirect", "permanentRedirect"], "message": "Never call redirect() in a Server Action: it can leak the session cookie (docs/deployment-strategy.md). Return a result and let the client navigate." },
+            { "name": "mysql2", "message": "Raw database drivers live only in src/platform." },
+            { "name": "mysql", "message": "Raw database drivers live only in src/platform." },
+            { "name": "pg", "message": "Raw database drivers live only in src/platform." },
+            { "name": "mariadb", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/mysql", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/mariadb", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/postgresql", "message": "Raw database drivers live only in src/platform." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/platform/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [
+            { "name": "next/navigation", "importNames": ["redirect", "permanentRedirect"], "message": "Never call redirect() in a Server Action." }
+          ],
+          "patterns": [
+            { "group": ["**/modules", "**/modules/**"], "message": "src/platform sits below src/modules and must not import it." },
+            { "group": ["**/app", "**/app/**"], "message": "src/platform must not import src/app." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/migrations/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [
+            { "name": "next/navigation", "importNames": ["redirect", "permanentRedirect"], "message": "Never call redirect() in a Server Action." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/modules/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [
+            { "name": "next/navigation", "importNames": ["redirect", "permanentRedirect"], "message": "Never call redirect() in a Server Action." },
+            { "name": "mysql2", "message": "Raw database drivers live only in src/platform." },
+            { "name": "mysql", "message": "Raw database drivers live only in src/platform." },
+            { "name": "pg", "message": "Raw database drivers live only in src/platform." },
+            { "name": "mariadb", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/mysql", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/mariadb", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/postgresql", "message": "Raw database drivers live only in src/platform." }
+          ],
+          "patterns": [
+            { "group": ["**/app", "**/app/**"], "message": "src/modules must not import src/app." }
+          ]
+        }]
+      }
+    },
+    {
+      "files": ["src/app/(public)/**"],
+      "rules": {
+        "no-restricted-imports": ["error", {
+          "paths": [
+            { "name": "next/navigation", "importNames": ["redirect", "permanentRedirect"], "message": "Never call redirect() in a Server Action." },
+            { "name": "mysql2", "message": "Raw database drivers live only in src/platform." },
+            { "name": "pg", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/mysql", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/mariadb", "message": "Raw database drivers live only in src/platform." },
+            { "name": "@mikro-orm/postgresql", "message": "Raw database drivers live only in src/platform." }
+          ],
+          "patterns": [
+            { "group": ["**/modules/*", "**/modules/*/**", "!**/modules/cms", "!**/modules/cms/**", "!**/modules/themes", "!**/modules/themes/**", "!**/modules/lodge", "!**/modules/lodge/**"], "message": "Public website code may import only the cms, themes and lodge modules (docs/architecture.md, boundary rule 5)." }
+          ]
+        }]
+      }
+    }
+  ]
+}

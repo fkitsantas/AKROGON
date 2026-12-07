@@ -1,6 +1,7 @@
 'use server'
 import { cookies } from 'next/headers'
 import { refresh } from 'next/cache'
+// oxlint-disable-next-line no-restricted-imports -- deliberate probe: proves the launcher stops the redirect cookie leaving the process
 import { redirect } from 'next/navigation'
 import { config } from '../../platform/config'
 import { migrate } from '../../platform/db'

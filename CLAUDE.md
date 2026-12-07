@@ -37,6 +37,7 @@ Next.js 16 standalone, React 19, TypeScript, MikroORM 7, MariaDB 10.11+ / MySQL 
 ```
 npm ci --ignore-scripts
 npm run typecheck
+npm run lint                        # oxlint: redirect ban and module boundaries
 npm run release                     # builds dist/akrogon-<version>.zip and checks it
 npm test                            # needs a release; database tests also need TEST_DATABASES (see tests/database.test.mjs)
 npm run migration:create -- name    # both database families, then add to src/migrations/index.ts

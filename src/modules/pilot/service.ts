@@ -79,7 +79,7 @@ export async function report(requestHeaders: Headers) {
     })),
     mailPorts: Object.fromEntries(await Promise.all([
       ...(smtp ? [465, 587].map(async (port) => [`smtp ${port}`, await reachable(smtp.host, port)]) : []),
-      ...(imapHost ? [[`imap 993`, await reachable(imapHost, 993)]] : []),
+      ...(imapHost ? [(async () => [`imap 993`, await reachable(imapHost, 993)])()] : []),
     ])),
     events: await attempt(recentEvents),
   }

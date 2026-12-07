@@ -1,4 +1,5 @@
 import { Migrator } from '@mikro-orm/migrations'
+// oxlint-disable-next-line no-restricted-imports -- pilot only: the ORM must register the pilot entity; Phase 1 should pass entities in from outside
 import { PilotEvent } from '../modules/pilot/entities.ts'
 
 // Shared by the app and the migration generator, so both always see the same models.
