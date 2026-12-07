@@ -1,6 +1,8 @@
 ## What and why
 
-<!-- A few plain sentences. Link the issue if there is one. -->
+<!-- A few plain sentences. -->
+
+Issue: #
 
 ## How it was checked
 
