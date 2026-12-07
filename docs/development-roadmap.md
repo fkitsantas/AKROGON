@@ -91,6 +91,7 @@ Threat-model review, external security review, performance on a 1 GB account, re
 |---|---|
 | A free route on the lodge's own computer is supported from Phase 1 | Lodges without a hosting budget must be able to use Akrogon |
 | Phase 0 added | cPanel behaviour is the largest unknown |
+| Updating from inside Akrogon was brought forward from Phase 1 to the pilot | The owner asked for it now. Backup, maintenance mode and automatic migrations stay in Phase 1 |
 | Backup, restore and upgrade start in Phase 1 | Migrations on MariaDB and MySQL depend on them |
 | Minimum sign-in moves to Phase 1 | The wizard creates the Administrator |
 | Statement import comes before the bank link | No provider confirmed yet that accepts small lodges directly |

@@ -45,6 +45,7 @@ Many users are not confident with computers. Plain words, large targets and forg
 | P3 | Code-first models with generated migrations, applied by the app | 1 |
 | P4 | Lodge identity, jurisdiction, domain, currency, financial year, timezone, date format, language; all editable later | 1 |
 | P5 | Backup, restore and upgrade by an Administrator | 1, hardened in 9 |
+| P5a | Akrogon updates itself from signed releases with one button, or automatically if the lodge chooses, with no file handling | Pilot now; backup and migrations in 1 |
 | P6 | Scheduled work through cron | 1 |
 | P7 | At least one supported route with no hosting fee, on the lodge's own domain, with a step-by-step guide | 1 |
 | P8 | Move an installation between supported routes by backup and restore | 1 |

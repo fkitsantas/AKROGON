@@ -16,6 +16,7 @@ Free, open-source, self-hosted system for running a Masonic lodge. One installat
 | Definition of done | `docs/acceptance-criteria.md` |
 | Models and migrations | `docs/database-strategy.md` |
 | Hosting, releases, upgrades | `docs/deployment-strategy.md` |
+| Releases and self-updates | `docs/releases/README.md` |
 | Deploying to our own cPanel sites | `docs/deploy-over-ftps.md` |
 | Public website themes | `docs/theme-strategy.md` |
 | Threats, keys, privacy | `docs/security-model.md` |
@@ -40,6 +41,7 @@ npm run release                     # builds dist/akrogon-<version>.zip and chec
 npm test                            # needs a release; database tests also need TEST_DATABASES (see tests/database.test.mjs)
 npm run migration:create -- name    # both database families, then add to src/migrations/index.ts
 PILOT_SECRET=... npm run pilot:check -- https://host
+npm run publish:release -- preview      # signed GitHub Release that installed copies can install
 npm run deploy -- <name> https://site    # FTPS, two slots, automatic rollback
 ```
 

@@ -1,0 +1,217 @@
+// Updates from a fake download site, with real signed releases. Needs a release in dist/.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { createHash, generateKeyPairSync, sign } from 'node:crypto'
+import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { after, before, test } from 'node:test'
+import { secret, startApp, tickSecret } from './support/app.mjs'
+
+const { version: current } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../package.json'), 'utf8'))
+const next = '99.0.0'
+const database = { server: 'mariadb', url: 'mysql://nobody:nothing@127.0.0.1:1/none' }
+const ours = generateKeyPairSync('ed25519'), theirs = generateKeyPairSync('ed25519')
+const work = mkdtempSync('/tmp/akrogon-updates-')
+const hang = path.join(work, 'hang.cjs')
+const files = new Map()
+const site = http.createServer((req, res) => { const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body) })
+let url, good, broken, hollow, errors
+
+const trustOurKey = (home) => {
+  const release = existsSync(path.join(home, 'server.js')) ? home : path.join(home, 'releases', current)
+  writeFileSync(path.join(release, 'release-key.pem'), ours.publicKey.export({ type: 'spki', format: 'pem' }))
+}
+function makeZip(name, version, change = () => {}) {
+  const folder = path.join(work, name), release = path.join(folder, 'akrogon/releases', version)
+  cpSync(path.join(import.meta.dirname, '../dist/akrogon/releases', current), release, { recursive: true })
+  const file = path.join(release, 'package.json')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), version }))
+  change(release)
+  execFileSync('zip', ['-qr', '../' + name + '.zip', 'akrogon'], { cwd: folder })
+  return readFileSync(path.join(work, name + '.zip'))
+}
+function publish(zip, { channel = 'stable', key = ours.privateKey, serve = zip, version = next, ...more } = {}) {
+  const signed = JSON.stringify({ version, channel, sha256: createHash('sha256').update(zip).digest('hex'), size: zip.length, node: '22.17.0', migrations: [], notes: 'Better things.', released: '2026-12-07', ...more })
+  files.clear()
+  files.set('/latest/download/latest.json', JSON.stringify({ signed, signature: sign(null, Buffer.from(signed), key).toString('base64') }))
+  files.set(`/download/v${version}/akrogon-${version}.zip`, serve)
+}
+const start = (options = {}) => startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates } } })
+const health = async (app) => JSON.parse((await app.request('GET', '/api/health')).text)
+const page = async (app) => (await app.request('GET', '/updates', { 'x-akrogon-pilot': secret })).text
+const tick = (app) => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })
+const state = (app) => { try { return JSON.parse(readFileSync(path.join(app.home, 'update.json'), 'utf8')) } catch { return null } }
+// The launcher records the result just after the answer has left.
+async function accepted(app) {
+  for (let i = 0; i < 40 && state(app).state !== 'done'; i++) await new Promise((r) => setTimeout(r, 50))
+  assert.equal(state(app).state, 'done')
+}
+
+// Sends a form as a browser without JavaScript does, with the hidden fields that Next puts in it.
+async function submit(app, button, extra = {}, headers = { 'x-akrogon-pilot': secret }) {
+  const form = (await page(app)).split('<form').find((part) => part.includes(`>${button}</button>`))
+  assert.ok(form, `no form with the button ${button}`)
+  const unescape = (s) => s.replaceAll('&quot;', '"').replaceAll('&amp;', '&')
+  const fields = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
+  const body = [...fields, ...Object.entries(extra)].map(([name, value]) => `--x\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--x--\r\n'
+  return app.request('POST', '/updates', { ...headers, origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=x' }, body)
+}
+
+before(async () => {
+  writeFileSync(hang, "require('node:http').Server.prototype.listen = function () { setInterval(() => {}, 1000) }")
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+  url = `http://127.0.0.1:${site.address().port}`
+  good = makeZip('good', next)
+  broken = makeZip('broken', next, (release) => writeFileSync(path.join(release, 'server.js'), "throw new Error('broken release')"))
+  errors = makeZip('errors', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = 500; r.end() }).listen(1)"))
+  hollow = makeZip('hollow', next, (release) => rmSync(path.join(release, 'server.js')))
+})
+after(() => { site.close(); rmSync(work, { recursive: true, force: true }) })
+
+test('an Administrator checks, updates and gets the new version', async () => {
+  publish(good)
+  let app = await start()
+  try {
+    await submit(app, 'Check for updates')
+    assert.match(await page(app), /Akrogon (<!-- -->)?99\.0\.0(<!-- -->)? is available/)
+    await submit(app, 'Update now')
+    assert.equal(state(app).state, 'pending')
+    assert.equal((await health(app)).version, current) // the old process keeps running until the host restarts it
+    assert.equal(state(app).state, 'pending')
+    await app.stop({ keep: true })
+    app = await start({ base: app.base })
+    assert.equal((await app.request('GET', '/')).status, 200) // any page is proof enough
+    assert.equal((await health(app)).version, next)
+    await accepted(app)
+    assert.deepEqual(readdirSync(path.join(app.home, 'releases')).sort(), [current, next].sort())
+    assert.ok(existsSync(path.join(app.shared, 'config.json')))
+  } finally { await app.stop() }
+})
+
+test('a version that cannot start is replaced by the previous one', async () => {
+  publish(broken)
+  let app = await start()
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    await assert.rejects(start({ base: app.base }), /broken release/)
+    app = await start({ base: app.base })
+    assert.equal((await health(app)).version, current)
+    assert.match(await page(app), /did not work on this site, so the previous version was put back/)
+  } finally { await app.stop() }
+})
+
+test('a version that answers only with errors is replaced by the previous one', async () => {
+  publish(errors)
+  let app = await start()
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    await assert.rejects(start({ base: app.base }), /answered only with errors/)
+    assert.ok(existsSync(path.join(app.home, 'tmp/restart.txt')))
+    app = await start({ base: app.base })
+    assert.equal((await health(app)).version, current)
+  } finally { await app.stop() }
+})
+
+test('a second press cannot damage the version just installed, and a full disk does not stop the app', async () => {
+  publish(good)
+  let app = await start({ slot: true })
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    assert.match((await submit(app, 'Update now')).text, /waiting for the app to restart/)
+    assert.ok(existsSync(path.join(app.home, 'releases', next, 'server.js')))
+    await app.stop({ keep: true })
+    chmodSync(app.home, 0o500) // nothing can be written beside the launcher
+    app = await start({ slot: true, base: app.base })
+    assert.equal((await health(app)).version, next)
+    chmodSync(app.home, 0o700)
+    await health(app)
+    await accepted(app)
+  } finally { chmodSync(app.home, 0o700); await app.stop() }
+})
+
+test('a deploy slot installs automatically, and goes back to the slot after repeated failed starts', async () => {
+  publish(good)
+  let app = await start({ slot: true, updates: { automatic: true } })
+  try {
+    await tick(app)
+    assert.equal(state(app).state, 'pending')
+    assert.equal(state(app).from, null)
+    await app.stop({ keep: true })
+    // The host stops it three times before it can answer.
+    for (let i = 1; i <= 3; i++) {
+      spawnSync(process.execPath, ['-r', hang, path.join(app.home, 'app.cjs')], { timeout: 300, killSignal: 'SIGKILL', env: { PATH: process.env.PATH } })
+      assert.equal(state(app).starts, i)
+    }
+    app = await start({ slot: true, base: app.base, updates: { automatic: true } })
+    assert.equal((await health(app)).version, current)
+    assert.equal(state(app).state, 'failed')
+    rmSync(path.join(app.shared, 'update-check.json'))
+    await tick(app) // the same version is not tried again by itself
+    assert.equal(state(app).state, 'failed')
+  } finally { await app.stop() }
+})
+
+test('a release that changes the database waits for a person with a backup', async () => {
+  publish(good, { migrations: ['Migration20990101000000_new'] })
+  const app = await start({ updates: { automatic: true } })
+  try {
+    await tick(app)
+    assert.equal(state(app), null)
+    assert.match((await submit(app, 'Update now')).text, /This version changes the database/)
+    assert.equal(state(app), null)
+    await submit(app, 'Update now', { backedUp: 'yes' })
+    assert.equal(state(app).state, 'pending')
+  } finally { await app.stop() }
+})
+
+test('altered, unsigned, older and unsuitable releases are refused', async () => {
+  publish(good)
+  const app = await start()
+  try {
+    const altered = Buffer.from(good); altered[1000] ^= 1
+    await submit(app, 'Check for updates')
+    for (const [options, message] of [
+      [{ serve: altered }, /damaged or altered/],
+      [{ serve: Buffer.concat([good, good]) }, /damaged or altered/],
+      [{ key: theirs.privateKey }, /not signed by the Akrogon project/],
+      [{ channel: 'preview' }, /not signed by the Akrogon project/],
+      [{ node: '99.0.0' }, /needs a newer Node.js/],
+      [{ size: 1e15 }, /not enough free disk space/],
+      [{ version: '98.0.0' }, /available version has changed/],
+      [{ version: '0.0.1' }, /available version has changed/],
+    ]) {
+      publish(good, options)
+      assert.match((await submit(app, 'Update now')).text, message)
+    }
+    publish(hollow)
+    assert.match((await submit(app, 'Update now')).text, /damaged or altered/)
+    files.clear()
+    assert.match((await submit(app, 'Update now')).text, /available version has changed/)
+    assert.equal(state(app), null)
+    assert.deepEqual(readdirSync(path.join(app.home, 'releases')), [current])
+
+    publish(good)
+    await submit(app, 'Update now', {}, {}) // not signed in
+    assert.equal(state(app), null)
+    publish(good, { version: '0.0.1' })
+    await submit(app, 'Check for updates')
+    assert.match(await page(app), /This is the latest version/)
+  } finally { await app.stop() }
+})
+
+test('updates can be switched off', async () => {
+  publish(good)
+  const app = await start({ updates: { channel: 'off', automatic: true } })
+  try {
+    await tick(app)
+    assert.equal(state(app), null)
+    assert.ok(!existsSync(path.join(app.shared, 'update-check.json')))
+    assert.match(await page(app), /switched off/)
+  } finally { await app.stop() }
+})

@@ -1,30 +1,78 @@
 // Entry point for cPanel. Beside releases/ it picks the active release and survives upgrades. In a deploy slot
 // (docs/deploy-over-ftps.md) the release is in the same folder, and shared/ is outside the slots.
 const fs = require('node:fs')
+const http = require('node:http')
 const path = require('node:path')
 
 const home = __dirname
 const releases = path.join(home, 'releases')
 
-function activeVersion() {
-  try {
-    return fs.readFileSync(path.join(home, 'current.txt'), 'utf8').trim()
-  } catch {
-    const found = fs.readdirSync(releases).filter((name) => !name.startsWith('.'))
-    if (found.length === 1) return found[0]
-    throw new Error('current.txt is missing and there is not exactly one release in ' + releases)
-  }
+const pointer = path.join(home, 'current.txt')
+const stateFile = path.join(home, 'update.json')
+const slot = fs.existsSync(path.join(home, 'server.js'))
+const shared = path.join(home, slot ? '../../shared' : 'shared')
+
+function write(file, text) {
+  fs.writeFileSync(`${file}.${process.pid}`, text)
+  fs.renameSync(`${file}.${process.pid}`, file)
 }
 
+// An update (src/platform/updates.ts) is pending until the new version answers a request. If it cannot, only this
+// file can put the previous version back: the process that installed it has gone. Nothing here may stop the app
+// starting, so a full disk or a damaged file is logged and ignored.
+const safely = (work) => { try { return work() } catch (error) { console.error('Akrogon update:', error.message) } }
+const read = (file) => { try { return fs.readFileSync(file, 'utf8').trim() } catch {} }
+function pendingUpdate() {
+  let update
+  try { update = JSON.parse(read(stateFile)) } catch { return }
+  return update.state === 'pending' && read(pointer) === update.to ? update : undefined
+}
+function goBack(update, reason) {
+  if (update.from) write(pointer, update.from)
+  else fs.rmSync(pointer, { force: true })
+  write(stateFile, JSON.stringify({ ...update, state: 'failed', reason }))
+  console.error(`Akrogon ${update.to} ${reason}. Going back to the previous version.`)
+}
+function restart() {
+  fs.mkdirSync(path.join(home, 'tmp'), { recursive: true })
+  fs.writeFileSync(path.join(home, 'tmp/restart.txt'), new Date().toISOString())
+}
+
+safely(() => {
+  const update = pendingUpdate()
+  if (!update) return
+  // Three starts without one good answer: it hangs, or the host keeps stopping it.
+  if (update.starts >= 3) return goBack(update, 'did not start')
+  // 130 and 143 are ordinary stops by the host.
+  process.on('exit', (code) => safely(() => { const now = pendingUpdate(); if (now && ![0, 130, 143].includes(code)) goBack(now, 'stopped while starting') }))
+  let errors = 0
+  const { emit } = http.Server.prototype
+  http.Server.prototype.emit = function (event, request, response) {
+    if (event === 'request') response.once('finish', () => safely(() => {
+      const now = pendingUpdate()
+      if (!now) http.Server.prototype.emit = emit
+      else if (response.statusCode < 500) write(stateFile, JSON.stringify({ ...now, state: 'done' }))
+      else if (++errors >= 10) { goBack(now, 'answered only with errors'); restart() }
+    }))
+    return emit.apply(this, arguments)
+  }
+  write(stateFile, JSON.stringify({ ...update, starts: update.starts + 1 }))
+})
+
 function activeRelease() {
-  const version = activeVersion()
+  let version
+  if (fs.existsSync(pointer)) version = fs.readFileSync(pointer, 'utf8').trim()
+  else if (slot) return home
+  else {
+    const found = fs.readdirSync(releases).filter((name) => !name.startsWith('.'))
+    if (found.length !== 1) throw new Error('current.txt is missing and there is not exactly one release in ' + releases)
+    version = found[0]
+  }
   if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error('current.txt does not contain a version number')
   return path.join(releases, version)
 }
 
-const slot = fs.existsSync(path.join(home, 'server.js'))
-const release = slot ? home : activeRelease()
-const shared = path.join(home, slot ? '../../shared' : 'shared')
+const release = activeRelease()
 
 // Other accounts on a shared server must not read the configuration, keys or uploads.
 fs.mkdirSync(shared, { recursive: true, mode: 0o700 })
@@ -32,6 +80,9 @@ fs.chmodSync(shared, 0o700)
 
 process.env.AKROGON_HOME = home
 process.env.AKROGON_SHARED = shared
+process.env.AKROGON_RELEASE = release
+process.env.AKROGON_VERSION = path.basename(release)
+try { process.env.AKROGON_VERSION = JSON.parse(fs.readFileSync(path.join(release, 'package.json'), 'utf8')).version } catch {}
 process.env.NODE_ENV = 'production'
 // Security control, do not remove. The host replaces listen() with a private socket, but Next still
 // fetches http://HOSTNAME:PORT, with the user's cookies, when a Server Action redirects. Another

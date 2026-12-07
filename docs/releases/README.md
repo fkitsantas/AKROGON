@@ -1,0 +1,55 @@
+# Releases and updates
+
+Installed copies of Akrogon update themselves from [GitHub Releases](https://github.com/fkitsantas/AKROGON/releases). **Status: implemented for the pilot and tested locally.** It comes before backup and sign-in, so see the limits below.
+
+## What an Administrator sees
+
+**Updates** shows the running version, whether a newer one is available and what changed, with one **Update now** button. No files are uploaded by hand.
+
+## How an update works
+
+1. Akrogon reads a small signed file that names the newest version. It sends no lodge data.
+2. It checks the signature, and that the version is newer, suits the installed Node.js and fits on the disk.
+3. It downloads the zip, compares its hash with the signed one and unpacks it into `releases/`. The running version is not touched.
+4. It changes `current.txt` and asks the host to restart the app.
+5. The new version is accepted once it answers any request. **The launcher puts the previous version back** if it crashes while starting, has three starts without a good answer, or answers only with errors.
+
+The configuration in `shared/` is never changed. The previous release is kept.
+
+**Trust comes from the signature, not from GitHub.** The public key, `release-key.pem`, is inside every release. The private key is only on the maintainer's computer, so a stolen GitHub account cannot put code on a lodge's site.
+
+## Settings
+
+In `shared/config.json`, all optional:
+
+```json
+"updates": { "channel": "stable", "automatic": false }
+```
+
+| Setting | Meaning |
+|---|---|
+| `channel` | `stable` (default): finished releases from `main`. `preview`: test versions too. `off`: never contacts GitHub |
+| `automatic` | `true` installs new versions by itself, checked once a day by the scheduled task. Never a version that changes the database |
+
+## Limits
+
+- **Akrogon has no backup yet (Phase 1).** A version that changes the database is installed only after a person confirms that they have made one. Going back to the previous release does not undo database changes.
+- Database changes are still applied with the button on the pilot page.
+- The launcher, `app.js`, is not replaced by an update.
+- The Docker route needs its own method (Phase 1).
+- Someone controlling GitHub or the network could hide new versions from a site, but not install anything.
+- If the signing key is lost, installed copies cannot be updated and lodges must install a release by hand. If it is stolen, the same applies after a new key is made. Keep an offline backup of it.
+
+## Publishing a version
+
+Needs the signing key in `~/.config/akrogon-release/signing.key` (mode 600) and the `gh` command, signed in.
+
+1. Raise the version in `package.json` and `package-lock.json`. Use three numbers only, such as `0.1.0`.
+2. Write what changed, in plain words for lodges, in `docs/releases/<version>.md`.
+3. Commit and push, then run:
+   ```
+   npm run publish:release -- preview     # from Development
+   npm run publish:release -- stable      # from main
+   ```
+
+It runs the type check, build and tests first. Never replace the zip of a published version: raise the number instead.

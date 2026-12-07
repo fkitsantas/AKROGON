@@ -15,6 +15,7 @@ const config: NextConfig = {
   images: { unoptimized: true },
   poweredByHeader: false,
   deploymentId: process.env.BUILD_SHA ?? pkg.version.replaceAll('.', '-'),
-  env: { AKROGON_VERSION: pkg.version, AKROGON_BUILD: process.env.BUILD_SHA ?? 'local' },
+  // The version is read at run time (launcher/app.js), because the updater compares it.
+  env: { AKROGON_BUILD: process.env.BUILD_SHA ?? 'local' },
 }
 export default config

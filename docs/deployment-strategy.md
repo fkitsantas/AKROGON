@@ -117,7 +117,9 @@ Database credentials are entered once over HTTPS, written to `shared/` with mode
 
 ## Upgrades
 
-1. The Administrator extracts the new release into `releases/` and opens **Updates**.
+**The pilot already updates itself**, at the owner's request: check, download, signature, switch and return to the previous version are described in [releases/README.md](releases/README.md). The full Phase 1 sequence below adds maintenance mode, the backup and the migrations.
+
+1. The Administrator opens **Updates** and presses **Update now**. Akrogon downloads the release itself. Uploading the zip by hand stays possible for hosts that block outgoing connections.
 2. The running version verifies the signature, checks disk space, enters maintenance mode and takes a backup.
 3. It writes a one-time update token to `shared/`, changes `current.txt` and touches `restart.txt`.
 4. The new version sees pending migrations and shows only the update screen. The token, not a database login, authorises it, because the old schema may not suit the new code.

@@ -151,8 +151,9 @@ deploy_web() {
   # (.next/server/route-cache, .next/cache). They're in no manifest, so they would survive into
   # this release and keep serving an earlier build's HTML, pointing at chunks this build doesn't
   # have (the site unstyled while every page still answers 200). Every release starts without them.
+  # The same goes for versions the app installed itself (src/platform/updates.ts): a deploy replaces them.
   local cache
-  for cache in "$slot/.next/server/route-cache" "$slot/.next/cache"; do
+  for cache in "$slot/.next/server/route-cache" "$slot/.next/cache" "$slot/releases" "$slot/current.txt" "$slot/update.json"; do
     if exists "$cache"; then ftp "rm -rf $cache"; fi
   done
   fault web_before_manifest
@@ -186,11 +187,12 @@ check_private() {
   name="check-$(openssl rand -hex 12).txt" value="$(openssl rand -hex 24)"
   echo "$value" > "$WORK/$name"
   ftp "put $WORK/$name -o $name"
-  code="$(curl -sSL --max-time 30 -o "$WORK/answer" -w '%{http_code}' "$url/$name" || true)"
+  code="$(curl -sSL --max-time 30 -o "$WORK/answer" -w '%{http_code}' "$url/$name")" || code="failed"
   body="$(cat "$WORK/answer" 2>/dev/null || true)"
   ftp "rm -f $name"
   case "$body" in *"$value"*) echo "deploy: $url serves the site folder itself; move it out of the web root" >&2; return 1 ;; esac
-  case "$code" in [2-4][0-9][0-9]) ;; *) echo "deploy: no definite answer from $url (status ${code:-none}), so nothing was uploaded" >&2; return 1 ;; esac
+  # 200 is an app that answers every address. A 403 or a redirect could hide the file only from this computer.
+  case "$code" in 200 | 404) ;; *) echo "deploy: no definite answer from $url (status $code), so nothing was uploaded" >&2; return 1 ;; esac
 }
 
 # The folder is made private before the file arrives, so its secrets are never readable by other accounts.

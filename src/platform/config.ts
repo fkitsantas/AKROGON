@@ -9,6 +9,7 @@ export type Config = {
   database: DatabaseConfig
   smtp?: { host: string; port: number; user: string; password: string; from: string; testRecipient: string }
   imapHost?: string
+  updates?: { channel?: 'stable' | 'preview' | 'off'; automatic?: boolean; url?: string }
 }
 
 export const home = () => process.env.AKROGON_HOME ?? process.cwd()
@@ -25,5 +26,8 @@ export function config(): Config {
   }
   if (value.pilotSecret === value.tickSecret) throw new Error('pilotSecret and tickSecret must be different')
   if (!['mariadb', 'mysql', 'postgres'].includes(value.database?.server)) throw new Error('database.server is not valid')
+  const { channel = 'stable', url = 'https://' } = value.updates ?? {}
+  if (!['stable', 'preview', 'off'].includes(channel)) throw new Error('updates.channel must be stable, preview or off')
+  if (!/^(https:\/\/|http:\/\/127\.0\.0\.1:\d+$)/.test(url)) throw new Error('updates.url must start with https://')
   return (cached = value)
 }

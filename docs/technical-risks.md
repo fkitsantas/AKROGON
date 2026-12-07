@@ -24,6 +24,7 @@ Reviewed at the end of every phase. **Rating** combines likelihood and harm.
 | R18 | Legal uncertainty over data protection | Medium | Stricter design by default, no compliance claims, qualified advice | Before release |
 | R19 | WordPress theme import disappoints: PHP parts cannot convert | Medium | Prototype before promising; import report; WordPress alongside Akrogon as the exact option | Start of Phase 3 |
 | R22 | Theme code harms the site or reaches signed-in users | Medium | Browser sandbox on public pages, proven with a hostile theme before scripts are allowed; restricted permission; versions and one-click restore | Phase 3 |
+| R23 | The release signing key is stolen or lost | **High** | Kept off GitHub, offline backup, automatic installation is the lodge's choice | Before the first stable release |
 | R21 | A free service changes its terms, reclaims a server or ends | Medium | Guides dated and rechecked each release; off-site backups; move by backup and restore | Ongoing |
 | R20 | Two schedulers or duplicate email | Low | Leases and unique keys, `uncertain` state | Phase 1 and 7 tests |
 

@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rm
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
-const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+const { version, engines } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 const dist = path.join(root, 'dist')
 const home = path.join(dist, 'akrogon')
 const release = path.join(home, 'releases', version)
@@ -21,6 +21,9 @@ cpSync(path.join(root, '.next/static'), path.join(release, '.next/static'), { re
 if (existsSync(path.join(root, 'public'))) cpSync(path.join(root, 'public'), path.join(release, 'public'), { recursive: true })
 cpSync(path.join(root, 'launcher/app.js'), path.join(home, 'app.js'))
 cpSync(path.join(root, 'launcher/config.example.json'), path.join(home, 'shared/config.example.json'))
+const migrations = readdirSync(path.join(root, 'src/migrations/mysql')).filter((f) => f.endsWith('.ts')).map((f) => f.slice(0, -3)).sort()
+writeFileSync(path.join(release, 'release.json'), JSON.stringify({ version, node: engines.node.replace('>=', ''), migrations }))
+cpSync(path.join(root, 'release-key.pem'), path.join(release, 'release-key.pem'))
 // LiteSpeed opens log/stderr.log, and without the folder the app stops at start with no message.
 // The .keep files are there because empty folders do not survive every unzip tool.
 for (const folder of ['tmp', 'log']) writeFileSync(path.join(home, folder, '.keep'), '')

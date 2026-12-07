@@ -30,7 +30,7 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 | XSS | React escaping, sanitised rich text, a strict content security policy |
 | SQL injection | Parameterised ORM queries; raw SQL confined and reviewed |
 | Spreadsheet formula injection | Formula characters escaped in exports |
-| Tampered release | Signed releases, checked before an upgrade |
+| Tampered release | Signed releases, checked before an upgrade with a key that is never kept on GitHub ([releases/README.md](releases/README.md)) |
 | Vulnerable dependency | Few dependencies, lockfile, automated alerts, published advisories |
 
 ## Keys
@@ -57,7 +57,7 @@ Structured logs with a request id. Codes, tokens, credentials, message content a
 - **Public site:** no member lists by default; publishing a person's name is deliberate.
 - **Email:** recipients never see each other's addresses. Lodge business is kept separate from appeals, newsletters and social mail, which need recorded consent and an unsubscribe link.
 - **Documentation:** a privacy notice template and a risk-assessment template, both marked as starting points and not legal advice. Each lodge should check its own ICO registration.
-- **No telemetry.** An update check, if added, is optional and sends no lodge data.
+- **No telemetry.** The update check can be switched off and sends no lodge data. GitHub sees the server's address, as with any download.
 
 ## Open legal questions
 
