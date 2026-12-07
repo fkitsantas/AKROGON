@@ -25,13 +25,14 @@ npm ci --ignore-scripts
 |---|---|
 | `npm run dev` | Start the Next.js development server |
 | `npm run typecheck` | Check types |
+| `npm run lint` | Lint (oxlint, warnings fail) |
 | `npm run build` | Next.js build |
 | `npm run release` | Build `dist/akrogon-<version>.zip` and check it |
 | `npm test` | Run the tests. It needs a release built first |
 | `npm run migration:create -- name` | Generate a migration for both database families |
 | `PILOT_SECRET=... npm run pilot:check -- https://host` | Check a hosting pilot deployment |
 
-There is no linter configured yet.
+`npm run lint` runs oxlint with warnings as errors. It enforces the redirect ban and the module boundaries in `docs/architecture.md`; the rules are in `.oxlintrc.json`.
 
 ### Database tests
 
