@@ -1,8 +1,8 @@
 # Akrogon
 
-Project: Akrogoniaios Lithos. Software: Akrogon. Tagline: "The Digital Cornerstone of the Lodge". Use these exactly.
+Project: Akrogoniaios Lithos (its site is akrogon.org). Software: Akrogon, installed by each lodge. Tagline: "The Digital Cornerstone of the Lodge". Use these exactly.
 
-Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the project website: it sells nothing and never connects to a lodge's installation, data or bank account. Each lodge links its own services with its own credentials.
+Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the website of the Akrogoniaios Lithos project: it sells nothing and never connects to a lodge's installation, data or bank account. Each lodge links its own services with its own credentials.
 
 **Current phase: 0, the cPanel pilot** (`docs/pilot/README.md`). The code in `src/` is a hosting test, not product features. Do not start Phase 1 until real hosts have been tried.
 
