@@ -79,7 +79,7 @@ npm run deploy -- <name> https://site    # FTPS, two slots, automatic rollback
 
 ## Known limitations
 
-- On real cPanel, only starting, deploying and the public pages have been tried, on one host. The database, email and scheduled task checks have not. Passenger and OpenLiteSpeed passed in local containers.
+- One real cPanel host passed the automatic checks (`docs/pilot/host-1.md`). Email, a day of cron, waking when idle and a second host are untested. Passenger and OpenLiteSpeed passed in local containers.
 - Apache with Passenger buffers responses, so do not depend on streaming.
 - The database evidence is a local spike, kept in `docs/research/database-spike`.
 - No bank-feed provider that accepts small UK lodges directly was confirmed.

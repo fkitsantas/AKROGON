@@ -2,7 +2,7 @@
 
 **Goal:** find out whether Akrogon's prebuilt release works on real shared hosting before building features. The pilot app is a hosting test, not a product. Use an empty test database and no real lodge data.
 
-**Status:** skeleton built and tested locally. On one real cPanel host (Passenger 6.2.2, Node 24, behind Cloudflare) it starts, serves pages and updates itself. **The database, email, scheduled task and streaming checks have not been run on a real host.**
+**Status:** skeleton built and tested locally. On [one real cPanel host](host-1.md) every automatic check passed and it updated itself. **Email, a day of cron, waking when idle and a second host are still to be tested.**
 
 ## Results so far (7 December 2026, local containers)
 
