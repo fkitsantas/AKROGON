@@ -1,6 +1,6 @@
 # Releases and updates
 
-Installed copies of Akrogon update themselves from [GitHub Releases](https://github.com/fkitsantas/AKROGON/releases). **Status: implemented for the pilot and tested locally.** It comes before backup and sign-in, so see the limits below.
+Installed copies of Akrogon update themselves from [GitHub Releases](https://github.com/fkitsantas/AKROGON/releases). **Status: implemented for the pilot.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
 
 ## What an Administrator sees
 

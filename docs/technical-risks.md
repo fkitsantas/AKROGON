@@ -4,7 +4,7 @@ Reviewed at the end of every phase. **Rating** combines likelihood and harm.
 
 | # | Risk | Rating | Response | Settled by |
 |---|---|---|---|---|
-| R1 | Next.js misbehaves under real cPanel hosting (Passenger and OpenLiteSpeed work in local containers; real hosts are untested) | **High** | Pilot on two hosts before building features; PHP or a plain Node server are the fallbacks | Pilot |
+| R1 | Next.js misbehaves under real cPanel hosting (Passenger and OpenLiteSpeed work in local containers; one real host is partly tested) | **High** | Pilot on two hosts before building features; PHP or a plain Node server are the fallbacks | Pilot |
 | R2 | Hosts vary: no Node feature, old Node, tight limits | **High** | Published requirements, installer checks, a list of hosts known to work | Pilot, then ongoing |
 | R3 | A Server Action redirect sends a session cookie to a local port on a shared server | **High** | Launcher setting, lint ban, regression test ([details](deployment-strategy.md#the-launcher-is-a-security-control)) | Pilot |
 | R4 | Half-applied migration on MariaDB or MySQL | **High** | Verified backup first, small migrations, guided restore | Phase 1 restore test |

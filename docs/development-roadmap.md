@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Current phase: 0, pilot.** The skeleton is built and tested locally; a real host is needed next. No phase has an estimate; the scope of one is confirmed when the previous one ends.
+**Current phase: 0, pilot.** The skeleton is built and tested locally, and runs on one real cPanel host, where the remaining checks come next. No phase has an estimate; the scope of one is confirmed when the previous one ends.
 
 Each phase ends with tests run, documentation updated and a report covering: completed, verification, architecture changes, outstanding work, risks and next phase. A phase is not complete while any of its [acceptance criteria](acceptance-criteria.md) fails.
 

@@ -1,6 +1,6 @@
 # Deployment strategy
 
-**Status: planned.** No real cPanel host has been tested. The release does run under real Apache with Passenger and under OpenLiteSpeed in local containers; see [pilot/README.md](pilot/README.md). The cPanel pilot below is a gate, not a formality.
+**Status: planned.** One real cPanel host has been partly tested. The release does run under real Apache with Passenger and under OpenLiteSpeed in local containers; see [pilot/README.md](pilot/README.md). The cPanel pilot below is a gate, not a formality.
 
 Evidence labels: **Docs** (official documentation or upstream source), **Host KB** (a hosting company's own pages), **Local** (run on macOS, Node 26), **Unverified**.
 
