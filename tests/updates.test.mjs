@@ -1,6 +1,6 @@
 // Updates from a fake download site, with real signed releases. Needs a release in dist/.
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -14,9 +14,10 @@ const database = { server: 'mariadb', url: 'mysql://nobody:nothing@127.0.0.1:1/n
 const ours = generateKeyPairSync('ed25519'), theirs = generateKeyPairSync('ed25519')
 const work = mkdtempSync('/tmp/akrogon-updates-')
 const hang = path.join(work, 'hang.cjs')
+const loader = path.join(import.meta.dirname, 'support/host-loader.cjs')
 const files = new Map()
 const site = http.createServer((req, res) => { const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body) })
-let url, good, broken, hollow, errors, provoked
+let url, good, broken, hollow, errors
 
 const trustOurKey = (home) => {
   const release = existsSync(path.join(home, 'server.js')) ? home : path.join(home, 'releases', current)
@@ -65,7 +66,6 @@ before(async () => {
   good = makeZip('good', next)
   broken = makeZip('broken', next, (release) => writeFileSync(path.join(release, 'server.js'), "throw new Error('broken release')"))
   errors = makeZip('errors', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = 500; r.end() }).listen(1)"))
-  provoked = makeZip('provoked', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = q.url === '/api/health' ? 200 : 500; r.end() }).listen(1)"))
   hollow = makeZip('hollow', next, (release) => rmSync(path.join(release, 'server.js')))
 })
 after(() => { site.close(); rmSync(work, { recursive: true, force: true }) })
@@ -119,19 +119,66 @@ test('a version that answers only with errors is replaced by the previous one', 
 })
 
 test('visitors cannot undo an update by causing errors', async () => {
-  publish(provoked)
+  publish(errors)
   let app = await start()
   try {
     await submit(app, 'Check for updates')
     await submit(app, 'Update now')
     await app.stop({ keep: true })
-    const pending = state(app)
-    app = await start({ base: app.base })
-    await accepted(app)
-    writeFileSync(path.join(app.home, 'update.json'), JSON.stringify(pending)) // as if nobody had had a good answer yet
+    app = await start({ base: app.base, ready: 500 })
     for (let i = 0; i < 15; i++) assert.equal((await app.request('POST', '/api/health?x')).status, 500)
     await new Promise((r) => setTimeout(r, 200))
     assert.equal(state(app).state, 'pending')
+  } finally { await app.stop() }
+})
+
+// The watchdog waits 45 seconds. These copies of the launcher wait 2.
+const impatient = (home) => { trustOurKey(home); for (const file of [path.join(home, 'app.js'), path.join(home, 'releases', current, 'launcher.js')]) writeFileSync(file, readFileSync(file, 'utf8').replace('45_000', '2_000')) }
+for (const [name, code] of [
+  ['listens but never answers', "require('node:http').createServer(() => {}).listen(1)"],
+  ['never listens', 'setInterval(() => {}, 1000)'],
+  ['blocks its process', "require('node:http').createServer(() => { for (;;); }).listen(1)"],
+]) test(`a version that ${name} is stopped and replaced`, async () => {
+  publish(makeZip('stuck', next, (release) => writeFileSync(path.join(release, 'server.js'), code)))
+  let app = await start({ prepare: impatient })
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    const stuck = spawnSync(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { timeout: 20_000, env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, 't') } })
+    assert.equal(stuck.signal, 'SIGKILL')
+    assert.equal(stuck.error, undefined, 'it stopped by itself')
+    assert.equal(state(app).reason, 'did not answer')
+    app = await start({ base: app.base })
+    assert.equal((await health(app)).version, current)
+  } finally { await app.stop() }
+})
+
+test('a healthy version is accepted without visitors, although several copies start at once', async () => {
+  publish(good)
+  const app = await start()
+  const copies = []
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    for (let i = 0; i < 6; i++) copies.push(spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, `c${i}`) } }))
+    await accepted(app)
+    assert.equal(readFileSync(path.join(app.home, 'current.txt'), 'utf8'), next)
+    // The same when three others were first, a moment ago.
+    writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...state(app), state: 'pending', starts: 3, firstStart: Date.now() }))
+    copies.push(spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, 'c9') } }))
+    await accepted(app)
+  } finally { for (const copy of copies) copy.kill('SIGKILL'); await app.stop() }
+})
+
+test('an update also replaces the launcher', async () => {
+  publish(good)
+  const app = await start({ prepare: (home) => { trustOurKey(home); writeFileSync(path.join(home, 'app.js'), '// old\n' + readFileSync(path.join(home, 'app.js'), 'utf8')) } })
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    assert.equal(readFileSync(path.join(app.home, 'app.js'), 'utf8'), readFileSync(path.join(app.home, 'releases', current, 'launcher.js'), 'utf8'))
   } finally { await app.stop() }
 })
 
@@ -166,6 +213,7 @@ test('a deploy slot installs automatically, and goes back to the slot after repe
       spawnSync(process.execPath, ['-r', hang, path.join(app.home, 'app.cjs')], { timeout: 300, killSignal: 'SIGKILL', env: { PATH: process.env.PATH } })
       assert.equal(state(app).starts, i)
     }
+    writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...state(app), firstStart: Date.now() - 61_000 }))
     app = await start({ slot: true, base: app.base, updates: { automatic: true } })
     assert.equal((await health(app)).version, current)
     assert.equal(state(app).state, 'failed')

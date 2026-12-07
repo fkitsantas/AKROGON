@@ -1,8 +1,9 @@
-// Entry point for cPanel. Beside releases/ it picks the active release and survives upgrades. In a deploy slot
+// Entry point for cPanel. Beside releases/ it picks the active release; installUpdate() replaces it with a newer copy. In a deploy slot
 // (docs/deploy-over-ftps.md) the release is in the same folder, and shared/ is outside the slots.
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
+const { isMainThread, Worker, workerData } = require('node:worker_threads')
 
 const home = __dirname
 const releases = path.join(home, 'releases')
@@ -38,16 +39,36 @@ function restart() {
   fs.writeFileSync(path.join(home, 'tmp/restart.txt'), new Date().toISOString())
 }
 
+// The watchdog, started below. It has its own thread because a stuck version can block the main one, and the host may
+// never restart a process that listens but does not answer.
+if (!isMainThread) {
+  setTimeout(() => safely(() => {
+    const now = pendingUpdate()
+    if (now) safely(() => goBack(now, 'did not answer'))
+    // Also when another process went back first: this one still runs the bad version.
+    if (read(pointer) !== workerData) process.kill(process.pid, 'SIGKILL')
+  }), 45_000)
+  return
+}
+
 safely(() => {
   const update = pendingUpdate()
   if (!update) return
-  // Three starts without one good answer: it hangs, or the host keeps stopping it.
-  if (update.starts >= 3) return goBack(update, 'did not start')
+  // The host keeps stopping it before the watchdog can act. Hosts also start several copies at once, so a minute must pass.
+  const firstStart = update.firstStart ?? Date.now()
+  if (update.starts >= 3 && Date.now() - firstStart > 60_000) return goBack(update, 'did not start')
+  new Worker(__filename, { workerData: update.to }).on('error', (error) => console.error('Akrogon update:', error.message)).unref()
   // 130 and 143 are ordinary stops by the host.
   process.on('exit', (code) => safely(() => { const now = pendingUpdate(); if (now && ![0, 130, 143].includes(code)) goBack(now, 'stopped while starting') }))
   let errors = 0
   const { emit } = http.Server.prototype
   http.Server.prototype.emit = function (event, request, response) {
+    // Ask for the first answer ourselves: a quiet site may have no visitor before the watchdog acts.
+    if (event === 'listening') safely(() => {
+      const at = this.address()
+      http.get({ ...(typeof at === 'string' ? { socketPath: at } : { host: '127.0.0.1', port: at.port }), path: '/api/health' }, (answer) => answer.resume())
+        .on('error', () => {}) // a visitor's answer counts as well
+    })
     const address = event === 'request' && request.url // Next may rewrite it later
     if (event === 'request') response.once('finish', () => safely(() => {
       const now = pendingUpdate()
@@ -58,7 +79,8 @@ safely(() => {
     }))
     return emit.apply(this, arguments)
   }
-  write(stateFile, JSON.stringify({ ...update, starts: update.starts + 1 }))
+  const now = pendingUpdate() // another copy may have had a good answer meanwhile
+  if (now) write(stateFile, JSON.stringify({ ...now, firstStart, starts: now.starts + 1 }))
 })
 
 function activeRelease() {

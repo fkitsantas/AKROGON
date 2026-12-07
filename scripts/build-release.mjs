@@ -34,6 +34,7 @@ cpSync(path.join(root, 'launcher/config.example.json'), path.join(home, 'shared/
 const migrations = readdirSync(path.join(root, 'src/migrations/mysql')).filter((f) => f.endsWith('.ts')).map((f) => f.slice(0, -3)).sort()
 writeFileSync(path.join(release, 'release.json'), JSON.stringify({ version, node: engines.node.replace('>=', ''), migrations }))
 cpSync(path.join(root, 'release-key.pem'), path.join(release, 'release-key.pem'))
+cpSync(path.join(root, 'launcher/app.js'), path.join(release, 'launcher.js')) // installUpdate() puts it in place
 // LiteSpeed opens log/stderr.log, and without the folder the app stops at start with no message.
 // The .keep files are there because empty folders do not survive every unzip tool.
 for (const folder of ['tmp', 'log']) writeFileSync(path.join(home, folder, '.keep'), '')

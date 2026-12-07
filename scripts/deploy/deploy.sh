@@ -122,13 +122,14 @@ deploy_web() {
   # timestamps (minute precision: a same-size file changed within a minute would be skipped).
   # The completion marker is removed before anything changes and written back last, so an
   # interrupted upload leaves the slot untrusted and the next run uploads everything.
+  # The launcher always goes up: an update from inside the app replaces it without touching the manifest.
   : > "$WORK/upload"
   : > "$WORK/delete"
   if [ "${DEPLOY_FULL:-0}" != "1" ] && trusted_manifest "$slot"; then
     ftp "rm -f $slot/deploy-complete.txt"
     awk -v up="$WORK/upload" -v del="$WORK/delete" '
       NR == FNR { old[substr($0, 67)] = substr($0, 1, 64); next }
-      { p = substr($0, 67); seen[p] = 1; if (!(p in old) || old[p] != substr($0, 1, 64)) print p > up }
+      { p = substr($0, 67); seen[p] = 1; if (!(p in old) || old[p] != substr($0, 1, 64) || p ~ /^(\.\/)?app\.c?js$/) print p > up }
       END { for (p in old) if (!(p in seen)) print p > del }' "$WORK/remote.manifest" "$WORK/manifest"
     echo "web: $(wc -l < "$WORK/upload" | tr -d ' ') changed, $(wc -l < "$WORK/delete" | tr -d ' ') removed (against slot-$target)" >&2
     if [ -s "$WORK/delete" ]; then

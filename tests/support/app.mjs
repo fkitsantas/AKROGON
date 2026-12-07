@@ -9,7 +9,7 @@ export const secret = 'a'.repeat(64)
 export const tickSecret = 'b'.repeat(64)
 
 // Runs the built release from a copied folder, so nothing can resolve back into the repository.
-export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare }) {
+export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare, ready = 200 }) {
   // base is short because socket paths are limited to about 100 characters. Pass one back in to start the same copy again.
   const home = slot ? path.join(base, 'web/current') : base
   const shared = path.join(base, 'shared')
@@ -44,7 +44,7 @@ export async function startApp({ database, launcher = true, port = 1, settings =
   const exited = new Promise((resolve) => child.once('exit', resolve))
   const stop = async ({ keep = false } = {}) => { child.kill('SIGKILL'); await exited; if (!keep) rmSync(base, { recursive: true, force: true }) }
   for (let i = 0; ; i++) {
-    try { if ((await request('GET', '/api/health')).status === 200) break } catch {}
+    try { if ((await request('GET', '/api/health')).status === ready) break } catch {}
     if (i > 100 || child.exitCode !== null) { await stop({ keep: !!prepare || slot }); throw new Error('App did not start: ' + log) }
     await new Promise((r) => setTimeout(r, 100))
   }

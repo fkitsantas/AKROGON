@@ -8,7 +8,7 @@ import { unzip } from './unzip'
 // Trust comes from the signature, not from GitHub or the network: the private key is never kept there.
 type Manifest = { version: string; channel: 'stable' | 'preview'; sha256: string; size: number; node: string; migrations: string[]; notes: string; released: string }
 // launcher/app.js marks this done once `to` answers a request, or goes back to `from` if it cannot.
-type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; reason?: string }
+type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; firstStart?: number; reason?: string }
 export type Available = { version: string; notes: string; released: string; changesDatabase: boolean }
 export type Check = { at: string; available: Available | null; error?: string }
 
@@ -129,6 +129,8 @@ export async function installUpdate(version: string, databaseBackedUp: boolean):
     if (!existsSync(path.join(unpacked, 'server.js')) || readJson<{ version: string }>(path.join(unpacked, 'package.json'))?.version !== version) throw failure('BAD_DOWNLOAD')
 
     renameSync(unpacked, path.join(releases(), version))
+    // The launcher is outside the releases. This version's own copy takes over now, so launcher fixes arrive without an upload.
+    for (const name of ['app.js', 'app.cjs']) if (existsSync(path.join(home(), name))) write(path.join(home(), name), readFileSync(path.join(releaseFolder(), 'launcher.js'), 'utf8'))
     const state: State = { state: 'pending', from, to: version, startedAt: new Date().toISOString(), starts: 0 }
     undo = () => { if (pointed) write(pointer, pointed); else rmSync(pointer, { force: true }); rmSync(stateFile(), { force: true }) }
     write(stateFile(), JSON.stringify(state))
