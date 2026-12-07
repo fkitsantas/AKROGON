@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const oxlint = join(root, 'node_modules', '.bin', 'oxlint')
-const run = (cwd, ...args) => spawnSync(oxlint, ['--deny-warnings', ...args], { cwd, encoding: 'utf8' })
+const run = (cwd, ...args) => spawnSync(oxlint, ['--deny-warnings', '--format=default', ...args], { cwd, encoding: 'utf8' })
 
 test('the real source passes the linter', () => {
   const r = run(root)
