@@ -1,0 +1,81 @@
+##### m1011 (run 1 of 5)
+PASS v1 migration ["Migration20261207152914_init"]
+PASS no drift v1 models match database
+PASS utc "2026-03-29T01:30:00.123Z"
+PASS bigint bigint 9007199254740993
+PASS boolean boolean true
+PASS json object
+PASS email {"raw":"inserted","same":"duplicate"}
+PASS one active holder second active insert
+PASS concurrent transfer ["ok","Error: STALE_HOLDER"]
+INFO single-flush transfer: works
+PASS claim job 50 claims, 50 distinct
+PASS v2 migration ["Migration20261207152924_add_description"]
+PASS no drift v2 models match database
+PASS data kept 2 rows
+PASS failed migration half_done left behind: true
+##### m114 (run 1 of 5)
+PASS v1 migration ["Migration20261207152914_init"]
+PASS no drift v1 models match database
+PASS utc "2026-03-29T01:30:00.123Z"
+PASS bigint bigint 9007199254740993
+PASS boolean boolean true
+PASS json object
+PASS email {"raw":"inserted","same":"duplicate"}
+PASS one active holder second active insert
+PASS concurrent transfer ["ok","Error: STALE_HOLDER"]
+INFO single-flush transfer: works
+PASS claim job 50 claims, 50 distinct
+PASS v2 migration ["Migration20261207152924_add_description"]
+PASS no drift v2 models match database
+PASS data kept 2 rows
+PASS failed migration half_done left behind: true
+##### m118 (run 1 of 5)
+PASS v1 migration ["Migration20261207152914_init"]
+PASS no drift v1 models match database
+PASS utc "2026-03-29T01:30:00.123Z"
+PASS bigint bigint 9007199254740993
+PASS boolean boolean true
+PASS json object
+PASS email {"raw":"inserted","same":"duplicate"}
+PASS one active holder second active insert
+PASS concurrent transfer ["ok","Error: STALE_HOLDER"]
+INFO single-flush transfer: works
+PASS claim job 50 claims, 50 distinct
+PASS v2 migration ["Migration20261207152924_add_description"]
+PASS no drift v2 models match database
+PASS data kept 2 rows
+PASS failed migration half_done left behind: true
+##### my84 (run 1 of 5)
+PASS v1 migration ["Migration20261207152914_init"]
+PASS no drift v1 models match database
+PASS utc "2026-03-29T01:30:00.123Z"
+PASS bigint bigint 9007199254740993
+PASS boolean boolean true
+PASS json object
+PASS email {"raw":"inserted","same":"duplicate"}
+PASS one active holder second active insert
+PASS concurrent transfer ["Error: STALE_HOLDER","ok"]
+INFO single-flush transfer: works
+PASS claim job 50 claims, 50 distinct
+PASS v2 migration ["Migration20261207152924_add_description"]
+PASS no drift v2 models match database
+PASS data kept 2 rows
+PASS failed migration half_done left behind: true
+##### pg17 (run 1 of 5)
+PASS v1 migration ["Migration20261207152914_init"]
+PASS no drift v1 models match database
+PASS utc "2026-03-29T01:30:00.123Z"
+PASS bigint bigint 9007199254740993
+PASS boolean boolean true
+PASS json object
+PASS email {"raw":"inserted","same":"duplicate"}
+PASS one active holder second active insert
+PASS concurrent transfer ["ok","Error: STALE_HOLDER"]
+INFO single-flush transfer: works
+PASS claim job 50 claims, 50 distinct
+PASS v2 migration ["Migration20261207152924_add_description"]
+PASS no drift v2 models match database
+PASS data kept 2 rows
+PASS failed migration half_done left behind: false
+total across 5 runs x 5 servers: pass 350 fail 0

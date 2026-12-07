@@ -1,0 +1,100 @@
+# Development roadmap
+
+**Current phase: 0, pilot.** The skeleton is built and tested locally; a real host is needed next. No phase has an estimate; the scope of one is confirmed when the previous one ends.
+
+Each phase ends with tests run, documentation updated and a report covering: completed, verification, architecture changes, outstanding work, risks and next phase. A phase is not complete while any of its [acceptance criteria](acceptance-criteria.md) fails.
+
+## Decisions for approval
+
+**Approved on 7 December 2026:** 1, 2 and 4. **Changed by the owner:** 3, with the design below proposed. **Open:** 5, 6 and 7.
+
+| # | Decision | Options | Recommendation and consequence |
+|---|---|---|---|
+| 1 | Data layer | MikroORM; Kysely with hand-written migrations | **MikroORM.** It is what makes the requested Entity Framework workflow possible. Cost: two generated migration sets and a smaller community than Prisma |
+| 2 | What "supported cPanel" means | CloudLinux Node.js selector with Node 22.17+; any cPanel | **The selector only.** Some cheap hosts will not qualify. Needs two pilot accounts |
+| 3 | Themes | Data only; editable template code; WordPress | **Owner's direction:** WordPress-like, with editable code and CSS for the public site. **Proposed design:** Liquid templates, import of WordPress block themes, and one address for the whole site, with public pages sandboxed in the browser. See [theme-strategy.md](theme-strategy.md) |
+| 4 | Sign-in | Own small implementation; Better Auth | **Own**, with race tests and an external review |
+| 5 | Licence | AGPL-3.0-or-later; AGPL-3.0-only; GPL; MIT or Apache | **AGPL-3.0-or-later with a DCO sign-off.** A lodge or host that modifies Akrogon and runs it for others must offer its source; unmodified use asks little. How the licence applies to themes must be stated before outside contributions. Hard to change after outside contributions. Not legal advice |
+| 6 | Banking order | Statement import first; bank link first | **Import first.** Each lodge will link its own account through a provider it signs up to itself, with no Akrogon.org involvement. Import works for every bank now; the link waits until a provider that accepts small lodges is confirmed |
+| 7 | Officer session length | 12 hours in total and 1 hour idle; longer | **12 hours and 1 hour, adjustable only to be stricter.** Safer for mailboxes and finance, but a Secretary will enter a code most times they sit down. Passkeys would make this painless |
+
+Decisions 1 to 4 shape Phases 0 to 3 and should be settled before coding. Decision 7 is needed in Phase 2. Decision 5 is needed before the first public release or outside contribution.
+
+## Phase 0 — Pilot
+
+Guide and results: [pilot/README.md](pilot/README.md). A skeleton app and launcher only: one page, one database write, one migration, one Server Action, one cron tick, one email. Run it on a LiteSpeed host and an Apache/Passenger host and complete the [pilot list](deployment-strategy.md#cpanel-pilot-gate-before-phase-1).
+
+**Exit:** a written result per host and a go, limit or stop decision.
+
+## Phase 1 — Foundation
+
+Repository, lint and boundary rules, CI on all five database versions; configuration and keys; MikroORM with both migration sets and the migration lock; release build with the native-file check; Docker Compose package for the free route; setup wizard; lodge settings and domain handling; jobs and tick; backup, restore and the update screen; first Administrator, using the minimum of sign-in.
+
+Repository files: README, licence (decision 5), development setup, contribution guide with DCO, code of conduct, security policy, release process, installation and upgrade guides. Architecture decision records start once the decisions above are approved.
+
+### Wizard steps by phase
+
+The wizard grows with the product, and every step can be revisited in Settings.
+
+| Phase | Steps |
+|---|---|
+| 1 | System checks, database, Administrator, lodge name and number, jurisdiction, domain, currency, financial year, timezone, date format, language, system email, file storage, cron |
+| 2 | Offices and first assignments |
+| 3 | Branding and theme |
+| 4 | Data import |
+| 5 | Role mailboxes |
+| 7 | Automation settings |
+
+## Phase 2 — Authentication and offices
+
+Codes, sessions, limits, invitations; offices, permissions, assignments, deputies, seats; transfers with policies, approvals and grouped Installation; office tasks and workspace; audit history; in-app notices. **Recommended straight after: passkeys.**
+
+### First working milestone (end of Phase 2)
+
+On a real cPanel host, a lodge can install Akrogon, complete setup, create its Administrator, set its identity and domain, create an office, assign and invite an officer, have them verify and sign in without a password, reach the right workspace, transfer the office, and confirm that the former holder has lost access while the records remain. **Nothing in Phase 3 starts before this passes on the host.**
+
+## Phase 3 — Website and themes
+
+Page-builder accessibility test first. Then pages, blocks, menus, media, news, events, forms, drafts and versions; and themes in the order given in [theme-strategy.md](theme-strategy.md#order-of-work-in-phase-3).
+
+## Phase 4 — Membership and meetings
+
+Members, contacts, candidates, imports and exports; self-service; meeting plan, summons, replies, dining, attendance, minutes, table plan; group email and sent log; basic PDF.
+
+## Phase 5 — Mailboxes
+
+IMAP speed prototype on a real host first. Then configuration, connection test, reading, sending, templates, handover and device instructions.
+
+## Phase 6 — Documents and finance
+
+Ledger design reviewed with a Treasurer first. Then documents, dues, cash book, allocation, expenses, bills, reports, year end; clearance certificates with the UGLE preset reviewed.
+
+**Officer modules** (Almoner, Charity, Ceremonies, ballots, assets) follow, each with its own specification and an on/off switch.
+
+## Phase 7 — Automation
+
+Builder, triggers, conditions, actions, approvals, preview, run history, reminders and scheduled forms. Earlier phases publish the events it listens to, in the same transaction as the change.
+
+## Phase 8 — Banking and integrations
+
+Statement import and matching; provider enquiries; the optional bank link, set up by each lodge with its own provider account; Microsoft 365 mailboxes; S3-compatible storage. Statement import does not depend on Phase 7 and can move earlier if Treasurers need it.
+
+## Phase 9 — Production readiness
+
+Threat-model review, external security review, performance on a 1 GB account, restore drill, upgrade drill with non-technical volunteers, accessibility audit, documentation, release process.
+
+**Before a real lodge uses any phase with real data**, the security, backup and restore checks for that phase must pass. Phase 9 is not permission to skip them earlier.
+
+## Changes from the original brief
+
+| Change | Reason |
+|---|---|
+| A free route on the lodge's own computer is supported from Phase 1 | Lodges without a hosting budget must be able to use Akrogon |
+| Phase 0 added | cPanel behaviour is the largest unknown |
+| Backup, restore and upgrade start in Phase 1 | Migrations on MariaDB and MySQL depend on them |
+| Minimum sign-in moves to Phase 1 | The wizard creates the Administrator |
+| Statement import comes before the bank link | No provider confirmed yet that accepts small lodges directly |
+| Clearance test reworded | UGLE Rule 175 does not allow arrears to block a certificate |
+| Themes use editable templates instead of React, and WordPress support is an importer | Prebuilt releases cannot compile components, and Node cannot run PHP |
+| Public pages are sandboxed in the browser | The owner chose one address for everything, so theme scripts must be kept away from signed-in sessions another way |
+| Meeting plan, dining, contacts, Past Masters board, supplier bills and scheduled forms added | Found in [The Working Tools](feature-comparison.md) |

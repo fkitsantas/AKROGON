@@ -1,0 +1,77 @@
+# Akrogon
+
+Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the project website: it sells nothing and never connects to a lodge's installation, data or bank account. Each lodge links its own services with its own credentials.
+
+**Current phase: 0, the cPanel pilot** (`docs/pilot/README.md`). The code in `src/` is a hosting test, not product features. Do not start Phase 1 until real hosts have been tried.
+
+## Read first
+
+| Topic | File |
+|---|---|
+| What and for whom | `docs/product-requirements.md` |
+| Design and module rules | `docs/architecture.md` |
+| Order of work, open decisions | `docs/development-roadmap.md` |
+| Definition of done | `docs/acceptance-criteria.md` |
+| Models and migrations | `docs/database-strategy.md` |
+| Hosting, releases, upgrades | `docs/deployment-strategy.md` |
+| Public website themes | `docs/theme-strategy.md` |
+| Threats, keys, privacy | `docs/security-model.md` |
+| Sign-in and permissions | `docs/authentication-and-permissions.md` |
+| Offices and transfers | `docs/office-and-handover-model.md` |
+| Mailboxes | `docs/mailbox-architecture.md` |
+| Risks | `docs/technical-risks.md` |
+| The Working Tools research | `docs/feature-comparison.md` |
+
+Each fact has one home. Update it there and link to it; do not copy it.
+
+## Stack
+
+Next.js 16 standalone, React 19, TypeScript, MikroORM 7, MariaDB 10.11+ / MySQL 8.4 first, PostgreSQL alternative. Node 24, minimum 22.17.
+
+## Commands
+
+```
+npm ci --ignore-scripts
+npm run typecheck
+npm run release                     # builds dist/akrogon-<version>.zip and checks it
+npm test                            # needs a release; database tests also need TEST_DATABASES (see tests/database.test.mjs)
+npm run migration:create -- name    # both database families, then add to src/migrations/index.ts
+PILOT_SECRET=... npm run pilot:check -- https://host
+```
+
+## Rules
+
+**Hosting**
+- Design for cPanel, the strictest target: no root, Docker, Redis, permanent worker or build step on the host. The release is a prebuilt zip.
+- No native binaries in the release.
+- Nothing important in memory; no schedulers or migrations at startup. Work goes in the `jobs` table.
+
+**Database**
+- Code-first: change the entity, generate both migration sets, read the SQL, commit entity, migrations and snapshots together.
+- Migrations are applied by the app's setup and update screens, under Akrogon's lock, after a backup.
+- MariaDB and MySQL do not undo a failed migration. Never assume one can be re-run.
+- UUIDs from the app, UTC times, money as `bigint` minor units. Raw SQL only in `src/platform/db`.
+
+**Security**
+- Every service function checks permission itself. Hiding a button or checking in the proxy is not authorisation.
+- Permissions come only from active office assignments and membership, never from a verified email.
+- Change and audit entry in one transaction.
+- Never call `redirect()` in a Server Action (it can leak the session cookie on shared hosts). Never close over secrets in one.
+- Never log or return codes, tokens, credentials or message content.
+- Public website code must not import private modules. The public site and members' area share one address (owner's decision): themed pages are always sent sandboxed without `allow-same-origin`, and theme code never loads in the members' area.
+- Next loads modules twice per process (pages and actions, then route handlers). Do not rely on module-level singletons, and never share the ORM through `globalThis`.
+- Records belong to offices; actions keep the person who did them.
+
+**Working**
+- Work in small increments with tests alongside. Run type check, lint, tests and build, and report real results.
+- No mock standing in for a required feature.
+- Use the status words in `docs/acceptance-criteria.md`. Planned is not implemented.
+- Commit only when asked. Record roadmap changes in `docs/development-roadmap.md`.
+
+## Known limitations
+
+- Untested on any real cPanel host. Passenger and OpenLiteSpeed passed in local containers.
+- Apache with Passenger buffers responses, so do not depend on streaming.
+- The database evidence is a local spike, kept in `docs/research/database-spike`.
+- No bank-feed provider that accepts small UK lodges directly was confirmed.
+- The UGLE clearance preset needs checking by someone with current knowledge.

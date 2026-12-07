@@ -1,0 +1,64 @@
+# Security model
+
+**Status: planned.** A full threat-model review happens again before any production release.
+
+## What is protected
+
+In order of harm if exposed: mailbox contents and credentials; welfare and candidate information; membership itself; financial records; documents; the ability to act as an officer.
+
+**Treat Masonic membership as if it were special category data.** Whether it legally is remains unsettled. In *UGLE v Commissioner of Police of the Metropolis* [[2026] EWHC 330 (Admin)](https://caselaw.nationalarchives.gov.uk/ewhc/admin/2026/330) the judge was prepared to assume so without deciding it. Akrogon makes no legal claim; it applies the stricter design.
+
+## Threats and controls
+
+| Threat | Control |
+|---|---|
+| Stranger claims a new installation | Setup code readable only in the hosting account; setup routes close permanently afterwards |
+| Guessing or racing a login code | Keyed hash, 5 attempts, 10 minutes, consumed by one conditional update, limits in the database |
+| Former officer keeps access | Permissions read from active assignments on every request; sessions revoked on transfer |
+| Former officer still knows the mailbox password | Handover cannot be marked complete until it is changed or the risk is accepted by name |
+| Missing check on one endpoint | Checks live in services; a test calls every service and route without permission and expects refusal |
+| Private data reaches the public site | Import boundary, separate published copies, end-to-end test |
+| Another customer on the shared server | Files outside `public_html`, modes 0600/0700, and the launcher control for the [redirect leak](deployment-strategy.md#the-launcher-is-a-security-control) |
+| Stolen database dump | Mailbox credentials encrypted with a key held elsewhere; codes and session tokens stored only as hashes |
+| Compromised hosting account | **Not defended.** The attacker has the app, database and keys. Documented plainly |
+| Malicious email content | Sanitised, shown in a sandboxed frame without scripts, remote images blocked |
+| Malicious upload | Type allowlist, content check, size limits, random names, served as downloads with `nosniff`; SVG and HTML refused |
+| Mail settings used to probe the network (SSRF) | Port allowlist, TLS required, private addresses refused unless the server configuration allows the host, connection made to the checked address |
+| Forged host header | Hostname allowlist; links built from the configured URL |
+| Theme script acting as a signed-in officer | Public pages run in a browser sandbox without same-origin access; theme code never loads in the members' area; changes from a `null` origin are refused ([theme-strategy.md](theme-strategy.md#security)) |
+| CSRF | SameSite cookies, Origin checks, no changes on GET |
+| XSS | React escaping, sanitised rich text, a strict content security policy |
+| SQL injection | Parameterised ORM queries; raw SQL confined and reviewed |
+| Spreadsheet formula injection | Formula characters escaped in exports |
+| Tampered release | Signed releases, checked before an upgrade |
+| Vulnerable dependency | Few dependencies, lockfile, automated alerts, published advisories |
+
+## Keys
+
+- Separate random keys for login codes and for stored credentials, created at setup in `shared/` (mode 0600).
+- Credentials use AES-256-GCM with a fresh 12-byte nonce, a 16-byte tag, a key id, and additional data binding the ciphertext to its table, row and column, so it cannot be moved to another record.
+- **Rotation:** add a new key, re-encrypt in resumable batches, then retire the old one.
+- **Loss:** saved mailbox passwords are re-entered; nothing else is lost. Setup asks the Administrator to store a copy of the key away from the server.
+- A full cPanel backup contains both database and key, so it must be protected like the live site.
+
+## Audit history
+
+Append-only through the application: who, acting in which office, what, which record, when, and the result. It records names as they were at the time. It never contains codes, passwords, message bodies or welfare detail. Someone with direct database access could alter it, and the documentation says so.
+
+## Logging
+
+Structured logs with a request id. Codes, tokens, credentials, message content and form bodies are never logged. Errors shown to users carry a reference, not internals.
+
+## Privacy
+
+- **Minimise:** optional fields are off until a lodge turns them on. Welfare, candidate and emergency-contact data have their own permissions and are excluded from general search, exports and reports.
+- **Member rights:** export of a member's own data; deletion or anonymisation that keeps financial and minute records lawful and consistent.
+- **Retention:** configurable by record type, with a review list before anything is removed.
+- **Public site:** no member lists by default; publishing a person's name is deliberate.
+- **Email:** recipients never see each other's addresses. Lodge business is kept separate from appeals, newsletters and social mail, which need recorded consent and an unsubscribe link.
+- **Documentation:** a privacy notice template and a risk-assessment template, both marked as starting points and not legal advice. Each lodge should check its own ICO registration.
+- **No telemetry.** An update check, if added, is optional and sends no lodge data.
+
+## Open legal questions
+
+Special category status; which UK GDPR conditions suit a lodge; whether an email counts as direct marketing. These need qualified advice and are tracked in [technical-risks.md](technical-risks.md).

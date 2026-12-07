@@ -1,0 +1,90 @@
+# Acceptance criteria
+
+**No phase has been completed yet.** Phase 0 is in progress; see [pilot/README.md](pilot/README.md). A feature is complete only when its behaviour, security, persistence, tests and documentation are done.
+
+**Status words:** *Planned*, *Partially implemented*, *Implemented* (code exists), *Tested* (automated tests pass on the supported databases), *Blocked*, *Unsupported*.
+
+**DB** means it runs on every supported database. **Host** means it is checked on a real cPanel account.
+
+## Critical scenarios
+
+| # | Scenario | Phase | How |
+|---|---|---|---|
+| C1 | A signed-out or unauthorised user cannot reach any members' page, action or file | 2 | Every route and service called without permission |
+| C2 | Verifying an email gives no lodge access | 2 | End to end |
+| C3 | A former officer loses access on their next request after a transfer, including in open tabs | 2 | End to end, DB |
+| C4 | Office records are unchanged after a transfer | 2 | DB |
+| C5 | Past actions still show the original person and office | 2 | DB |
+| C6 | Nobody can open a mailbox of an office they do not hold, including the Administrator who configured it | 5 | Service and end to end |
+| C7 | Mailbox credentials never appear in any response, page, log or error | 5 | A marker password searched for in all output |
+| C8 | An uncertain payment match is never allocated without a person | 8 | Service |
+| C9 | A certificate cannot be issued while a condition set to *block* is unmet. Under the UGLE preset, arrears are stated and do not prevent issue | 6 | Service and PDF text |
+| C10 | Private documents cannot be fetched without permission, even with the exact address | 6 | End to end |
+| C11 | Every transfer step is in the audit history | 2 | DB |
+| C12 | Migrations work from empty and from the previous release with data | 1 | DB, in CI |
+| C13 | The wizard completes on a supported cPanel host | 1 | Host |
+| C14 | A backup restores into an empty installation with matching records and files | 1 | DB and Host |
+| C15 | Overlapping ticks run a scheduled action once | 1 and 7 | DB, two runners |
+| C16 | No public page, block, feed or form can return a private record | 3 | Import rule and end to end with marked private data |
+
+## Phase 0
+
+- Each item in the pilot list has a recorded result on both hosts.
+- A Server Action redirect does not send a cookie to a local port on either host.
+
+## Phase 1
+
+- The release zip has no native files and no secrets, and runs from a moved folder.
+- Setup cannot start without the setup code, or run twice.
+- Each failed system check names the problem and the fix.
+- Two simultaneous migration runs: one works, the other waits or stops cleanly.
+- A migration made to fail on MariaDB leaves the site in maintenance mode, and the guided restore recovers it.
+- A change to models without a migration fails CI.
+- A request with an unknown host is refused and never appears in a link.
+- The Docker package installs on a clean computer from the guide alone, on x86-64 and Arm, and is reachable on the lodge's domain through the tunnel with no open router ports.
+- A backup from cPanel restores into the Docker package, and the reverse.
+- A job whose runner died is picked up after its lease ends.
+
+## Phase 2 and the first milestone
+
+Performed by a person on a real cPanel host, and also automated:
+
+1. Install Akrogon.
+2. Complete the wizard.
+3. Create the Administrator.
+4. Set lodge identity and domain.
+5. Create an office.
+6. Assign an officer.
+7. Invite them.
+8. They verify their email.
+9. They sign in without a password.
+10. They see the right workspace and nothing else.
+11. Transfer the office to another user.
+12. The former holder is refused.
+13. The office's tasks and history are intact.
+
+Also:
+
+- Codes: expired, reused, replaced, wrong browser and sixth attempt all fail; 20 parallel guesses never exceed five attempts (DB).
+- Known and unknown addresses get the same response.
+- Two transfers of one office at once: exactly one completes (DB).
+- A failure injected at each step of completion leaves the original holder in place (DB).
+- The last Administrator cannot be removed.
+- A grouped Installation completes fully or not at all.
+
+## Phases 3 to 8
+
+Detailed when each phase starts. Already fixed:
+
+- **3:** every page type renders in all ten themes; switching themes changes no content; a page can be built using only a keyboard; a hostile theme script, with an officer signed in on the same address, cannot read or change anything in the members' area in Chrome, Safari or Firefox; a broken template falls back to a working page and can be restored in one click; a template cannot reach unpublished data; automated accessibility checks pass.
+- **4:** a published summons does not change when its meeting does; importing the same file twice creates no duplicates; members see only what their permissions allow.
+- **5:** a hostile test email runs no script and loads nothing remote; a killed send is marked uncertain and not repeated; after handover the new holder sees earlier correspondence.
+- **6:** posted entries cannot be changed through any service; allocations never exceed a payment; balances equal the sum of entries.
+- **7:** a preview sends nothing; an automation cannot do what its owning office could not; disabling one stops queued runs.
+- **8:** importing a statement twice adds nothing; every suggested match shows its reasons.
+
+## Phase 9
+
+- Threat-model and external reviews done, with no open high-severity findings.
+- A non-technical volunteer installs, upgrades and restores using only the documentation.
+- Works within a 1 GB cPanel account with realistic data.

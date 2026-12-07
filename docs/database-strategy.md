@@ -1,0 +1,89 @@
+# Database strategy
+
+**Status: partially implemented.** Entities, generated migrations and the migration lock exist in the Phase 0 pilot. The wider evidence is from a throwaway spike.
+
+## Requirement
+
+The project owner wants an Entity Framework style workflow: models in code, migrations generated from them, everything applied by the app. MariaDB/MySQL comes first and PostgreSQL is the alternative. One prebuilt release must serve both, chosen at install time.
+
+## Decision: MikroORM 7
+
+| Option | Models generate migrations | One model set for both databases | Native binary | Verdict |
+|---|---|---|---|---|
+| **MikroORM 7.2.13** (MIT) | Yes | Yes, tested | No | **Chosen** |
+| Kysely 0.29.9 (MIT) | No, hand-written | Yes, tested | No | First pick until the Entity Framework requirement. MikroORM uses it internally |
+| Prisma 7.10 (Apache-2.0) | Yes | No, one provider per schema | 24 MB migration engine | Rejected |
+| Drizzle 0.45 (Apache-2.0) | Yes | No, separate tables per database | No | Rejected |
+| TypeORM 1.1 (MIT) | Yes | Not researched | No | Not pursued once MikroORM passed |
+
+Sources: [Prisma data sources](https://docs.prisma.io/docs/orm/prisma-schema/overview/data-sources), [Drizzle schemas](https://orm.drizzle.team/docs/sql-schema-declaration), [MikroORM migrations](https://mikro-orm.io/docs/migrations), [defineEntity](https://mikro-orm.io/docs/define-entity).
+
+### How it maps to Entity Framework
+
+| Entity Framework | Akrogon |
+|---|---|
+| Entity classes and Fluent API | `defineEntity` with a class; no decorators or reflection |
+| `DbContext`, change tracking, `SaveChanges` | `EntityManager`, unit of work, `flush()`; one fork per request |
+| `Add-Migration Name` | `migrator.create()`, wrapped in a project command |
+| Model snapshot | Snapshot JSON committed with the migrations |
+| `Update-Database` | Setup wizard and update screen, using `migrator.up()` |
+| One migration set per provider | The same: one for MySQL/MariaDB, one for PostgreSQL |
+
+## Compatibility matrix (spike evidence)
+
+7 December 2026, Node 26, Docker on Apple silicon, MikroORM 7.2.13. Each server ran 14 checks on five fresh databases: 350 passes, no failures. Scripts and output are in [research/database-spike](research/database-spike/).
+
+| Check | MariaDB 10.11.20 | MariaDB 11.4.13 | MariaDB 11.8.10 | MySQL 8.4.11 | PostgreSQL 17.11 |
+|---|---|---|---|---|---|
+| Generated first migration applies | Pass | Pass | Pass | Pass | Pass |
+| Generated change applies, data kept | Pass | Pass | Pass | Pass | Pass |
+| Models match the database afterwards | Pass | Pass | Pass | Pass | Pass |
+| Two transfers at once, one succeeds | Pass | Pass | Pass | Pass | Pass |
+| Second active holder rejected | Pass | Pass | Pass | Pass | Pass |
+| Two runners, 50 jobs, none claimed twice | Pass | Pass | Pass | Pass | Pass |
+| Dates, bigint, boolean, JSON, email uniqueness | Pass | Pass | Pass | Pass | Pass |
+| Failed migration leaves nothing behind | **No** | **No** | **No** | **No** | Yes |
+
+One Next.js standalone build, with native files excluded, also ran its bundled migrations on MariaDB 11.4, MySQL 8.4 and PostgreSQL 17. A strict type check of an equivalent model (`typecheck.ts` in the spike folder) accepted the entities and rejected a wrong property type and an unknown filter field.
+
+**Not tested:** Supabase or any pooler, a shared host, Node 22 and 24, column renames, deadlock retry, large tables, and recovery of crashed jobs. PostgreSQL is not called supported until the real migrations and critical workflows pass in CI.
+
+## Migration workflow
+
+**Developer**
+
+1. Change the entity.
+2. Generate. Both sets are produced from the same models, the MySQL/MariaDB set always with the `mysql` driver. After the first migration this compares against the snapshot and needs no database.
+3. **Read the generated SQL.** A rename may come out as drop and add, which destroys data. This is a review rule, as it is in Entity Framework.
+4. Commit the entity, both migrations and both snapshots together.
+
+**CI** applies every migration to every supported server, upgrades a populated database from the previous release, fails if models and database differ, and fails if models changed without a migration.
+
+**Lodge:** migrations are statically imported into the release (`migrationsList`) and run by the wizard or the update screen. They never run at startup, and nobody uses phpMyAdmin.
+
+### Migration lock
+
+MikroORM's migrator takes no lock. Akrogon takes its own on a separate connection: `GET_LOCK` on MySQL/MariaDB and an advisory lock on PostgreSQL (`migrate()` in `src/platform/db.ts`). The lock name includes the database, because other lodges may share a MySQL server. `tests/database.test.mjs` holds the lock from outside and runs two updates at once; it passed on MariaDB 11.4, MySQL 8.4 and PostgreSQL 17.
+
+### Failed migrations
+
+MariaDB and MySQL commit each schema statement as it runs, so a failed migration can be left half-applied, and generated migrations usually contain several statements. They are **not** assumed safe to re-run.
+
+1. Every upgrade takes a verified backup first.
+2. Migrations are kept small, and data changes are separate from schema changes.
+3. A failure keeps the site in maintenance mode, names the failed migration and offers a guided restore.
+4. Destructive changes wait one release: add, move the data, remove later.
+
+## Portability rules
+
+1. Ids are UUIDs generated in the app.
+2. Money is an integer in minor units, stored as `bigint` and handled as `BigInt`.
+3. Times are stored in UTC with milliseconds. The lodge timezone applies only to display and scheduling.
+4. Emails are trimmed, normalised and lower-cased before storage. MySQL/MariaDB tables use `utf8mb4` with `utf8mb4_bin`, not the host's default collation.
+5. "Only one active" rules use a unique key over a nullable marker, because MySQL and MariaDB lack partial indexes.
+6. Check constraints state `is not null` explicitly, because an unknown result passes.
+7. Jobs are claimed with a conditional update, and the runner that changes one row owns the job.
+8. Transactions use `READ COMMITTED` and lock the parent row first. The installer checks the binary log format on MySQL-family servers, since this level needs row or mixed logging.
+9. Where order matters, flush between steps. Do not rely on the unit of work to order an update before an insert.
+10. Raw SQL lives only in `src/platform/db` and has a test on every supported server.
+11. Each process uses at most 6 connections, because shared hosts cap them. Next loads the data layer twice (pages and actions, then route handlers), and each copy has its own ORM and a pool of 3. Never share an ORM or entity instances between them.

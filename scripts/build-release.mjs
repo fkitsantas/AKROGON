@@ -1,0 +1,40 @@
+// npm run release: builds dist/akrogon-<version>.zip, ready to extract on the host.
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+
+const root = path.resolve(import.meta.dirname, '..')
+const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+const dist = path.join(root, 'dist')
+const home = path.join(dist, 'akrogon')
+const release = path.join(home, 'releases', version)
+
+rmSync(path.join(root, '.next'), { recursive: true, force: true })
+rmSync(dist, { recursive: true, force: true })
+execFileSync('npx', ['next', 'build'], { cwd: root, stdio: 'inherit' })
+
+mkdirSync(path.join(home, 'shared'), { recursive: true })
+for (const folder of ['tmp', 'log']) mkdirSync(path.join(home, folder))
+cpSync(path.join(root, '.next/standalone'), release, { recursive: true, verbatimSymlinks: true })
+cpSync(path.join(root, '.next/static'), path.join(release, '.next/static'), { recursive: true })
+if (existsSync(path.join(root, 'public'))) cpSync(path.join(root, 'public'), path.join(release, 'public'), { recursive: true })
+cpSync(path.join(root, 'launcher/app.js'), path.join(home, 'app.js'))
+cpSync(path.join(root, 'launcher/config.example.json'), path.join(home, 'shared/config.example.json'))
+// LiteSpeed opens log/stderr.log, and without the folder the app stops at start with no message.
+// The .keep files are there because empty folders do not survive every unzip tool.
+for (const folder of ['tmp', 'log']) writeFileSync(path.join(home, folder, '.keep'), '')
+
+const files = readdirSync(home, { recursive: true, withFileTypes: true })
+const native = files.filter((f) => /\.(node|dylib|dll|so(\.\d+)*)$/.test(f.name) && !f.isDirectory())
+if (native.length) throw new Error('Native files in the release: ' + native.map((f) => f.name).join(', '))
+const secrets = files.filter((f) => /^\.env/.test(f.name) || f.name === 'config.json' && f.parentPath.endsWith('shared'))
+if (secrets.length) throw new Error('Configuration files in the release: ' + secrets.map((f) => f.name).join(', '))
+const links = files.filter((f) => f.isSymbolicLink())
+if (links.length) throw new Error('Symbolic links in the release: ' + links.map((f) => f.name).join(', '))
+
+const zip = path.join(dist, `akrogon-${version}.zip`)
+execFileSync('zip', ['-qr', zip, 'akrogon'], { cwd: dist })
+const sha256 = createHash('sha256').update(readFileSync(zip)).digest('hex')
+writeFileSync(zip + '.sha256', `${sha256}  ${path.basename(zip)}\n`)
+console.log(`${path.relative(root, zip)}: ${files.length} files, sha256 ${sha256}`)
