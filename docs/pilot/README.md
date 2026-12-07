@@ -6,22 +6,22 @@
 
 ## Results so far (7 December 2026, local containers)
 
-Node 24.21 on Debian (Arm), MariaDB 11.4, 1 GB memory limit, the final 4.9 MB release zip (no native files, no symbolic links).
+Version 0.0.6, Node 24.21 on Debian (Arm), MariaDB 11.4, 1 GB memory limit, the published zip.
 
 | Check | Apache 2.4.71 + Passenger 6.0.17 | OpenLiteSpeed 1.9.5 |
 |---|---|---|
 | Starts, refuses strangers, migrates, writes, tick | Pass | Pass |
 | `tmp/restart.txt` starts a new process | Pass | Pass |
 | Session cookie stays in the process on a redirect | Pass | Pass |
-| Memory and threads | 113 MB, 11 | 114 MB, 11 |
+| Memory and threads | 124 MB, 11 | 113 MB, 11 |
 | Stops when idle, then wakes | 0.3 s | 0.2 s |
 | Streaming | **Buffered** until complete | Works |
-| `after()` work across a restart | Survived | Survived |
-| Processes seen at once | 1 | **2** |
+| `after()` work across a restart | **Lost** (survived in an earlier run) | **Lost** (survived in an earlier run) |
+| Processes seen at once | 1 | **Up to 8**, briefly, when busy or restarting |
 
-Both runs predate version 0.0.2, which added the stricter secrets, private folder and session expiry. They have not been repeated since.
+Never rely on `after()` for work that must happen: use the `jobs` table.
 
-`npm test` passes 8 of 8 on Node 26, 24 and 22, with MariaDB 11.4, MySQL 8.4 and PostgreSQL 17, including two simultaneous updates and the cookie leak with and without the launcher.
+The automatic tests run on GitHub for every change (`.github/workflows/ci.yml`).
 
 A container is not a cPanel account: no CloudLinux limits, no cPanel interface, no HTTPS, and Arm instead of x86-64. Shared hosts usually run LiteSpeed's commercial server, not OpenLiteSpeed. The setups are in [containers/](containers/); each needs the release zip and a `config.json` beside its `Dockerfile`.
 

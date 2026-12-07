@@ -12,7 +12,7 @@ Installed copies of Akrogon update themselves from [GitHub Releases](https://git
 2. It checks the signature, and that the version is newer, suits the installed Node.js and fits on the disk.
 3. It downloads the zip, compares its hash with the signed one and unpacks it into `releases/`. The running version is not touched.
 4. It changes `current.txt` and asks the host to restart the app.
-5. The new version is accepted once it answers any request. **The launcher puts the previous version back** if it crashes while starting, has three starts without a good answer, or keeps failing its health check.
+5. The new version is accepted once it answers any request. **The launcher puts the previous version back** if it crashes while starting, gives no good answer within 45 seconds, keeps failing its health check, or is stopped by the host again and again. The launcher asks for the first answer itself, so a site without visitors is not treated as broken.
 
 The configuration in `shared/` is never changed. The previous release is kept.
 
@@ -35,7 +35,7 @@ In `shared/config.json`, all optional:
 
 - **Akrogon has no backup yet (Phase 1).** A version that changes the database is installed only after a person confirms that they have made one. Going back to the previous release does not undo database changes.
 - Database changes are still applied with the button on the pilot page.
-- The launcher, `app.js`, is not replaced by an update.
+- An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later. Versions up to 0.0.6 do not do this: there, replace `app.js` by hand or with a deployment.
 - The Docker route needs its own method (Phase 1).
 - Someone controlling GitHub or the network could hide new versions from a site, but not install anything.
 - If the signing key is lost, installed copies cannot be updated and lodges must install a release by hand. If it is stolen, the same applies after a new key is made. Keep an offline backup of it.
