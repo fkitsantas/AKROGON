@@ -53,11 +53,9 @@ export DEPLOY_STATE="$(mktemp "${TMPDIR:-/tmp}/akrogon-deploy-state.XXXXXX")" DE
 command -v lftp >/dev/null 2>&1 || fail "Needs lftp (brew install lftp)."
 run_deploy() { FTP_SERVER="$FTP_SERVER" FTP_USERNAME="$FTP_USERNAME" FTP_PASSWORD="$FTP_PASSWORD" bash scripts/deploy/deploy.sh "$@"; }
 
-# Were the site folder inside the web root, anyone could download shared/config.json. The startup file shows it.
-case "$(curl -fsSL --max-time 20 "$WEB_URL/web/current/app.cjs" 2>/dev/null || true)" in *"require("*) fail "$WEB_URL serves the site folder itself: move it out of public_html first." ;; esac
-
 if [ -n "$CONFIG" ]; then
   node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$CONFIG" 2>/dev/null || fail "$CONFIG is not valid JSON."
+  run_deploy check-private "$WEB_URL"
   run_deploy config "$CONFIG"
   echo "Configuration uploaded to $WEB_URL and the app restarted."
   exit 0
@@ -89,6 +87,7 @@ recover() {
   exit 1
 }
 trap 'recover 0' ERR INT TERM
+run_deploy check-private "$WEB_URL"
 # Browser tabs opened before this deploy still ask for the previous builds' chunks, stylesheets and
 # fonts, which the slot swap would remove. Their files ride along in the upload (keep-static.mjs).
 # A fresh cache is seeded once from what is live now.

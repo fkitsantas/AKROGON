@@ -5,6 +5,8 @@
 #                         that differ from what the slot holds are uploaded (see deploy_web)
 #   deploy.sh fetch-static <dir>
 #                         download the live release's _next/static (seeds the kept-static cache once)
+#   deploy.sh check-private <url>
+#                         refuse if the site folder can be downloaded from the website
 #   deploy.sh config <file>
 #                         upload the app's configuration to shared/config.json, outside the slots, and restart
 #   deploy.sh recover    after any failure: repair a half-finished swap, or (SMOKE_FAILED=1)
@@ -26,30 +28,37 @@ trap 'rm -rf "$WORK"' EXIT
 # themselves (AIA); lftp/GnuTLS don't. So fetch the intermediate named in the certificate's
 # "CA Issuers" field and add it to the system roots. Verification stays on: the chain must still
 # end at a trusted root, so a bogus intermediate is rejected.
+# trusted_issuers <roots.pem> <chain.pem> <issuer.pem>...: prints the CA certificates that themselves chain to a root.
+# Issuers arrive over plain HTTP, so someone on the network can slip in their own among genuine ones.
+trusted_issuers() {
+  local roots="$1" chain="$2" issuer
+  shift 2
+  for issuer in "$@"; do
+    if [ -f "$issuer" ] && openssl x509 -in "$issuer" -noout -text 2>/dev/null | grep -q 'CA:TRUE' &&
+      openssl verify -CAfile "$roots" -untrusted "$chain" "$issuer" >/dev/null 2>&1; then cat "$issuer"; fi
+  done
+}
 ca_bundle() {
-  local system cert aia _
+  local system cert aia n
   for system in /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem; do [ -f "$system" ] && break; done
-  # Fetched intermediates stay untrusted (chain.pem) until the server's certificate is proven to
-  # chain through them to a system root; only then are they handed to lftp.
+  # Fetched intermediates stay untrusted (chain.pem). Only those that are each proven to chain to a
+  # system root are handed to lftp.
   cp "$system" "$WORK/roots.pem"
   : > "$WORK/chain.pem"
   cert="$(echo | openssl s_client -connect "$FTP_SERVER:21" -starttls ftp 2>/dev/null | openssl x509 2>/dev/null || true)"
   # Follow "CA Issuers" links up the chain (intermediate, then any cross-signed root) until a
   # certificate the system already trusts is reached.
   printf '%s\n' "$cert" > "$WORK/leaf.pem"
-  for _ in 1 2 3 4; do
+  for n in 1 2 3 4; do
     printf '%s\n' "$cert" > "$WORK/current.pem"
     if openssl verify -CAfile "$WORK/roots.pem" -untrusted "$WORK/chain.pem" "$WORK/current.pem" >/dev/null 2>&1; then break; fi
     aia="$(openssl x509 -in "$WORK/current.pem" -noout -ext authorityInfoAccess 2>/dev/null | sed -n 's/.*CA Issuers - URI:\(.*\)/\1/p' | head -1)"
     if [ -z "$aia" ] || ! curl -fsS --proto '=http,https' --max-filesize 100000 --max-time 20 "$aia" -o "$WORK/issuer.cer"; then break; fi
     cert="$(openssl x509 -inform DER -in "$WORK/issuer.cer" 2>/dev/null || openssl x509 -in "$WORK/issuer.cer")"
-    printf '%s\n' "$cert" >> "$WORK/chain.pem"
+    printf '%s\n' "$cert" > "$WORK/issuer-$n.pem"
+    cat "$WORK/issuer-$n.pem" >> "$WORK/chain.pem"
   done
-  if openssl verify -CAfile "$WORK/roots.pem" -untrusted "$WORK/chain.pem" "$WORK/leaf.pem" >/dev/null 2>&1; then
-    cat "$WORK/roots.pem" "$WORK/chain.pem" > "$WORK/ca.pem"
-  else
-    cp "$WORK/roots.pem" "$WORK/ca.pem"
-  fi
+  { cat "$WORK/roots.pem"; trusted_issuers "$WORK/roots.pem" "$WORK/chain.pem" "$WORK"/issuer-[1-4].pem; } > "$WORK/ca.pem"
   echo "$WORK/ca.pem"
 }
 
@@ -170,6 +179,20 @@ fetch_static() {
   if exists "$live"; then ftp "mirror --parallel=8 --no-perms $live $dir"; else echo "fetch-static: nothing live yet" >&2; fi
 }
 
+# Were the site folder inside the web root, anyone could download shared/config.json. A harmless file with a random
+# name shows whether it is. No definite answer from the site counts as a failure.
+check_private() {
+  local url="$1" name value body code
+  name="check-$(openssl rand -hex 12).txt" value="$(openssl rand -hex 24)"
+  echo "$value" > "$WORK/$name"
+  ftp "put $WORK/$name -o $name"
+  code="$(curl -sSL --max-time 30 -o "$WORK/answer" -w '%{http_code}' "$url/$name" || true)"
+  body="$(cat "$WORK/answer" 2>/dev/null || true)"
+  ftp "rm -f $name"
+  case "$body" in *"$value"*) echo "deploy: $url serves the site folder itself; move it out of the web root" >&2; return 1 ;; esac
+  case "$code" in [2-4][0-9][0-9]) ;; *) echo "deploy: no definite answer from $url (status ${code:-none}), so nothing was uploaded" >&2; return 1 ;; esac
+}
+
 # The folder is made private before the file arrives, so its secrets are never readable by other accounts.
 # The rename comes last, so a dropped connection cannot leave half a file in use.
 deploy_config() {
@@ -211,7 +234,8 @@ recover() {
 case "${1:-}" in
   web) deploy_web "${2:?dir}" ;;
   fetch-static) fetch_static "${2:?dir}" ;;
+  check-private) check_private "${2:?url}" ;;
   config) deploy_config "${2:?file}" ;;
   recover) recover ;;
-  *) echo "usage: deploy.sh web <dir> | fetch-static <dir> | config <file> | recover" >&2; exit 2 ;;
+  *) echo "usage: deploy.sh web <dir> | fetch-static <dir> | check-private <url> | config <file> | recover" >&2; exit 2 ;;
 esac

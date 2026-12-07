@@ -14,7 +14,8 @@ How maintainers put a tested commit on a cPanel site with one command. Lodges wi
 
 1. Only files that differ from the idle slot are uploaded to it. A completion marker is written last, so an interrupted upload is never trusted.
 2. The slots are swapped by renaming, and `tmp/restart.txt` restarts the app.
-3. The script waits until the live site reports the new commit and its page and scripts load. **If not, the previous release goes back.**
+3. Before any upload, the script checks with a harmless file that the site folder cannot be downloaded from the website. It tests the website's top level only, so keep the folder outside `public_html`.
+4. The script waits until the live site reports the new commit and its page and scripts load. **If not, the previous release goes back.**
 
 A rollback changes the code only. It does not undo database migrations.
 

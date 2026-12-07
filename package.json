@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "migration:create": "node scripts/create-migration.mts",
     "release": "node scripts/build-release.mjs",
-    "test": "node --test --test-timeout=60000 tests/*.test.mjs scripts/deploy/*.test.mjs && bash scripts/deploy/local-env.test.sh && bash scripts/deploy/local-smoke.test.sh",
+    "test": "node --test --test-timeout=60000 tests/*.test.mjs scripts/deploy/*.test.mjs && bash scripts/deploy/local-env.test.sh && bash scripts/deploy/local-smoke.test.sh && bash scripts/deploy/certificates.test.sh",
     "deploy": "bash scripts/deploy/local.sh",
     "pilot:check": "node scripts/pilot-check.mjs"
   },
