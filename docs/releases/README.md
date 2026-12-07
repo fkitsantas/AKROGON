@@ -12,7 +12,7 @@ Installed copies of Akrogon update themselves from [GitHub Releases](https://git
 2. It checks the signature, and that the version is newer, suits the installed Node.js and fits on the disk.
 3. It downloads the zip, compares its hash with the signed one and unpacks it into `releases/`. The running version is not touched.
 4. It changes `current.txt` and asks the host to restart the app.
-5. The new version is accepted once it answers any request. **The launcher puts the previous version back** if it crashes while starting, gives no good answer within 45 seconds, keeps failing its health check, or is stopped by the host before it gives one. The launcher asks for the first answer itself. Where the host does not allow that (LiteSpeed), it waits for the first visitor, so a site without visitors is not treated as broken.
+5. The new version is accepted once it answers any request. **The launcher puts the previous version back** if it crashes while starting, gives no good answer within 45 seconds, keeps failing its health check, or is stopped by the host before it gives one. The launcher asks for the first answer itself, so a site without visitors is not treated as broken, and visitors cannot undo an update.
 
 The configuration in `shared/` is never changed. The previous release is kept.
 

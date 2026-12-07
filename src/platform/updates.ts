@@ -8,7 +8,7 @@ import { unzip } from './unzip'
 // Trust comes from the signature, not from GitHub or the network: the private key is never kept there.
 type Manifest = { version: string; channel: 'stable' | 'preview'; sha256: string; size: number; node: string; migrations: string[]; notes: string; released: string }
 // launcher/app.js marks this done once `to` answers a request, or goes back to `from` if it cannot.
-type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; firstStart?: number; quiet?: boolean; reason?: string }
+type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; firstStart?: number; reason?: string }
 export type Available = { version: string; notes: string; released: string; changesDatabase: boolean }
 export type Check = { at: string; available: Available | null; error?: string }
 

@@ -154,26 +154,6 @@ for (const [name, code] of [
   } finally { await app.stop() }
 })
 
-const ask = (socketPath) => new Promise((resolve) => http.get({ socketPath, path: '/', headers: { host: 'lodge.test' } }, (r) => { r.resume(); resolve(r.statusCode) }).on('error', (e) => resolve(e.code)))
-for (const healthy of [true, false]) test(`when the app cannot ask itself, ${healthy ? 'a healthy version waits for a visitor' : 'a visitor without an answer is enough to go back'}`, async () => {
-  publish(healthy ? good : makeZip('silent', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer(() => {}).listen(1)")))
-  const app = await start({ prepare: impatient })
-  const socket = path.join(app.base, 'q')
-  let copy
-  try {
-    await submit(app, 'Check for updates')
-    await submit(app, 'Update now')
-    await app.stop({ keep: true })
-    copy = spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: socket, TEST_CLOSED_SOCKET: '1' } })
-    const exited = new Promise((resolve) => copy.once('exit', (_, signal) => resolve(signal)))
-    await new Promise((r) => setTimeout(r, 5000)) // two turns of the watchdog
-    assert.equal(copy.signalCode, null)
-    assert.equal(state(app).state, 'pending')
-    if (healthy) { assert.equal(await ask(socket), 200); await accepted(app) }
-    else { assert.equal(await ask(socket), 'ECONNRESET'); assert.equal(await exited, 'SIGKILL'); assert.equal(state(app).reason, 'did not answer') }
-  } finally { copy?.kill('SIGKILL'); await app.stop() }
-})
-
 test('a healthy version is accepted without visitors, although several copies start at once', async () => {
   publish(good)
   const app = await start()
