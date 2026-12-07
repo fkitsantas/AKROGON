@@ -54,7 +54,7 @@ The software is free. The lodge will still pay for its own domain name and email
 
 ## Tech stack
 
-Next.js 16 (standalone) and React 19, in TypeScript. MikroORM 7 with MariaDB 10.11 or MySQL 8.4 first, and PostgreSQL as an alternative. Node.js 24, with 22.17 as the minimum.
+Next.js 16 (standalone) and React 19, in TypeScript. MikroORM 7 with MariaDB 10.11 or MySQL 8.4 first, and PostgreSQL as an alternative. Developed on Node.js 26; releases also run on 24 and 22 (22.17 or later).
 
 ## Roadmap
 
@@ -75,7 +75,7 @@ No phase has a date. Details are in the [development roadmap](https://github.com
 
 ## Developer quick start
 
-Needs Node.js 22.17 or later. Work happens on the `Development` branch.
+Use Node.js 26. Work happens on the `Development` branch.
 
 ```bash
 git clone -b Development https://github.com/fkitsantas/AKROGON.git
