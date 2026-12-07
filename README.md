@@ -104,7 +104,11 @@ These live on the `Development` branch.
 
 Contributions are welcome, from code to reading the plans and telling us what a lodge would need. Please read [CONTRIBUTING.md](CONTRIBUTING.md). All work goes to the `Development` branch, and commits are signed off with the Developer Certificate of Origin (`git commit -s`). There is no CLA. To report a problem or suggest something, [open an issue](https://github.com/fkitsantas/AKROGON/issues/new/choose).
 
-Never put real member data or secrets in an issue, test or pull request.
+Never put real member data or secrets in an issue, test or pull request. Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Contact
+
+For anything that does not belong in a public issue, email [support@akrogon.org](mailto:support@akrogon.org). Please report security problems as described below.
 
 ## Security
 

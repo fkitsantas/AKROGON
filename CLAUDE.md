@@ -1,6 +1,6 @@
 # Akrogon
 
-Project: Akrogoniaios Lithos (its site is akrogon.org). Software: Akrogon, installed by each lodge. Tagline: "The Digital Cornerstone of the Lodge". Use these exactly.
+Project: Akrogoniaios Lithos (its site is akrogon.org). Software: Akrogon, installed by each lodge. Tagline: "The Digital Cornerstone of the Lodge". Use these exactly. The project's only email address is support@akrogon.org.
 
 Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the website of the Akrogoniaios Lithos project: it sells nothing and never connects to a lodge's installation, data or bank account. Each lodge links its own services with its own credentials.
 
@@ -68,7 +68,7 @@ PILOT_SECRET=... npm run pilot:check -- https://host
 - Work in small increments with tests alongside. Run type check, lint, tests and build, and report real results.
 - No mock standing in for a required feature.
 - Use the status words in `docs/acceptance-criteria.md`. Planned is not implemented.
-- Work on `Development` and target it with every change. `main` holds only production-ready work, plus the README, licence and community files that GitHub reads from there. When one of those files changes, update both branches.
+- Work on `Development` and target it with every change. `main` holds only production-ready work, plus the README, licence and community files that GitHub reads from there. When one of those files changes, update both branches. `main` is protected and changes only through a pull request.
 - Commit only when asked. Record roadmap changes in `docs/development-roadmap.md`.
 - When a phase ends, a feature ships or a host is tested, update the wiki as its maintenance page describes. `docs/` stays the source of truth.
 

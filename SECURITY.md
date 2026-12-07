@@ -12,7 +12,7 @@ No supported release exists yet. Work happens on the `Development` branch. `main
 
 Report it privately through GitHub: **[report a vulnerability](https://github.com/fkitsantas/AKROGON/security/advisories/new)**.
 
-Please do not open a public issue or pull request about it.
+Please do not open a public issue or pull request about it. If you cannot use GitHub, email [support@akrogon.org](mailto:support@akrogon.org) to ask for another private way to report, and leave the details out of that first message.
 
 Include:
 
