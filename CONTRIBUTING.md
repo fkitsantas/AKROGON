@@ -13,7 +13,7 @@ Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT
 
 ## Set up
 
-You need Node.js 22.17 or later (24 is used for development).
+Use Node.js 26 for development. Releases must also run on Node.js 24 and 22 (22.17 or later), so do not use features that only newer versions have. The type check will not catch those; running the tests on Node.js 22 will.
 
 ```bash
 git clone -b Development https://github.com/fkitsantas/AKROGON.git
