@@ -1,0 +1,106 @@
+name: "Bug report"
+description: "Tell us about something in Akrogon that is not working"
+title: "Bug: "
+labels:
+  - "bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Security problems must not be reported here.** Anything that could expose data, passwords or a lodge's records must go to the private form instead: https://github.com/fkitsantas/AKROGON/security/advisories/new
+
+        Thank you for taking the time to report a bug. Please answer in plain words. You do not need technical knowledge.
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: "Before you start"
+      options:
+        - label: "I have searched the existing issues and could not find the same problem."
+          required: true
+        - label: "This report contains no passwords, secrets or real member information. Issues are public."
+          required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "What happened?"
+      description: "Describe the problem in a few sentences."
+      placeholder: "For example: after I saved the member's address, the page showed an error."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "What did you expect to happen?"
+      placeholder: "For example: the address should have been saved and the page should have changed."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to reproduce"
+      description: "List what you clicked or typed, one step per line."
+      placeholder: |
+        1. Sign in as the Secretary.
+        2. Open the members page.
+        3. Click Edit on any member.
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: "Akrogon version"
+      description: "The number in the name of the release zip you installed, if you know it."
+      placeholder: "For example 0.1.0"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: where
+    attributes:
+      label: "Where does it run?"
+      options:
+        - "cPanel"
+        - "Docker"
+        - "Development"
+        - "Other"
+    validations:
+      required: false
+
+  - type: input
+    id: node
+    attributes:
+      label: "Node version"
+      description: "Run node --version in a terminal, or ask your host."
+      placeholder: "For example 24.21"
+    validations:
+      required: false
+
+  - type: input
+    id: database
+    attributes:
+      label: "Database and version"
+      placeholder: "For example MariaDB 11.4 or MySQL 8.4"
+    validations:
+      required: false
+
+  - type: input
+    id: browser
+    attributes:
+      label: "Browser"
+      placeholder: "For example Safari 18 on iPhone, or Chrome 130 on Windows"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs"
+      description: "Paste any error text here. Remove passwords, secrets, email addresses and member details before you paste."
+      render: shell
+    validations:
+      required: false

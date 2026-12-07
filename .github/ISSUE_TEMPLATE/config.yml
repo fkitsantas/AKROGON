@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Report a security vulnerability"
+    url: "https://github.com/fkitsantas/AKROGON/security/advisories/new"
+    about: "Private. Use this for any security problem. Never post security details in a public issue."
+  - name: "Read the wiki"
+    url: "https://github.com/fkitsantas/AKROGON/wiki"
+    about: "Guides and answers to common questions, before you open an issue."

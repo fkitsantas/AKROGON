@@ -1,0 +1,45 @@
+name: "Documentation problem"
+description: "Tell us about a page or guide that is wrong, unclear or missing something"
+title: "Docs: "
+labels:
+  - "documentation"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping us make the guides clearer. Say which page it is, and what would help you most.
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: "Before you start"
+      options:
+        - label: "I have searched the existing issues and could not find the same problem."
+          required: true
+        - label: "This report contains no passwords, secrets or real member information. Issues are public."
+          required: true
+
+  - type: input
+    id: page
+    attributes:
+      label: "Which page?"
+      description: "The file name or web address of the page."
+      placeholder: "For example docs/pilot/README.md"
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What is wrong or missing?"
+      placeholder: "For example: step 5 does not say which Node version to choose."
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "Suggestion"
+      description: "Optional. Say what the page should say instead."
+    validations:
+      required: false

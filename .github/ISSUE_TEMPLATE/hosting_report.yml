@@ -1,0 +1,117 @@
+name: "Hosting pilot report"
+description: "Report the results of testing Akrogon on a host, for the cPanel pilot"
+title: "Hosting report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing Akrogon on a host. This form records the results of the cPanel pilot ([pilot guide](https://github.com/fkitsantas/AKROGON/blob/Development/docs/pilot/README.md)). Hosts where it did not work are just as useful.
+
+        Leave out usernames, email addresses, web addresses you do not want public, and all passwords and secrets. Do not paste your config.json or the contents of any tick-header file.
+
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: "Before you start"
+      options:
+        - label: "I have searched the existing issues and could not find a report for this host."
+          required: true
+        - label: "This report contains no passwords, secrets, usernames, addresses or real member information. Issues are public."
+          required: true
+
+  - type: input
+    id: provider
+    attributes:
+      label: "Hosting provider"
+      description: "The company that hosts the account. Leave out your username."
+      placeholder: "For example the name of the company"
+    validations:
+      required: true
+
+  - type: input
+    id: plan
+    attributes:
+      label: "Plan"
+      description: "The plan name the host gives you."
+      placeholder: "For example the name of the shared plan"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: web-server
+    attributes:
+      label: "Web server"
+      options:
+        - "Apache with Passenger"
+        - "LiteSpeed"
+        - "OpenLiteSpeed"
+        - "Other"
+    validations:
+      required: false
+
+  - type: input
+    id: node-feature
+    attributes:
+      label: "Node.js feature in the control panel"
+      description: "The name of the screen you used to create the Node.js app."
+      placeholder: "For example Setup Node.js App"
+    validations:
+      required: false
+
+  - type: input
+    id: node-version
+    attributes:
+      label: "Node version"
+      description: "The version you chose for the app. It must be 22.17 or later."
+      placeholder: "For example 24.21"
+    validations:
+      required: true
+
+  - type: input
+    id: database
+    attributes:
+      label: "Database and version"
+      placeholder: "For example MariaDB 11.4 or MySQL 8.4"
+    validations:
+      required: true
+
+  - type: textarea
+    id: pilot-check
+    attributes:
+      label: "Output of pilot:check"
+      description: "Paste the output from the automatic check, if the app started. Remove your site address and IP address (under forwardedHeaders) first."
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: worked
+    attributes:
+      label: "What worked"
+      placeholder: "For example: the app started, the setup buttons worked, and the cron job ran."
+    validations:
+      required: false
+
+  - type: textarea
+    id: failed
+    attributes:
+      label: "What failed"
+      description: "Describe each failure and any error text, with secrets removed."
+    validations:
+      required: false
+
+  - type: textarea
+    id: other-results
+    attributes:
+      label: "Other results"
+      description: |
+        Include any of these you tested, in plain words:
+        - How long the app took to wake after an hour idle.
+        - The process count after a day (processesSeen).
+        - Whether the real visitor address, host and protocol came through.
+        - Whether the file selector complained about node_modules.
+        - How often cron ran over a day.
+        - Whether email worked on SMTP 465 and 587, IMAP 993, and whether the test email arrived or went to spam.
+        - Whether the upgrade and rollback steps worked.
+    validations:
+      required: false
