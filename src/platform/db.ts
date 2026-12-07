@@ -32,9 +32,9 @@ export const pendingMigrations = async () => (await (await orm()).migrator.getPe
 
 // MikroORM's migrator takes no lock. This one belongs to the connection held by the outer transaction.
 // MySQL releases it if the process dies. On PostgreSQL it is a transaction lock, so a failed transaction cannot leave it behind.
-// Migrations and backups share it, so they never overlap. A snapshot is repeatable read and read only.
+// Migrations and backups share it, so they never overlap.
 export type Run = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
-export async function exclusive<T>(busy: string, work: (run: Run) => Promise<T>, snapshot = false): Promise<T> {
+export async function exclusive<T>(busy: string, work: (run: Run) => Promise<T>): Promise<T> {
   const db = await orm()
   const postgres = config().database.server === 'postgres'
   return db.em.fork().transactional(async (em) => {
@@ -46,9 +46,21 @@ export async function exclusive<T>(busy: string, work: (run: Run) => Promise<T>,
     try {
       return await work(run)
     } finally {
-      if (!postgres) await run(`select release_lock(${name})`).catch(() => {}) // when the connection is gone, so is the lock
+      // If this fails the connection may go back to the pool still holding the lock, and later runs are refused until it closes.
+      if (!postgres) await run(`select release_lock(${name})`).catch((error) => console.error('Releasing the lock failed:', error?.code ?? error?.name))
     }
-  }, snapshot ? { isolationLevel: 'repeatable read', readOnly: true } : {})
+  })
+}
+
+// A consistent view of the data on a second connection: repeatable read and read only. Call it inside exclusive(), after the
+// lock is taken, so the view cannot be older than a migration that has just finished. The pool of 3 is enough, because a
+// competitor fails its try-lock at once and gives its connection back.
+export async function snapshot<T>(read: (run: Run) => Promise<T>): Promise<T> {
+  const db = await orm()
+  return db.em.fork().transactional(
+    (em) => read((sql, params = []) => em.getConnection().execute(sql, params, 'all', em.getTransactionContext())),
+    { isolationLevel: 'repeatable read', readOnly: true },
+  )
 }
 
 export const migrate = (): Promise<string[]> => exclusive('MIGRATION_IN_PROGRESS', async () => (await (await orm()).migrator.up()).map((m) => m.name))

@@ -15,9 +15,8 @@ export default async function Backups() {
     <p>A backup is a copy of all the lodge&apos;s records. Keep every downloaded file safe, as you would the records themselves. Akrogon cannot yet restore a backup from inside itself, so download one to keep it away from this site. The last three are kept here.</p>
     <BackupForm />
     {files.length === 0 ? <p>No backups have been made yet.</p> : <ul>
-      {files.map((file) => <li key={file.name} data-file={file.name} data-state={file.ok ? 'ok' : 'damaged'}>
+      {files.map((file) => <li key={file.name} data-file={file.name}>
         <a href={`/api/backups/${file.name}`}>{time(file.at)}</a>, Akrogon {file.version}, {size(file.bytes)}.
-        {file.ok ? ' Checked.' : <strong role="alert"> This file is damaged and cannot be used.</strong>}
       </li>)}
     </ul>}
     <p><a href="/pilot">Pilot</a> · <a href="/updates">Updates</a></p>

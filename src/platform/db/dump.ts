@@ -1,10 +1,13 @@
 import 'server-only'
 import { config } from '../config'
+import type { EntityMetadata } from '@mikro-orm/core'
 import { orm, type Run } from '../db'
 
 // How a value is stored in a backup: every value is read from the database as text, never as a JavaScript number or Date,
 // so nothing is rounded or moved to local time.
-//   - Most columns: the server's own text (bigint, decimal, json, boolean, datetime to the millisecond, float and double in shortest exact form).
+//   - Most columns: the server's own text (bigint, decimal, json, boolean, datetime to the millisecond, double in its shortest exact form).
+//     PostgreSQL's text depends on session settings (DateStyle, IntervalStyle, extra_float_digits), so they are set for the snapshot.
+//   - MySQL and MariaDB FLOAT: its own text keeps only about 6 digits, so it is read as a double, which holds the same value exactly.
 //   - Binary columns: lower-case hex.
 //   - SQL null is a JSON null. JSON null in a json column is the text "null", an empty string is "".
 //   - Times are UTC: the session is switched to UTC for the snapshot, and set back after.
@@ -19,16 +22,20 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   const db = await orm()
   const postgres = config().database.server === 'postgres'
   const quote = (name: string) => db.em.getPlatform().quoteIdentifier(name)
-  const text = (column: Column) => {
-    const name = quote(column.name)
+  const text = (table: string, column: Column) => {
+    const name = `${quote(table)}.${quote(column.name)}`
+    if (!postgres && column.type === 'float') return `cast(${name} + 0e0 as char)`
     if (!BINARY.test(column.type)) return postgres ? `${name}::text` : `cast(${name} as char)`
     return postgres ? `encode(${name}, 'hex')` : `lower(hex(${name}))`
   }
-  const tables = [...db.getMetadata().getAll().values()].filter((meta) => meta.tableName && !meta.embeddable && !meta.virtual)
-    .sort((a, b) => a.tableName.localeCompare(b.tableName))
+  // One entry per table: single-table inheritance gives several entities one table. Many-to-many pivot tables are entities of their own in the metadata.
+  const byTable = new Map<string, EntityMetadata>()
+  for (const meta of db.getMetadata().getAll().values()) if (meta.tableName && !meta.embeddable && !meta.virtual && !byTable.has(meta.tableName)) byTable.set(meta.tableName, meta)
+  const tables = [...byTable.values()].sort((a, b) => a.tableName.localeCompare(b.tableName))
 
   const zone = postgres ? undefined : (await run('select @@session.time_zone as zone'))[0]?.zone
-  await run(postgres ? "set local time zone 'UTC'" : "set time_zone = '+00:00'")
+  if (postgres) for (const setting of ["time zone 'UTC'", "datestyle = 'ISO, YMD'", "intervalstyle = 'iso_8601'", 'extra_float_digits = 1', "bytea_output = 'hex'", "lc_monetary = 'C'"]) await run(`set local ${setting}`)
+  else await run("set time_zone = '+00:00'")
   try {
     // The first read of the data starts the snapshot, so this one comes before everything else.
     const migrationTable = db.config.get('migrations').tableName as string
@@ -43,18 +50,20 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
         [table],
       )) as Column[]
       if (!columns.length) throw failure('NOT_INSTALLED')
-      const keys = meta.primaryKeys.map((key) => meta.properties[key]?.fieldNames[0] as string)
+      const keys = meta.primaryKeys.flatMap((key) => (meta.properties[key]?.fieldNames ?? []) as string[])
       const keyAt = keys.map((key) => columns.findIndex((column) => column.name === key))
       if (!keys.length || keyAt.includes(-1) || keyAt.some((i) => BINARY.test(columns[i]!.type))) throw failure('UNSUPPORTED_KEY')
       await write(JSON.stringify({ table, columns }) + '\n')
 
-      const select = columns.map((column, i) => `${text(column)} as ${quote('c' + i)}`).join(', ')
-      const order = keys.map(quote).join(', ')
+      const select = columns.map((column, i) => `${text(table, column)} as ${quote('c' + i)}`).join(', ')
+      const order = keys.map((key) => `${quote(table)}.${quote(key)}`).join(', ')
       let after: (string | null)[] | undefined
       counts[table] = 0
       for (;;) {
         if (Date.now() > deadline) throw failure('TOO_SLOW')
         // Pages follow the primary key. A whole number is written into the statement, because a string would be compared as a float.
+        // A backslash in a string key could be read as an escape, depending on the server's sql_mode, so such a table is refused.
+        if (after?.some((value, i) => !/int/.test(columns[keyAt[i]!]!.type) && value?.includes('\\'))) throw failure('UNSUPPORTED_KEY')
         const marks = after?.map((value, i) => (/int/.test(columns[keyAt[i]!]!.type) && /^-?\d+$/.test(value ?? '') ? value : '?'))
         const where = after ? `where (${order}) > (${marks!.join(', ')})` : ''
         const rows = await run(`select ${select} from ${quote(table)} ${where} order by ${order} limit ${PAGE}`, after?.filter((_, i) => marks![i] === '?'))

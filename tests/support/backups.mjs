@@ -1,6 +1,6 @@
 // Helpers for the backup tests: a direct database connection, the page and its action, and a reader that does not share code with the app.
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
@@ -26,9 +26,26 @@ export async function lockHolder(db) {
   if (db.postgres) return (await db.query('select pid from pg_locks where locktype = $1 and objid = 4711001 and granted', ['advisory']))[0]?.pid
   return (await db.query("select is_used_lock(left(concat('akrogon:', database()), 64)) as id"))[0].id ?? undefined
 }
-export async function waitForBackup(db) {
-  for (let i = 0; i < 400; i++) { if (await lockHolder(db)) return; await sleep(10) }
-  throw new Error('No backup started')
+// A backup is under way when its temporary file has data in it. This is observable, unlike a guess at how long it takes.
+export async function waitForData(folder) {
+  for (let i = 0; i < 1000; i++) {
+    const found = existsSync(folder) && readdirSync(folder).find((f) => f.endsWith('.tmp') && statSync(path.join(folder, f)).size > 0)
+    if (found) return
+    await sleep(5)
+  }
+  throw new Error('No backup is being written')
+}
+// Changes text in the built server of a copied app, as the launcher tests do. Fails if the text is not there, so a change in the build is noticed.
+export function patchServer(home, replacements) {
+  const files = readdirSync(path.join(home, 'releases'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name.endsWith('.js') && f.parentPath.includes('.next/server'))
+  for (const [from, to] of replacements) {
+    let found = 0
+    for (const f of files) {
+      const file = path.join(f.parentPath, f.name), text = readFileSync(file, 'utf8')
+      if (text.includes(from)) { writeFileSync(file, text.replaceAll(from, to)); found++ }
+    }
+    if (!found) throw new Error(`${from} is not in the built server`)
+  }
 }
 export async function killBackup(db) {
   const id = await lockHolder(db)
@@ -36,11 +53,11 @@ export async function killBackup(db) {
 }
 
 // What a browser does when it presses the button: find the action on the page and call it.
-export async function backupAction(app, headers = auth) {
+export async function backupAction(app, headers = auth, origin = 'http://lodge.test') {
   const html = (await app.request('GET', '/backups', auth)).text
   const id = html.match(/&quot;id&quot;:&quot;([0-9a-f]+)&quot;/)?.[1]
   if (!id) throw new Error('Backup action not found. ' + app.log())
-  return app.request('POST', '/backups', { ...headers, origin: 'http://lodge.test', 'next-action': id, 'content-type': 'text/plain;charset=UTF-8' }, '[{}]')
+  return app.request('POST', '/backups', { ...headers, origin, 'next-action': id, 'content-type': 'text/plain;charset=UTF-8' }, '[{}]')
 }
 // The raw bytes of a download: app.request decodes text, which would damage a gzip file.
 export const download = (app, name) => new Promise((resolve, reject) => {
@@ -50,7 +67,7 @@ export const download = (app, name) => new Promise((resolve, reject) => {
 })
 export async function listed(app) {
   const html = (await app.request('GET', '/backups', auth)).text
-  return [...html.matchAll(/data-file="([^"]+)" data-state="(\w+)"/g)].map(([, name, state]) => ({ name, state }))
+  return [...html.matchAll(/data-file="([^"]+)"/g)].map((m) => m[1])
 }
 
 // Reads a backup using only the documented format.
