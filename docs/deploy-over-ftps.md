@@ -45,3 +45,7 @@ It deploys only from `Development`, with everything committed and pushed. It run
 ## Testing the scripts
 
 `npm test` covers the parts that need no server. `bash scripts/deploy/deploy.test.sh` runs the upload, swap, rollback and interruption cases against an FTP server in Docker.
+
+## akrogon.org
+
+The project's own website is separate from the lodge software and is not built yet. Its settings and secrets go in cPanel's **Environment variables** list (Setup Node.js App), not in a `config.json` (owner's decision). For development they go in `.env.local`, which is never committed. The FTP account stays in `~/.config/akrogon/deploy.env` on the maintainer's computer.
