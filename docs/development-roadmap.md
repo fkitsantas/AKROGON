@@ -30,7 +30,7 @@ Guide and results: [pilot/README.md](pilot/README.md). A skeleton app and launch
 
 Repository, lint and boundary rules, CI on all five database versions; configuration and keys; MikroORM with both migration sets and the migration lock; release build with the native-file check; Docker Compose package for the free route; setup wizard; lodge settings and domain handling; jobs and tick; backup, restore and the update screen; first Administrator, using the minimum of sign-in.
 
-Repository files: the README, licence, contribution guide with DCO, security policy, code of conduct, issue forms and wiki were brought forward to Phase 0. Still to write: automated checks (CI), release process, installation and upgrade guides. Architecture decision records start once the decisions above are approved.
+Repository files: the README, licence, contribution guide with DCO, security policy, code of conduct, issue forms, wiki, linter and automated checks (CI) were brought forward to Phase 0. Still to write: installation and upgrade guides. Architecture decision records start once the decisions above are approved.
 
 ### Wizard steps by phase
 
