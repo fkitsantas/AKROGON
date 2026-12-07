@@ -16,7 +16,7 @@ const work = mkdtempSync('/tmp/akrogon-updates-')
 const hang = path.join(work, 'hang.cjs')
 const files = new Map()
 const site = http.createServer((req, res) => { const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body) })
-let url, good, broken, hollow, errors
+let url, good, broken, hollow, errors, provoked
 
 const trustOurKey = (home) => {
   const release = existsSync(path.join(home, 'server.js')) ? home : path.join(home, 'releases', current)
@@ -65,6 +65,7 @@ before(async () => {
   good = makeZip('good', next)
   broken = makeZip('broken', next, (release) => writeFileSync(path.join(release, 'server.js'), "throw new Error('broken release')"))
   errors = makeZip('errors', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = 500; r.end() }).listen(1)"))
+  provoked = makeZip('provoked', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = q.url === '/api/health' ? 200 : 500; r.end() }).listen(1)"))
   hollow = makeZip('hollow', next, (release) => rmSync(path.join(release, 'server.js')))
 })
 after(() => { site.close(); rmSync(work, { recursive: true, force: true }) })
@@ -114,6 +115,23 @@ test('a version that answers only with errors is replaced by the previous one', 
     assert.ok(existsSync(path.join(app.home, 'tmp/restart.txt')))
     app = await start({ base: app.base })
     assert.equal((await health(app)).version, current)
+  } finally { await app.stop() }
+})
+
+test('visitors cannot undo an update by causing errors', async () => {
+  publish(provoked)
+  let app = await start()
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    const pending = state(app)
+    app = await start({ base: app.base })
+    await accepted(app)
+    writeFileSync(path.join(app.home, 'update.json'), JSON.stringify(pending)) // as if nobody had had a good answer yet
+    for (let i = 0; i < 15; i++) assert.equal((await app.request('POST', '/api/health?x')).status, 500)
+    await new Promise((r) => setTimeout(r, 200))
+    assert.equal(state(app).state, 'pending')
   } finally { await app.stop() }
 })
 

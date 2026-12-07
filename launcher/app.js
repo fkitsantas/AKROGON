@@ -48,11 +48,13 @@ safely(() => {
   let errors = 0
   const { emit } = http.Server.prototype
   http.Server.prototype.emit = function (event, request, response) {
+    const address = event === 'request' && request.url // Next may rewrite it later
     if (event === 'request') response.once('finish', () => safely(() => {
       const now = pendingUpdate()
       if (!now) http.Server.prototype.emit = emit
       else if (response.statusCode < 500) write(stateFile, JSON.stringify({ ...now, state: 'done' }))
-      else if (++errors >= 10) { goBack(now, 'answered only with errors'); restart() }
+      // Only the health check counts: visitors can make other addresses fail on purpose, to undo a security update.
+      else if (request.method === 'GET' && address === '/api/health' && ++errors >= 10) { goBack(now, 'answered only with errors'); restart() }
     }))
     return emit.apply(this, arguments)
   }
