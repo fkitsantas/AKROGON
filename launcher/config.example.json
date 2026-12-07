@@ -1,6 +1,6 @@
 {
-  "pilotSecret": "REPLACE with 32 or more random characters",
-  "tickSecret": "REPLACE with a different 32 or more random characters",
+  "pilotSecret": "",
+  "tickSecret": "",
   "database": { "server": "mariadb", "url": "mysql://USER:PASSWORD@localhost:3306/DATABASE" },
   "smtp": { "host": "mail.example.org", "port": 465, "user": "pilot@example.org", "password": "", "from": "pilot@example.org", "testRecipient": "you@example.org" },
   "imapHost": "mail.example.org"

@@ -17,11 +17,12 @@ let cached: Config | undefined
 export function config(): Config {
   if (cached) return cached
   const file = path.join(home(), 'shared', 'config.json')
+  chmodSync(file, 0o600) // before anything can fail: File Manager usually extracts files as world-readable
   const value = JSON.parse(readFileSync(file, 'utf8')) as Config
   for (const key of ['pilotSecret', 'tickSecret'] as const) {
-    if (typeof value[key] !== 'string' || value[key].length < 32) throw new Error(`${key} must be at least 32 characters`)
+    if (!/^[0-9a-f]{64}$/.test(value[key])) throw new Error(`${key} must be the output of: openssl rand -hex 32`)
   }
+  if (value.pilotSecret === value.tickSecret) throw new Error('pilotSecret and tickSecret must be different')
   if (!['mariadb', 'mysql', 'postgres'].includes(value.database?.server)) throw new Error('database.server is not valid')
-  chmodSync(file, 0o600) // File Manager usually extracts files as world-readable
   return (cached = value)
 }

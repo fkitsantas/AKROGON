@@ -39,7 +39,7 @@ You need an account with **Setup Node.js App** offering Node 22.17 or later, a s
 1. **Build:** `npm ci --ignore-scripts && npm run release`. The zip is in `dist/`.
 2. **Database:** in *MySQL Databases*, create an empty database and a user, and give the user all privileges on it.
 3. **Upload:** in *File Manager*, upload the zip to your home folder, **not** `public_html`, and extract it. You get `~/akrogon`.
-4. **Configure:** in `~/akrogon/shared`, copy `config.example.json` to `config.json` and fill it in. Make each secret with `openssl rand -hex 32`. Special characters in the database password must be URL-encoded. Remove the `smtp` and `imapHost` entries if you are not testing email.
+4. **Configure:** in `~/akrogon/shared`, copy `config.example.json` to `config.json` and fill it in. Make each secret separately with `openssl rand -hex 32`; anything else, or the same one twice, is refused. Special characters in the database password must be URL-encoded. Remove the `smtp` and `imapHost` entries if you are not testing email.
 5. **Create the app:** in *Setup Node.js App*, choose Node 24 (or 22.17+), mode *Production*, root `akrogon`, your subdomain as the URL, and startup file `app.js`. **Do not click "Run NPM Install".**
 6. **Open** `https://your-subdomain/pilot`, enter the pilot secret, and click the buttons in order.
 7. **Cron:** in *Cron Jobs*, every 15 minutes. First create `~/akrogon/shared/tick-header` containing `x-akrogon-tick: YOUR_TICK_SECRET` with permissions `0600`, then use:

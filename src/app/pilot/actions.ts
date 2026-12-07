@@ -4,12 +4,12 @@ import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { config } from '../../platform/config'
 import { migrate } from '../../platform/db'
-import { COOKIE, cookieValue, requireAccess, same } from '../../modules/pilot/access'
+import { COOKIE, newCookie, requireAccess, same, SESSION_SECONDS } from '../../modules/pilot/access'
 import { record, restart, sendTestEmail } from '../../modules/pilot/service'
 
 export async function signIn(form: FormData) {
   if (!same(String(form.get('secret') ?? ''), config().pilotSecret)) return
-  ;(await cookies()).set(COOKIE, cookieValue(), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 8 * 3600 })
+  ;(await cookies()).set(COOKIE, newCookie(), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: SESSION_SECONDS })
 }
 export async function applyMigrations() {
   await requireAccess()

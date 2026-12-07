@@ -18,6 +18,9 @@ function activeVersion() {
 const version = activeVersion()
 if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) throw new Error('current.txt does not contain a version number')
 
+// Other accounts on a shared server must not read the configuration, keys or uploads.
+fs.chmodSync(path.join(home, 'shared'), 0o700)
+
 process.env.AKROGON_HOME = home
 process.env.NODE_ENV = 'production'
 // Security control, do not remove. The host replaces listen() with a private socket, but Next still

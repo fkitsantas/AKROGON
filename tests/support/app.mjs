@@ -5,14 +5,14 @@ import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
-export const secret = 'p'.repeat(40)
-export const tickSecret = 't'.repeat(40)
+export const secret = 'a'.repeat(64)
+export const tickSecret = 'b'.repeat(64)
 
 // Runs the built release from a copied folder, so nothing can resolve back into the repository.
-export async function startApp({ database, launcher = true, port = 1 }) {
+export async function startApp({ database, launcher = true, port = 1, settings = {} }) {
   const home = mkdtempSync('/tmp/akrogon-') // short: socket paths are limited to about 100 characters
   cpSync(path.join(root, 'dist/akrogon'), home, { recursive: true })
-  writeFileSync(path.join(home, 'shared/config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, database }))
+  writeFileSync(path.join(home, 'shared/config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, database, ...settings }), { mode: 0o644 })
   const socketPath = path.join(home, 's')
   const entry = launcher ? path.join(home, 'app.js') : path.join(home, 'releases', version, 'server.js')
   const child = spawn(process.execPath, ['-r', path.join(import.meta.dirname, 'host-loader.cjs'), entry], {

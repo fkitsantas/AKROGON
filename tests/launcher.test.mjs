@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
 import http from 'node:http'
 import { statSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { startApp } from './support/app.mjs'
+import { secret, startApp } from './support/app.mjs'
 
 const database = { server: 'mariadb', url: 'mysql://none:none@127.0.0.1:1/none' }
 
@@ -38,5 +39,30 @@ test('private endpoints refuse strangers, and the config file becomes private', 
     const anonymous = await app.act(5, { 'x-akrogon-pilot': 'wrong' })
     assert.ok(anonymous.status >= 400)
     assert.equal(statSync(path.join(app.home, 'shared/config.json')).mode & 0o777, 0o600)
+    assert.equal(statSync(path.join(app.home, 'shared')).mode & 0o777, 0o700)
   } finally { await app.stop() }
+})
+
+test('a pilot cookie stops working when it expires or is altered', async () => {
+  const app = await startApp({ database })
+  const cookie = (expires, signedFor = expires) =>
+    `akrogon_pilot=${expires}.${createHmac('sha256', secret).update(`pilot-session:${signedFor}`).digest('hex')}`
+  const status = async (value) => (await app.request('GET', '/api/pilot/report', { cookie: value })).status
+  try {
+    const later = Date.now() + 60_000, earlier = Date.now() - 1000
+    assert.equal(await status(cookie(later)), 200)
+    assert.equal(await status(cookie(earlier)), 403)
+    assert.equal(await status(cookie(later, earlier)), 403)
+  } finally { await app.stop() }
+})
+
+test('example, weak or repeated secrets are refused, and the config file is still made private', async () => {
+  for (const settings of [{ pilotSecret: '' }, { pilotSecret: 'REPLACE with 32 or more random characters' }, { tickSecret: secret }]) {
+    const app = await startApp({ database, settings })
+    try {
+      const response = await app.request('GET', '/api/pilot/report', { 'x-akrogon-pilot': settings.pilotSecret || secret })
+      assert.equal(response.status, 500)
+      assert.equal(statSync(path.join(app.home, 'shared/config.json')).mode & 0o777, 0o600)
+    } finally { await app.stop() }
+  }
 })
