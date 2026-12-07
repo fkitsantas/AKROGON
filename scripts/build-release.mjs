@@ -1,7 +1,7 @@
 // npm run release: builds dist/akrogon-<version>.zip, ready to extract on the host.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -17,6 +17,16 @@ execFileSync('npx', ['next', 'build'], { cwd: root, stdio: 'inherit' })
 mkdirSync(path.join(home, 'shared'), { recursive: true })
 for (const folder of ['tmp', 'log']) mkdirSync(path.join(home, folder))
 cpSync(path.join(root, '.next/standalone'), release, { recursive: true, verbatimSymlinks: true })
+// The build computer's folder is only data at run time: Next reads the config from server.js and never uses these values (checked in Next 16).
+// "." is the release folder, which is where the root would be anyway. Also swap the JSON-escaped form (backslashes on Windows).
+const buildPaths = [...new Set([root, realpathSync(root)])]
+for (const file of ['server.js', '.next/required-server-files.json']) {
+  let text = readFileSync(path.join(release, file), 'utf8')
+  for (const p of buildPaths) text = text.replaceAll(JSON.stringify(p).slice(1, -1), '.').replaceAll(p, '.')
+  writeFileSync(path.join(release, file), text)
+}
+// Server source maps and the tsconfig.json only carry source paths; nothing reads them at run time.
+for (const f of readdirSync(release, { recursive: true })) if (/\.map$/.test(f) || f === 'tsconfig.json') rmSync(path.join(release, f))
 cpSync(path.join(root, '.next/static'), path.join(release, '.next/static'), { recursive: true })
 if (existsSync(path.join(root, 'public'))) cpSync(path.join(root, 'public'), path.join(release, 'public'), { recursive: true })
 cpSync(path.join(root, 'launcher/app.js'), path.join(home, 'app.js'))
@@ -28,13 +38,19 @@ cpSync(path.join(root, 'release-key.pem'), path.join(release, 'release-key.pem')
 // The .keep files are there because empty folders do not survive every unzip tool.
 for (const folder of ['tmp', 'log']) writeFileSync(path.join(home, folder, '.keep'), '')
 
-const files = readdirSync(home, { recursive: true, withFileTypes: true })
+const check = (dir) => {
+const files = readdirSync(dir, { recursive: true, withFileTypes: true })
 const native = files.filter((f) => /\.(node|dylib|dll|so(\.\d+)*)$/.test(f.name) && !f.isDirectory())
 if (native.length) throw new Error('Native files in the release: ' + native.map((f) => f.name).join(', '))
 const secrets = files.filter((f) => /^\.env/.test(f.name) || f.name === 'config.json' && f.parentPath.endsWith('shared'))
 if (secrets.length) throw new Error('Configuration files in the release: ' + secrets.map((f) => f.name).join(', '))
 const links = files.filter((f) => f.isSymbolicLink())
 if (links.length) throw new Error('Symbolic links in the release: ' + links.map((f) => f.name).join(', '))
+const leaks = files.filter((f) => f.isFile() && (/\.map$/.test(f.name) || f.name === 'tsconfig.json' || buildPaths.some((p) => readFileSync(path.join(f.parentPath, f.name)).includes(p))))
+if (leaks.length) throw new Error('Source maps, tsconfig.json or the build folder path in the release: ' + leaks.map((f) => path.join(f.parentPath, f.name)).join(', '))
+return files
+}
+const files = check(home)
 
 chmodSync(path.join(home, 'shared'), 0o700) // secrets are typed in here before the app first starts
 const zip = path.join(dist, `akrogon-${version}.zip`)
@@ -47,4 +63,5 @@ const slot = path.join(dist, 'slot')
 cpSync(release, slot, { recursive: true })
 cpSync(path.join(home, 'log'), path.join(slot, 'log'), { recursive: true })
 for (const name of ['app.js', 'app.cjs']) cpSync(path.join(root, 'launcher/app.js'), path.join(slot, name))
+check(slot)
 console.log(`${path.relative(root, zip)}: ${files.length} files, sha256 ${sha256}`)
