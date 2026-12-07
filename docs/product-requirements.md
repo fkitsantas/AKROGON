@@ -1,5 +1,11 @@
 # Product requirements
 
+| Name | Use |
+|---|---|
+| **Akrogoniaios Lithos** (Ακρογωνιαίος Λίθος) | The project |
+| **Akrogon** | The software |
+| **The Digital Cornerstone of the Lodge** | The tagline |
+
 Akrogon is a free, open-source, self-hosted system for running a Masonic lodge. Each lodge installs its own copy and owns its data, domain and backups. <https://akrogon.org> is the project's website only: information, documentation and downloads. It hosts no lodges, sells no services and has no connection to any lodge's installation, data or bank account.
 
 **This document says what and for whom.** How is in [architecture.md](architecture.md), when in [development-roadmap.md](development-roadmap.md), and how we know it works in [acceptance-criteria.md](acceptance-criteria.md).
