@@ -69,32 +69,65 @@ const OfficeAssignmentSchema = defineEntity({
 export class OfficeAssignment extends OfficeAssignmentSchema.class {}
 OfficeAssignmentSchema.setClass(OfficeAssignment)
 
-// The tables below have no service yet: transfers, invitations and tasks come next (docs/office-and-handover-model.md).
-// One handover. status: draft, awaiting_approval, invited, accepted, completed, rejected, declined, expired, cancelled.
+// The tables below have no service yet: transfers, invitations, tasks and notices come next (docs/office-and-handover-model.md).
+
+// A group of transfers that complete together (Installation night). status: open, completed, cancelled. The members' own effectiveAt stays empty: the group's applies.
+const TransferGroupSchema = defineEntity({
+  name: 'TransferGroup',
+  tableName: 'transfer_groups',
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    name: p.string().length(120),
+    effectiveAt: p.datetime().length(3).nullable(),
+    status: p.string().length(16),
+    createdBy: p.uuid(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class TransferGroup extends TransferGroupSchema.class {}
+TransferGroupSchema.setClass(TransferGroup)
+
+// One handover. status: draft, awaiting_approval, invited, accepted, expired (these five are open), and completed, rejected, declined, cancelled (closed).
+// openMarker is 1 while open and NULL once closed, so one seat has at most one open handover and history is unlimited (the same device as
+// office_assignments). The check ties the marker to the status and says `is not null` out loud.
 const OfficeTransferSchema = defineEntity({
   name: 'OfficeTransfer',
   tableName: 'office_transfers',
-  indexes: [{ properties: ['officeId', 'status'] }, { properties: ['status', 'effectiveAt'] }],
+  uniques: [{ name: 'office_transfers_seat_open', properties: ['officeId', 'capacity', 'seat', 'openMarker'] }],
+  indexes: [{ properties: ['officeId', 'status'] }, { properties: ['status', 'effectiveAt'] }, { properties: ['groupId'] }],
+  checks: [{
+    name: 'office_transfers_open_marker',
+    expression: "(status in ('draft', 'awaiting_approval', 'invited', 'accepted', 'expired') and open_marker is not null and open_marker = 1) or (status in ('completed', 'rejected', 'declined', 'cancelled') and open_marker is null)",
+  }],
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
     officeId: p.uuid(),
+    groupId: p.uuid().nullable(),
     outgoingAssignmentId: p.uuid().nullable(), // empty for a vacant office
-    incomingEmail: p.string().length(254),
+    incomingEmail: p.string().length(120), // normalised
     incomingUserId: p.uuid().nullable(),
     capacity: p.string().length(16).default('holder'),
     seat: p.smallint().default(1),
     status: p.string().length(24),
+    openMarker: p.smallint().nullable(),
     policy: p.json<Record<string, unknown>>().nullable(), // the lodge's rules, copied when the transfer starts
     effectiveAt: p.datetime().length(3).nullable(),
+    invitationSeq: p.smallint().default(0), // how many invitations were asked for: a resend is a new one
+    invitationRequestedAt: p.datetime().length(3).nullable(),
+    acceptedAt: p.datetime().length(3).nullable(),
+    heldAt: p.datetime().length(3).nullable(), // set by a restore: nothing moves until someone continues or cancels
     createdBy: p.uuid(),
+    createdByOffice: p.uuid().nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
     completedAt: p.datetime().length(3).nullable(),
   },
 })
 export class OfficeTransfer extends OfficeTransferSchema.class {}
 OfficeTransferSchema.setClass(OfficeTransfer)
 
-// One decision a transfer needs, from one required office. decision is empty until somebody decides: approved or rejected.
+// One decision a transfer needs, from one required office (the row for the transferred office itself is the holder's). decision is empty until
+// somebody decides: approved or rejected. replaced: somebody else decided for a holder who cannot, with the reason.
 const TransferApprovalSchema = defineEntity({
   name: 'TransferApproval',
   tableName: 'transfer_approvals',
@@ -104,8 +137,10 @@ const TransferApprovalSchema = defineEntity({
     transferId: p.uuid(),
     requiredOfficeId: p.uuid(),
     decidedBy: p.uuid().nullable(),
+    decidedOffice: p.uuid().nullable(),
     decision: p.string().length(16).nullable(),
-    reason: p.string().length(500).nullable(), // when somebody else decides for a holder who cannot
+    replaced: p.boolean().default(false),
+    reason: p.string().length(500).nullable(),
     decidedAt: p.datetime().length(3).nullable(),
   },
 })
@@ -121,10 +156,11 @@ const HandoverItemSchema = defineEntity({
     transferId: p.uuid(),
     title: p.string().length(200),
     required: p.boolean().default(false),
-    sortOrder: p.integer().default(0),
+    sortOrder: p.integer().default(0), // the position
     completedBy: p.uuid().nullable(),
     completedAt: p.datetime().length(3).nullable(),
-    note: p.text().nullable(),
+    acceptedRiskBy: p.uuid().nullable(), // who let the transfer go on with this required item unfinished
+    note: p.text().nullable(), // the service keeps it to 500 characters
   },
 })
 export class HandoverItem extends HandoverItemSchema.class {}
@@ -143,14 +179,39 @@ const OfficeTaskSchema = defineEntity({
     dueAt: p.datetime().length(3).nullable(),
     status: p.string().length(16).default('open'),
     createdBy: p.uuid(),
+    createdByOffice: p.uuid().nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    completedBy: p.uuid().nullable(),
+    completedAt: p.datetime().length(3).nullable(),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
   },
 })
 export class OfficeTask extends OfficeTaskSchema.class {}
 OfficeTaskSchema.setClass(OfficeTask)
 
+// Something a person is told, in words that come from `kind` in code: no free text, no address. officeName is the name as it was.
+const NoticeSchema = defineEntity({
+  name: 'Notice',
+  tableName: 'notices',
+  indexes: [{ properties: ['userId', 'readAt', 'createdAt'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    userId: p.uuid(),
+    kind: p.string().length(48),
+    officeId: p.uuid().nullable(),
+    officeName: p.string().length(120).nullable(),
+    recordType: p.string().length(64).nullable(),
+    recordId: p.string().length(64).nullable(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    readAt: p.datetime().length(3).nullable(),
+  },
+})
+export class Notice extends NoticeSchema.class {}
+NoticeSchema.setClass(Notice)
+
 // Single use, expiring, tied to one address and one purpose. Only the SHA-256 of the token is stored. Opening the link does nothing: the
-// person signs in with this address and accepts. usedAt is set by a conditional update, so of two acceptances exactly one wins.
+// person signs in with this address and accepts. usedAt is set by a conditional update, so of two acceptances exactly one wins. A resend, a cancel
+// or a restore sets expiresAt to now on the unused rows: there is no separate cancelled flag.
 const InvitationSchema = defineEntity({
   name: 'Invitation',
   tableName: 'invitations',
