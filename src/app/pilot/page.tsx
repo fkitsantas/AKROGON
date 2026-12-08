@@ -18,7 +18,7 @@ export default async function Pilot() {
   }
   return <main>
     <h1>Akrogon pilot</h1>
-    <p><a href="/updates">Updates</a> · <a href="/backups">Backups</a></p>
+    <p><a href="/updates">Updates</a> · <a href="/backups">Backups</a> · <a href="/settings">Settings</a> · <a href="/audit">History</a></p>
     {checks.map(([label, action]) => <form key={label} action={action} data-check={label.slice(0, 1)} style={{ display: 'inline-block', margin: '0 .5rem .5rem 0' }}><button>{label}</button></form>)}
     <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(await report(await headers()), null, 2)}</pre>
   </main>

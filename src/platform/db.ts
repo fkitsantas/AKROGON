@@ -24,6 +24,11 @@ let shared: Promise<MikroORM> | undefined
 export const orm = () => (shared ??= open().catch((error) => { shared = undefined; throw error }))
 export const entityManager = async () => (await orm()).em.fork() as EntityManager
 
+// How a module changes data: everything inside commits or rolls back together. Reads use entityManager().
+export async function transaction<T>(work: (em: EntityManager) => Promise<T>): Promise<T> {
+  return (await orm()).em.fork().transactional((em) => work(em as EntityManager))
+}
+
 export async function query<T = Record<string, unknown>>(sql: string): Promise<T[]> {
   return (await entityManager()).getConnection().execute(sql)
 }

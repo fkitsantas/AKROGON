@@ -45,6 +45,13 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 
 Append-only through the application: who, acting in which office, what, which record, when, and the result. It records names as they were at the time. It never contains codes, passwords, message bodies or welfare detail. Someone with direct database access could alter it, and the documentation says so.
 
+How it works (`src/modules/audit`):
+
+- A module changes data only through `audited(actor, work)`. The work returns what it did and a description of it, and the entry is written in the same transaction, so a failed entry undoes the change. Modules have no other way to open a transaction.
+- Only successes are recorded. A refused or failed change rolls back, so it leaves no entry. Recording refusals needs a second, separate write and is not built yet.
+- Until offices exist the actor is the pilot administrator, with the person and office columns empty. Sign-in fills them for new rows and old rows stay as they are.
+- **Values are opt-in.** A module records old and new values only by passing the list of fields that are safe to keep to `changed()`. Lodge settings are on the list. Anything not named is never read, so a new sensitive field is left out until someone decides otherwise. Codes, passwords, message bodies and welfare detail never go on a list.
+
 ## Logging
 
 Structured logs with a request id. Codes, tokens, credentials, message content and form bodies are never logged. Errors shown to users carry a reference, not internals.

@@ -8,8 +8,11 @@ import { after, before, describe, test } from 'node:test'
 import mysql from 'mysql2/promise'
 import pg from 'pg'
 import { startApp, tickSecret } from './support/app.mjs'
+import { settingsTests } from './support/settings-cases.mjs'
 import { auth, backupAction, backupsFolder, connect, download, killBackup, listed, lockHolder, patchServer, readBackup, row, waitForData } from './support/backups.mjs'
 
+// Every migration the release carries, in order: tests expect the whole list, so a new migration needs no change here.
+const migrationNames = readdirSync('src/migrations/mysql').filter((f) => /^Migration.*\.ts$/.test(f)).map((f) => f.slice(0, -3)).sort()
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('database tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
@@ -32,14 +35,14 @@ for (const database of databases) {
     try {
       const release = await holdLock(database)
       assert.ok((await apps[0].act(1)).status >= 500, 'refused while another update holds the lock')
-      assert.equal((await apps[0].report()).database.pendingMigrations.length, 1, 'nothing was applied')
+      assert.equal((await apps[0].report()).database.pendingMigrations.length, migrationNames.length, 'nothing was applied')
       await release()
 
       await Promise.all(apps.map((app) => app.act(1)))
       let report = await apps[0].report()
       assert.deepEqual(report.database.pendingMigrations, [])
       const applied = report.events.filter((e) => e.kind === 'migrate').flatMap((e) => e.detail.applied)
-      assert.equal(applied.length, 1, 'two updates at once apply the migration once')
+      assert.deepEqual(applied.sort(), migrationNames, 'two updates at once apply each migration once')
 
       assert.equal((await apps[1].act(2)).status, 200)
       assert.equal((await apps[1].request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })).status, 200)
@@ -124,11 +127,11 @@ for (const database of databases) {
       assert.equal(header.format, 1)
       assert.equal(header.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
       assert.equal(header.database, db.postgres ? 'postgres' : 'mysql')
-      assert.deepEqual(header.migrations, ['Migration20261207155227_pilot'])
+      assert.deepEqual(header.migrations, migrationNames)
       assert.ok(Math.abs(Date.parse(header.createdAt) - Date.now()) < 60_000)
       assert.ok(hashMatches, 'the trailer hash covers everything before it')
       const events = tables.pilot_events
-      assert.deepEqual(trailer.rows, { pilot_events: events.rows.length })
+      assert.equal(trailer.rows.pilot_events, events.rows.length)
       assert.ok(events.columns.some((c) => c.name === 't_big' && typeof c.type === 'string'))
 
       const a = row(events, uuid(1))
@@ -266,3 +269,5 @@ for (const database of databases) {
     })
   })
 }
+
+settingsTests(databases)

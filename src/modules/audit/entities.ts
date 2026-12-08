@@ -1,0 +1,25 @@
+import { randomUUID } from 'node:crypto'
+import { defineEntity, p } from '@mikro-orm/core'
+
+// Rows are only ever added. Names are copied in as they were at the time, so a later rename or handover never changes history.
+// actorId and officeId stay empty until sign-in and offices exist, so step 7 can fill them without rewriting old rows.
+const AuditEntrySchema = defineEntity({
+  name: 'AuditEntry',
+  tableName: 'audit_entries',
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    actorKind: p.string().length(32),
+    actorId: p.uuid().nullable(),
+    actorName: p.string().length(120),
+    officeId: p.uuid().nullable(),
+    officeName: p.string().length(120).nullable(),
+    action: p.string().length(64),
+    recordType: p.string().length(64),
+    recordId: p.string().length(64),
+    changes: p.json<Record<string, { from: unknown; to: unknown }>>().nullable(),
+    result: p.string().length(16),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()).index(),
+  },
+})
+export class AuditEntry extends AuditEntrySchema.class {}
+AuditEntrySchema.setClass(AuditEntry)

@@ -1,10 +1,14 @@
 import { Migrator } from '@mikro-orm/migrations'
 // oxlint-disable-next-line no-restricted-imports -- pilot only: the ORM must register the pilot entity; Phase 1 should pass entities in from outside
 import { PilotEvent } from '../modules/pilot/entities.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
+import { AuditEntry } from '../modules/audit/entities.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
+import { LodgeSettings } from '../modules/lodge/entities.ts'
 
 // Shared by the app and the migration generator, so both always see the same models.
 export const ormOptions = (postgres: boolean) => ({
-  entities: [PilotEvent],
+  entities: [PilotEvent, AuditEntry, LodgeSettings],
   extensions: [Migrator],
   ensureDatabase: false,
   forceUtcTimezone: true,

@@ -35,7 +35,7 @@ Each step can reach a test site through the updater.
 1. Make and download a database backup. **Tested** ([#36](https://github.com/fkitsantas/AKROGON/issues/36))
 2. Keys made by Akrogon; the list of web addresses (filled in by a person until the wizard exists) and unknown web addresses refused. **Implemented**, automated tests on the built release, not yet tried on a real host ([#40](https://github.com/fkitsantas/AKROGON/issues/40))
 3. Jobs and the scheduled tick
-4. Lodge settings and audit history
+4. Lodge settings and audit history. **Implemented** ([#42](https://github.com/fkitsantas/AKROGON/issues/42)): passes the database tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17
 5. Maintenance mode, with a backup and migrations during an update. After a migration the launcher must not go back to the old release: the site stays in maintenance and offers the backup
 6. Restore, also after a failed migration
 7. Administrator sign-in, with the smallest part of offices it needs. Decision 7 is needed here

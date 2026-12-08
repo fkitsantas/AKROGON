@@ -1,0 +1,54 @@
+import 'server-only'
+import { UniqueConstraintViolationException } from '@mikro-orm/core'
+import { entityManager } from '../../platform/db'
+import { audited, changed, pilotActor } from '../audit/service'
+import { requireAccess } from '../pilot/access'
+import { LodgeSettings } from './entities'
+import { defaults, fields, validate, type Errors, type Values } from './schemas'
+
+export type Saved = { values: Values; version: number; updatedAt: string | null }
+export type SaveResult =
+  | { status: 'saved' | 'unchanged'; values: Values; version: number }
+  | { status: 'invalid'; values: Values; errors: Errors }
+  | { status: 'stale'; values: Values; current: Saved }
+
+const toValues = (row: LodgeSettings): Values => ({ ...row, financialYearStartMonth: String(row.financialYearStartMonth), financialYearStartDay: String(row.financialYearStartDay) })
+// Version 0 means nothing has been saved yet.
+const saved = (row: LodgeSettings | null): Saved => row ? { values: toValues(row), version: row.version, updatedAt: row.updatedAt.toISOString() } : { values: defaults, version: 0, updatedAt: null }
+
+export async function getSettings(): Promise<Saved> {
+  await requireAccess()
+  return saved(await (await entityManager()).findOne(LodgeSettings, { slot: 1 }))
+}
+
+// The version is the one the person saw when they opened the form. A save made on top of someone else's is refused, never merged.
+export async function saveSettings(input: Record<string, unknown>, version: number): Promise<SaveResult> {
+  await requireAccess()
+  const { values, errors } = validate(input)
+  if (Object.keys(errors).length) return { status: 'invalid', values, errors }
+  const stale = async (): Promise<SaveResult> => ({ status: 'stale', values, current: await getSettings() })
+  const next = { ...values, financialYearStartMonth: Number(values.financialYearStartMonth), financialYearStartDay: Number(values.financialYearStartDay) }
+
+  const current = await (await entityManager()).findOne(LodgeSettings, { slot: 1 })
+  if (current && current.version === version && !Object.keys(changed(toValues(current), values, fields)).length) return { status: 'unchanged', values, version }
+  try {
+    const newVersion = await audited(pilotActor, async (em) => {
+      const before = await em.findOne(LodgeSettings, { slot: 1 })
+      if ((before?.version ?? 0) !== version) throw Object.assign(new Error('STALE'), { code: 'STALE' })
+      const entry = { action: before ? 'lodge.settings.update' : 'lodge.settings.create', recordType: 'lodge_settings', recordId: '1', changes: changed(before && toValues(before), values, fields) }
+      if (before) {
+        // The condition on the version makes this fail, and the whole change roll back, if anyone saved in between.
+        const rows = await em.nativeUpdate(LodgeSettings, { slot: 1, version }, { ...next, version: version + 1, updatedAt: new Date() })
+        if (rows !== 1) throw Object.assign(new Error('STALE'), { code: 'STALE' })
+      } else {
+        em.create(LodgeSettings, { ...next, slot: 1, version: 1, updatedAt: new Date() })
+        await em.flush() // a first save made by two people at once fails here, on the one row allowed
+      }
+      return { result: version + 1, entry }
+    })
+    return { status: 'saved', values, version: newVersion }
+  } catch (error) {
+    if ((error as { code?: string }).code === 'STALE' || error instanceof UniqueConstraintViolationException) return stale()
+    throw error
+  }
+}

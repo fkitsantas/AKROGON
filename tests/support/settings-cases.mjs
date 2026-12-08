@@ -1,0 +1,188 @@
+// Lodge settings and the audit history. Called last by database.test.mjs, so it runs on the same database after the other tests, and removes what it wrote.
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { secret, startApp, tickSecret } from './app.mjs'
+import { auth, backupAction, backupsFolder, connect, readBackup, row } from './backups.mjs'
+import { good, openForm, save, submit } from './settings.mjs'
+
+const fileName = /akrogon-\d{8}T\d{9}Z-[^"]+\.ndjson\.gz/
+const saved = /The settings were saved/
+const stale = /Someone else changed/
+
+export function settingsTests(databases) {
+  for (const database of databases) {
+    describe(`lodge settings and audit history on ${database.server}`, () => {
+      let db, app
+      const count = async (table) => Number((await db.query(`select count(*) as n from ${table}`))[0].n)
+      const settingsRow = async () => (await db.query('select * from lodge_settings'))[0]
+      const entries = async () => (await db.query('select * from audit_entries order by created_at, id')).map((e) => ({ ...e, changes: typeof e.changes === 'string' ? JSON.parse(e.changes) : e.changes }))
+      const noChange = async (before, work) => { await work(); assert.deepEqual([await count('lodge_settings'), await count('audit_entries')], before) }
+
+      before(async () => {
+        db = await connect(database)
+        app = await startApp({ database })
+        await app.act(1)
+      })
+      after(async () => {
+        await app?.stop()
+        await db.query('delete from audit_entries')
+        await db.query('delete from lodge_settings')
+        await db.end()
+      })
+
+      test('a stranger can neither read nor change anything', async () => {
+        const form = await openForm(app)
+        await noChange([0, 0], async () => {
+          assert.ok((await submit(app, form, good, { headers: {} })).status >= 400, 'the action checks access itself')
+          assert.ok((await submit(app, form, good, { headers: { 'x-akrogon-pilot': 'wrong' } })).status >= 400)
+          assert.ok((await submit(app, form, good, { origin: 'http://other.test' })).status >= 400, 'a request from another address is refused')
+        })
+        for (const page of ['/settings', '/audit']) {
+          const response = await app.request('GET', page)
+          assert.match(response.text, /Sign in first/)
+          assert.doesNotMatch(response.text, /<form|<table/)
+        }
+      })
+
+      test('values that make no sense are refused, with the fault on its field and what was typed kept', async () => {
+        const bad = {
+          lodgeName: [{ lodgeName: '' }, { lodgeName: ' '.repeat(5) }, { lodgeName: 'x'.repeat(121) }, { lodgeName: 'a\u0000b' }, { lodgeName: 'a​b' }],
+          lodgeNumber: [{ lodgeNumber: '' }, { lodgeNumber: '1'.repeat(17) }],
+          jurisdiction: [{ jurisdiction: '' }],
+          currency: [{ currency: 'XXY' }, { currency: 'POUNDS' }, { currency: '' }, { currency: '1' }],
+          financialYearStartMonth: [{ financialYearStartMonth: '0' }, { financialYearStartMonth: '13' }, { financialYearStartMonth: 'April' }, { financialYearStartMonth: '1.5' }],
+          financialYearStartDay: [{ financialYearStartDay: '0' }, { financialYearStartDay: '32' }, { financialYearStartDay: '-1' }, { financialYearStartMonth: '2', financialYearStartDay: '29' }, { financialYearStartMonth: '4', financialYearStartDay: '31' }],
+          timezone: [{ timezone: 'Mars/Base' }, { timezone: '+01:00' }, { timezone: 'europe/athens' }, { timezone: '' }],
+          dateFormat: [{ dateFormat: 'dd.MM.yy' }],
+          language: [{ language: 'fr' }, { language: '' }],
+        }
+        const form = await openForm(app)
+        await noChange([0, 0], async () => {
+          for (const [field, cases] of Object.entries(bad)) for (const change of cases) {
+            const r = await submit(app, form, { ...good, jurisdiction: 'Μεγάλη Στοά', ...change })
+            const text = JSON.stringify(change)
+            assert.equal(r.status, 200, text)
+            assert.match(r.text, new RegExp(`id="${field}-error"`), `${text} is refused on ${field}`)
+            assert.match(r.text, new RegExp(`aria-describedby="${field}-error`), text)
+            assert.match(r.message, /Nothing was saved/, text)
+            if (field !== 'jurisdiction') assert.ok(r.text.includes('value="Μεγάλη Στοά"'), `what was typed is kept, ${text}`)
+          }
+        })
+        for (const version of ['-5', 'x', '1.5']) {
+          await noChange([0, 0], async () => assert.match((await submit(app, form, good, { version })).message, stale, `version ${version}`))
+        }
+      })
+
+      test('a failing audit entry takes the change with it', async () => {
+        await db.query("alter table audit_entries add constraint audit_forced_failure check (action <> 'lodge.settings.create' and action <> 'lodge.settings.update')")
+        try {
+          await noChange([0, 0], async () => assert.match((await save(app, good)).message, /could not be saved/))
+          assert.equal(await settingsRow(), undefined, 'no settings row without its entry')
+        } finally { await db.query('alter table audit_entries drop constraint audit_forced_failure') }
+      })
+
+      test('the first save writes the settings and exactly one entry, and Greek text survives', async () => {
+        const r = await save(app, good)
+        assert.match(r.message, saved)
+        const saving = await settingsRow()
+        assert.equal(saving.lodge_name, good.lodgeName)
+        assert.equal(saving.jurisdiction, good.jurisdiction)
+        assert.equal(Number(saving.version), 1)
+        assert.equal(saving.timezone, 'Europe/Athens')
+        assert.ok(r.text.includes(`value="${good.lodgeName}"`), 'the page shows what was saved')
+        const [entry, ...rest] = await entries()
+        assert.equal(rest.length, 0)
+        assert.equal(entry.action, 'lodge.settings.create')
+        assert.equal(entry.actor_kind, 'pilot-administrator')
+        assert.equal(entry.actor_name, 'Pilot administrator')
+        assert.equal(entry.actor_id, null, 'the person and office are left for sign-in to fill')
+        assert.equal(entry.office_id, null)
+        assert.equal(entry.office_name, null)
+        assert.equal(entry.record_type, 'lodge_settings')
+        assert.equal(entry.result, 'success')
+        assert.deepEqual(entry.changes.lodgeName, { from: null, to: good.lodgeName })
+      })
+
+      test('a change writes one entry that holds only what changed, and a repeat writes none', async () => {
+        const r = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'gbp', lodgeNumber: ' 77 ' })
+        assert.match(r.message, saved)
+        const changed = await settingsRow()
+        assert.deepEqual([changed.lodge_name, changed.currency, changed.lodge_number, Number(changed.version)], ['Στοά Ελπίς', 'GBP', '77', 2])
+        const all = await entries()
+        assert.equal(all.length, 2)
+        assert.equal(all[1].action, 'lodge.settings.update')
+        assert.deepEqual(all[1].changes, { lodgeName: { from: good.lodgeName, to: 'Στοά Ελπίς' }, lodgeNumber: { from: '1234', to: '77' }, currency: { from: 'EUR', to: 'GBP' } })
+        const again = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77' })
+        assert.match(again.message, /Nothing was different/)
+        assert.equal(await count('audit_entries'), 2)
+        assert.equal(Number((await settingsRow()).version), 2)
+      })
+
+      test('an edit made on a stale page is refused and the other person keeps their change', async () => {
+        const mine = await openForm(app)
+        const theirs = { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77', jurisdiction: 'Changed by someone else' }
+        assert.match((await save(app, theirs)).message, saved)
+        const before = (await entries()).length
+        const r = await submit(app, mine, { ...theirs, lodgeName: 'My edit', jurisdiction: good.jurisdiction })
+        assert.match(r.message, stale)
+        assert.equal((await settingsRow()).jurisdiction, 'Changed by someone else')
+        assert.equal((await settingsRow()).lodge_name, 'Στοά Ελπίς')
+        assert.equal((await entries()).length, before)
+        assert.ok(r.text.includes('value="My edit"'), 'what was typed is kept')
+        assert.ok(r.text.includes('Changed by someone else'), 'what is saved now is shown')
+        const retry = await submit(app, mine, { ...theirs, lodgeName: 'My edit' }, { version: 3 })
+        assert.match(retry.message, saved, 'saving again after seeing the change is allowed')
+      })
+
+      test('three saves from the same page at once: one wins, two are refused', async () => {
+        const form = await openForm(app)
+        const results = await Promise.all(['A', 'B', 'C'].map((n) => submit(app, form, { ...good, lodgeName: `Race ${n}`, currency: 'GBP' })))
+        assert.equal(results.filter((r) => saved.test(r.message)).length, 1, results.map((r) => r.message).join('|'))
+        assert.equal(results.filter((r) => stale.test(r.message)).length, 2)
+        assert.equal(Number((await settingsRow()).version), form.version + 1)
+        assert.equal((await entries()).filter((e) => e.changes?.lodgeName?.to.startsWith('Race')).length, 1)
+      })
+
+      test('a first save made by three people at once is stored once', async () => {
+        await db.query('delete from audit_entries'); await db.query('delete from lodge_settings')
+        const form = await openForm(app)
+        assert.equal(form.version, 0)
+        const results = await Promise.all([1, 2, 3].map((n) => submit(app, form, { ...good, lodgeName: `First ${n}` })))
+        assert.equal(results.filter((r) => saved.test(r.message)).length, 1, results.map((r) => r.message).join('|'))
+        assert.equal(await count('lodge_settings'), 1)
+        assert.equal(await count('audit_entries'), 1)
+      })
+
+      test('the database allows only one lodge', async () => {
+        const values = (slot) => `insert into lodge_settings values (${slot}, 1, 'x', '1', 'x', 'GBP', 1, 1, 'UTC', 'dd/MM/yyyy', 'en-GB', '2026-01-01 00:00:00')`
+        await assert.rejects(db.query(values(2)), 'a second row')
+        await assert.rejects(db.query(values(1)), 'the same row twice')
+        await assert.rejects(db.query('update lodge_settings set slot = 2'), 'the one row moved')
+        assert.equal(await count('lodge_settings'), 1)
+      })
+
+      test('the history shows the entries to the administrator only, and holds no secret', async () => {
+        const page = (await app.request('GET', '/audit', auth)).text
+        assert.match(page, /lodge\.settings\.create/)
+        assert.match(page, /Pilot administrator/)
+        assert.match(page, /Ακρογωνιαίος Λίθος|First \d/)
+        assert.doesNotMatch((await app.request('GET', '/audit')).text, /lodge\.settings/)
+        const stored = JSON.stringify(await entries())
+        assert.ok(!stored.includes(secret) && !stored.includes(tickSecret))
+      })
+
+      test('both tables are in a backup, with their rows', async () => {
+        const r = await backupAction(app)
+        const name = r.text.match(fileName)?.[0]
+        assert.ok(name, r.text.slice(0, 300))
+        const { tables, hashMatches } = readBackup(path.join(backupsFolder(app), name))
+        assert.ok(hashMatches)
+        assert.equal(tables.lodge_settings.rows.length, 1)
+        assert.equal(tables.audit_entries.rows.length, 1)
+        assert.ok(row(tables.audit_entries, (await entries())[0].id), 'the entry is in the backup')
+        assert.ok(JSON.stringify(tables.lodge_settings.rows).includes('First'))
+      })
+    })
+  }
+}
