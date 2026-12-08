@@ -9,10 +9,10 @@ export type Me = { email: string; manage: boolean; holds: ReadonlySet<string>; a
 export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })
 export const dayTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 
-export const STEPS = ['Started', 'Approved', 'Invited', 'Accepted', 'Done'] as const
+export const STEPS = ['Approval', 'Invitation', 'Acceptance', 'Handed over'] as const
 // The step a handover is at (1 based); `all` when it is complete. A handover that ended without finishing has no step.
 export const stepOf = (status: string): number | 'all' | null =>
-  ({ draft: 1, awaiting_approval: 2, invited: 3, expired: 3, accepted: 4, completed: 'all' } as Record<string, number | 'all'>)[status] ?? null
+  ({ draft: 1, awaiting_approval: 1, invited: 2, expired: 2, accepted: 3, completed: 'all' } as Record<string, number | 'all'>)[status] ?? null
 
 const STATE: Record<string, string> = {
   draft: 'Not sent yet', awaiting_approval: 'Waiting for approval', invited: 'Waiting for the new holder', expired: 'Invitation expired', accepted: 'Accepted',

@@ -1,4 +1,5 @@
 import { Confirm, Field, Notice, PageHeading, SignedOut } from '../../_ui/parts'
+import { MoreMenu } from '../../_ui/MoreMenu'
 import { Dialog } from '../../_ui/Dialog'
 import { Members } from '../../_ui/Members'
 import { lodgeZone } from '../../../modules/lodge/zone'
@@ -47,7 +48,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
   const here = (opened: string) => `/offices/${office.id}?tab=${tab}&dialog=${opened}`
   const held = view.holders.length > 0
 
-  const edit = manage && admin && <Dialog id="edit" title={`Edit ${office.name}`} opener="Edit office" open={dialog === 'edit'} href={here('edit')}>
+  const edit = manage && admin && <Dialog id="edit" title={`Edit ${office.name}`} opener="Edit office" bare open={dialog === 'edit'} href={here('edit')}>
     <ActionForm action={saveOfficeAction} label="Save the office" closes>
       <input type="hidden" name="id" value={office.id} />
       <Field label="Name" hint={fixed ? 'The Administrator office keeps its name.' : undefined}><input name="name" defaultValue={office.name} required maxLength={120} readOnly={fixed} data-first /></Field>
@@ -68,9 +69,11 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
     </section>}
   </Dialog>
 
+  const handoverLink = view.can.handovers && !view.openHandover && !office.archived && <a href={`/handovers/new?office=${office.id}`}>Hand over this office</a>
   return <Members title="Office" current="/offices"><div className="of-page">
     {can.viewOffices && <p><a className="back" href="/offices">Offices</a></p>}
-    <PageHeading title={office.name} lead={office.description ? <span className="notes">{office.description}</span> : undefined} actions={edit || undefined} />
+    <PageHeading title={office.name} lead={office.description ? <span className="notes">{office.description}</span> : undefined} actions={(edit || handoverLink) ? <MoreMenu className="menu"><summary>More</summary><div className="menu-box">{edit && <a href={here('edit')}>Edit office</a>}{handoverLink}</div></MoreMenu> : undefined} />
+    {edit}
     <ul className="of-chips" aria-label="At a glance">
       {office.archived && <li>Archived</li>}
       <li>{plural(office.seats, 'seat')}</li>

@@ -95,7 +95,7 @@ for (const server of databases) {
       const b = await signInAs(email)
       const home = (await b.get('/home')).text
       assert.match(home, /Administrator and Membership Officer/, 'every office is named, the first is not all')
-      assert.equal((home.match(/<h2 id="office-\d">/g) ?? []).length, 2, 'one part for each office on Home')
+      assert.equal((home.slice(home.indexOf('id="your-offices"')).match(/<li><span><b>(Administrator|Membership Officer)<\/b>/g) ?? []).length, 2, 'one row for each office in Your offices on Home')
       assert.deepEqual(menu(home), ['/home', '/settings', '/offices', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions'])
       // The Administrator's assignment ends: its links go, the other office's name stays, the services refuse.
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, ADMIN_OFFICE])

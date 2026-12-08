@@ -22,7 +22,7 @@ function Who({ view }: { view: ShellView }) {
   const { person } = view
   return <div className="who">
     {person ? <>
-      <p><b>{person.email}</b><br /><span className="quiet">{person.offices.length ? joinNames(person.offices) : 'No office yet'}</span></p>
+      <p><b title={person.email}>{person.email}</b><span className="quiet">{person.offices.length ? joinNames(person.offices) : 'No office yet'}</span></p>
       <SignOutForm plain />
     </> : view.pilot ? <p className="quiet">Using the pilot secret: nobody holds the Administrator office yet.</p>
       : <p><a href="/sign-in">Sign in</a></p>}

@@ -24,6 +24,9 @@ export default async function Settings() {
   return <Members title={TITLE} current="/settings">
     <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</>} />
     {open.length > 0 && <Notice label="Still to do:">{open.map((item, i) => <span key={i}>{i > 0 && (i === open.length - 1 ? ' and ' : ', ')}{item}</span>)}.</Notice>}
+    <div className="sidelayout">
+    <nav aria-label="Parts of this page" className="jump"><ul><li><a href="#lodge-h">The lodge</a></li><li><a href="#money-h">Money and dates</a></li><li><a href="#time-h">Language and time</a></li><li><a href="#email">Email</a></li><li><a href="#cron">Scheduled work</a></li><li><a href="#checks">Check that it works</a></li></ul></nav>
+    <div>
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
     <Sheet title="Email" id="email">
       <p className="quiet">Akrogon emails each person a code to sign them in.</p>
@@ -37,5 +40,7 @@ export default async function Settings() {
       <p className="quiet">Send a test email and see whether the scheduled call is arriving. It opens in a new tab, so nothing you have typed above is lost.</p>
       <div className="acts"><a className="btn plain" href="/settings/checks" target="_blank" rel="noopener">Test email and scheduled work (opens in a new tab)</a></div>
     </Sheet>
+    </div>
+    </div>
   </Members>
 }

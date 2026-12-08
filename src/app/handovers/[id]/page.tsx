@@ -52,15 +52,30 @@ export default async function HandoverPage({ params, searchParams }: { params: P
   const here = `/handovers/${v.id}`
   const canTick = me.manage || (!closed && v.outgoingEmail === me.email) || (v.status === 'completed' && v.incomingEmail === me.email)
   const open = (name: string) => dialog === name
+  const deciders = v.approvals.map((a, i) => ({ a, i })).filter(({ a }) => mayDecide(v, me, a))
+  const others = v.approvals.filter((a) => !a.decision && !mayDecide(v, me, a)).map((a) => whoApproves(v, a))
 
   return <Members title={`${TITLE}: ${v.office.name}`} current="/handovers">
     <p><a href="/handovers">All handovers</a></p>
-    <PageHeading title={`Handover of ${v.office.name}${seat}`} lead={<>From {v.outgoingEmail ?? 'nobody (the seat is vacant)'} to {v.incomingEmail}.</>} />
-
+    <PageHeading title={`Handover of ${v.office.name}${seat}`} />
+    <p className="fromto"><span><small>From</small><b title={v.outgoingEmail ?? undefined}>{v.outgoingEmail ?? 'Nobody (the seat is vacant)'}</b></span><span className="arrow" aria-hidden="true">&rarr;</span><span><small>To</small><b title={v.incomingEmail}>{v.incomingEmail}</b></span></p>
     {closed
       ? <Notice tone={v.status === 'completed' ? 'ok' : 'info'} label={v.status === 'completed' ? 'Complete.' : 'Ended.'}>{outcome(v)}</Notice>
-      : <Notice tone={now.mine ? 'warn' : 'info'} label={now.mine ? 'Your move.' : 'Waiting.'}>{now.line}{!now.mine && now.who && now.line && <> Next: {now.who}.</>}</Notice>}
-    {step !== null && <Stepper names={STEPS} at={step === 'all' ? undefined : step} all={step === 'all'} label="Where the handover stands" />}
+      : deciders.length > 0 && !needsFresh
+        ? <div className="notice move"><p><b>Your move.</b> Your approval is needed.{others.length > 0 && <> {others.join(' and ')} must approve too.</>}</p>
+          <div className="acts">{deciders.map(({ a, i }) => <div key={i} className="acts">
+
+    <ActionForm action={approveAction} label={`Approve the handover of ${v.office.name}`} working="Approving…"><input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} /></ActionForm>
+    <Dialog id={`refuse-${i}`} title="Refuse this handover" opener="Refuse…" open={open(`refuse-${i}`)} href={`${here}?dialog=refuse-${i}`}>
+      <p>Refusing ends the handover. {v.outgoingEmail ?? 'The present holder'} keeps the office and nobody is given access. The others will read your reason.</p>
+      <ActionForm action={refuseAction} label="Refuse the handover" working="Refusing…" tone="danger" closes>
+        <input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} />
+        <Field label="Why do you refuse?" hint="A few words, at most 200 characters."><textarea className="ha-area" name="reason" rows={3} maxLength={200} required data-first /></Field>
+      </ActionForm>
+    </Dialog>
+          </div>)}</div></div>
+        : <Notice tone={now.mine ? 'warn' : 'info'} label={now.mine ? 'Your move.' : 'Waiting.'}>{now.line}{!now.mine && now.who && now.line && <> Next: {now.who}.</>}</Notice>}
+    {step !== null && <Stepper line names={STEPS} at={step === 'all' ? undefined : step} all={step === 'all'} label="Where the handover stands" />}
 
     {v.held && me.manage && <Sheet title="Paused" id="held">
       <p>The website was restored from a backup, so what was approved after the backup is lost. Nothing moves until you continue. The people who still have to approve are asked again.</p>
@@ -68,14 +83,9 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     </Sheet>}
     {needsFresh && <SignInAgain next={here} />}
 
-    <Sheet title="The handover" id="facts"><dl>
-      <div><dt>Office</dt><dd>{v.office.name}{seat}</dd></div>
-      <div><dt>Holds it now</dt><dd>{v.outgoingEmail ?? 'Nobody: the seat is vacant'}</dd></div>
-      <div><dt>New holder</dt><dd>{v.incomingEmail}{v.acceptedAt && <> (accepted on {day(v.acceptedAt)})</>}</dd></div>
-      <div><dt>When</dt><dd>{v.effectiveAt ? `On ${day(v.effectiveAt)}` : 'As soon as it is approved and accepted'}</dd></div>
-      <div><dt>Started</dt><dd>{dayTime(v.createdAt)}{v.createdBy && <> by {v.createdBy}</>}</dd></div>
-    </dl></Sheet>
 
+    <div className="cols">
+      <div>
     {v.status === 'draft' && <Sheet title="Before it is sent" id="draft">
       {plan ? <>
         <p>{plan.approvers.length === 1 ? 'This person is asked' : 'These people are asked'} to approve first: {plan.approvers.join('; ')}. Nobody is emailed before that.{plan.adminMayJoin && ' You may not hold every permission this seat gives, so an Administrator is asked too.'}</p>
@@ -86,20 +96,10 @@ export default async function HandoverPage({ params, searchParams }: { params: P
 
     {v.approvals.length > 0 && <Sheet title="Approvals" id="approvals">
       <Rows>{v.approvals.map((a, i) => {
-        const decide = mayDecide(v, me, a), replace = mayReplace(v, me, a)
+        const replace = mayReplace(v, me, a)
         return <Row key={`${a.requiredOfficeId}-${i}`} name={whoApproves(v, a)}
           detail={a.decision ? <>{a.replaced ? 'Given for the holder by an Administrator' : a.decision === 'approved' ? 'Approved' : 'Refused'}{a.decidedBy && <> by {a.decidedBy}</>}{a.decidedAt && <> on {day(a.decidedAt)}</>}.{a.reason && <> Reason: {a.reason}</>}</> : a.nobodyToDecide ? 'Nobody holds this office now, so nobody can give this approval. An Administrator can stand in, or the handover can be cancelled.' : undefined}
           state={a.decision ? (a.decision === 'approved' ? 'Approved' : 'Refused') : a.nobodyToDecide ? 'Nobody to decide' : 'Waiting'} tone={a.decision === 'approved' ? 'ok' : a.decision ? 'late' : 'warn'}>
-          {decide && !needsFresh && <div className="acts">
-            <ActionForm action={approveAction} label={`Approve the handover of ${v.office.name}`} working="Approving…"><input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} /></ActionForm>
-            <Dialog id={`refuse-${i}`} title="Refuse this handover" opener="Refuse…" open={open(`refuse-${i}`)} href={`${here}?dialog=refuse-${i}`}>
-              <p>Refusing ends the handover. {v.outgoingEmail ?? 'The present holder'} keeps the office and nobody is given access. The others will read your reason.</p>
-              <ActionForm action={refuseAction} label="Refuse the handover" working="Refusing…" tone="danger" closes>
-                <input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} />
-                <Field label="Why do you refuse?" hint="A few words, at most 200 characters."><textarea className="ha-area" name="reason" rows={3} maxLength={200} required data-first /></Field>
-              </ActionForm>
-            </Dialog>
-          </div>}
           {replace && !needsFresh && <Dialog id="replace" title="Give the holder's approval" opener="Give the holder's approval…" open={open('replace')} href={`${here}?dialog=replace`}>
             <p>Use this only if {v.outgoingEmail ?? 'the holder'} cannot act. It is recorded with your name and your reason, and the holder is told at once. You cannot also give another approval of this handover.</p>
             <ActionForm action={replaceAction} label="Give the holder's approval" working="Recording…" closes>
@@ -161,5 +161,15 @@ export default async function HandoverPage({ params, searchParams }: { params: P
         </Confirm>}
       </li>)}</ul>
     </Sheet>}
+      </div>
+      <aside>
+    <Sheet title="The handover" id="facts"><dl>
+      <div><dt>Office</dt><dd>{v.office.name}{seat}</dd></div>
+      {v.acceptedAt && <div><dt>Accepted</dt><dd>{day(v.acceptedAt)}</dd></div>}
+      <div><dt>When</dt><dd>{v.effectiveAt ? `On ${day(v.effectiveAt)}` : 'As soon as it is approved and accepted'}</dd></div>
+      <div><dt>Started</dt><dd>{dayTime(v.createdAt)}{v.createdBy && <> by {v.createdBy}</>}</dd></div>
+    </dl></Sheet>
+      </aside>
+    </div>
   </Members>
 }

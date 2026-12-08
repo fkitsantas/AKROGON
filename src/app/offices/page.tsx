@@ -68,7 +68,7 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
           {i < active.length - 1 && <ActionForm action={moveOfficeAction} label={`Move ${o.name} down`} tone="plain" toastText={`${o.name} moved down.`} then={[`of-name-${o.id}`]}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="direction" value="down" /></ActionForm>}
         </span>
         : <>
-          {manage && free && <Dialog id={`assign-${o.id}`} title={`Assign a person to ${o.name}`} opener={`Assign ${o.name}`} open={p.dialog === `assign-${o.id}`} href={here(p, { dialog: `assign-${o.id}` })}>
+          {manage && free && <Dialog id={`assign-${o.id}`} title={`Assign a person to ${o.name}`} opener={`Assign ${o.name}`} short="Assign" open={p.dialog === `assign-${o.id}`} href={here(p, { dialog: `assign-${o.id}` })}>
             <ActionForm action={assignPersonAction} label="Assign" closes then={[`of-name-${o.id}`]}>
               <input type="hidden" name="id" value={o.id} /><input type="hidden" name="capacity" value="holder" /><input type="hidden" name="seat" value="1" />
               <Field label="Email address" hint="They sign in with this address. Use a personal address, not one shared by the lodge."><input name="email" type="email" required maxLength={120} autoComplete="off" data-first /></Field>
@@ -87,8 +87,8 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
       <p>Most lodges start with the usual offices, from Worshipful Master to Tyler. You can change each one afterwards.</p>
       {manage ? <div className="acts">{usual}</div> : <p className="quiet">To change offices, ask the Administrator.</p>}
     </section> : <>
-      <p className="of-summary">{plural(active.length, 'office')}. {vacant.length === 0 ? 'Every one has someone in it.' : <>{vacant.length === 1 ? '1 is ' : `${vacant.length} are `}<a href={here({ ...p, q: '', group: 'vacant' })}>vacant</a>.</>}</p>
-      {active.length >= 6 && <FilterBar target="of-list" label="Find an office or a person" noun="offices" chips={[{ value: 'vacant', label: 'Vacant' }]} q={p.q ?? ''} group={group} />}
+      {active.length < 6 && <p className="of-summary"><>{plural(active.length, 'office')}{vacant.length === 0 ? ', every one held' : <>, <a href={here({ ...p, q: '', group: 'vacant' })}>{vacant.length} vacant</a></>}</></p>}
+      {active.length >= 6 && <FilterBar target="of-list" summary={<>{plural(active.length, 'office')}{vacant.length === 0 ? ', every one held' : <>, <a href={here({ ...p, q: '', group: 'vacant' })}>{vacant.length} vacant</a></>}</>} label="Find an office or a person" noun="offices" chips={[{ value: 'vacant', label: 'Vacant' }]} q={p.q ?? ''} group={group} />}
       <section className="sheet of-sheet" aria-label="The offices">
         <ul id="of-list" className="of-list" aria-busy="false">{active.map(row)}</ul>
         {active.filter(shown).length === 0 && <Empty>No office or person matches. <a href="/offices">Show every office</a>.</Empty>}

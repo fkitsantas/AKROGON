@@ -18,13 +18,11 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
   const { office } = view
   const handover = view.openHandover
   return <section aria-labelledby="of-people" className="of-stack">
-    <p className="quiet">Tasks and history belong to the office. They stay when the holder changes.</p>
     {office.responsibilities && <section className="sheet"><h2>What it is responsible for</h2><p className="notes">{office.responsibilities}</p></section>}
     {handover && <div className="of-handover">
       <Notice tone="info" label="A handover is open.">{HANDOVER[handover.status] ?? 'It is in progress'}.{handover.to && <> The new holder will be {handover.to}.</>}</Notice>
       {(view.can.addresses || view.can.handovers) && <p><a className="btn plain" id="of-handover-link" href={`/handovers/${handover.id}`}>Open the handover</a></p>}
     </div>}
-    {view.can.handovers && !handover && !office.archived && <p><a className="btn plain" href={`/handovers/new?office=${office.id}`}>Hand over this office</a></p>}
     <div className="sheet">
       <div className="top"><h2 id="of-people" tabIndex={-1}>Who holds it</h2>
         {manage && admin && <Dialog id="assign" title={`Assign a person to ${office.name}`} opener="Assign a person" open={dialog === 'assign'} href={here('assign')}>
@@ -59,6 +57,7 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
     {view.pastHandovers.length > 0 && <details className="of-fold sheet"><summary>Past handovers ({view.pastHandovers.length})</summary>
       <ul className="of-before">{view.pastHandovers.map((t) => <li key={t.id}>{dayIn(t.at, zone)}{t.from || t.to ? `: ${t.from ?? 'nobody'} to ${t.to ?? 'nobody'}` : ''}</li>)}</ul>
     </details>}
+    <p className="quiet">Tasks and history belong to the office. They stay when the holder changes.</p>
   </section>
 }
 
@@ -67,7 +66,7 @@ function Seat({ a, seats, office, manage, dialog, here, zone }: { a: Admin['acti
   return <li className="of-seat">
     <span className="of-badge" aria-hidden="true">{initials(a.email)}</span>
     <span className="of-who"><b>{a.email}</b><span className="quiet">{a.capacity === 'holder' ? 'Holder' : 'Deputy'} since {dayIn(a.from, zone)}{seats > 1 ? `, seat ${a.seat}` : ''}</span></span>
-    {manage && <Dialog id={id} title={`End ${a.email} as ${office}?`} opener={`End ${a.email}`} open={dialog === id} href={here(id)}>
+    {manage && <Dialog id={id} title={`End ${a.email} as ${office}?`} opener={`End ${a.email}`} short="End" open={dialog === id} href={here(id)}>
       <p>They lose this office’s permissions at once. It stays in the history.</p>
       <ActionForm action={endAssignmentAction} label={`End the assignment of ${a.email}`} tone="danger" closes then={['of-people']}>
         <input type="hidden" name="assignment" value={a.id} />

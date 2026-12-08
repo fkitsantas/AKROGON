@@ -7,9 +7,11 @@ import { useEffect, useRef, type ReactNode } from 'react'
 // it must not throw work away. Focus goes to the element marked data-first (the first box), else to "Close". For a pure confirmation mark Cancel data-first.
 // `href` is the opener's address for browsers without script: give the page's own address with its other parameters and dialog=ID.
 // `done`: set it true when what the window was for has succeeded (the action's state) and it closes, with the focus on the opener.
+// `bare`: draw no opener, for a window that another control (a link in a menu to ?dialog=ID) opens.
+// `short`: what is drawn on the button when the name is long (a list of "Assign"); `opener` stays its accessible name.
 // `primary`: the opener is the page's main button ("Update to 0.7"), drawn as one, else as a plain button. Inside, an ActionForm with `closes` closes the window
 // when its action succeeds and the focus goes back to the opener.
-export function Dialog({ id, title, opener, open, href, done, primary, children }: { id: string; title: string; opener: string; open?: boolean; href?: string; done?: boolean; primary?: boolean; children: ReactNode }) {
+export function Dialog({ id, title, opener, open, href, done, primary, short, bare, children }: { id: string; bare?: boolean; title: string; opener: string; short?: string; open?: boolean; href?: string; done?: boolean; primary?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const from = useRef<HTMLAnchorElement>(null)
   const show = () => {
@@ -27,7 +29,7 @@ export function Dialog({ id, title, opener, open, href, done, primary, children 
   useEffect(() => { if (open) show() }, [open])
   useEffect(() => { if (done) ref.current?.close() }, [done])
   return <>
-    <a ref={from} className={primary ? 'btn' : 'btn plain'} href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{opener}</a>
+    {!bare && <a ref={from} className={primary ? 'btn' : 'btn plain'} href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{short ? <><span aria-hidden="true">{short}</span><span className="sr">{opener}</span></> : opener}</a>}
     <dialog ref={ref} id={id} className="dlg" aria-labelledby={`${id}-t`} open={open} onClose={forget}>
       <div className="top"><h2 id={`${id}-t`}>{title}</h2><form method="dialog"><button className="plain">Close</button></form></div>
       {children}

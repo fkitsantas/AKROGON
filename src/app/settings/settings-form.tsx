@@ -81,14 +81,14 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
       {state.signedOut && <p><a href="/sign-in" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a></p>}
       <Group id="lodge" title="The lodge" why="Who the lodge is. Akrogon uses this in the menu, in page titles and in the emails it sends.">
         {text('lodgeName', { maxLength: 120 })}
-        {text('lodgeNumber', { maxLength: 16 })}
+        {text('lodgeNumber', { maxLength: 16, className: 'short' })}
         {text('jurisdiction', { maxLength: 120 })}
       </Group>
       <Group id="money" title="Money and dates" why="How the lodge counts its money and writes its dates.">
-        {field('currency', <><input name="currency" defaultValue={values.currency} list="currencies" maxLength={3} required autoCapitalize="characters" {...handlers('currency')} /><datalist id="currencies">{lists.currencies.map((c) => <option key={c} value={c} />)}</datalist></>)}
+        {field('currency', <><input className="short" name="currency" defaultValue={values.currency} list="currencies" maxLength={3} required autoCapitalize="characters" {...handlers('currency')} /><datalist id="currencies">{lists.currencies.map((c) => <option key={c} value={c} />)}</datalist></>)}
         <div className="two se-year">
           {choose('financialYearStartMonth', months.map((m, i) => [String(i + 1), m]), handlers('financialYearStartMonth'))}
-          {text('financialYearStartDay', { inputMode: 'numeric', maxLength: 2 })}
+          {text('financialYearStartDay', { inputMode: 'numeric', maxLength: 2, className: 'short' })}
         </div>
         {choose('dateFormat', lists.dateFormats.map((f) => [f, example[f] ?? f]))}
       </Group>

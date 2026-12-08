@@ -1,5 +1,5 @@
 'use client'
-import { useRef } from 'react'
+import { useRef, type ReactNode } from 'react'
 
 export type Chip = { value: string; label: string }
 
@@ -7,7 +7,7 @@ export type Chip = { value: string; label: string }
 // if there are chips, data-group. The form is a real GET form with a visible "Show the list" button: without JavaScript the page filters on the
 // server (it reads ?q and ?group). With JavaScript the list changes as the person types (after 400 ms) or chooses; the controls keep the focus; the
 // result is said as a count, never the list. "The list changes as you choose." is said once near the controls (WCAG 3.2.2).
-export function FilterBar({ target, label, noun, chips, q = '', group = '' }: { target: string; label: string; noun: string; chips?: Chip[]; q?: string; group?: string }) {
+export function FilterBar({ target, label, noun, chips, q = '', group = '', summary }: { target: string; label: string; noun: string; chips?: Chip[]; q?: string; group?: string; summary?: ReactNode }) {
   const form = useRef<HTMLFormElement>(null)
   const status = useRef<HTMLParagraphElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -29,16 +29,15 @@ export function FilterBar({ target, label, noun, chips, q = '', group = '' }: { 
   }
   const soon = () => { clearTimeout(timer.current); timer.current = setTimeout(apply, 400) }
   return <form ref={form} method="get" className="filter" role="search" aria-label={label} onSubmit={(e) => { e.preventDefault(); apply() }}>
-    <label htmlFor={`${target}-q`}>{label}</label>
-    <input id={`${target}-q`} type="search" name="q" defaultValue={q} autoComplete="off" onInput={soon} />
+    <div className="fs"><label htmlFor={`${target}-q`}>{label}</label>
+      <input id={`${target}-q`} type="search" name="q" defaultValue={q} autoComplete="off" onInput={soon} /></div>
     {chips && <fieldset><legend>Show</legend>
       {[{ value: '', label: 'All' }, ...chips].map((c) => <label key={c.value} className="chip"><input type="radio" name="group" value={c.value} defaultChecked={c.value === group} onChange={apply} />{c.label}</label>)}
     </fieldset>}
-    <div className="acts">
-      <button>Show the list</button>
-      <button type="button" className="link" onClick={() => { form.current?.reset(); const q = form.current?.elements.namedItem('q'); if (q instanceof HTMLInputElement) { q.value = ''; q.focus() } form.current?.querySelectorAll<HTMLInputElement>('input[name=group]').forEach((r) => { r.checked = r.value === '' }); apply() }}>Clear the filters</button>
-    </div>
-    <p className="quiet">The list changes as you choose.</p>
+    {summary && <p className="fsum">{summary}</p>}
+    <button type="button" className="link" onClick={() => { form.current?.reset(); const q = form.current?.elements.namedItem('q'); if (q instanceof HTMLInputElement) { q.value = ''; q.focus() } form.current?.querySelectorAll<HTMLInputElement>('input[name=group]').forEach((r) => { r.checked = r.value === '' }); apply() }}>Clear the filters</button>
+    {/* Without JavaScript the list is filtered by the server, so the button is needed; with it nothing is drawn, so nothing jumps. */}
+    <noscript><div className="acts"><button>Show the list</button></div></noscript>
     <p ref={status} role="status" className="say" />
   </form>
 }

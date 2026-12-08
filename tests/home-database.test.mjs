@@ -41,15 +41,15 @@ for (const server of databases) describe(`home and history on ${server.server} $
     const office = await officeWithTasks('Home Test Office')
     const late = await task(office, 'Order the wreaths', 3), later = await task(office, 'Book the hall', null)
     const home = (await a.get('/home')).text
-    assert.match(home, /1 task is overdue in Home Test Office/)
+    assert.match(home, /Overdue/); assert.match(home, /Home Test Office/)
     assert.match(home, /Order the wreaths/); assert.match(home, /Book the hall/)
-    assert.match(home, /Needs attention/, 'the Administrator rows are there too (no backup yet)')
+    assert.match(home, /No backup has been made yet/, 'the Administrator rows are there too')
     await a.submit('/home', `value="${late}"`)
     assert.equal((await d.q('select status from office_tasks where id = ?', [late]))[0].status, 'done')
     assert.equal((await d.q('select status from office_tasks where id = ?', [later]))[0].status, 'open')
     const after = (await a.get('/home')).text
     assert.match(after, /Done recently/); assert.match(after, /Reopen/)
-    assert.doesNotMatch(after, /task is overdue/)
+    assert.doesNotMatch(after, /Overdue/)
     await a.submit('/home', `value="${late}"`)
     assert.equal((await d.q('select status from office_tasks where id = ?', [late]))[0].status, 'open', 'Reopen is the way back')
   })
