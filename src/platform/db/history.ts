@@ -10,9 +10,9 @@ export type HistoryActor = { kind: string; id: string | null; name: string; offi
 
 // The one entry a restore writes, after the data is back and before the site opens (src/platform/recovery.ts, finish()). The id is the
 // restore attempt's own, so a finish that is run again after a kill finds the entry there and writes nothing more: one entry, never two.
-// shortcut: the entry is written with this release's AuditEntry into the schema the backup brought back. The first migration that changes audit_entries
-// will make this fail for a backup from before it, and keep the restored site closed ("Run it again" fails the same way). Change both together:
-// write the entry as raw SQL for the columns the old schema has, or skip it when they differ.
+// The schema is the one the backup brought back, so it may lack the newest columns of audit_entries: this names only columns that the table has had from
+// the start, and counts instead of reading a whole row. shortcut: a migration that renames or drops one of them must change this as well, or a restored
+// older backup stays closed.
 // A backup from before the history table existed has no such table: there is no history to add to ('no-table').
 // The same attempt always gives the same id, and it is always a UUID, whatever the attempt's own id looks like (PostgreSQL refuses anything else).
 const entryId = (attempt: string) => { const h = createHash('sha256').update(`restore:${attempt}`).digest('hex'); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}` }
@@ -21,7 +21,7 @@ export async function writeRestoreEntry(entry: { id: string; actor: HistoryActor
   if (!(await tableExists('audit_entries'))) return 'no-table'
   const em = (await orm()).em.fork()
   const id = entryId(entry.id)
-  if (await em.findOne(AuditEntry, { id })) return 'exists'
+  if (await em.count(AuditEntry, { id })) return 'exists'
   const { actor } = entry
   em.create(AuditEntry, {
     id, actorKind: actor.kind, actorId: actor.id, actorName: actor.name.slice(0, 120), officeId: actor.officeId, officeName: actor.officeName,
