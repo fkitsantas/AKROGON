@@ -115,7 +115,7 @@ export function settingsTests(databases) {
         assert.equal(all[1].action, 'lodge.settings.update')
         assert.deepEqual(all[1].changes, { lodgeName: { from: good.lodgeName, to: 'Στοά Ελπίς' }, lodgeNumber: { from: '1234', to: '77' }, currency: { from: 'EUR', to: 'GBP' } })
         const page = (await app.request('GET', '/audit', auth)).text
-        for (const line of [`lodgeName: ${good.lodgeName} to Στοά Ελπίς`, 'lodgeNumber: 1234 to 77', 'currency: EUR to GBP', `lodgeName: nothing to ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
+        for (const line of [`Name of the lodge: ${good.lodgeName} to Στοά Ελπίς`, "Lodge number: 1234 to 77", "Currency: EUR to GBP", `Name of the lodge: was empty, now ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
         const again = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77' })
         assert.match(again.message, /Nothing was different/)
         assert.equal(await count('audit_entries'), 2)
