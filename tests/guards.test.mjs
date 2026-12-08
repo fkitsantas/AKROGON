@@ -15,6 +15,7 @@ const GUARDS = {
   requirePermission: 'modules/offices/guard', requirePilot: 'modules/offices/guard', pilotPermitted: 'modules/offices/guard',
   requireMaintenanceAccess: 'modules/maintenance/access', maintenanceAllowed: 'modules/maintenance/access',
   requireSetup: 'modules/setup/access',
+  requirePerson: 'modules/auth/session', // a person's own pages: a valid session, no office
 }
 // Deliberate exceptions, each with its own check: health answers anyone, the tick needs its secret, sign-in is how a person gets a session
 // (the pilot's and the maintenance page's own sign-in too). Nothing else may be here.
@@ -98,7 +99,13 @@ test('the scan finds an action without a guard, one that only mentions a guard i
     writeFileSync(path.join(dir, 'src/modules/m/fake.ts'), 'export async function requirePermission(p: string) {\n  return p\n}\nexport async function requireSetup() {\n  return 1\n}\n')
     mkdirSync(path.join(dir, 'src/app/s'), { recursive: true })
     writeFileSync(path.join(dir, 'src/app/s/actions.ts'), "import { requireSetup } from '../../modules/setup/access'\nimport { requireSetup as fake } from '../../modules/m/fake'\nexport async function genuine() {\n  await requireSetup()\n}\nexport async function pretend() {\n  await fake()\n}\n")
+    // A person's own pages: requirePerson counts only from modules/auth/session.
+    mkdirSync(path.join(dir, 'src/modules/auth'), { recursive: true })
+    mkdirSync(path.join(dir, 'src/app/p'), { recursive: true })
+    writeFileSync(path.join(dir, 'src/modules/auth/session.ts'), "export async function requirePerson() {\n  throw new Error('FORBIDDEN')\n}\n")
+    writeFileSync(path.join(dir, 'src/modules/m/fake.ts'), 'export async function requirePerson() {\n  return 1\n}\nexport async function requirePermission(p: string) {\n  return p\n}\nexport async function requireSetup() {\n  return 1\n}\n')
+    writeFileSync(path.join(dir, 'src/app/p/actions.ts'), "import { requirePerson } from '../../modules/auth/session'\nimport { requirePerson as fake } from '../../modules/m/fake'\nexport async function own() {\n  await requirePerson()\n}\nexport async function pretendOwn() {\n  await fake()\n}\nexport async function nothing() {\n  return 1\n}\n")
     writeFileSync(path.join(dir, 'src/app/x/route.ts'), 'export async function POST() {\n  return new Response()\n}\n')
-    assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/s/actions.ts: pretend', 'src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
+    assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/p/actions.ts: nothing', 'src/app/p/actions.ts: pretendOwn', 'src/app/s/actions.ts: pretend', 'src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
