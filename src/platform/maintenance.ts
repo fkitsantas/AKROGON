@@ -97,7 +97,7 @@ const stale = (m: Maintenance) => !(Date.now() - Date.parse(m.heartbeat) < STALE
 //  - prepared, stale, with the pointer still at `from`: the update was never switched to. The same when the launcher went back.
 //  - migrating, stale: the process died or was stopped. A migration may be half done, so it is `failed`, never run again.
 export function settle(): Maintenance | null {
-  const m = readMaintenance()
+  const m = inMaintenance() ? readMaintenance() : null // the common case, every request, is one cheap check
   if (!m || m.id === '' || !stale(m)) return m
   try {
     const pointer = existsSync(pointerFile()) ? readFileSync(pointerFile(), 'utf8').trim() : null

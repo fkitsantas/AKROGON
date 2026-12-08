@@ -1,6 +1,6 @@
 # Releases and updates
 
-Installed copies of Akrogon update themselves from [GitHub Releases](https://github.com/fkitsantas/AKROGON/releases). **Status: implemented for the pilot.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
+Installed copies of Akrogon update themselves from [GitHub Releases](https://github.com/fkitsantas/AKROGON/releases). **Status: implemented for the pilot; maintenance mode and the backup before a database change are *Implemented* in Phase 1 step 5.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
 
 ## What an Administrator sees
 
@@ -33,8 +33,8 @@ In `shared/config.json`, all optional (an installed copy updating into a version
 
 ## Limits
 
-- **Akrogon has no backup yet (Phase 1).** A version that changes the database is installed only after a person confirms that they have made one. Going back to the previous release does not undo database changes.
-- Database changes are still applied with the button on the pilot page.
+- **A version that changes the database** is installed in maintenance mode, after a checked backup that the old release makes, and its changes are applied from `/maintenance` ([deployment-strategy.md](../deployment-strategy.md#upgrades)). The old "I have backed up" tick box is gone. Going back to the previous release does not undo database changes: after a migration has begun only a restore does, which comes in step 6.
+- A copy updating from 0.0.6 uses the old Updates page, which has no maintenance and no backup. The new version starts open; the pilot page's Apply migrations button then makes the backup itself.
 - An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later. Versions up to 0.0.6 do not do this: there, replace `app.js` by hand or with a deployment.
 - Docker: the same updates and the same return to the previous version work there; see [docker.md](../docker.md). The image is not replaced by an update.
 - Someone controlling GitHub or the network could hide new versions from a site, but not install anything.

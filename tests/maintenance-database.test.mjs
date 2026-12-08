@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp, tickSecret } from './support/app.mjs'
@@ -25,7 +25,8 @@ const aged = (state) => ({ ...state, heartbeat: new Date(Date.now() - 120_000).t
 before(() => site.open())
 after(() => site.close())
 
-for (const server of databases) describe(`maintenance on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, () => {
+// The servers run side by side: each has its own databases, and the file would take too long one after another.
+describe('maintenance mode', { concurrency: true }, () => { for (const server of databases) describe(`maintenance on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, () => {
   const postgres = server.server === 'postgres'
   let admin
   const fresh = []
@@ -436,10 +437,11 @@ for (const server of databases) describe(`maintenance on ${server.server} ${serv
   test('an automatic update never installs a release that changes the database', async () => {
     let { d, app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
     try {
+      rmSync(path.join(app.shared, 'update-check.json')) // the check made just now would answer 'checked recently'
       assert.equal(JSON.parse((await tick(app)).text).update, 'available')
       assert.equal(updateJson(app), null)
       assert.ok(!existsSync(stateFile(app)))
       assert.deepEqual(readdirSync(path.join(app.home, 'releases')).filter((name) => name !== '.incoming'), [current])
     } finally { await app.stop() }
   })
-})
+}) })

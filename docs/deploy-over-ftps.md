@@ -19,6 +19,8 @@ How maintainers put a tested commit on a cPanel site with one command. Lodges wi
 
 A rollback changes the code only. It does not undo database migrations.
 
+**Database changes after a deploy.** A deploy never changes the database. If the new code has migrations, press **Apply migrations** on the pilot page: Akrogon then closes the site to visitors, makes and checks a backup of the tables that exist, and applies the migrations one at a time ([deployment-strategy.md](deployment-strategy.md#upgrades)). If one fails, the site stays closed and the failed page offers the backup; that migration is never run again, and only a restore (a later step) leaves that state.
+
 ## Set up a site once
 
 1. **cPanel, FTP Accounts:** an account limited to the site folder.

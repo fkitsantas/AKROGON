@@ -254,16 +254,17 @@ test('a deploy slot installs automatically, and goes back to the slot after repe
   } finally { await app.stop() }
 })
 
-test('a release that changes the database waits for a person with a backup', async () => {
+// The whole update of a release that changes the database, with a backup and maintenance, is in tests/maintenance-database.test.mjs.
+test('a release that changes the database is not installed by the scheduled task, nor when the database cannot be backed up', async () => {
   publish(good, { migrations: ['Migration20990101000000_new'] })
   const app = await start({ updates: { automatic: true } })
   try {
     await tick(app)
     assert.equal(state(app), null)
-    assert.match((await submit(app, 'Update now')).text, /This version changes the database/)
+    assert.match((await submit(app, 'Update now')).text, /could not be installed/) // this database cannot be reached, so there can be no backup
     assert.equal(state(app), null)
-    await submit(app, 'Update now', { backedUp: 'yes' })
-    assert.equal(state(app).state, 'pending')
+    assert.ok(!existsSync(path.join(app.shared, 'maintenance.json')), 'a refused update leaves no maintenance behind')
+    assert.deepEqual(readdirSync(path.join(app.home, 'releases')), [current])
   } finally { await app.stop() }
 })
 

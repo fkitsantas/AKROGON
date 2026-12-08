@@ -69,9 +69,9 @@ MikroORM's migrator takes no lock. Akrogon takes its own on a separate connectio
 
 MariaDB and MySQL commit each schema statement as it runs, so a failed migration can be left half-applied, and generated migrations usually contain several statements. They are **not** assumed safe to re-run.
 
-1. Every upgrade takes a verified backup first.
+1. Every upgrade takes a verified backup first, in the same attempt (`src/platform/migration.ts` refuses otherwise). *Implemented*.
 2. Migrations are kept small, and data changes are separate from schema changes.
-3. A failure keeps the site in maintenance mode, names the failed migration and offers a guided restore.
+3. A failure keeps the site in maintenance mode, names the failed migration and offers the backup. The migrations run one at a time and the maintenance file names the current one. A migration that was started and not finished is never run again, by anything, even if the process was killed (*Implemented*, tested on every supported version). The guided restore is *Planned* (step 6).
 4. Destructive changes wait one release: add, move the data, remove later.
 
 ## Portability rules
