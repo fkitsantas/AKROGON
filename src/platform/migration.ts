@@ -28,6 +28,8 @@ export async function applyDatabaseChanges(): Promise<string[]> {
   let m = settle()
   if (m && m.state !== 'prepared') throw fail(m.state === 'preparing' ? 'BUSY' : 'UNFINISHED')
   if (m && (m.to !== version || (pointer() !== null && pointer() !== version))) throw fail('WRONG_VERSION')
+  // The pointer still at `from` means no update was switched to: another process of this site made the marker for its own run, and removes it.
+  if (m && pointer() === m.from) throw fail('BUSY')
 
   let own = false // this call made the marker, so a refusal before the first migration can take it away again
   if (!m) {
@@ -86,6 +88,7 @@ export async function applyDatabaseChanges(): Promise<string[]> {
     if (started) console.error('Migration failed:', code(error))
     throw error
   } finally { stop() }
-  if (!leave(id, ['migrating'])) throw fail('LOST') // marked `failed` meanwhile: the site stays closed
+  // Not started: nothing was left to apply once the lock was ours, so the site opens again. Otherwise LOST: marked `failed` meanwhile, and it stays closed.
+  if (!leave(id, [started ? 'migrating' : 'prepared'])) throw fail('LOST')
   return names
 }
