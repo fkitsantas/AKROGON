@@ -12,11 +12,12 @@
 - **The chapter's officers at an Installation (question 2, owner's decision).** The three incoming Principals arrange the other officers together, and each of them can change the list. The Principals and the Treasurer are elected (Regulation 48), so for them the screen records the result. The others are arranged this way only if the chapter has resolved that the Principals appoint them; otherwise their election is recorded too.
 - **Files (question 4, owner's decision).** PDF only at first, 3 MB for a file and 40 MB in total. Measured on the real host before the limits are raised.
 - **The look (owner's decisions, 8 December 2026).** As in the [mockup](craft-and-royal-arch-mockup/index.html). The colours are from the UGLE Brand Book 2025, pages 38 and 41; no logo, emblem or font of UGLE is used.
+  - **Two looks, chosen by the Administrator for the whole installation ([#97](https://github.com/fkitsantas/AKROGON/issues/97)).** *Full colour* is the default and is described below. *Original* is the first design of 8 December: a pale page, light glass, and tiles in white and the colour of the body, blue for the lodge and red for the chapter. Layout, movement and accessibility are the same in both. The values are in the mockup.
   - Light: the page is UGLE Primary Blue `#13325E` for the lodge and Royal Arch Red `#AF2D24` for the chapter, at full strength, never a pale tint. Cards are off-white. Dark: deep shades of the same two.
   - The Brand Book permits the red for the Royal Arch only. A lodge-only installation never shows it, and where the chapter can be on screen, errors and "Overdue" are amber with an icon and a word.
   - Menus are liquid glass in light and dark, made with CSS only. They are solid when the person asks for less transparency or more contrast.
   - The glass moves like Glisse 1.0 (MIT, credited): the chosen item of a menu is a drop that lifts, bends what is under it, can be dragged and settles with a spring, and a pressed button swells and springs back. No WebGL. With reduced motion, or without script, the same menus and buttons stand still.
-  - The floor has black and white tiles on every page.
+  - In *Full colour* the floor has black and white tiles on every page.
   - For a member of both, blue and red stay pure up to the centre. How they meet is a choice of the installation: a **soft edge** (default) or a **thin line** of UGLE Gold `#A89968`. A wide blend was tried through purple, white, black and grey-brown, and rejected each time.
 - **Names and order of the offices (owner's decision).** As in the Royal Arch Regulations published by UGLE, 2026 edition.
 - **Whole-installation permissions (question 1).** They stay grantable, and the screen says that they cover the lodge and the chapter.

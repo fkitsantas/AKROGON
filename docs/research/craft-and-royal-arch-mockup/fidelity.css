@@ -307,3 +307,17 @@ html[data-motion] .stage :is(button,.btn)[data-pressed]::after{opacity:1;transit
 }
 .mbar>ul>li:nth-child(1){--ox:12%}.mbar>ul>li:nth-child(2){--ox:37%}.mbar>ul>li:nth-child(3){--ox:63%}.mbar>ul>li:nth-child(4){--ox:88%}
 @media (forced-colors:active){.lens{display:none}}
+
+/* ---- the second look, "Original": the first design of 8 December, pale page and tiles in the colour of the body, with its red counterpart ---- */
+html[data-look=original][data-mode=light]{--c-page:#d3e1f2;--c-sheet:#fff;--c-tile-a:#13325e;--c-tile-b:#e5edf7;--c-floor:.62;--hi:#ffffffb3;
+  --r-page:#f2d8d5;--r-sheet:#fff;--r-tile-a:#af2d24;--r-tile-b:#fae9e7;--r-floor:.62;--r-hi:#ffffffb3;--m-sheet:#fff}
+html[data-look=original][data-mode=dark]{--c-page:#021631;--c-sheet:#0c2444;--c-tile-a:#0f294e;--c-tile-b:#4a6c9c;--c-floor:.55;
+  --r-page:#2c0b09;--r-sheet:#46120e;--r-tile-a:#691b16;--r-tile-b:#a8524b;--r-floor:.55}
+html[data-look=original] .chess .cm{display:none}
+html[data-look=original][data-scope=all] .chess .cb{--hm:linear-gradient(90deg,#000 calc(50% - 1rem),transparent calc(50% + 1rem))}
+html[data-look=original][data-scope=all] .chess .cr{--hm:linear-gradient(90deg,transparent calc(50% - 1rem),#000 calc(50% + 1rem))}
+html[data-look=original][data-mode=light] .stage :is(.side,.mswitch,.mbar,.signin-card .panel){--lg:blur(9px) saturate(1.5) brightness(1.06);background:#ffffffa3}
+html[data-look=original][data-mode=light] .stage .side.t-craft{background:#f3f8ffa3}
+html[data-look=original][data-mode=light] .stage .side.t-ra{background:#fff7f6a3}
+html[data-look=original] .chess .cr{opacity:var(--r-floor)}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){html[data-look=original][data-mode] .stage :is(.side,.mswitch,.mbar,.signin-card .panel){background:var(--glass-solid)}}

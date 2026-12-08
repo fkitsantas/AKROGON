@@ -3,7 +3,7 @@
   const root = document.documentElement
   const q = new URLSearchParams(location.search)
   const S = { who: q.get('who') || 'both', view: q.get('view') || 'home', deg: q.get('deg') || 'ea', mode: q.get('mode') || 'light',
-    dev: q.get('dev') || 'computer', scope: q.get('scope') || 'all', filter: 'all', blend: q.get('blend') === 'gold' ? 'gold' : 'edge', tiles: q.get('tiles') || 'bw' }
+    dev: q.get('dev') || 'computer', scope: q.get('scope') || 'all', filter: 'all', blend: q.get('blend') === 'gold' ? 'gold' : 'edge', look: q.get('look') === 'original' ? 'original' : 'full' }
   const frame = q.has('frame')
   if (frame) root.setAttribute('data-frame', '')
   const narrow = matchMedia('(max-width:70rem)')
@@ -11,7 +11,7 @@
 
   function paint() {
     root.dataset.who = S.who; root.dataset.view = S.view; root.dataset.deg = S.deg; root.dataset.mode = S.mode
-    root.dataset.dev = frame ? 'computer' : S.dev; root.dataset.blend = S.blend; root.dataset.tiles = S.tiles; root.dataset.filter = S.filter
+    root.dataset.dev = frame ? 'computer' : S.dev; root.dataset.blend = S.blend; root.dataset.look = S.look; root.dataset.tiles = S.look === 'original' ? 'own' : 'bw'; root.dataset.filter = S.filter
     // A member of both is "both" on a wide screen and on the sign-in; the phone switch picks Lodge, Both or Chapter.
     root.dataset.scope = S.who === 'lodge' ? 'lodge' : S.who === 'chapter' ? 'chapter' : S.view === 'signin' || !narrow.matches ? 'all' : S.scope
     document.querySelectorAll('[data-set]').forEach((b) => { const [k, v] = b.dataset.set.split(':'); b.setAttribute('aria-pressed', String(S[k] === v)) })
@@ -21,12 +21,12 @@
     document.querySelectorAll('[data-page]').forEach((a) => { if (a.dataset.page === S.view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current') })
   }
   function url() {
-    const p = new URLSearchParams({ who: S.who, view: S.view, deg: S.deg, mode: S.mode, scope: S.scope, blend: S.blend, tiles: S.tiles, frame: '1' })
+    const p = new URLSearchParams({ who: S.who, view: S.view, deg: S.deg, mode: S.mode, scope: S.scope, blend: S.blend, look: S.look, frame: '1' })
     return 'index.html?' + p
   }
   function sync() {
     paint()
-    if (!frame) { const u = new URLSearchParams({ who: S.who, view: S.view, deg: S.deg, mode: S.mode, dev: S.dev, scope: S.scope, blend: S.blend, tiles: S.tiles }); history.replaceState(null, '', '?' + u) }
+    if (!frame) { const u = new URLSearchParams({ who: S.who, view: S.view, deg: S.deg, mode: S.mode, dev: S.dev, scope: S.scope, blend: S.blend, look: S.look }); history.replaceState(null, '', '?' + u) }
     if (!frame && S.dev === 'phone') { const want = url(); if (phone.getAttribute('src') !== want) phone.setAttribute('src', want) }
   }
   document.addEventListener('click', (e) => {
