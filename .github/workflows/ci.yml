@@ -166,6 +166,7 @@ jobs:
       - run: node --test --test-timeout=600000 tests/maintenance-database.test.mjs
       - run: node --test --test-timeout=600000 tests/recovery-database.test.mjs
       - run: node --test --test-timeout=600000 tests/setup-database.test.mjs
+      - run: node --test --test-timeout=600000 tests/offices.test.mjs
       - run: node --test --test-timeout=600000 tests/history-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.

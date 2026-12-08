@@ -59,7 +59,7 @@ export function browser(app, { pilotHeader = false } = {}) {
       const form = html.split('<form').find((part) => part.includes(needle))
       if (!form) throw new Error(`no form with ${needle} on ${url}: ${html.slice(0, 300)}`)
       const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
-      const body = [...hidden.filter(([name]) => !(name in fields)), ...Object.entries(fields)].map(([name, value]) => `--akrogon-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--akrogon-boundary--\r\n'
+      const body = [...hidden.filter(([name]) => !(name in fields)), ...Object.entries(fields).flatMap(([name, value]) => [].concat(value).map((each) => [name, each]))].map(([name, value]) => `--akrogon-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--akrogon-boundary--\r\n'
       const response = absorb(await app.request('POST', url, { ...headers(extra), origin, 'content-type': 'multipart/form-data; boundary=akrogon-boundary' }, body))
       if (response.status >= 500 && !refusal) throw new Error(`${response.status} for ${needle}: ${app.log().slice(-2500)}`)
       return response
