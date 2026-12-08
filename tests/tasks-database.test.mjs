@@ -54,7 +54,7 @@ for (const server of databases) {
       const started = []
       try {
         await run('select id from offices where id = ? for update', [office])
-        await during(started)
+        await during(started, run)
       } finally { await run('commit'); await c.end() }
       return Promise.all(started)
     }
@@ -243,6 +243,70 @@ for (const server of databases) {
       assert.match(await send(s2.b, `/offices/${stewards}`, 'Save: Race by one', { office: stewards, task: row.id, version: version(await page(s2.b, `/offices/${stewards}`), 'Race by one'), title: 'Race by two', notes: 'x', due: '' }), SAVED, 'from what is there now it works')
     })
 
+    test('a right taken away while the request waits for the office lock is refused by the second check', async () => {
+      const a = people.get(A), lockrace = await makeOffice('Task Lockrace'), h = await person()
+      assert.match(await assign(a, lockrace, h.email), ASSIGNED)
+      assert.match(await add(h.b, lockrace, 'Before'), ADDED)
+      const answers = await holding(lockrace, async (started, run) => {
+        started.push(add(h.b, lockrace, 'While waiting'))
+        await waitFor(1) // the first check has passed: the request is in the queue for the office row
+        await run('delete from office_permissions where office_id = ? and capacity = ? and permission = ?', [lockrace, 'holder', 'tasks.manage'])
+      })
+      assert.match(answers[0], REFUSED)
+      assert.equal(await count("office_tasks where title = 'While waiting'"), 0, 'nothing was written')
+    })
+
+    test('the pilot secret, a signed-out visitor and a person with no office get nothing from the page or the actions', async () => {
+      const pilotBrowser = browser(app, { pilotHeader: true }), nobody = await person(), out = browser(app)
+      const target = await task('Secret title two')
+      assert.match(await page(pilotBrowser, `/offices/${one}`), /Sign in first/)
+      for (const who of [pilotBrowser, nobody.b, out]) {
+        assert.match(await add(who, one, 'by nobody', {}, { from: q.b }), REFUSED)
+        assert.match(await send(who, `/offices/${one}`, 'Mark done: Secret title two', { office: one, task: target.id }, { from: q.b }), REFUSED)
+        assert.match(await send(who, `/offices/${one}`, 'Save: Secret title two', { office: one, task: target.id, version: 'x', title: 'by nobody', notes: '', due: '' }, { from: q.b }), REFUSED)
+      }
+      assert.equal(await count("office_tasks where title = 'by nobody'"), 0)
+      assert.equal((await task('Secret title two')).status, 'open')
+    })
+
+    test('a field sent twice counts once, the first; a line break is one character at the limit of the notes', async () => {
+      const before = await count("office_tasks where office_id = ?", [two])
+      assert.match(await add(q.b, one, 'x', { office: [one, two], title: ['First of two', 'Second of two'] }), ADDED)
+      assert.ok(await task('First of two')); assert.equal(await count("office_tasks where title = 'Second of two'"), 0)
+      assert.equal(await count("office_tasks where office_id = ?", [two]), before, 'the first office field counted, not the second')
+      assert.match(await add(q.b, one, 'x', { office: [two, one], title: 'Forged by order' }), REFUSED, 'the first office field is the one judged')
+      assert.equal(await count("office_tasks where title = 'Forged by order'"), 0)
+      const limit = 'abc\r\n'.repeat(499) + 'abcd' // 2000 characters once the line breaks count one each
+      assert.match(await add(q.b, one, 'Notes at the limit', { notes: limit }), ADDED)
+      assert.equal((await task('Notes at the limit')).notes.length, 2000)
+      assert.match(await add(q.b, one, 'Notes over the limit', { notes: limit + 'e' }), BAD)
+      assert.equal(await count("office_tasks where title = 'Notes over the limit'"), 0)
+    })
+
+    test('a stale complete or reopen after somebody edited works on what is there now, and every change makes a later version', async () => {
+      const a = people.get(A), stale = await makeOffice('Task Stale', { seats: 2 }), u1 = await person(), u2 = await person()
+      assert.match(await assign(a, stale, u1.email), ASSIGNED)
+      assert.match(await send(a, `/offices/${stale}`, 'Assign', { email: u2.email, capacity: 'holder', seat: 2 }), ASSIGNED)
+      assert.match(await add(u1.b, stale, 'Stale'), ADDED)
+      const id = (await task('Stale')).id
+      const stamps = [(await task('Stale')).updated_at.getTime()]
+      const next = async (title) => { const t = (await task(title)).updated_at.getTime(); assert.ok(t > stamps.at(-1), 'the version always grows'); stamps.push(t) }
+      const seen = version(await page(u1.b, `/offices/${stale}`), 'Stale')
+      assert.match(await send(u2.b, `/offices/${stale}`, 'Save: Stale', { office: stale, task: id, version: seen, title: 'Stale edited', notes: 'by two', due: '' }), SAVED)
+      await next('Stale edited')
+      assert.match(await send(u1.b, `/offices/${stale}`, 'Mark done: Stale edited', { office: stale, task: id }), DONE, 'complete does not depend on the version')
+      await next('Stale edited')
+      assert.deepEqual([(await task('Stale edited')).notes, (await task('Stale edited')).completed_by], ['by two', await userId(u1.email)], 'the edit is still there')
+      assert.match(await send(u2.b, `/offices/${stale}`, 'Save: Stale edited', { office: stale, task: id, version: version(await page(u2.b, `/offices/${stale}`), 'Stale edited'), title: 'Stale edited again', notes: 'by two', due: '' }), SAVED)
+      await next('Stale edited again')
+      assert.match(await send(u1.b, `/offices/${stale}`, 'Reopen: Stale edited again', { office: stale, task: id }), REOPENED)
+      await next('Stale edited again')
+      assert.equal((await task('Stale edited again')).status, 'open')
+      assert.match(await send(u1.b, `/offices/${stale}`, 'Save: Stale edited again', { office: stale, task: id, version: seen, title: 'from the old form', notes: '', due: '' }), CHANGED, 'the form of before all this is stale')
+      assert.match(await send(u1.b, `/offices/${stale}`, 'Save: Stale edited again', { office: stale, task: id, version: seen, title: 'from the old form', notes: 'kept words', due: '' }), /What you wrote was: “from the old form”/, 'what was typed is said back')
+      assert.equal(await count("office_tasks where title = 'from the old form'"), 0)
+    })
+
     test('an archived office refuses every change', async () => {
       const a = people.get(A), spare = await makeOffice('Task Spare')
       assert.match(await assign(a, spare, s1.email), ASSIGNED)
@@ -251,7 +315,8 @@ for (const server of databases) {
       // Archiving needs an empty office, so a copy made by hand is what has holders and an archive date at once.
       await d.q(`update offices set archived_at = ${d.ago(0)} where id = ?`, [stewards])
       const text = await page(s1.b, `/offices/${stewards}`)
-      assert.match(text, /archived/); assert.ok(!text.includes('>Add the task</button>') && !text.includes('>Reopen: Race by two</button>'), 'no forms on the page')
+      assert.match(text, /archived/); assert.ok(shows(text, 'Race by two'), 'the task is listed') // it is open, so a form would be Mark done
+      assert.ok(!text.includes('>Add the task</button>') && !text.includes('>Mark done: ') && !text.includes('>Reopen: ') && !text.includes('>Save: '), 'no form of any kind')
       const before = await count('audit_entries')
       // Forms from a page that has them, posted for the archived office.
       assert.match(await add(s1.b, spare, 'into the archive', { office: stewards }), /archived/)
@@ -280,7 +345,7 @@ for (const server of databases) {
       }
       const expected = (await d.q('select action from audit_entries where subject_office_id = ? order by created_at desc, id desc', [history])).map((r) => r.action)
       assert.ok(expected.length >= 45 + 3, 'and the real entries: created, its permissions, the holder')
-      const actions = (text) => [...text.matchAll(/(seed\.\d\d|office\.[a-z.]+) on office/g)].map((m) => m[1])
+      const actions = (text) => [...text.matchAll(/\b([a-z]+\.[a-z0-9.]+) on [a-z_]+/g)].map((m) => m[1])
       const seen = []
       let url = `/offices/${history}`, pages = 0
       while (url) {
@@ -298,7 +363,11 @@ for (const server of databases) {
       // The cursor of this office, used on another: the other office's own newest entries, never this one's.
       const cursor = (await page(h.b, `/offices/${history}`)).match(/\?history=([^"#]+)#history/)[1]
       const forged = await page(p.b, `/offices/${two}?history=${cursor}`)
-      assert.match(forged, /History of this office/); assert.ok(!forged.includes('seed.'), 'nothing of the first office'); assert.ok(forged.includes('foreign.4'), 'its own newest entries instead')
+      assert.match(forged, /History of this office/); assert.ok(!forged.includes('seed.'), 'nothing of the first office')
+      // Without the check of the office the cursor would be a position in Two's own list, and the newest entries would be missing: the page must be its first page.
+      assert.deepEqual(actions(forged), actions(await page(p.b, `/offices/${two}`)), 'a cursor of another office is no cursor')
+      assert.ok(actions(forged).includes('foreign.4'), 'its own newest entries')
+      assert.ok(actions(forged).includes('task.added'), 'and the newest of all')
       assert.ok(!(await page(h.b, `/offices/${history}?history=not-a-cursor`)).includes('Sign in first'), 'a garbage cursor is the first page')
       assert.ok(actions(await page(h.b, `/offices/${history}?history=not-a-cursor`)).length > 0)
       // Somebody who may read history in general (audit.view) reads it without the tasks or the addresses; a person with neither reads nothing.
@@ -333,8 +402,13 @@ for (const server of databases) {
     test('every change has its history entry, and none of them holds a title or a note', async () => {
       assert.equal(await count("audit_entries where action = 'task.added'"), await count('office_tasks'), 'one entry for each task added')
       assert.equal(await count("audit_entries where action like 'task.%' and (subject_office_id is null or office_id is null or actor_id is null)"), 0)
-      const text = JSON.stringify(await d.q("select changes, action, record_id from audit_entries where action like 'task.%'"))
-      assert.doesNotMatch(text, /Race|Secret|Holder|Kept|Spare|Administrator task|two words|secret note|line one/i)
+      const text = JSON.stringify(await d.q("select changes, action, record_id, actor_name from audit_entries where action like 'task.%'"))
+      const rows = await d.q('select title, notes from office_tasks')
+      assert.ok(rows.length > 10)
+      for (const { title, notes } of rows) {
+        if (title.length >= 4) assert.ok(!text.includes(JSON.stringify(title).slice(1, -1)), `title ${title.slice(0, 30)} is not in the history`)
+        if (notes && notes.length >= 5) assert.ok(!text.includes(JSON.stringify(notes).slice(1, -1).slice(0, 40)), 'a note is not in the history')
+      }
     })
   })
 }
