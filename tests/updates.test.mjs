@@ -83,7 +83,7 @@ test('an Administrator checks, updates and gets the new version', async () => {
   let app = await start()
   try {
     await submit(app, 'Check for updates')
-    assert.match(await page(app), /Akrogon (<!-- -->)?99\.0\.0(<!-- -->)? is available/)
+    assert.match(await page(app), /Akrogon (<!-- -->)?99\.0\.0(<!-- -->)? is ready/)
     await submit(app, 'Update now')
     assert.equal(state(app).state, 'pending')
     assert.equal((await health(app)).version, current) // the old process keeps running until the host restarts it
@@ -310,7 +310,7 @@ test('altered, unsigned, older and unsuitable releases are refused', async () =>
     assert.equal(state(app), null)
     publish(good, { version: '0.0.1' })
     await submit(app, 'Check for updates')
-    assert.match(await page(app), /This is the latest version/)
+    assert.match(await page(app), /Akrogon is up to date/)
   } finally { await app.stop() }
 })
 

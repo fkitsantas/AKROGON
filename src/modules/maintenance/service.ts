@@ -1,13 +1,13 @@
 import 'server-only'
 import { UPDATE_LIMIT_MS, createBackup, listBackups, openBackup } from '../../platform/backup'
 import { pendingMigrations } from '../../platform/db'
-import { change, pinned, settle } from '../../platform/maintenance'
+import { change, pinned, settle, stale } from '../../platform/maintenance'
 import { applyDatabaseChanges } from '../../platform/migration'
 import { resume, startOver, restoreFreshBackup } from '../../platform/recovery'
 import { cancelUpdate as cancel, currentVersion } from '../../platform/updates'
 import { record } from '../audit/service'
 import { maintenanceActor } from '../offices/guard'
-import { requireMaintenanceAccess } from './access'
+import { maintenanceAllowed, requireMaintenanceAccess } from './access'
 
 // Each function checks access itself: the page, the actions and the download route can all be reached directly.
 export async function maintenanceView() {
@@ -20,6 +20,17 @@ export async function maintenanceView() {
   // The database may be what is broken: the page works without it.
   const pending = await Promise.race([pendingMigrations().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))])
   return { state, backup, fresh, chosen: find(state.restore?.chosen), pending, version: currentVersion() }
+}
+
+// What the maintenance page's own follower may know, and no more: the state it was drawn in, whether that run is alive, a count and a phase code.
+// It reads the marker file only, never a table (they may be missing), and gives the same answer to a stranger as to a finished job: "look again".
+export type MaintenanceProgress = { moved: boolean; state?: string; kind?: string; phase?: string | null; finished?: number }
+export async function maintenanceProgress(at: string): Promise<MaintenanceProgress> {
+  if (!(await maintenanceAllowed())) return { moved: true }
+  const m = settle()
+  const alive = m?.state === 'restoring' ? !!m.restore?.active && !stale(m) : !!m && !stale(m)
+  if (!m || m.state !== at || !alive) return { moved: true }
+  return { moved: false, state: m.state, kind: m.restore?.kind, phase: m.restore?.phase ?? null, finished: m.completed.length }
 }
 
 export async function applyChanges() {

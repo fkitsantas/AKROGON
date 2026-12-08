@@ -10,7 +10,7 @@ export type Result = { error?: string }
 // A wrong code gives no hint. It has 128 bits, so there is nothing to count or lock.
 export async function signIn(_: Result, form: FormData): Promise<Result> {
   const session = startSession(String(form.get('code') ?? ''))
-  if (!session) return { error: 'That code is not right. It is the text in the file shared/maintenance-code.txt on the hosting account.' }
+  if (!session) return { error: 'That code is not right. Check it again against the code in the file under “Where is the code?”. Capital or small letters, and spaces, do not matter.' }
   ;(await cookies()).set(COOKIE, session, { httpOnly: true, secure: true, sameSite: 'strict', path: '/maintenance', maxAge: SESSION_SECONDS })
   refresh()
   return {}

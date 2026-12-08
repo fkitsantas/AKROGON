@@ -233,3 +233,10 @@ dialog.dlg[open]{animation:dlg-in var(--t-base) var(--ease)}
 .steps li::before{border:1px solid CanvasText}.steps .done::before{background:Highlight;border-color:Highlight}.steps [aria-current]::before{border:3px double CanvasText}.steps [aria-current]{text-decoration:underline}
 .steps li{forced-color-adjust:none}.steps li{color:CanvasText}
 @media (max-width:48rem){.steps li{border:1px solid CanvasText;background:Canvas}.steps .done{background:Highlight;border-color:Highlight}.steps [aria-current]{background:Canvas;outline:3px solid Highlight;outline-offset:1px}}}
+/* == care == */
+.ca-big{font-size:1.5rem;line-height:1.3;margin:0 0 .25rem}.ca-notes{white-space:pre-line}
+.ca-act{display:grid;gap:.75rem;max-width:34rem;margin-top:.75rem}.ca-ok{display:flex;gap:.75rem;align-items:flex-start}.ca-ok input{flex:none;width:1.5rem;height:1.5rem}
+.ca-todo{padding-left:1.25rem}.ca-todo li{margin-bottom:1rem}.ca-back{margin-top:2.5rem}
+.ca-top{display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between}.ca-top h2,.ca-top p{margin:0}
+.ca-acts{display:flex;flex-wrap:wrap;gap:.5rem}.ca-lost{padding-left:1.25rem}
+/* == end care == */
