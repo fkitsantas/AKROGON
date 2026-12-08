@@ -13,6 +13,11 @@ async function open(): Promise<MikroORM> {
     ...ormOptions(postgres),
     clientUrl: url,
     pool: { max: 3 },
+    // MikroORM writes values into the SQL itself, with backslash escapes. A server with NO_BACKSLASH_ESCAPES would read them
+    // differently, and a crafted value could break out of its quotes. So that mode is switched off on every connection.
+    ...(postgres ? {} : { onCreateConnection: async (connection: unknown) => {
+      await (connection as { executeQuery: (query: unknown) => Promise<unknown> }).executeQuery({ sql: "set session sql_mode = replace(@@sql_mode, 'NO_BACKSLASH_ESCAPES', '')", parameters: [], query: { kind: 'RawNode' } })
+    } }),
     migrations: { migrationsList: migrations[postgres ? 'postgres' : 'mysql'], snapshot: false },
   })
 }

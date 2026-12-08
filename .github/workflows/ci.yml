@@ -126,3 +126,4 @@ jobs:
           name: dist
       - run: tar -xzf dist.tar.gz
       - run: node --test --test-timeout=600000 tests/database.test.mjs tests/jobs.test.mjs
+      - run: node --test --test-timeout=600000 tests/quoting.mjs # alone, because it changes a setting of the whole server
