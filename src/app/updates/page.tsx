@@ -1,5 +1,5 @@
-import { allowed } from '../../modules/pilot/access'
-import { currentVersion, lastCheck, newer, settings, updateState } from '../../platform/updates'
+import { allowed } from '../../modules/offices/guard'
+import { updatesView } from '../../modules/updates/service'
 import { checkNow } from './actions'
 import { explain } from './messages'
 import { UpdateForm } from './update-form'
@@ -9,8 +9,8 @@ export const metadata = { title: 'Updates' }
 const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 
 export default async function Updates() {
-  if (!(await allowed())) return <main><h1>Updates</h1><p><a href="/pilot">Sign in first</a>, then come back to this page.</p></main>
-  const { channel, automatic } = settings(), check = lastCheck(), state = updateState(), running = currentVersion()
+  if (!(await allowed('updates.manage'))) return <main><h1>Updates</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
+  const { settings: { channel, automatic }, check, state, running, newer } = await updatesView()
   const available = check?.available && newer(check.available.version, running) ? check.available : null
   return <main>
     <h1>Updates</h1>

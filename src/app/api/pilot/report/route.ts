@@ -1,4 +1,5 @@
-import { allowed, forbidden } from '../../../../modules/pilot/access'
+import { pilotPermitted } from '../../../../modules/offices/guard'
+import { forbidden } from '../../../../modules/pilot/access'
 import { report } from '../../../../modules/pilot/service'
 
-export const GET = async (request: Request) => (await allowed()) ? Response.json(await report(request.headers)) : forbidden()
+export const GET = async (request: Request) => (await pilotPermitted()) ? Response.json(await report(request.headers)) : forbidden()

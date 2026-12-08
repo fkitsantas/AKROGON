@@ -1,7 +1,7 @@
 import 'server-only'
 import { changedByOther, entityManager } from '../../platform/db'
-import { audited, changed, pilotActor } from '../audit/service'
-import { requireAccess } from '../pilot/access'
+import { audited, changed } from '../audit/service'
+import { requirePermission } from '../offices/guard'
 import { LodgeSettings } from './entities'
 import { defaults, fields, validate, type Errors, type Values } from './schemas'
 
@@ -16,13 +16,13 @@ const toValues = (row: LodgeSettings): Values => ({ ...row, financialYearStartMo
 const saved = (row: LodgeSettings | null): Saved => row ? { values: toValues(row), version: row.version, updatedAt: row.updatedAt.toISOString() } : { values: defaults, version: 0, updatedAt: null }
 
 export async function getSettings(): Promise<Saved> {
-  await requireAccess()
+  await requirePermission('settings.view')
   return saved(await (await entityManager()).findOne(LodgeSettings, { slot: 1 }))
 }
 
 // The version is the one the person saw when they opened the form. A save made on top of someone else's is refused, never merged.
 export async function saveSettings(input: Record<string, unknown>, version: number): Promise<SaveResult> {
-  await requireAccess()
+  const actor = await requirePermission('settings.edit')
   const current = await (await entityManager()).findOne(LodgeSettings, { slot: 1 })
   const { values, errors } = validate(input, current ? toValues(current) : undefined)
   if (Object.keys(errors).length) return { status: 'invalid', values, errors }
@@ -31,7 +31,7 @@ export async function saveSettings(input: Record<string, unknown>, version: numb
 
   if (current && current.version === version && !Object.keys(changed(toValues(current), values, fields)).length) return { status: 'unchanged', values, version }
   try {
-    const newVersion = await audited(pilotActor, async (em) => {
+    const newVersion = await audited(actor, async (em) => {
       const before = await em.findOne(LodgeSettings, { slot: 1 })
       if ((before?.version ?? 0) !== version) throw Object.assign(new Error('STALE'), { code: 'STALE' })
       const entry = { action: before ? 'lodge.settings.update' : 'lodge.settings.create', recordType: 'lodge_settings', recordId: '1', changes: changed(before && toValues(before), values, fields) }

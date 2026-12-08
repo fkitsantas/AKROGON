@@ -7,7 +7,7 @@ const show = (value: unknown) => (value === null || value === '' ? 'nothing' : S
 
 export default async function Audit() {
   const entries = await recentEntries().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!entries) return <main><h1>History</h1><p><a href="/pilot">Sign in first</a>, then come back to this page.</p></main>
+  if (!entries) return <main><h1>History</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
   return <main>
     <h1>History</h1>
     <p>The newest {entries.length === 100 ? '100 ' : ''}changes, with the newest first. Entries are only ever added. Someone with direct access to the database could alter them.</p>

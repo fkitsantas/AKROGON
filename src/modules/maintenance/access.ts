@@ -2,7 +2,7 @@ import 'server-only'
 import { createHmac } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { inMaintenance, maintenanceCode, readMaintenance } from '../../platform/maintenance'
-import { requireAccess, same } from '../pilot/access'
+import { same } from '../pilot/access'
 
 // Who may use the maintenance page. Sign-in data may be in the damaged database, so the proof is a code that Akrogon wrote to
 // shared/maintenance-code.txt (mode 0600) when it entered maintenance: whoever can read that folder already controls the hosting
@@ -29,11 +29,11 @@ export async function requireMaintenanceAccess() {
   if (!(await maintenanceAllowed())) throw new Error('FORBIDDEN')
 }
 
-// The person who started a restore from the Backups page has proved themselves there (pilot access), and the page they were on is closed
-// to them now, so the same action hands them the maintenance session. Only for the attempt this very call entered (its id comes from the
+// The person who started a restore from the Backups page was allowed to (restoreBackup checked, before it began), and the page they were on
+// is closed to them now, so they are handed the maintenance session. Only for the attempt this very call entered (its id comes from the
 // error restoreChosen() threw, and never goes to the browser): a marker that belongs to someone else's update, migration or restore gives nothing.
-export async function sessionForPilot(attempt: string | undefined): Promise<string | null> {
-  await requireAccess()
+// Called only by restoreBackup, after its own permission check: nothing here may ask the database, which a restore is replacing.
+export function maintenanceSessionFor(attempt: string | undefined): string | null {
   const m = readMaintenance()
   if (!attempt || m?.id !== attempt || m.state !== 'restoring') return null
   const code = maintenanceCode()

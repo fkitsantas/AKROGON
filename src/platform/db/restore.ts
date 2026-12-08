@@ -159,6 +159,9 @@ export async function load(live: Map<string, Column[]>, expected: Record<string,
         const [row] = await run(`select count(*) as n from ${quote(table)}`)
         if (Number(row?.n) !== count) throw failure('FAILED')
       }
+      // Every sign-in ends with the restore, in the same transaction as the data: a session that was revoked after the backup was made
+      // must not come back to life, and a code that was never sent to anyone must not be guessable. After the counts, which describe the file.
+      for (const table of ['sessions', 'sign_in_challenges']) if (live.has(table)) await run(`delete from ${quote(table)}`)
       await alive()
     } finally {
       if (zone !== undefined) await run('set time_zone = ?', [zone]).catch(() => {})

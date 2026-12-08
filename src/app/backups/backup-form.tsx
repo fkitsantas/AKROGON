@@ -27,6 +27,7 @@ export function RestoreForm({ file }: { file: string }) {
       {result.fresh && ` A fresh backup of the site as it was before is kept as ${result.fresh}.`}
       {result.closed && <> The site is closed. <a href="/maintenance">Open the maintenance page</a>; you are signed in there.</>}
       {result.done && `The backup was put back. A fresh backup of the site as it was before is kept as ${result.fresh}. Download it from the list if you may need it: later backups replace it.`}
+      {result.done && <> Every sign-in ended with the restore, yours too, because the backup replaced the sign-in records. <a href="/sign-in">Sign in again</a> to carry on.</>}
     </p>
   </form>
 }

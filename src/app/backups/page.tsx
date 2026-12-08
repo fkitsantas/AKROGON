@@ -1,4 +1,4 @@
-import { allowed } from '../../modules/pilot/access'
+import { allowed } from '../../modules/offices/guard'
 import { backups, lastRestoreResult } from '../../modules/pilot/backups'
 import { BackupForm, RestoreForm } from './backup-form'
 
@@ -8,7 +8,7 @@ const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateSt
 const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 
 export default async function Backups() {
-  if (!(await allowed())) return <main><h1>Backups</h1><p><a href="/pilot">Sign in first</a>, then come back to this page.</p></main>
+  if (!(await allowed('backups.manage'))) return <main><h1>Backups</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
   const files = await backups()
   const last = await lastRestoreResult()
   return <main>

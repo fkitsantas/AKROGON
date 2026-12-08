@@ -3,6 +3,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { cookies, headers } from 'next/headers'
 import { config } from '../../platform/config'
 
+// Only the pilot secret: the cookie that /pilot sets, or the header the host checks send. It decides nothing by itself. The guard
+// (src/modules/offices/guard.ts) lets it open the host checks always, and everything else only while there is no Administrator.
 export const COOKIE = 'akrogon_pilot'
 const digest = (value: string) => createHash('sha256').update(value).digest()
 export const same = (a: string, b: string) => timingSafeEqual(digest(a), digest(b))
@@ -18,12 +20,9 @@ function validCookie(value: string) {
   return same(signature, sign(expires)) && Number(expires) > Date.now()
 }
 
-export async function allowed(): Promise<boolean> {
+export async function pilotSecretValid(): Promise<boolean> {
   const cookie = (await cookies()).get(COOKIE)?.value
   const header = (await headers()).get('x-akrogon-pilot')
   return (!!cookie && validCookie(cookie)) || (!!header && same(header, config().pilotSecret))
-}
-export async function requireAccess() {
-  if (!(await allowed())) throw new Error('FORBIDDEN')
 }
 export const forbidden = () => Response.json({ error: 'forbidden' }, { status: 403 })

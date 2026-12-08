@@ -5,5 +5,7 @@ import { Migration20261208005610_lodge_settings_audit as mysql2 } from './mysql/
 import { Migration20261208005610_lodge_settings_audit as postgres2 } from './postgres/Migration20261208005610_lodge_settings_audit'
 import { Migration20261208011823_jobs as mysql3 } from './mysql/Migration20261208011823_jobs'
 import { Migration20261208011823_jobs as postgres3 } from './postgres/Migration20261208011823_jobs'
+import { Migration20261208081507_sign_in as mysql4 } from './mysql/Migration20261208081507_sign_in'
+import { Migration20261208081507_sign_in as postgres4 } from './postgres/Migration20261208081507_sign_in'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3], postgres: [postgres1, postgres2, postgres3] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4], postgres: [postgres1, postgres2, postgres3, postgres4] }
