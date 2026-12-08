@@ -15,6 +15,11 @@ export type Config = {
 }
 
 export const home = () => process.env.AKROGON_HOME ?? process.cwd()
+// Node 22 quotes part of the text in its own message, which would put secrets in the error log.
+export function parseSecret(file: string): unknown {
+  const text = readFileSync(file, 'utf8')
+  try { return JSON.parse(text) } catch { throw new Error(`${file} is not valid JSON`) }
+}
 export const shared = () => process.env.AKROGON_SHARED ?? path.join(home(), 'shared')
 
 let cached: Config | undefined
@@ -22,7 +27,7 @@ export function config(): Config {
   if (cached) return cached
   const file = path.join(shared(), 'config.json')
   chmodSync(file, 0o600) // before anything can fail: File Manager usually extracts files as world-readable
-  const value = JSON.parse(readFileSync(file, 'utf8')) as Config
+  const value = parseSecret(file) as Config
   for (const key of ['pilotSecret', 'tickSecret'] as const) {
     if (!/^[0-9a-f]{64}$/.test(value[key])) throw new Error(`${key} must be the output of: openssl rand -hex 32`)
   }

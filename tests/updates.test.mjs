@@ -135,6 +135,20 @@ test('a version that finds no list of web addresses in the configuration is repl
   } finally { await app.stop() }
 })
 
+test('a version that cannot read the keys is replaced by the previous one, and the log shows nothing of them', async () => {
+  publish(good)
+  const app = await start()
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    writeFileSync(path.join(app.shared, 'keys.json'), 'SECRETKEY')
+    await assert.rejects(start({ base: app.base }), (error) => /answered only with errors/.test(error.message) && /keys.json is not valid JSON/.test(error.message) && !error.message.includes('SECRETKEY'))
+    assert.equal(state(app).state, 'failed')
+    assert.equal(readFileSync(path.join(app.shared, 'keys.json'), 'utf8'), 'SECRETKEY')
+  } finally { await app.stop() }
+})
+
 test('visitors cannot undo an update by causing errors', async () => {
   publish(errors)
   let app = await start()

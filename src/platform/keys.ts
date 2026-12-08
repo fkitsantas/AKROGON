@@ -1,8 +1,8 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, fsyncSync, linkSync, openSync, readFileSync, unlinkSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, fsyncSync, linkSync, openSync, unlinkSync, writeSync } from 'node:fs'
 import path from 'node:path'
-import { shared } from './config'
+import { parseSecret, shared } from './config'
 
 // The lodge's two keys (docs/security-model.md, Keys), in shared/keys.json beside config.json but never inside it:
 // `deploy.sh config` replaces that file wholesale. Each purpose is a list of { id, key }; the first entry is the one to
@@ -16,7 +16,7 @@ const valid = (list: unknown): list is Key[] =>
 
 function read(file: string): Keys {
   chmodSync(file, 0o600) // File Manager and restores often leave files world-readable
-  const keys = JSON.parse(readFileSync(file, 'utf8')) as Keys
+  const keys = parseSecret(file) as Keys
   if (!valid(keys?.loginCodes) || !valid(keys.credentials)) throw new Error(`${file} is damaged. It is never replaced by new keys: saved credentials would become unreadable. Restore it from your copy of the keys`)
   if (keys.loginCodes.some((a) => keys.credentials.some((b) => a.key === b.key))) throw new Error(`${file}: the two kinds of key must be different`)
   return keys
@@ -29,6 +29,7 @@ export function keys(): Keys {
   try { return (cached = read(file)) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
   // Many processes may start at once and any may be killed midway. Write a private temporary file completely, then link
   // it to the real name: that is atomic, shows nobody half a file and fails if another process got there first.
+  // shortcut: a missing file means new keys, which is right until something is encrypted. The first stored password must make that an error.
   const temporary = `${file}.${process.pid}.${randomBytes(4).toString('hex')}`
   const fresh: Keys = { loginCodes: [{ id: 1, key: randomBytes(32).toString('hex') }], credentials: [{ id: 1, key: randomBytes(32).toString('hex') }] }
   const fd = openSync(temporary, 'wx', 0o600)
