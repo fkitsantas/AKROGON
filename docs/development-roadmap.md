@@ -7,7 +7,7 @@
 **Order after Phase 2 (owner's decision, 8 December 2026).** The Secretary's work comes before the public website. The phases keep their numbers, because other documents use them:
 
 1. Phase 4, in this order:
-   - Craft, Royal Arch or both in one installation: the lodge and the chapter as separate bodies, with their own offices and permissions, and the blue, red and blended members' area ([#93](https://github.com/fkitsantas/AKROGON/issues/93)). First, because everything after it belongs to one of the two.
+   - Craft, Royal Arch or both in one installation: the lodge and the chapter as separate bodies, with their own offices and permissions, and the blue, red and blended members' area ([#93](https://github.com/fkitsantas/AKROGON/issues/93)). First, because everything after it belongs to one of the two. Proposed design: [craft-and-royal-arch-design.md](research/craft-and-royal-arch-design.md).
    - The calendar of the lodge's meetings, with the work to be done at each ([#89](https://github.com/fkitsantas/AKROGON/issues/89)). It needs only offices.
    - The Master Elect, who arranges next year's officers for the day of the Installation ([#90](https://github.com/fkitsantas/AKROGON/issues/90)).
    - Members, with each person's degree and title and the files by degree ([#94](https://github.com/fkitsantas/AKROGON/issues/94)), then the summons and the rest of meetings.
