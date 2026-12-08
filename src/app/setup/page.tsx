@@ -12,7 +12,7 @@ import { RecoveryFile } from '../sign-in/recovery-file'
 import { createTablesStep, enterSetupCode, saveDatabaseStep, saveEmailStep } from './actions'
 import { LinkButton, Notice, Row } from '../_ui/parts'
 import { lastTick } from '../settings/cron'
-import { Remaining, todoFrom } from '../settings/remaining'
+import { Remaining, finished, todoFrom } from '../settings/remaining'
 import { CodeForm, DatabaseForm, EmailForm, SetupForm } from './forms'
 import { Frame, How } from './frame'
 
@@ -118,7 +118,7 @@ async function Finished() {
     <Heading title="Setup is finished" />
     <Notice tone="ok" label="Done:" role="status">Akrogon is set up, and you are its Administrator. Nobody can open the setup again.</Notice>
     <h2>What comes next</h2>
-    <Remaining todo={todo} base="/settings" />
+    {finished(todo) ? <p>Nothing else is left to set up.</p> : <Remaining todo={todo} base="/settings" />}
     <div className="acts"><LinkButton href="/home">Go to Home</LinkButton><a href="/settings">Open the settings</a></div>
   </Frame>
 }

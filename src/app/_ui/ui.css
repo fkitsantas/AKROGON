@@ -4,15 +4,15 @@
 :root{
   color-scheme:light dark;
   --page:#d3e1f2; --ink:#071a36; --muted:#33455f; --link:#13325e; --accent:#13325e; --on-accent:#fff; --danger:#af1600;
-  --sheet:#ffffffeb; --field:#fff; --line:#13325e24; --line-strong:#5f7390; --well:#13325e0f;
-  --glass:#f3f8ffd9; --glass-solid:#f4f8fd; --edge:#13325e40; --rim-hi:#fff; --rim-lo:#ffffff4d; --lift:#02163129;
+  --sheet:#ffffffeb; --field:#fff; --line:#13325e24; --line-strong:#4d6280; --well:#13325e0f;
+  --glass:#f3f8ff8f; --glass-solid:#f4f8fd; --edge:#13325e40; --rim-hi:#fff; --rim-lo:#ffffff4d; --lift:#02163129;
   --tile-a:#13325e; --tile-b:#e5edf7; --floor:.62;
   --ok:#1c6a45; --warn:#7d5200; --info:#13325e;
 }
 @media (prefers-color-scheme:dark){:root{
   --page:#021631; --ink:#eaf1fa; --muted:#aebfd6; --link:#a9c8f0; --accent:#bcd4f2; --on-accent:#021631; --danger:#ffab9e;
-  --sheet:#0c2444eb; --field:#071b37; --line:#e5edf724; --line-strong:#7f95b3; --well:#e5edf714;
-  --glass:#1b4173d9; --glass-solid:#0f294e; --edge:#00000059; --rim-hi:#ffffff80; --rim-lo:#ffffff14; --lift:#00000073;
+  --sheet:#0c2444eb; --field:#071b37; --line:#e5edf724; --line-strong:#98abc6; --well:#e5edf714;
+  --glass:#1b417385; --glass-solid:#0f294e; --edge:#00000059; --rim-hi:#ffffff80; --rim-lo:#ffffff14; --lift:#00000073;
   --tile-a:#0f294e; --tile-b:#4a6c9c; --floor:.55; --ok:#8bd8ad; --warn:#f0c674; --info:#a9c8f0;
 }}
 *{box-sizing:border-box}
@@ -78,7 +78,7 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bot
 .notice b:first-child{color:var(--info)}.notice.ok b:first-child{color:var(--ok)}.notice.warn b:first-child{color:var(--warn)}.notice.bad b:first-child{color:var(--danger)}
 
 /* Empty list, confirmation of a dangerous action, table that scrolls */
-.empty{padding:1.25rem 1.5rem;border:2px dashed var(--line-strong);border-radius:1.25rem}
+.empty{background:var(--sheet);padding:1.25rem 1.5rem;border:2px dashed var(--line-strong);border-radius:1.25rem}
 .confirm{margin-top:.75rem}.confirm summary{display:inline-flex;align-items:center;min-height:2.75rem;padding:.4rem 1.2rem;border-radius:99rem;font-weight:600;cursor:pointer}
 .confirm[open] summary{margin-bottom:1rem}.confirm form{display:grid;gap:1rem;max-width:34rem}
 .table-scroll{overflow-x:auto;border-radius:1rem}.table-scroll:focus-visible{outline-offset:-3px}
@@ -157,3 +157,4 @@ th,td{min-width:7rem}td:nth-child(n+2):not(:last-child){min-width:13rem}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.glass{background:var(--glass-solid)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (forced-colors:active){.glass,.sheet,.notice,.empty,button,.btn,.pick label,.confirm summary{border:1px solid}.floor,.glass::before{display:none}.side a[aria-current]{outline:2px solid}}
+.rows a,.acts a,.links a{display:inline-flex;align-items:center;min-height:2.75rem}

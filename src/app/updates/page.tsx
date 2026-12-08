@@ -28,7 +28,7 @@ export default async function Updates() {
       </section> : null}
       {check?.error && <Notice tone="bad" label="Problem:" role="alert">The last attempt did not work. {explain(check.error)}</Notice>}
       <section className="sheet" aria-labelledby="check">
-        <h2 id="check">Check for updates</h2>
+        <h2 id="check">Version and checks</h2>
         <Rows>
           <Row name="Version" detail={`Running ${running}`} state={available ? 'A newer one is ready' : check && !check.error ? 'This is the latest version.' : 'Not known'} tone={available ? 'warn' : check && !check.error ? 'ok' : undefined} />
           <Row name="Last checked" detail={check ? `${time(check.at)}.` : 'Not checked yet.'} />

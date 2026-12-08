@@ -37,6 +37,7 @@ for (const server of databases) {
         assert.match(text, /Sign in first/, `${url}: the refusal text`)
         assert.doesNotMatch(text, /@example\.org|Administrator/, `${url}: no name of a person, no office`)
         assert.deepEqual(menu(text), [], `${url}: no menu`)
+        assert.doesNotMatch(text, /class="more"/, `${url}: no More menu for a stranger, a Sign in link instead`)
         assert.doesNotMatch(text, /href="\/(settings|audit|backups|updates|account\/sessions|home)"/, `${url}: no link to the members' area`)
         assert.doesNotMatch(text, /<form/, `${url}: no form for somebody who is not signed in`)
         assert.match(text, /<title>[^<]*-\s*Akrogon<\/title>/, `${url}: the title carries a name, and for a stranger it is only Akrogon`)

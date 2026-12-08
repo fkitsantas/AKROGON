@@ -1,5 +1,5 @@
 import { config } from '../../platform/config'
-import { Notice, Row, Rows, Sheet } from '../_ui/parts'
+import { Row, Rows, Sheet } from '../_ui/parts'
 
 // What is left to do after the setup wizard. `lastCall` is the time of the last scheduled call (null: none yet, undefined: it could not be read).
 export type Todo = { details: boolean; email: boolean; scheduled: boolean }
@@ -8,7 +8,7 @@ export const finished = (t: Todo) => t.details && t.email && t.scheduled
 
 // One list for the settings page and for the end of the wizard. When nothing is left it says so, and says what comes next, instead of a list.
 export function Remaining({ todo, base = '' }: { todo: Todo; base?: string }) {
-  if (finished(todo)) return <Notice tone="ok" label="Setup is finished.">The lodge&rsquo;s details are saved, email works and the scheduled work arrives. Next: <a href="/home">Home</a>.</Notice>
+  if (finished(todo)) return null // nothing is left, so nothing is said
   return <Sheet title="Finish setting up" id="remaining">
     <Rows>
       <Row name="The lodge’s details" detail={todo.details ? 'The lodge’s details are saved.' : <>Fill in <a href={`${base}#lodge`}>the form</a> and save it.</>} state={todo.details ? 'Done' : 'To do'} tone={todo.details ? 'ok' : 'warn'} />

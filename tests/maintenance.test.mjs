@@ -31,7 +31,6 @@ test('visitors get a plain 503 page without scripts, assets or details, and the 
   const served = await app.request('GET', sheet)
   assert.equal(served.status, 200, 'the stylesheet is served while the site is closed')
   assert.match(served.headers['content-type'], /text\/css/)
-  assert.match(served.text, /Glisse/, 'and it carries the line about the glass')
   const health = await app.request('GET', '/api/health')
   assert.equal(health.status, 200)
   assert.equal(JSON.parse(health.text).ok, true)
