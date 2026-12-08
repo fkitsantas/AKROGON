@@ -26,7 +26,12 @@ let cached: Config | undefined
 export function config(): Config {
   if (cached) return cached
   const file = path.join(shared(), 'config.json')
-  chmodSync(file, 0o600) // before anything can fail: File Manager usually extracts files as world-readable
+  // before anything can fail: File Manager usually extracts files as world-readable
+  try { chmodSync(file, 0o600) } catch (error) {
+    // Next turns a thrown "no such file" into a 404, so say what is wrong and fail as any other damage does. A copy with no keys either is setup mode (src/proxy.ts).
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${file} is missing, but the installation has keys. It is not set up again over them: restore the file from your copy`)
+    throw error
+  }
   const value = parseSecret(file) as Config
   for (const key of ['pilotSecret', 'tickSecret'] as const) {
     if (!/^[0-9a-f]{64}$/.test(value[key])) throw new Error(`${key} must be the output of: openssl rand -hex 32`)

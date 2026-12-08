@@ -3,10 +3,18 @@ import { config } from './platform/config'
 import { hostIsKnown } from './platform/hosts'
 import { keys } from './platform/keys'
 import { settle, stillOpen, visitorPage } from './platform/maintenance'
+import { setupMode } from './platform/setup'
+
+const notFound = () => new NextResponse('Not found.\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
+// What a new copy, with no settings, answers: the setup pages, the health check and static files. The pages decide for themselves who may use them.
+const setupOpen = (pathname: string) => pathname === '/setup' || pathname.startsWith('/setup/') || pathname === '/api/health' || pathname.startsWith('/_next/static/')
 
 // Runs on Node for every request: pages, route handlers, Server Actions and /_next/static alike (no matcher, on purpose).
 // If config() throws, for example because "hosts" is missing, every request fails with a 500, the health check included.
 export function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname
+  // Setup mode: no settings, so no web addresses to compare with and no keys to make. Everything else is not there. maintenance.json still counts.
+  if (setupMode()) return !setupOpen(pathname) ? notFound() : settle() && !stillOpen(pathname) ? visitorPage() : NextResponse.next()
   const { hosts } = config()
   keys() // before the refusal, so that the launcher's check of a new version (Host: localhost) fails if the keys cannot be made or read
   const forwarded = request.headers.get('x-forwarded-host')
@@ -15,6 +23,6 @@ export function proxy(request: NextRequest) {
     return new NextResponse('Unknown web address.\n', { status: 400, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
   }
   // Only the file decides (no database check here), and only after the host check, so a stranger's address is never answered with details.
-  if (settle() && !stillOpen(request.nextUrl.pathname)) return visitorPage()
+  if (settle() && !stillOpen(pathname)) return visitorPage()
   return NextResponse.next()
 }

@@ -38,14 +38,14 @@ export async function releaseMigrations(): Promise<string[]> {
   return migrations[family()].map((Migration) => new (Migration as unknown as new (...args: unknown[]) => { name: string })(db.em.getDriver(), db.config).name)
 }
 
-// The migrations this database says it has had: a release that does not know all of them is older than the database, and a restore
-// from it would leave the newer release's tables behind.
 // Whether a table of this name exists in the schema the app uses (information_schema, current schema only).
 export async function tableExists(table: string): Promise<boolean> {
   const [exists] = await (await orm()).em.getConnection().execute(`select count(*) as n from information_schema.tables where table_schema = ${postgres() ? 'current_schema()' : 'database()'} and table_name = ?`, [table])
   return Number(exists?.n) > 0
 }
 
+// The migrations this database says it has had: a release that does not know all of them is older than the database, and a restore
+// from it would leave the newer release's tables behind.
 export async function applied(): Promise<string[]> {
   const db = await orm()
   const connection = db.em.getConnection()

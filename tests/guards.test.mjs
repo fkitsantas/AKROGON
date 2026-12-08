@@ -14,12 +14,13 @@ const root = path.resolve(import.meta.dirname, '..')
 const GUARDS = {
   requirePermission: 'modules/offices/guard', requirePilot: 'modules/offices/guard', pilotPermitted: 'modules/offices/guard',
   requireMaintenanceAccess: 'modules/maintenance/access', maintenanceAllowed: 'modules/maintenance/access',
+  requireSetup: 'modules/setup/access',
 }
 // Deliberate exceptions, each with its own check: health answers anyone, the tick needs its secret, sign-in is how a person gets a session
 // (the pilot's and the maintenance page's own sign-in too). Nothing else may be here.
 const EXCEPTIONS = new Set([
   'src/app/api/health/route.ts', 'src/app/api/internal/tick/route.ts', 'src/app/sign-in/actions.ts',
-  'src/app/pilot/actions.ts:signIn', 'src/app/maintenance/actions.ts:signIn',
+  'src/app/pilot/actions.ts:signIn', 'src/app/maintenance/actions.ts:signIn', 'src/app/setup/actions.ts:enterSetupCode',
 ])
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))

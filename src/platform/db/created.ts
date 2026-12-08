@@ -1,7 +1,7 @@
 import 'server-only'
 import { config } from '../config'
 import { migrations } from '../../migrations'
-import { orm, pendingMigrations, type Run } from '../db'
+import { orm, pendingMigrations, query, type Run } from '../db'
 
 // Which tables each migration creates, read from the migration itself (the names it passes to `create table`). The migration gets no
 // driver, on purpose: up() is only read here, and must never be able to run SQL.
@@ -26,5 +26,13 @@ export async function clashingTables(run: Run): Promise<string[]> {
   const pending = new Set(await pendingMigrations())
   const wanted = new Set([...(await tablesCreatedBy())].filter(([name]) => pending.has(name)).flatMap(([, made]) => made))
   const rows = await run(`select table_name as name from information_schema.tables where table_schema = ${config().database.server === 'postgres' ? 'current_schema()' : 'database()'}`)
+  return rows.map((row) => String(row.name ?? row.TABLE_NAME)).filter((name) => wanted.has(name))
+}
+
+// Akrogon's tables that exist now, whatever the migrations table says. Reads only, and never makes the migrations table, so a page
+// that nobody has signed in to may call it.
+export async function existingTables(): Promise<string[]> {
+  const wanted = new Set([...(await tablesCreatedBy()).values()].flat())
+  const rows = await query(`select table_name as name from information_schema.tables where table_schema = ${config().database.server === 'postgres' ? 'current_schema()' : 'database()'}`)
   return rows.map((row) => String(row.name ?? row.TABLE_NAME)).filter((name) => wanted.has(name))
 }
