@@ -126,7 +126,7 @@ jobs:
           name: dist
       - run: tar -xzf dist.tar.gz
       - run: node --test --test-timeout=600000 tests/quoting.mjs # alone, because it changes a setting of the whole server
-      - run: node --test --test-timeout=1200000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs tests/sign-in.test.mjs tests/sessions.test.mjs tests/updates.test.mjs
+      - run: node --test --test-timeout=1200000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs tests/sign-in.test.mjs tests/sessions.test.mjs tests/updates.test.mjs tests/ui-database.test.mjs
 
   # The update tests start many copies of the app, so each server gets a runner of its own, and the tests run one after another.
   maintenance:
@@ -179,11 +179,16 @@ jobs:
         run: timeout 600 node tests/history-database.test.mjs
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/tasks-database.test.mjs
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/home-database.test.mjs
       # The handover engine: races hold locks from the test's own connection, failures and kills are placed by triggers. About 1 to 2 minutes per server.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/transfers-database.test.mjs
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/transfers-restore.test.mjs
+      # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/rehearsal-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

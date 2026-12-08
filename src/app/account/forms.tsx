@@ -1,19 +1,44 @@
 'use client'
-import { useActionState, useEffect } from 'react'
-import { endOthersAction, endSessionAction, type Result } from './actions'
+import { createContext, useActionState, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { ActionButton } from '../_ui/ActionButton'
+import { say } from '../_ui/say'
+import type { Answer } from '../_ui/answer'
+import { endAction } from './actions'
 
-// Plain forms: they work without JavaScript, because the server action is the form's own action, and the page is drawn again with the answer.
-// With JavaScript an action that sets no cookie returns only its answer, so a finished one reloads the page to show the list as it is now.
-const useDone = (result: Result) => useEffect(() => { if (result.done) window.location.reload() }, [result])
-const Status = ({ result, busy }: { result: Result; busy: boolean }) => <p role="status">{busy ? 'Working…' : (result.error ?? result.message)}</p>
+// One answer for the whole page, drawn at the top of the list. The row that was ended is gone after the action, so an answer kept in the row would be gone
+// with it; here it stays, with or without JavaScript (a plain post draws the page again with the answer in this place). The forms are plain forms.
+type Ctx = { state: Answer; run: (form: FormData) => void }
+const Answers = createContext<Ctx | null>(null)
+const use = () => { const c = useContext(Answers); if (!c) throw new Error('Forms need SessionAnswers'); return c }
 
-export function EndOneForm({ id }: { id: string }) {
-  const [result, run, busy] = useActionState<Result, FormData>(endSessionAction, {})
-  useDone(result)
-  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}><input type="hidden" name="id" value={id} /><button aria-disabled={busy || undefined}>End this session</button><Status result={result} busy={busy} /></form>
+export function SessionAnswers({ children }: { children: ReactNode }) {
+  const [state, run] = useActionState<Answer, FormData>(endAction, {})
+  const line = useRef<HTMLParagraphElement>(null)
+  const last = useRef(state)
+  useEffect(() => {
+    if (last.current === state) return
+    last.current = state
+    if (state.error) line.current?.focus(); else if (state.ok) say(state.ok)
+  }, [state])
+  return <Answers.Provider value={{ state, run }}>
+    <p ref={line} role="status" tabIndex={-1} aria-live={state.error ? 'off' : undefined} className={state.error ? 'say bad' : state.ok ? 'say ok' : 'say'}>
+      {state.error ? <><b>Problem: </b>{state.error}</> : state.ok}
+    </p>
+    {children}
+  </Answers.Provider>
+}
+
+export function EndOneForm({ id, label }: { id: string; label: string }) {
+  const { run } = use()
+  return <form className="inline" action={run}>
+    <input type="hidden" name="what" value="one" /><input type="hidden" name="id" value={id} />
+    <ActionButton className="plain" working="Signing out…" asleep={false}>End this session<span className="sr">{`: ${label}`}</span></ActionButton>
+  </form>
 }
 export function EndOthersForm() {
-  const [result, run, busy] = useActionState<Result, FormData>(endOthersAction, {})
-  useDone(result)
-  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}><button aria-disabled={busy || undefined}>End all the other sessions</button><Status result={result} busy={busy} /></form>
+  const { run } = use()
+  return <form action={run}>
+    <input type="hidden" name="what" value="others" />
+    <div className="acts"><ActionButton className="danger" working="Signing out…" asleep={false}>End all the other sessions</ActionButton></div>
+  </form>
 }

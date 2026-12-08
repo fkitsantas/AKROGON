@@ -1,6 +1,8 @@
 import { headers } from 'next/headers'
 import { pilotPermitted } from '../../modules/offices/guard'
 import { report } from '../../modules/pilot/service'
+import { Solo } from '../_ui/Solo'
+import { Field } from '../_ui/parts'
 import { applyMigrations, redirectProbe, restartApp, sendEmail, signIn, writeRow } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -13,14 +15,15 @@ const checks = [
 
 export default async function Pilot() {
   if (!(await pilotPermitted())) {
-    return <main><h1>Akrogon pilot</h1><form action={signIn}>
-      <label>Pilot secret <input name="secret" type="password" autoComplete="off" required /></label> <button>Open</button>
-    </form></main>
+    return <Solo title="Akrogon pilot"><h1>Akrogon pilot</h1><form action={signIn}>
+      <Field label="Pilot secret"><input name="secret" type="password" autoComplete="off" required /></Field>
+      <div className="acts"><button>Open</button></div>
+    </form></Solo>
   }
-  return <main>
+  return <Solo title="Akrogon pilot" wide>
     <h1>Akrogon pilot</h1>
-    <p><a href="/sign-in">Sign in</a> · <a href="/updates">Updates</a> · <a href="/backups">Backups</a> · <a href="/settings">Settings</a> · <a href="/audit">History</a></p>
-    {checks.map(([label, action]) => <form key={label} action={action} data-check={label.slice(0, 1)} style={{ display: 'inline-block', margin: '0 .5rem .5rem 0' }}><button>{label}</button></form>)}
-    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(await report(await headers()), null, 2)}</pre>
-  </main>
+    <ul className="links"><li><a href="/sign-in">Sign in</a></li><li><a href="/updates">Updates</a></li><li><a href="/backups">Backups</a></li><li><a href="/settings">Settings</a></li><li><a href="/audit">History</a></li></ul>
+    <div className="acts">{checks.map(([label, action]) => <form key={label} action={action} data-check={label.slice(0, 1)} className="inline"><button>{label}</button></form>)}</div>
+    <pre>{JSON.stringify(await report(await headers()), null, 2)}</pre>
+  </Solo>
 }

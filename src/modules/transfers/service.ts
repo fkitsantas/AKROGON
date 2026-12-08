@@ -12,6 +12,8 @@ import type { NoticeKind } from '../notices/words'
 import { HandoverItem, Invitation, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { forbidden, holdings, requireSession, requirePermission } from '../offices/guard'
 import { ADMIN_OFFICE_ID, type Permission } from '../offices/permissions'
+import { lodgeZone } from '../lodge/zone'
+import { dayKey } from '../../platform/zone'
 import { holdsEvery, seatNeeds } from './cover'
 import { MASTER_OFFICE_NAME, OPEN, afterSubmit, inviteKey, isOpen, notReady, policyFor, readPolicy, refuse, uuid, when } from './policy'
 
@@ -111,7 +113,7 @@ const emailOf = (value: unknown): string => {
 // ---- Start (row 1) ----
 export type StartInput = { officeId: unknown; email: unknown; effectiveAt?: unknown; seat?: unknown; groupId?: unknown }
 export type Validated = { officeId: string; email: string; effectiveAt: Date | null; seat: number; groupId: string | null }
-export const validateStart = (input: StartInput): Validated => ({ officeId: uuid(input.officeId), email: emailOf(input.email), effectiveAt: when(input.effectiveAt), seat: seatOf(input.seat), groupId: input.groupId ? uuid(input.groupId) : null })
+export const validateStart = (input: StartInput, zone: string): Validated => ({ officeId: uuid(input.officeId), email: emailOf(input.email), effectiveAt: when(input.effectiveAt, zone), seat: seatOf(input.seat), groupId: input.groupId ? uuid(input.groupId) : null })
 
 // Inside the transaction. The office is locked first, then the group (when it is for an Installation); nothing is read before.
 export async function insertTransfer(em: EntityManager, who: Manager, v: Validated): Promise<{ result: { id: string }; entry: Entry[] }> {
@@ -124,6 +126,7 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
   await mayNow(em, who.person.id, 'transfers.manage')
   if (office.archivedAt) throw refuse('ARCHIVED')
   if (v.seat > office.seats) throw refuse('BAD_INPUT')
+  await notInThePast(v.effectiveAt)
   if (await em.count(OfficeTransfer, { officeId: v.officeId, capacity: 'holder', seat: v.seat, openMarker: 1 })) throw refuse('OPEN_TRANSFER')
   const outgoing = await em.findOne(OfficeAssignment, { officeId: v.officeId, capacity: 'holder', seat: v.seat, activeMarker: 1 })
   const master = await em.findOne(Office, { name: MASTER_OFFICE_NAME, archivedAt: null })
@@ -146,16 +149,22 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
 }
 export async function startTransfer(input: StartInput): Promise<{ id: string }> {
   const who = await manager()
-  const v = validateStart(input)
+  const v = validateStart(input, await lodgeZone())
   return change(who.actor, (em) => insertTransfer(em, who, v))
 }
 
 // ---- Edit a draft ----
+// The engine decides, not the page: a planned day that has already passed in the lodge's time zone is refused (empty means as soon as everything is done).
+async function notInThePast(effectiveAt: Date | null | undefined): Promise<void> {
+  const zone = await lodgeZone()
+  if (effectiveAt && dayKey(effectiveAt, zone) < dayKey(new Date(), zone)) throw refuse('PAST_DATE')
+}
 export async function editDraft(id: unknown, input: { email?: unknown; effectiveAt?: unknown }): Promise<'saved' | 'unchanged'> {
   const who = await manager()
   const transferId = uuid(id)
   const email = input.email === undefined ? undefined : emailOf(input.email)
-  const effectiveAt = input.effectiveAt === undefined ? undefined : when(input.effectiveAt)
+  const effectiveAt = input.effectiveAt === undefined ? undefined : when(input.effectiveAt, await lodgeZone())
+  await notInThePast(effectiveAt)
   try {
     return await change(who.actor, async (em) => {
       const t = await lockTransfer(em, transferId)
@@ -222,7 +231,8 @@ export async function cancelLocked(em: EntityManager, t: OfficeTransfer, officeN
   if (!isOpen(t.status)) throw refuse(t.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CLOSED')
   if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: { $in: [...OPEN] } }, { status: 'cancelled', openMarker: null, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
   await expireInvitations(em, t.id)
-  await notify(em, 'transfer.cancelled', [t.createdBy, await outgoingUser(em, t), await incomingUser(em, t)], t, officeName)
+  // A draft was never shown to the holder or the new person, so its cancelling is told to nobody else.
+  await notify(em, 'transfer.cancelled', t.status === 'draft' ? [t.createdBy] : [t.createdBy, await outgoingUser(em, t), await incomingUser(em, t)], t, officeName)
   return entry('transfer.cancelled', t, { status: { from: t.status, to: 'cancelled' } })
 }
 export async function cancelTransfer(id: unknown): Promise<'cancelled'> {
@@ -270,7 +280,8 @@ export async function transferView(id: unknown) {
   const t = await em.findOne(OfficeTransfer, { id: transferId })
   const approvals = t ? await em.find(TransferApproval, { transferId }) : []
   const ofOffice = !!t && seen.holder.includes(t.officeId)
-  if (!seen.manage && !ofOffice && !approvals.some((a) => seen.holder.includes(a.requiredOfficeId))) throw forbidden()
+  // A draft is for those who manage handovers only: to everybody else it does not exist (the holder learns of it when it is sent).
+  if (!seen.manage && (t?.status === 'draft' || (!ofOffice && !approvals.some((a) => seen.holder.includes(a.requiredOfficeId))))) throw forbidden()
   if (!t) throw refuse('NOT_FOUND')
   const office = await em.findOne(Office, { id: t.officeId })
   const group = t.groupId ? await em.findOne(TransferGroup, { id: t.groupId }) : null
@@ -291,10 +302,11 @@ export async function transferView(id: unknown) {
   const openRequired = items.filter((i) => i.required && !i.completedAt && !i.acceptedRiskBy).length
   // effectiveAt is the date that will be used: an Installation's member has the Installation's. (No trailing comments in these lines: they swallow the fields after them.)
   return {
-    id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
+    zone: await lodgeZone(), id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
     effectiveAt: iso(group ? group.effectiveAt : t.effectiveAt), createdAt: t.createdAt.toISOString(), createdBy: people.get(t.createdBy) ?? null, acceptedAt: iso(t.acceptedAt), completedAt: iso(t.completedAt),
     approvals: approvals.map((a) => ({ requiredOfficeId: a.requiredOfficeId, office: offices.get(a.requiredOfficeId) ?? '', holder: a.requiredOfficeId === t.officeId && !!t.outgoingAssignmentId, nobodyToDecide: !a.decision && !(holdersByOffice.get(a.requiredOfficeId)?.length), decision: a.decision, decidedBy: a.decidedBy ? (people.get(a.decidedBy) ?? null) : null, decidedAt: iso(a.decidedAt), replaced: a.replaced, reason: a.reason })),
-    invitation: { sequence: t.invitationSeq, mail: t.invitationSeq ? await jobStateByKey(inviteKey(t.id, t.invitationSeq)) : null, live, resendInSeconds, sendsLeft: Math.max(0, 6 - t.invitationSeq) },
+    // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.
+    invitation: { sequence: t.invitationSeq, invitedAt: iso(t.invitationRequestedAt), mail: seen.manage && t.invitationSeq ? await jobStateByKey(inviteKey(t.id, t.invitationSeq)) : null, live, resendInSeconds: seen.manage ? resendInSeconds : 0, sendsLeft: seen.manage ? Math.max(0, 6 - t.invitationSeq) : 0 },
     items: items.map((i) => ({ id: i.id, title: i.title, required: i.required, done: !!i.completedAt, doneBy: i.completedBy ? (people.get(i.completedBy) ?? null) : null, doneAt: iso(i.completedAt), riskAcceptedBy: i.acceptedRiskBy ? (people.get(i.acceptedRiskBy) ?? null) : null, note: seen.manage || ofOffice ? i.note : null })),
     handoverFinished: openRequired === 0, openRequired,
     waiting: notReady({ status: t.status, heldAt: t.heldAt, incomingUserId: t.incomingUserId, effectiveAt: group ? group.effectiveAt : t.effectiveAt }, approvals.map((a) => a.decision), { ignoreDate: true, now: new Date() }),
@@ -307,7 +319,7 @@ export async function listTransfers() {
   if (!manage && !holder.length) throw forbidden()
   const em = await entityManager()
   const approving = manage ? [] : (await em.find(TransferApproval, { requiredOfficeId: { $in: holder } }, { fields: ['transferId'] })).map((a) => a.transferId)
-  const scope = manage ? {} : { $or: [{ officeId: { $in: holder } }, { id: { $in: approving } }] }
+  const scope = manage ? {} : { $and: [{ $or: [{ officeId: { $in: holder } }, { id: { $in: approving } }] }, { status: { $ne: 'draft' as const } }] } // drafts are not shown to those who do not manage handovers
   const rows = [...(await em.find(OfficeTransfer, { ...scope, openMarker: 1 }, { orderBy: { createdAt: 'desc', id: 'asc' } })), ...(await em.find(OfficeTransfer, { ...scope, openMarker: null }, { orderBy: { createdAt: 'desc', id: 'asc' }, limit: 20 }))]
   const names = new Map((await em.find(Office, { id: { $in: [...new Set(rows.map((r) => r.officeId))] } })).map((o) => [o.id, o.name]))
   return rows.map((t) => ({ id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, held: !!t.heldAt, effectiveAt: iso(t.effectiveAt), groupId: t.groupId, open: t.openMarker === 1 }))

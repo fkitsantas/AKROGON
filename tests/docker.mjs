@@ -214,7 +214,7 @@ test('the Docker package', { skip, timeout: 1_200_000 }, async (t) => {
   const state = () => JSON.parse(inApp('cat', '/akrogon/update.json'))
   async function update() {
     await submit('Check for updates')
-    assert.match(await page('updates'), /is available/)
+    assert.match(await page('updates'), /is ready/)
     await submit('Update now')
   }
   const startedAt = () => JSON.parse(execFileSync('docker', ['inspect', compose('ps', '-q', 'app').trim()], { encoding: 'utf8' }))[0].State.StartedAt

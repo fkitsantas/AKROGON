@@ -3,7 +3,7 @@ import { entityManager } from '../../platform/db'
 import { AuditEntry } from '../audit/entities'
 import { User } from '../auth/entities'
 import { currentPerson } from '../auth/session'
-import { Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
+import { HandoverItem, Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
 import { forbidden, holdings } from '../offices/guard'
 import { getOffice } from '../offices/service'
 import { listTasks, type TaskView } from '../tasks/service'
@@ -35,6 +35,17 @@ function decode(officeId: string, cursor: string): { at: Date; id: string } {
   } catch { throw refuse('BAD_INPUT') }
 }
 
+// The ids that name a handover of this office that was never sent, in the history: the handover itself, its checklist items and its Installation group.
+async function neverSent(em: Awaited<ReturnType<typeof entityManager>>, officeId: string): Promise<string[]> {
+  const candidates = await em.find(OfficeTransfer, { officeId, status: { $in: ['draft', 'cancelled'] } })
+  if (!candidates.length) return []
+  const submitted = new Set((await em.find(AuditEntry, { action: 'transfer.submitted', recordId: { $in: candidates.map((t) => t.id) } })).map((e) => e.recordId))
+  const never = candidates.filter((t) => t.status === 'draft' || !submitted.has(t.id))
+  if (!never.length) return []
+  const items = await em.find(HandoverItem, { transferId: { $in: never.map((t) => t.id) } })
+  return [...never.map((t) => t.id), ...items.map((i) => i.id), ...never.map((t) => t.groupId).filter((g): g is string => !!g)]
+}
+
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
 export async function workspace(officeIdValue: unknown, cursor?: unknown) {
@@ -57,11 +68,14 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
     present: holder || everything.has('offices.manage') || everything.has('transfers.manage') || everything.has('offices.view'), // who holds it now
     viewOffices: everything.has('offices.view'),
     manageOffices: everything.has('offices.manage'),
+    handovers: everything.has('transfers.manage'), // display only: the handover screens and the engine check the right themselves
   }
   if (cursor !== undefined && cursor !== null && cursor !== '' && typeof cursor !== 'string') throw refuse('BAD_INPUT')
 
   const assignments = await em.find(OfficeAssignment, { officeId, activeMarker: 1, capacity: 'holder' }, { orderBy: { seat: 'asc' } })
-  const open = await em.findOne(OfficeTransfer, { officeId, status: { $in: ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] } }, { orderBy: { createdAt: 'desc' } })
+  // A draft is not shown to anyone who does not manage handovers: to them it does not exist yet.
+  const openStatuses = everything.has('transfers.manage') ? ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] : ['awaiting_approval', 'invited', 'accepted', 'expired']
+  const open = await em.findOne(OfficeTransfer, { officeId, status: { $in: openStatuses as OfficeTransfer['status'][] } }, { orderBy: { createdAt: 'desc' } })
   const finished = await em.find(OfficeTransfer, { officeId, status: 'completed' }, { orderBy: { completedAt: 'desc', id: 'asc' }, limit: 20 })
 
   // The addresses are looked up only for a viewer who may see them.
@@ -72,7 +86,11 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   let history: { entries: { id: string; at: string; actor: string; office: string | null; action: string; recordType: string; changes: Record<string, { from: unknown; to: unknown }> | null }[]; next: string | null } | null = null
   if (can.history) {
     const after = cursor ? decode(officeId, cursor) : null
-    const where = after ? { subjectOfficeId: officeId, $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] } : { subjectOfficeId: officeId }
+    // A handover that was never sent (a draft, or one cancelled as a draft) is not the holder's to see: leave out its entries, its checklist's and its
+    // group's, in the query, so a page keeps its size and its place. Whoever manages handovers or may read every history sees them, as on /audit.
+    const unsent = everything.has('transfers.manage') || everything.has('audit.view') ? [] : await neverSent(em, officeId)
+    const hide = unsent.length ? { recordId: { $nin: unsent } } : {}
+    const where = { subjectOfficeId: officeId, ...hide, ...(after ? { $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] } : {}) }
     const rows = await em.find(AuditEntry, where, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: HISTORY_PAGE + 1 })
     const page = rows.slice(0, HISTORY_PAGE)
     history = {

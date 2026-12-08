@@ -22,6 +22,13 @@ test('setup mode answers only /setup, the health check and static files, and kee
     const first = await app.request('GET', '/')
     assert.equal(first.status, 200)
     assert.match(first.text, /href="\/setup"/)
+    // The page names the stylesheet, and a copy with no settings serves it (/_next/static/ is open in setup mode).
+    const sheet = first.text.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1]
+    assert.ok(sheet, 'the start page links the stylesheet')
+    const served = await app.request('GET', sheet)
+    assert.equal(served.status, 200)
+    assert.match(served.headers['content-type'], /text\/css/)
+    assert.doesNotMatch(first.text, /\sstyle=|<style/)
     for (const [method, url] of [['GET', '/pilot'], ['GET', '/sign-in'], ['GET', '/maintenance'], ['GET', '/backups'], ['GET', '/settings'], ['GET', '/updates'], ['GET', '/audit'], ['POST', '/api/internal/tick'], ['GET', '/api/pilot/report'], ['GET', '/setupx'], ['GET', '/_next/image']]) {
       assert.equal((await app.request(method, url)).status, 404, `${method} ${url}`)
     }
@@ -230,8 +237,8 @@ test('the address step refuses localhost, a number or a port behind a proxy, and
       const page = await b.get('/setup?step=address', { host, ...extra })
       assert.equal(page.status, 200)
       const text = page.text.replaceAll('<!-- -->', '')
-      if (accepted) assert.match(text, new RegExp(`This is the right address`), `${host} ${JSON.stringify(extra)}`)
-      else { assert.match(text, /cannot be sure/, `${host} ${JSON.stringify(extra)}`); assert.doesNotMatch(text, /This is the right address/) }
+      if (accepted) assert.match(text, new RegExp(`Yes, that is the address`), `${host} ${JSON.stringify(extra)}`)
+      else { assert.match(text, /cannot be sure/, `${host} ${JSON.stringify(extra)}`); assert.doesNotMatch(text, /Yes, that is the address/) }
     }
   } finally { await app.stop() }
 })

@@ -31,7 +31,7 @@ export async function tickItem(itemValue: unknown, done: unknown, noteValue?: un
     if (!item || item.transferId !== t.id) throw refuse('NOT_FOUND')
     const held = await holdings(em, person.id, LockMode.PESSIMISTIC_READ)
     const manages = held.some((h) => h.permissions.includes('transfers.manage'))
-    const outgoing = !!t.outgoingAssignmentId && isOpen(t.status) && !!(await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId, userId: person.id, activeMarker: 1 }, shared))
+    const outgoing = !!t.outgoingAssignmentId && isOpen(t.status) && t.status !== 'draft' && !!(await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId, userId: person.id, activeMarker: 1 }, shared))
     const incoming = t.status === 'completed' && t.incomingUserId === person.id && held.some((h) => h.officeId === t.officeId)
     if (!manages && !outgoing && !incoming) throw forbidden()
     // Opening an item again is allowed only while the handover is not finished.

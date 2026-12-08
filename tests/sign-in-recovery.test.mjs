@@ -28,7 +28,7 @@ for (const server of databases) {
 
     test('without a mail server, the page still works and asks for no code that cannot be sent', async () => {
       const b = browser(app)
-      assert.match((await b.ask('someone@example.org')).text, /a code has been sent/)
+      assert.match((await b.ask('someone@example.org')).text, /a code is on its way/)
       assert.match((await b.get('/sign-in')).text, /If email does not work/)
     })
 

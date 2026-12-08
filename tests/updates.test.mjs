@@ -45,7 +45,13 @@ function publish(zip, { channel = 'stable', key = ours.privateKey, serve = zip, 
   files.set('/latest/download/latest.json', JSON.stringify({ signed, signature: sign(null, Buffer.from(signed), key).toString('base64') }))
   files.set(`/download/v${version}/akrogon-${version}.zip`, serve)
 }
-const start = (options = {}) => startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates }, ...options.settings } })
+// The database changes are applied first: while any wait, the page offers them before an update (and an update would close the site).
+let migrated = false
+const start = async (options = {}) => {
+  const app = await startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates }, ...options.settings } })
+  if (database && !migrated) { assert.equal((await app.act(1)).status, 200); migrated = true }
+  return app
+}
 const health = async (app) => JSON.parse((await app.request('GET', '/api/health')).text)
 const page = async (app) => (await app.request('GET', '/updates', { 'x-akrogon-pilot': secret })).text
 const tick = (app) => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })
@@ -83,7 +89,7 @@ test('an Administrator checks, updates and gets the new version', async () => {
   let app = await start()
   try {
     await submit(app, 'Check for updates')
-    assert.match(await page(app), /Akrogon (<!-- -->)?99\.0\.0(<!-- -->)? is available/)
+    assert.match(await page(app), /Akrogon (<!-- -->)?99\.0\.0(<!-- -->)? is ready/)
     await submit(app, 'Update now')
     assert.equal(state(app).state, 'pending')
     assert.equal((await health(app)).version, current) // the old process keeps running until the host restarts it
@@ -310,7 +316,7 @@ test('altered, unsigned, older and unsuitable releases are refused', async () =>
     assert.equal(state(app), null)
     publish(good, { version: '0.0.1' })
     await submit(app, 'Check for updates')
-    assert.match(await page(app), /This is the latest version/)
+    assert.match(await page(app), /Akrogon is up to date/)
   } finally { await app.stop() }
 })
 

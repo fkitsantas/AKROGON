@@ -17,7 +17,7 @@ for (const server of databases) {
   describe(`the starting set of offices on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, { concurrency: 1 }, () => {
     let d, app, a, b
     const count = async (sql, values = []) => Number((await d.q(`select count(*) as n from ${sql}`, values))[0].n)
-    const send = async (who, url, label, fields = {}) => plain((await who.submit(url, `>${label}</button>`, fields, { refusal: true })).text)
+    const send = async (who, url, label, fields = {}, options = {}) => plain((await who.submit(url, `>${label}</button>`, fields, { refusal: true, ...options })).text)
     const names = async () => (await d.q('select name from offices where archived_at is null order by sort_order, name')).map((r) => r.name)
     const idOf = async (name) => (await d.q('select id from offices where name = ?', [name]))[0].id
     // The installation of the first version of the set: the old five, one after the other, with the permissions they had.
@@ -46,19 +46,20 @@ for (const server of databases) {
 
     test('the old five get the other seventeen, in the order of the list, and the old ones move into it', async () => {
       await reset(); await oldFive()
-      assert.match(await send(a, '/offices', 'Add the starting set'), /Added 17 offices: /)
+      const stale = await a.get('/offices') // the page as it was before: once everything is there the button is no longer drawn, but a form already on screen can still be pressed
+      assert.match(await send(a, '/offices', 'Add the usual offices'), /Added 17 offices: /)
       assert.deepEqual(await names(), ['Administrator', ...STARTING_SET])
       assert.equal(await count('offices'), 23)
       assert.equal(await count("office_permissions where permission = 'tasks.manage'"), 17, 'the new ones have it; the old five were made by hand here, without rows')
-      assert.match(await send(a, '/offices', 'Add the starting set'), /nothing was added/, 'pressed twice')
+      assert.match(await send(a, '/offices', 'Add the usual offices', {}, { from: { get: async () => stale } }), /nothing was added/, 'pressed twice')
       assert.equal(await count("audit_entries where action = 'office.defaults.added'"), 1)
     })
 
     test('after somebody moved an office by hand, nothing is renumbered and the new ones go to the end in their own order', async () => {
       await reset(); await oldFive()
-      assert.match(await send(a, '/offices', 'Move Almoner up'), /The office was moved/)
+      assert.match(await send(a, '/offices?order=1', 'Move Almoner up'), /The office was moved/)
       const before = await names()
-      assert.match(await send(a, '/offices', 'Add the starting set'), /Added 17 offices: /)
+      assert.match(await send(a, '/offices', 'Add the usual offices'), /Added 17 offices: /)
       assert.deepEqual(await names(), [...before, ...STARTING_SET.filter((n) => !OLD_FIVE.includes(n))])
       assert.deepEqual((await names()).slice(0, 6), ['Administrator', 'Worshipful Master', 'Secretary', 'Almoner', 'Treasurer', 'Membership Officer'])
     })
@@ -67,8 +68,8 @@ for (const server of databases) {
       await reset(); await oldFive()
       assert.match(await send(a, `/offices/${await idOf('Almoner')}`, 'Archive this office'), /was archived/)
       const treasurer = await idOf('Treasurer')
-      assert.match(await send(a, `/offices/${treasurer}`, 'Save', { name: 'Lodge Treasurer', description: '', responsibilities: '' }), /The office was saved/)
-      assert.match(await send(a, '/offices', 'Add the starting set'), /Added 17 offices: /)
+      assert.match(await send(a, `/offices/${treasurer}`, 'Save the office', { name: 'Lodge Treasurer', description: '', responsibilities: '' }), /The office was saved/)
+      assert.match(await send(a, '/offices', 'Add the usual offices'), /Added 17 offices: /)
       assert.equal(await count('offices where lower(name) = ?', ['almoner']), 1, 'the archived one only')
       assert.equal(await count('offices where lower(name) = ? and archived_at is null', ['almoner']), 0)
       assert.equal(await count('offices where name = ?', ['Treasurer']), 0, 'the renamed one is not made again')
@@ -91,7 +92,7 @@ for (const server of databases) {
       let answers
       try {
         await run('select id from offices where id = ? for update', [ADMIN_OFFICE])
-        started.push(send(a, '/offices', 'Add the starting set'), send(b, '/offices', 'Add the starting set'))
+        started.push(send(a, '/offices', 'Add the usual offices'), send(b, '/offices', 'Add the usual offices'))
         for (let i = 0; i < 130 && (await waiting()) < 2; i++) await sleep(150)
       } finally { await run('commit'); await c.end(); answers = await Promise.all(started) }
       assert.equal(answers.filter((t) => /Added 17 offices/.test(t)).length, 1, answers.map((t) => t.slice(-200)).join(' | '))

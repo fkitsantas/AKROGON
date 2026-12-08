@@ -35,15 +35,33 @@ export function settingsTests(databases) {
       test('a stranger can neither read nor change anything', async () => {
         const form = await openForm(app)
         await noChange([0, 0], async () => {
-          assert.ok((await submit(app, form, good, { headers: {} })).status >= 400, 'the action checks access itself')
-          assert.ok((await submit(app, form, good, { headers: { 'x-akrogon-pilot': 'wrong' } })).status >= 400)
+          // With no session the page is not drawn for a browser without script, so the answer is the sign-in notice and nothing is written.
+          // (With script the action answers with what was typed and a link to sign in again: that needs a browser.)
+          for (const headers of [{}, { 'x-akrogon-pilot': 'wrong' }]) {
+            const r = await submit(app, form, good, { headers })
+            assert.doesNotMatch(r.text, saved)
+            assert.match(r.text, /Sign in first/)
+            assert.ok(!app.log().includes(good.lodgeName), 'what was typed is not logged')
+          }
           assert.ok((await submit(app, form, good, { origin: 'http://other.test' })).status >= 400, 'a request from another address is refused')
         })
-        for (const page of ['/settings', '/audit']) {
+        for (const page of ['/settings', '/settings/checks', '/audit']) {
           const response = await app.request('GET', page)
           assert.match(response.text, /Sign in first/)
           assert.doesNotMatch(response.text, /<form|<table/)
         }
+      })
+
+      test('the page is in three groups that say what they are for, and the email and scheduled work are in words', async () => {
+        const page = (await app.request('GET', '/settings', auth)).text
+        for (const heading of ['The lodge', 'Money and dates', 'Language and time', 'Email', 'Scheduled work']) assert.match(page, new RegExp(`<h2[^>]*>${heading}</h2>`), heading)
+        assert.doesNotMatch(page, /Finish setting up/, 'settings is never shown as an unfinished step')
+        assert.match(page, /Not seen yet|Running|Stopped\?|Cannot tell/, 'the scheduled work has a state in words')
+        assert.match(page, /id="settings-form"/, 'the bar of unsaved changes has a form to follow')
+        const checks = await app.request('GET', '/settings/checks', auth)
+        assert.equal(checks.status, 200)
+        assert.match(checks.text, /Scheduled work/)
+        assert.match(checks.text, /Email is not set up|Send a test email/)
       })
 
       test('values that make no sense are refused, with the fault on its field and what was typed kept', async () => {
@@ -67,6 +85,7 @@ export function settingsTests(databases) {
             assert.match(r.text, new RegExp(`id="${field}-error"`), `${text} is refused on ${field}`)
             assert.match(r.text, new RegExp(`aria-describedby="${field}-error`), text)
             assert.match(r.message, /Nothing was saved/, text)
+            assert.match(r.text, new RegExp(`href="#${field}"`), `${text}: the summary links to ${field}`)
             if (field !== 'jurisdiction') assert.ok(r.text.includes('value="Μεγάλη Στοά"'), `what was typed is kept, ${text}`)
           }
         })
@@ -115,7 +134,7 @@ export function settingsTests(databases) {
         assert.equal(all[1].action, 'lodge.settings.update')
         assert.deepEqual(all[1].changes, { lodgeName: { from: good.lodgeName, to: 'Στοά Ελπίς' }, lodgeNumber: { from: '1234', to: '77' }, currency: { from: 'EUR', to: 'GBP' } })
         const page = (await app.request('GET', '/audit', auth)).text
-        for (const line of [`lodgeName: ${good.lodgeName} to Στοά Ελπίς`, 'lodgeNumber: 1234 to 77', 'currency: EUR to GBP', `lodgeName: nothing to ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
+        for (const line of [`Name of the lodge: ${good.lodgeName} to Στοά Ελπίς`, "Lodge number: 1234 to 77", "Currency: EUR to GBP", `Name of the lodge: was empty, now ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
         const again = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77' })
         assert.match(again.message, /Nothing was different/)
         assert.equal(await count('audit_entries'), 2)
