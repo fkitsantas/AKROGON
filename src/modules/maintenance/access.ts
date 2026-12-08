@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHmac } from 'node:crypto'
 import { cookies } from 'next/headers'
-import { inMaintenance, maintenanceCode } from '../../platform/maintenance'
+import { inMaintenance, maintenanceCode, readMaintenance } from '../../platform/maintenance'
 import { requireAccess, same } from '../pilot/access'
 
 // Who may use the maintenance page. Sign-in data may be in the damaged database, so the proof is a code that Akrogon wrote to
@@ -30,9 +30,12 @@ export async function requireMaintenanceAccess() {
 }
 
 // The person who started a restore from the Backups page has proved themselves there (pilot access), and the page they were on is closed
-// to them now, so the same action hands them the maintenance session instead of making them look for the code.
-export async function sessionForPilot(): Promise<string | null> {
+// to them now, so the same action hands them the maintenance session. Only for the attempt this very call entered (its id comes from the
+// error restoreChosen() threw, and never goes to the browser): a marker that belongs to someone else's update, migration or restore gives nothing.
+export async function sessionForPilot(attempt: string | undefined): Promise<string | null> {
   await requireAccess()
+  const m = readMaintenance()
+  if (!attempt || m?.id !== attempt || m.state !== 'restoring') return null
   const code = maintenanceCode()
   return code ? startSession(code) : null
 }
