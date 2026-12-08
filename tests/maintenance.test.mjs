@@ -19,7 +19,8 @@ test('visitors get a plain 503 page without scripts, assets or details, and the 
   for (const [method, url] of [['GET', '/'], ['GET', '/pilot'], ['GET', '/updates'], ['GET', '/backups'], ['GET', '/settings'], ['GET', '/audit'], ['GET', `/api/backups/${backupName}`], ['GET', '/api/pilot/report'], ['POST', '/updates'], ['GET', '/_next/image?url=x&w=64&q=75']]) {
     const response = await app.request(method, url, pilot) // even the pilot's secret is no way in
     assert.equal(response.status, 503, url)
-    assert.equal(response.headers['retry-after'], '3600', 'an update that stopped asks for a long wait')
+    assert.equal(response.headers['retry-after'], '900', 'one retry-after in every state')
+    assert.doesNotMatch(response.text, /minutes|stopped|failed/i, 'a stranger is told neither a few minutes nor that an update stopped')
     assert.equal(response.headers['cache-control'], 'no-store')
     assert.match(response.headers['content-type'], /^text\/html/)
     assert.doesNotMatch(response.text, /<script|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
@@ -201,4 +202,19 @@ test('the status address follows a run for the person with the code, says only a
   assert.equal((await status(admin, 'migrating')).done, true, 'a stopped run is no longer followed')
   clear(app)
   assert.equal((await status(admin, 'migrating')).done, true, 'maintenance ended')
+})
+
+test('a stranger gets the same words and the same retry-after in every state, on the visitors\' page and before the code', async () => {
+  const seen = new Set()
+  for (const state of ['preparing', 'prepared', 'migrating', 'failed']) {
+    mark(app, { state, heartbeat: new Date().toISOString() })
+    for (const url of ['/', '/maintenance']) {
+      const response = await app.request('GET', url)
+      assert.equal(response.status, url === '/' ? 503 : 200, `${state} ${url}`)
+      if (url === '/') assert.equal(response.headers['retry-after'], '900')
+      seen.add(`${url}|${response.text.replace(/<link[^>]*>/g, '').replace(/id="[^"]*"/g, '')}`)
+    }
+  }
+  assert.equal(seen.size, 2, 'one page for / and one for /maintenance, whatever the state')
+  clear(app)
 })
