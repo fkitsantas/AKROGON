@@ -19,7 +19,8 @@ export async function signIn(_: Result, form: FormData): Promise<Result> {
 async function attempt(work: () => Promise<unknown>): Promise<Result> {
   try { await work() } catch (error) {
     if ((error as Error).message === 'FORBIDDEN') throw error
-    const code = (error as { code?: string }).code ?? ''
+    const raw = (error as { code?: string }).code ?? ''
+    const code = raw === 'ENOSPC' || raw === 'EDQUOT' ? 'DISK_FULL' : raw
     console.error('Maintenance action failed:', code || (error as Error).name)
     refresh()
     return { error: explain(code) }

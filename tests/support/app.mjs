@@ -48,5 +48,5 @@ export async function startApp({ database, launcher = true, port = 1, settings =
     if (i > 100 || child.exitCode !== null) { await stop({ keep: !!prepare || slot }); throw new Error('App did not start: ' + log) }
     await new Promise((r) => setTimeout(r, 100))
   }
-  return { request, act, stop, base, home, shared, report: async () => JSON.parse((await request('GET', '/api/pilot/report', auth)).text), log: () => log }
+  return { request, act, stop, exited: () => child.exitCode !== null || child.signalCode !== null, base, home, shared, report: async () => JSON.parse((await request('GET', '/api/pilot/report', auth)).text), log: () => log }
 }

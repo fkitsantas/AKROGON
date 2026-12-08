@@ -152,11 +152,13 @@ export async function installUpdate(version: string, { automatic = false } = {})
       await new Promise((resolve) => setTimeout(resolve, QUIET_MS))
       if (applied.length) change(attempt, { backup: await createBackup(UPDATE_LIMIT_MS) }) // an empty database has nothing to lose
     }
+    // With two releases and no pointer the launcher cannot choose and the site stays down, so the pointer exists before the second one does.
+    if (from && !pointed) write(pointer, from)
     renameSync(unpacked, path.join(releases(), version))
     // The launcher is outside the releases. This version's own copy takes over now, so launcher fixes arrive without an upload.
     for (const name of ['app.js', 'app.cjs']) if (existsSync(path.join(home(), name))) write(path.join(home(), name), readFileSync(path.join(releaseFolder(), 'launcher.js'), 'utf8'))
     const state: State = { state: 'pending', from, to: version, startedAt: new Date().toISOString(), starts: 0 }
-    undo = () => { if (pointed) write(pointer, pointed); else rmSync(pointer, { force: true }); rmSync(stateFile(), { force: true }) }
+    undo = () => { if (pointed ?? from) write(pointer, (pointed ?? from)!); else rmSync(pointer, { force: true }); rmSync(stateFile(), { force: true }) }
     if (attempt) change(attempt, { state: 'prepared' }) // before the switch: a prepared file with the pointer still at `from` is cleared by settle()
     write(stateFile(), JSON.stringify(state))
     write(pointer, version)

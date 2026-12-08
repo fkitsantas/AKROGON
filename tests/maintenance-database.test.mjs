@@ -4,8 +4,9 @@
 // The "old release" is the release under test with the last migration or two taken back out of the database, as a copy of 0.0.6 would
 // have it; the "new release" is the same build under the version number 99.0.0.
 import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp, tickSecret } from './support/app.mjs'
@@ -52,7 +53,7 @@ for (const server of databases) describe(`maintenance on ${server.server} ${serv
       await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [name])
     }
   }
-  const start = (d, options = {}) => startApp({ database: d.config, prepare: site.trustOurKey, ...options, settings: { updates: { url: site.url }, ...options.settings } })
+  const start = (d, options = {}) => startApp({ database: d.config, prepare: site.trustOurKey, ...options, settings: { ...options.settings, updates: { url: site.url, ...options.settings?.updates } } })
   // An installed copy on the old schema, with a record in it, and a new release published that changes the database.
   async function oldCopy({ pending = 1, zip = site.makeZip('good', next), options = {} } = {}) {
     const d = await newDatabase()
@@ -72,6 +73,27 @@ for (const server of databases) describe(`maintenance on ${server.server} ${serv
   const tick = (app) => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })
   const ageHeartbeat = (app) => writeFileSync(stateFile(app), JSON.stringify(aged(readState(app))), { mode: 0o600 })
   const pendingNow = async (app) => (await app.report()).database.pendingMigrations
+
+  // The newest migration, made to fail after its first statement (so a MySQL-family server is left half done), or to run for 25 seconds first.
+  const failing = () => site.makeZip('failing', next, (release) => patchRelease(release, postgres
+    ? [['create index "jobs_status_run_at_index" on "jobs"', 'create index "jobs_status_run_at_index" on "no_such_table"']]
+    : [['alter table `jobs` add index `jobs_status_run_at_index`', 'alter table `no_such_table` add index `jobs_status_run_at_index`']]))
+  const slow = () => site.makeZip('slow', next, (release) => patchRelease(release, postgres
+    ? [['\'create table "jobs" (', '\'select pg_sleep(25)\'),this.addSql(\'create table "jobs" (']]
+    : [['"create table `jobs` (', '"select sleep(25)"),this.addSql("create table `jobs` (']]))
+  // Starts the new release and signs in, as the Administrator does after the update.
+  async function updated(d, app, options) {
+    await submit(app, 'Update now')
+    const marker = readState(app)
+    app = await restart(d, app, options)
+    await accepted(app)
+    return { app, marker, b: await admin_(app) }
+  }
+  const noSuchTable = async (d) => { // everything a re-run of the failed migration would need, so a re-run could only succeed if something ran it
+    await d.db.query(`drop table if exists jobs`)
+    await d.db.query('create table no_such_table (status int, run_at int)')
+  }
+  const wait = async (check, what) => { for (let i = 0; i < 400; i++) { const v = await check(); if (v) return v; await sleep(25) } throw new Error('never: ' + what) }
 
   test('an update that changes the database: checked backup, maintenance, then the changes, then the site is back', async () => {
     let { d, app } = await oldCopy()
@@ -109,6 +131,315 @@ for (const server of databases) describe(`maintenance on ${server.server} ${serv
       assert.equal(updateJson(app).state, 'done')
       assert.ok(existsSync(path.join(backupsFolder(app), marker.backup)), 'the backup stays')
       assert.deepEqual(await pendingNow(app), [])
+    } finally { await app.stop() }
+  })
+
+  test('a migration that fails leaves the site in maintenance, and nothing runs it again', async () => {
+    let { d, app } = await oldCopy({ zip: failing() })
+    try {
+      let b, marker
+      ;({ app, marker, b } = await updated(d, app))
+      const again = await b.form(app, '/maintenance', 'Apply the database changes') // kept: the page stops offering the button
+      const result = await b.post(app, '/maintenance', again)
+      assert.match(result.text, /did not finish|Invalid|stopped with the code/i)
+      const failed = readState(app)
+      assert.deepEqual([failed.state, failed.migration, failed.completed], ['failed', jobs, []])
+      assert.match(failed.failure, /^[A-Za-z0-9_]{1,32}$/)
+      assert.equal(failed.backup, marker.backup)
+      if (!postgres) assert.ok((await tables(d)).includes('jobs'), 'the failed migration is left half done, as the server leaves it')
+      else assert.ok(!(await tables(d)).includes('jobs'), 'PostgreSQL undoes the failed migration itself')
+      assert.doesNotMatch(app.log(), new RegExp(readFileSync(codeFile(app), 'utf8').trim()))
+
+      const page = (await b.get(app, '/maintenance')).text
+      assert.match(page, /A database change did not finish/)
+      assert.match(page, new RegExp(jobs))
+      assert.match(page, /comes in the next step/)
+      assert.doesNotMatch(page, /Apply the database changes/)
+      const download = await b.download(app, `/maintenance/backup/${marker.backup}`)
+      assert.equal(download.status, 200)
+      assert.ok(download.body.length > 100 && download.headers['content-type'] === 'application/gzip')
+      assert.equal((await app.request('GET', '/')).status, 503)
+
+      // Now a re-run could only succeed if something ran it. Nothing may.
+      await noSuchTable(d)
+      const frozen = readFileSync(stateFile(app), 'utf8')
+      const replay = async () => { await b.post(app, '/maintenance', again); assert.equal(readFileSync(stateFile(app), 'utf8'), frozen, 'the marker is untouched'); assert.ok(!(await tables(d)).includes('jobs'), 'nothing ran') }
+      await replay()
+      assert.equal((await tick(app)).text, JSON.stringify({ ok: true, maintenance: true }))
+      assert.equal((await app.request('POST', '/updates', { 'x-akrogon-pilot': 'x' })).status, 503)
+      assert.equal(pointer(app), next, 'the launcher stays on the new release')
+      app = await restart(d, app) // a restart
+      assert.equal((await app.request('GET', '/')).status, 503)
+      b = await admin_(app)
+      await replay()
+      await sleep(7000) // a heartbeat would have written the file again
+      assert.equal(readFileSync(stateFile(app), 'utf8'), frozen)
+      assert.equal(pointer(app), next)
+    } finally { await app.stop() }
+  })
+
+  const withFailpoint = (spec, more = {}) => ({ preload: [failpoint], env: { FAILPOINT: JSON.stringify({ file: 'maintenance.json', action: 'kill', ...spec }), ...more } })
+  const dies = async (app, work) => { await work().catch(() => {}); await wait(() => app.exited(), 'the process to die') }
+
+  test('a process killed during a migration leaves a failed state and a free lock, and nothing runs the migration again', async () => {
+    let { d, app } = await oldCopy({ zip: slow() })
+    try {
+      let b
+      ;({ app, b } = await updated(d, app))
+      const again = await b.form(app, '/maintenance', 'Apply the database changes')
+      const running = b.post(app, '/maintenance', again).catch(() => null)
+      await wait(() => readState(app)?.state === 'migrating' && readState(app).migration === jobs, 'the migration to start')
+      await sleep(500) // inside the sleeping statement
+      await app.stop({ keep: true }); await running
+      // The database server only notices a dead client when its statement ends. Ending it releases the lock, which is what a real stop does.
+      if (await lockHolder(d.db) !== undefined) await killBackup(d.db)
+      await wait(async () => (await lockHolder(d.db)) === undefined, 'the lock to be free')
+      ageHeartbeat(app)
+      app = await start(d, { base: app.base })
+      assert.equal((await app.request('GET', '/')).status, 503)
+      assert.deepEqual([readState(app).state, readState(app).failure, readState(app).migration], ['failed', 'STOPPED', jobs])
+      b = await admin_(app)
+      const frozen = readFileSync(stateFile(app), 'utf8')
+      await b.post(app, '/maintenance', again)
+      assert.equal(readFileSync(stateFile(app), 'utf8'), frozen)
+      assert.ok(!(await tables(d)).includes('jobs'), 'nothing ran again')
+    } finally { await app.stop() }
+  })
+
+  test('a process killed between two migrations is failed too, and the second never starts', async () => {
+    let { d, app } = await oldCopy({ pending: 2 })
+    try {
+      let b
+      ;({ app, b } = await updated(d, app, withFailpoint({ match: { migration: jobs, completedLength: 1 }, when: 'before' })))
+      const again = await b.form(app, '/maintenance', 'Apply the database changes')
+      await dies(app, () => b.post(app, '/maintenance', again))
+      assert.deepEqual([readState(app).migration, readState(app).completed], [settingsAudit, [settingsAudit]])
+      assert.ok((await tables(d)).includes('audit_entries') && !(await tables(d)).includes('jobs'), 'the first is applied, the second never began')
+      ageHeartbeat(app)
+      app = await start(d, { base: app.base })
+      assert.equal((await app.request('GET', '/')).status, 503)
+      assert.equal(readState(app).state, 'failed')
+      await b.post(app, '/maintenance', again).catch(() => {})
+      b = await admin_(app)
+      await b.post(app, '/maintenance', again)
+      assert.ok(!(await tables(d)).includes('jobs'), 'the second migration is not run: any killed update ends in a restore')
+    } finally { await app.stop() }
+  })
+
+  // Every state write of an update, killed just before and just after it is put in place.
+  for (const [name, spec, outcome] of [
+    ['before the maintenance file exists', { match: { state: 'preparing' }, when: 'before' }, 'clears'],
+    ['just after the maintenance file exists', { match: { state: 'preparing' }, when: 'after' }, 'clears'],
+    ['before the backup is recorded', { match: { state: 'preparing' }, skip: 1, when: 'before' }, 'clears'],
+    ['after the backup is recorded', { match: { state: 'preparing' }, skip: 1, when: 'after' }, 'clears'],
+    ['before the file says prepared', { match: { state: 'prepared' }, when: 'before' }, 'clears'],
+    ['after the file says prepared', { match: { state: 'prepared' }, when: 'after' }, 'clears'],
+    ['before the update is recorded', { file: 'update.json', when: 'before' }, 'clears'],
+    ['after the update is recorded', { file: 'update.json', when: 'after' }, 'clears'],
+    ['before the pointer is switched', { file: 'current.txt', skip: 1, when: 'before' }, 'clears'],
+    ['after the pointer is switched', { file: 'current.txt', skip: 1, when: 'after' }, 'goes on'],
+  ]) test(`the old release killed ${name} leaves a state a person can leave`, async () => {
+    let { d, app } = await oldCopy()
+    try {
+      app = await restart(d, app, withFailpoint(spec))
+      await dies(app, () => submit(app, 'Update now'))
+      app = await start(d, { base: app.base })
+      if (outcome === 'goes on') { // the new release is what starts now, and it is in maintenance, waiting
+        assert.equal(pointer(app), next)
+        assert.equal(readState(app).state, 'prepared')
+        await accepted(app)
+        await apply(await admin_(app), app)
+        assert.ok((await tables(d)).includes('jobs'))
+        return
+      }
+      if (existsSync(stateFile(app))) { assert.equal((await app.request('GET', '/')).status, 503, 'closed while the dead run might still be alive'); ageHeartbeat(app) }
+      assert.equal((await app.request('GET', '/')).status, 200, 'the site opens by itself once the dead run is recognised')
+      assert.ok(!existsSync(stateFile(app)))
+      const orphan = existsSync(codeFile(app)) ? (await new Browser().submit(app, '/maintenance', 'Open', { code: readFileSync(codeFile(app), 'utf8').trim() }).catch(() => ({ status: 0 }))).text : ''
+      assert.doesNotMatch(orphan ?? '', /Apply the database changes/, 'a code without a state gives no access')
+      assert.ok([null, current].includes(pointer(app)), 'the launcher is still on the old release')
+      assert.ok(!(await tables(d)).includes('jobs'), 'the database was not touched')
+      assert.equal(readState(app), null)
+      // The folder that stops two downloads at once is stale after 15 minutes, which is what a killed run leaves.
+      const lock = path.join(app.home, 'releases', '.incoming')
+      if (existsSync(lock)) utimesSync(lock, new Date(Date.now() - 20 * 60_000), new Date(Date.now() - 20 * 60_000))
+      await submit(app, 'Check for updates')
+      await submit(app, 'Update now') // and a retry works
+      assert.equal(readState(app)?.state, 'prepared')
+    } finally { await app.stop() }
+  })
+
+  test('a full disk stops an update before anything changes, and stops the first migration before it starts', async () => {
+    let { d, app } = await oldCopy()
+    try {
+      for (const [more, what] of [
+        [withFailpoint({ action: 'ENOSPC', match: { state: 'preparing' } }), 'the maintenance file'],
+        [{ preload: [failpoint], env: { FULL_BACKUP_DISK: '1' } }, 'the backup'],
+      ]) {
+        app = await restart(d, app, more)
+        assert.match((await submit(app, 'Update now')).text, /not enough free disk space/, what)
+        assert.ok(!existsSync(stateFile(app)), `${what}: no maintenance file is left`)
+        assert.equal(updateJson(app), null)
+        assert.deepEqual(readdirSync(path.join(app.home, 'releases')).filter((name) => name !== '.incoming'), [current])
+        assert.ok(!(await tables(d)).includes('jobs'))
+        assert.equal((await app.request('GET', '/')).status, 200)
+      }
+      // The new release cannot write `migrating`: refused, nothing runs, and the marker still says prepared.
+      app = await restart(d, app)
+      let b
+      ;({ app, b } = await updated(d, app, withFailpoint({ action: 'ENOSPC', match: { state: 'migrating' } })))
+      const before = readFileSync(stateFile(app), 'utf8')
+      assert.match((await apply(b, app)).text, /not enough free disk space/)
+      assert.equal(readFileSync(stateFile(app), 'utf8'), before)
+      assert.ok(!(await tables(d)).includes('jobs'))
+      app = await restart(d, app) // the disk has room again
+      await apply(await admin_(app), app)
+      assert.ok((await tables(d)).includes('jobs'))
+      assert.ok(!existsSync(stateFile(app)))
+    } finally { await app.stop() }
+  })
+
+  test('a new version that never answers is replaced by the old one, which lets the site back in with the database untouched', async () => {
+    const hang = site.makeZip('hang', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer(() => {}).listen(1)"))
+    const impatient = (home) => { site.trustOurKey(home); for (const file of [path.join(home, 'app.js'), path.join(home, 'releases', current, 'launcher.js')]) writeFileSync(file, readFileSync(file, 'utf8').replace('45_000', '2_000')) }
+    let { d, app } = await oldCopy({ zip: hang, options: { prepare: impatient } })
+    try {
+      await submit(app, 'Update now')
+      const marker = readState(app)
+      await app.stop({ keep: true })
+      const stuck = spawnSync(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { timeout: 20_000, env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, 't') } })
+      assert.equal(stuck.signal, 'SIGKILL')
+      assert.equal(updateJson(app).reason, 'did not answer')
+      assert.equal(pointer(app), current)
+      app = await start(d, { base: app.base })
+      assert.equal((await app.request('GET', '/')).status, 503, 'still closed until the old release is sure nothing was switched')
+      ageHeartbeat(app)
+      assert.equal((await app.request('GET', '/')).status, 200)
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)))
+      assert.ok(existsSync(path.join(backupsFolder(app), marker.backup)), 'the backup is kept')
+      assert.ok(!(await tables(d)).includes('jobs'), 'the database was never touched')
+    } finally { await app.stop() }
+  })
+
+  test('a copy without an update marker makes its own checked backup before it migrates (FTPS, or an update from 0.0.6)', async () => {
+    const d = await newDatabase()
+    let app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      await app.act(2)
+      await takeOut(d, 2) // a database as 0.0.6 leaves it: two migrations are new to this release, and their tables do not exist
+      app = await restart(d, app)
+      assert.equal((await app.act(1)).status, 200) // the pilot button
+      assert.deepEqual((await app.report()).database.pendingMigrations, [])
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)))
+      const [file] = readdirSync(backupsFolder(app))
+      const backup = readBackup(path.join(backupsFolder(app), file))
+      assert.ok(backup.hashMatches)
+      assert.deepEqual(backup.header.migrations, migrationNames.slice(0, migrationNames.length - 2), 'it saw the database as it was before')
+      assert.ok(backup.tables.pilot_events.rows.length >= 1 && !('jobs' in backup.tables) && !('audit_entries' in backup.tables))
+      assert.equal(readdirSync(backupsFolder(app)).length, 1)
+      assert.equal((await app.act(1)).status, 200) // nothing pending: no second backup, no maintenance
+      assert.equal(readdirSync(backupsFolder(app)).length, 1)
+    } finally { await app.stop() }
+  })
+
+  test('a copy killed while it makes its own backup is not left closed, and no migration ran', async () => {
+    const d = await newDatabase()
+    let app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      if (postgres) await d.db.query("insert into pilot_events (id, kind, process_id, detail, created_at) select gen_random_uuid(), 'bulk', 'p', jsonb_build_object('p', repeat('x', 1000)), now() from generate_series(1, 60000)")
+      else for (let i = 0; i < 60000; i += 500) await d.db.query('insert into pilot_events (id, kind, process_id, detail, created_at) values ' + Array.from({ length: 500 }, () => `('${randomUUID()}', 'bulk', 'p', '{"p":"${'x'.repeat(1000)}"}', '2026-01-02 03:04:05.678')`).join(','))
+      await takeOut(d, 1)
+      const running = app.act(1).catch(() => null)
+      await waitForData(backupsFolder(app))
+      assert.equal(readState(app).state, 'preparing')
+      await app.stop({ keep: true }); await running
+      if (await lockHolder(d.db) !== undefined) await killBackup(d.db)
+      app = await start(d, { base: app.base })
+      assert.equal((await app.request('GET', '/')).status, 503)
+      ageHeartbeat(app)
+      assert.equal((await app.request('GET', '/')).status, 200)
+      assert.ok(!existsSync(stateFile(app)))
+      assert.ok(!(await tables(d)).includes('jobs'))
+      assert.equal((await app.act(1)).status, 200, 'and the button works again')
+      assert.ok((await tables(d)).includes('jobs'))
+      assert.ok(!readdirSync(backupsFolder(app)).some((name) => name.endsWith('.tmp')), 'the unfinished file is gone')
+    } finally { await app.stop() }
+  })
+
+  test('the new release refuses to migrate until the launcher has accepted it, and a late launcher write is repaired', async () => {
+    const fixture = path.join(import.meta.dirname, 'fixtures/launcher-deccd8f.js')
+    const oldLauncher = (home) => { site.trustOurKey(home); for (const file of [path.join(home, 'app.js'), path.join(home, 'releases', current, 'launcher.js')]) writeFileSync(file, readFileSync(fixture)) }
+    let { d, app } = await oldCopy({ zip: slow(), options: { prepare: oldLauncher } })
+    try {
+      let b
+      ;({ app, b } = await updated(d, app)) // the new release runs under the launcher that 0.0.6 copies have
+      assert.equal(readFileSync(path.join(app.home, 'app.js'), 'utf8'), readFileSync(fixture, 'utf8'))
+      const again = await b.form(app, '/maintenance', 'Apply the database changes')
+      const pending = { ...updateJson(app), state: 'pending' }
+      writeFileSync(path.join(app.home, 'update.json'), JSON.stringify(pending))
+      assert.match((await b.post(app, '/maintenance', again)).text, /has not been accepted yet/)
+      assert.equal(readState(app).state, 'prepared')
+      assert.ok(!(await tables(d)).includes('jobs'))
+      writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...pending, state: 'done' }))
+
+      const running = b.post(app, '/maintenance', again).catch(() => null)
+      await wait(() => readState(app)?.state === 'migrating', 'the migration to start')
+      assert.deepEqual([updateJson(app).state, updateJson(app).from], ['done', next], 'going back is made harmless: from is the version itself')
+      // A copy of the old launcher that had read the file before wrote it again, long after: `pending`, with the old `from`.
+      writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...pending, firstStart: Date.now() - 120_000, starts: 4 }))
+      await wait(() => updateJson(app).state === 'done' && updateJson(app).from === next, 'the heartbeat to repair it')
+      // Now 15 copies of that launcher start at once, while the migration runs.
+      const copies = Array.from({ length: 15 }, (_, i) => spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, `c${i}`) } }))
+      await sleep(4000)
+      for (const one of copies) one.kill('SIGKILL')
+      assert.equal(pointer(app), next)
+      // And the worst case, a launcher that acts on the stale write before the repair: it writes the pointer it already has.
+      writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...pending, from: next, firstStart: Date.now() - 120_000 }))
+      const one = spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, 'last') } })
+      await sleep(2500); one.kill('SIGKILL')
+      assert.equal(pointer(app), next)
+      await app.stop({ keep: true }); await running
+      if (await lockHolder(d.db) !== undefined) await killBackup(d.db)
+    } finally { await app.stop() }
+  })
+
+  test('records written after the backup are noticed, a new backup fixes it, and cancelling puts the old release back', async () => {
+    let { d, app } = await oldCopy()
+    try {
+      let b, marker
+      ;({ app, marker, b } = await updated(d, app))
+      const again = await b.form(app, '/maintenance', 'Apply the database changes')
+      const newer = await b.form(app, '/maintenance', 'Make a new backup first')
+      const cancel = await b.form(app, '/maintenance', `Go back to version ${current}`)
+      await d.db.query(postgres ? "insert into pilot_events (id, kind, process_id, detail, created_at) values (gen_random_uuid(), 'late', 'p', '{}', now())" : `insert into pilot_events (id, kind, process_id, detail, created_at) values ('${randomUUID()}', 'late', 'p', '{}', '2026-01-02 03:04:05.678')`)
+      assert.match((await b.post(app, '/maintenance', again)).text, /Records changed after the backup was made/)
+      assert.equal(readState(app).state, 'prepared')
+      assert.ok(!(await tables(d)).includes('jobs'), 'nothing ran')
+      await b.post(app, '/maintenance', newer)
+      const second = readState(app)
+      assert.notEqual(second.backup, marker.backup)
+      assert.ok(readBackup(path.join(backupsFolder(app), second.backup)).tables.pilot_events.rows.some((r) => r.includes('late')))
+      // Cancel: before any migration, the previous release comes back and the site opens.
+      await b.post(app, '/maintenance', cancel)
+      assert.equal(pointer(app), current)
+      assert.equal(updateJson(app).state, 'failed')
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)))
+      assert.ok(existsSync(path.join(app.home, 'tmp/restart.txt')))
+      app = await restart(d, app)
+      assert.equal((await health(app)).version, current)
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  test('an automatic update never installs a release that changes the database', async () => {
+    let { d, app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
+    try {
+      assert.equal(JSON.parse((await tick(app)).text).update, 'available')
+      assert.equal(updateJson(app), null)
+      assert.ok(!existsSync(stateFile(app)))
+      assert.deepEqual(readdirSync(path.join(app.home, 'releases')).filter((name) => name !== '.incoming'), [current])
     } finally { await app.stop() }
   })
 })

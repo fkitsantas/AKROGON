@@ -51,13 +51,14 @@ export class Browser {
     }).on('error', reject))
   }
   // Sends the form that holds the button, as a browser without JavaScript does, with the hidden fields Next puts in it.
-  async submit(app, page, button, fields = {}) {
+  async submit(app, page, button, fields = {}) { return this.post(app, page, await this.form(app, page, button, fields)) }
+  // The body a browser would send for the button. Keep it to send the same form again later, after the page no longer offers it.
+  async form(app, page, button, fields = {}) {
     const html = (await this.get(app, page)).text
     const form = html.split('<form').find((part) => part.includes(`>${button}</button>`))
     if (!form) throw new Error(`no form with the button ${button}`)
     const unescape = (s) => s.replaceAll('&quot;', '"').replaceAll('&amp;', '&')
     const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
-    const body = [...hidden, ...Object.entries(fields)].map(([name, value]) => `--x\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--x--\r\n'
-    return this.post(app, page, body)
+    return [...hidden, ...Object.entries(fields)].map(([name, value]) => `--x\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--x--\r\n'
   }
 }
