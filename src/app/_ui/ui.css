@@ -233,3 +233,9 @@ dialog.dlg[open]{animation:dlg-in var(--t-base) var(--ease)}
 .steps li::before{border:1px solid CanvasText}.steps .done::before{background:Highlight;border-color:Highlight}.steps [aria-current]::before{border:3px double CanvasText}.steps [aria-current]{text-decoration:underline}
 .steps li{forced-color-adjust:none}.steps li{color:CanvasText}
 @media (max-width:48rem){.steps li{border:1px solid CanvasText;background:Canvas}.steps .done{background:Highlight;border-color:Highlight}.steps [aria-current]{background:Canvas;outline:3px solid Highlight;outline-offset:1px}}}
+/* == home == */
+.ho-find{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}.ho-find .acts{grid-column:1/-1}
+.rows li.ho-entry{display:grid;gap:.25rem}.ho-entry ul{margin:.25rem 0 0;padding-left:1.25rem}
+.ho-offices{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}
+button.ho-tick{background:var(--well);color:var(--ink);box-shadow:inset 0 0 0 2px var(--accent)}
+/* == end home == */
