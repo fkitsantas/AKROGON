@@ -18,7 +18,7 @@ Each phase ends with tests run, documentation updated and a report covering: com
 | 6 | Banking order | Statement import first; bank link first | **Import first.** Each lodge will link its own account through a provider it signs up to itself, with no Akrogon.org involvement. Import works for every bank now; the link waits until a provider that accepts small lodges is confirmed |
 | 7 | Officer session length | 12 hours in total and 1 hour idle; longer | **12 hours and 1 hour, adjustable only to be stricter.** Safer for mailboxes and finance, but a Secretary will enter a code most times they sit down. Passkeys would make this painless |
 
-Decisions 1 to 4 shape Phases 0 to 3 and should be settled before coding. Decision 7 is needed in Phase 2.
+Decisions 1 to 4 shape Phases 0 to 3 and should be settled before coding. Decision 7 is needed in Phase 1, step 7.
 
 ## Phase 0 — Pilot
 
@@ -38,7 +38,7 @@ Each step can reach a test site through the updater.
 4. Lodge settings and audit history. **Tested** on all five database versions and in a browser, not yet on a real host ([#42](https://github.com/fkitsantas/AKROGON/issues/42))
 5. Maintenance mode, with a backup and migrations during an update. After a migration the launcher must not go back to the old release: the site stays in maintenance and offers the backup. **Tested** on all five database versions, not yet on a real host ([#46](https://github.com/fkitsantas/AKROGON/issues/46))
 6. Restore, also after a failed migration. **Tested** on all five database versions, with processes killed on the way, not yet on a real host and not with a large backup ([#47](https://github.com/fkitsantas/AKROGON/issues/47))
-7. Administrator sign-in, with the smallest part of offices it needs. Decision 7 is needed here
+7. Administrator sign-in, with the smallest part of offices it needs. Being built with the recommended answer to decision 7, which the owner has not confirmed yet ([#56](https://github.com/fkitsantas/AKROGON/issues/56))
 8. Setup code and wizard
 
 Steps 5 and 6 are in no published version yet. Until a copy runs a version that has them, a database change on it needs a backup made in the hosting control panel.

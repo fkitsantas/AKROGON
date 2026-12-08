@@ -148,4 +148,6 @@ Run on 8 December 2026 by `npm run test:docker` ([tests/docker.mjs](../tests/doc
 - Data, secrets and the installed version survive `docker compose down` and `up`.
 - An update from inside the app installs and survives `down` and `up`; a version that cannot start, and one that listens but never answers (killed by the launcher after 45 seconds), are both replaced by the previous version.
 
-**Not tested:** x86-64 (GitHub's job runs the same test on it, once this is merged); Windows and Linux computers; the default `node:24.21.0-bookworm-slim` and `alpine:3.24.2` images and the exact `mariadb:11.4.13` (GitHub's job uses them); the tunnel and `cloudflare/cloudflared:2025.11.1`; email; a day of ticks; restoring a backup; a computer restart.
+GitHub's job runs the same test on x86-64 with the default images.
+
+**Not tested:** Windows and Linux computers followed by a person; the tunnel and `cloudflare/cloudflared:2025.11.1`; email; a day of ticks; restoring a backup; a computer restart.

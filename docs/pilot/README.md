@@ -37,7 +37,7 @@ A container is not a cPanel account: no CloudLinux limits, no cPanel interface, 
 You need an account with **Setup Node.js App** offering Node 22.17 or later, a spare subdomain with HTTPS, and about 20 minutes.
 
 1. **Build:** `npm ci --ignore-scripts && npm run release`. The zip is in `dist/`.
-2. **Database:** in *MySQL Databases*, create an empty database and a user, and give the user all privileges on it.
+2. **Database:** in *MySQL Databases*, create an empty database and a user, and give the user all privileges on it. Use it for Akrogon only.
 3. **Upload:** in *File Manager*, upload the zip to your home folder, **not** `public_html`, and extract it. You get `~/akrogon`.
 4. **Configure:** first check in File Manager that the permissions of `~/akrogon/shared` are `0700`, and set them if not, so other accounts on the server cannot read your secrets. In that folder, copy `config.example.json` to `config.json` and fill it in. List your web addresses in `hosts` (lower case, no `https://`; a request for any other address is refused, and a missing list stops the app). Make each secret separately with `openssl rand -hex 32`; anything else, or the same one twice, is refused. Special characters in the database password must be URL-encoded. Remove the `smtp` and `imapHost` entries if you are not testing email.
 5. **Create the app:** in *Setup Node.js App*, choose the newest of Node 26, 24 or 22 (22.17 or later), mode *Production*, root `akrogon`, your subdomain as the URL, and startup file `app.js`. **Do not click "Run NPM Install".**
