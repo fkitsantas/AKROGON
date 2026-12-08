@@ -5,6 +5,7 @@ import { after, before, describe, test } from 'node:test'
 import { secret, startApp, tickSecret } from './app.mjs'
 import { auth, backupAction, backupsFolder, connect, readBackup, row, sleep } from './backups.mjs'
 import { good, openForm, save, submit } from './settings.mjs'
+import { mailSettings, smtpServer } from './sign-in.mjs'
 
 const fileName = /akrogon-\d{8}T\d{9}Z-[^"]+\.ndjson\.gz/
 const saved = /The settings were saved/
@@ -235,6 +236,72 @@ export function settingsTests(databases) {
         assert.equal(tables.audit_entries.rows.length, 1)
         assert.ok(row(tables.audit_entries, (await entries())[0].id), 'the entry is in the backup')
         assert.ok(JSON.stringify(tables.lodge_settings.rows).includes('First'))
+      })
+
+      test('the pilot secret opens the settings only while nobody holds the Administrator office', async () => {
+        const user = 'b7a1c0de-0000-4000-8000-0000000000a1', link = 'b7a1c0de-0000-4000-8000-0000000000a2'
+        const sees = async () => (await Promise.all(['/settings', '/settings/checks'].map((page) => app.request('GET', page, auth)))).map((r) => r.text).join('\n')
+        assert.match(await sees(), /Scheduled work/, 'with no Administrator the pilot secret still shows the hosting part')
+        await db.query(`insert into users (id, email, created_at) values ('${user}', 'held-admin@example.org', now())`)
+        await db.query(`insert into office_assignments (id, office_id, user_id, started_at, active_marker, capacity, seat) values ('${link}', 'a3d1c0de-0000-4000-8000-000000000001', '${user}', now(), 1, 'holder', 1)`)
+        try {
+          const page = await sees()
+          assert.match(page, /Sign in first/, 'a visitor with the pilot secret is a stranger once an Administrator exists')
+          assert.doesNotMatch(page, /Scheduled work|tick-header|\/shared\/|curl |x-akrogon-tick|<form/, 'no server path, no cron command, no form')
+        } finally {
+          await db.query(`delete from office_assignments where id = '${link}'`)
+          await db.query(`delete from users where id = '${user}'`)
+        }
+      })
+
+      test('a link to a restore window names its backup, so a newer backup does not change what it opens', async () => {
+        const opened = (html) => [...html.matchAll(/<dialog id="(restore-[^"]*)"[^>]*\bopen=""/g)].map((m) => m[1])
+        await backupAction(app); await sleep(1100)
+        const first = (await app.request('GET', '/backups', auth)).text.match(/data-file="([^"]+)"/)?.[1]
+        assert.ok(first, 'a backup is listed')
+        const id = `restore-${first.replace(/[^A-Za-z0-9_-]/g, '-')}`
+        assert.deepEqual(opened((await app.request('GET', `/backups?dialog=${id}`, auth)).text), [id], 'the link opens its own backup')
+        await backupAction(app)
+        const later = (await app.request('GET', `/backups?dialog=${id}`, auth)).text
+        assert.deepEqual(opened(later), [id], 'after a newer backup the same link still opens the same one, and no other')
+        assert.ok([...later.matchAll(/data-file="/g)].length >= 2, 'there are two backups now')
+        assert.deepEqual(opened((await app.request('GET', '/backups?dialog=restore-0', auth)).text), [], 'an old link by position opens nothing')
+        assert.deepEqual(opened((await app.request('GET', '/backups?dialog=restore-akrogon-gone-0.0.0-ndjson-gz', auth)).text), [], 'a backup that does not exist opens nothing')
+      })
+
+      test('the test email is for updates.manage, and one a minute, kept in the database', async () => {
+        const decode = (text) => text.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+        const smtp = await smtpServer()
+        const mailed = await startApp({ database, settings: await mailSettings(smtp), env: { NODE_EXTRA_CA_CERTS: smtp.certificate } })
+        const user = 'b7a1c0de-0000-4000-8000-0000000000b2', link = 'b7a1c0de-0000-4000-8000-0000000000b3'
+        try {
+          const page = (await mailed.request('GET', '/settings/checks', auth)).text
+          const hidden = [...page.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?\/>/g)].map(([, name, value]) => [name, decode(value ?? '')])
+          assert.ok(hidden.some(([name]) => name.startsWith('$ACTION_REF')), 'the test email form is on the page')
+          const press = async () => {
+            const data = new FormData()
+            for (const [name, value] of hidden) data.append(name, value)
+            const encoded = new Response(data)
+            return (await mailed.request('POST', '/settings/checks', { ...auth, origin: 'http://lodge.test', 'content-type': encoded.headers.get('content-type') }, await encoded.text())).text
+          }
+          assert.match(await press(), /A test email was sent to t\*\*\*@lodge\.test/, 'the first press sends')
+          assert.match(await press(), /sent a moment ago/, 'a second press within the minute is refused by the service, from the database')
+          assert.equal(smtp.messages.length, 1, 'only one message left')
+          await db.query(`update pilot_events set created_at = ${database.server === 'postgres' ? "created_at - interval '2 minutes'" : 'created_at - interval 2 minute'} where kind = 'settings-test-email'`)
+          assert.match(await press(), /A test email was sent to/, 'after the minute it sends again')
+          // Once somebody holds the Administrator office the pilot secret is nobody, and settings.edit alone is not enough: the service refuses, not only the page.
+          await db.query(`insert into users (id, email, created_at) values ('${user}', 'held-admin2@example.org', now())`)
+          await db.query(`insert into office_assignments (id, office_id, user_id, started_at, active_marker, capacity, seat) values ('${link}', 'a3d1c0de-0000-4000-8000-000000000001', '${user}', now(), 1, 'holder', 1)`)
+          await db.query(`update pilot_events set created_at = ${database.server === 'postgres' ? "created_at - interval '2 minutes'" : 'created_at - interval 2 minute'} where kind = 'settings-test-email'`)
+          assert.equal(smtp.messages.length, 2)
+          assert.match(await press(), /Nothing was sent/, 'refused')
+          assert.equal(smtp.messages.length, 2, 'and nothing left')
+        } finally {
+          await db.query(`delete from office_assignments where id = '${link}'`)
+          await db.query(`delete from users where id = '${user}'`)
+          await db.query("delete from pilot_events where kind = 'settings-test-email'")
+          await mailed.stop(); smtp.close()
+        }
       })
     })
   }
