@@ -124,6 +124,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.match(shown, new RegExp(`/maintenance/backup/${marker.backup}`))
       assert.equal(mode(stateFile(app)), 0o600)
 
+      assert.equal((await b.download(app, `/maintenance/backup/${marker.backup}`)).status, 200) // recorded in the history, which must not stop the changes being applied
       const done = await apply(b, app)
       assert.doesNotMatch(done.text, /did not work/)
       assert.ok((await tables(d)).includes('jobs'), done.text.slice(0, 1500) + JSON.stringify(readState(app)) + app.log().slice(-1500))
@@ -132,6 +133,15 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.equal(updateJson(app).state, 'done')
       assert.ok(existsSync(path.join(backupsFolder(app), marker.backup)), 'the backup stays')
       assert.deepEqual(await pendingNow(app), [])
+      // The history: the first tables (pilot access), the update that was started (by the old release), and the changes applied on the maintenance page.
+      const history = await d.db.query("select action, actor_kind, actor_name, record_type, record_id from audit_entries order by created_at, id")
+      assert.deepEqual(history.map((e) => [e.action, e.actor_kind, e.record_type, e.record_id]), [
+        ['database.applied', 'pilot-administrator', 'migration', migrationNames.at(-1)],
+        ['update.started', 'pilot-administrator', 'release', next],
+        ['backup.downloaded', 'maintenance-code', 'backup', marker.backup],
+        ['database.applied', 'maintenance-code', 'migration', jobs],
+      ])
+      assert.equal(history[3].actor_name, 'Maintenance code')
     } finally { await app.stop() }
   })
 
