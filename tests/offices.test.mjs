@@ -37,7 +37,8 @@ for (const server of databases) {
     const waiting = async () => d.postgres
       ? Number((await d.q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
       : Number((await d.q("select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT'"))[0].n)
-    const waitFor = async (n) => { for (let i = 0; i < 400; i++) { if ((await waiting()) >= n) return; await sleep(50) } throw new Error(`fewer than ${n} requests are waiting for the lock`) }
+    // Never more often than every 100 ms: InnoDB renews what innodb_trx shows only when nobody has read it for that long, so a faster loop sees its first answer for ever.
+    const waitFor = async (n) => { for (let i = 0; i < 130; i++) { if ((await waiting()) >= n) return; await sleep(150) } throw new Error(`fewer than ${n} requests are waiting for the lock`) }
     // Holds the lock of one office row from a connection of this file's own while `during` starts requests, waits for them to queue behind it, and lets go.
     async function holding(office, during) {
       const c = await connect(d.database)
