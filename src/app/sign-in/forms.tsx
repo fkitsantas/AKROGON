@@ -1,5 +1,7 @@
 'use client'
+import { useSearchParams } from 'next/navigation'
 import { useActionState, useEffect, useId, useRef, type ReactNode } from 'react'
+import { Dialog } from '../_ui/Dialog'
 import { Field } from '../_ui/parts'
 import { ASLEEP, useSlow } from '../slow'
 import { enterRecoveryCode, makeAdministrator, signOut, pressRecoveryButton, type Result } from './actions'
@@ -38,12 +40,21 @@ export function SignOutForm({ plain }: { plain?: boolean } = {}) {
   const { run, busy } = useForm(signOut)
   return <form action={run} onSubmit={off(busy)}><button className={plain ? 'plain' : undefined} aria-disabled={busy || undefined}>Sign out</button></form>
 }
+// Making someone the Administrator is a big step, so it is asked first, in a window: what it gives, and a Cancel that is the first thing the keyboard reaches.
+// Without JavaScript the opener is a link to this page with ?dialog=administrator, which draws the window open, and Cancel is a form with method="dialog".
 export function AdministratorForm({ email, children, next }: { email: string; children?: ReactNode; next?: string }) {
   const { result, run, busy, message } = useForm(makeAdministrator, next)
-  return <form action={run} onSubmit={off(busy)}>
-    {children}
-    <input type="hidden" name="email" value={email} />
-    <div className="acts"><button aria-disabled={busy || undefined}>Make {email} the Administrator</button></div>
-    <Status result={result} message={message} busy={busy} />
-  </form>
+  const query = useSearchParams()
+  const asked = new URLSearchParams(query.toString())
+  asked.set('dialog', 'administrator')
+  return <Dialog id="administrator" title="Make this person the Administrator?" opener={`Make ${email} the Administrator`} primary open={query.get('dialog') === 'administrator'} href={`?${asked}`}>
+    <form action={run} onSubmit={off(busy)}>
+      {children}
+      <p><strong>{email}</strong> will be able to change every setting of this installation, make and restore backups, install updates, and put anyone in any office. Choose someone you trust with all of that.</p>
+      <input type="hidden" name="email" value={email} />
+      <div className="acts"><button aria-disabled={busy || undefined}>Yes, make {email} the Administrator</button></div>
+      <Status result={result} message={message} busy={busy} />
+    </form>
+    <form method="dialog" className="of-cancel"><button className="plain" data-first>Cancel</button></form>
+  </Dialog>
 }

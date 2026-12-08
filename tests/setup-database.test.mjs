@@ -306,7 +306,7 @@ for (const server of databases) {
       await b.submit(app, '/setup?email=skip', 'I made the file')
       await b.submit(app, '/setup?email=skip', 'Use the recovery code', { code: readFileSync(path.join(app.shared, 'recover-code'), 'utf8').split('\n')[0] })
     }
-    const press = (email) => `Make <!-- -->${email}<!-- --> the Administrator`
+    const press = (email) => `Yes, make <!-- -->${email}<!-- --> the Administrator`
     const rows = async (db, table, where = '1 = 1') => Number((await db.d.q(`select count(*) as n from ${table} where ${where}`))[0].n)
     const ADMIN = 'a3d1c0de-0000-4000-8000-000000000001'
 
