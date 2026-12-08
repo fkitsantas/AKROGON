@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Stepper } from '../_ui/Stepper'
 
 export const STEPS = ['Check this website', 'The web address', 'The database', 'Make the tables', 'Email', 'The Administrator']
 
@@ -11,13 +12,7 @@ export function Frame({ at, all, children }: { at?: number; all?: boolean; child
       <aside>
         <p className="mark">Akrogon</p>
         <p className="quiet">The Digital Cornerstone of the Lodge</p>
-        <ol className="steps" aria-label="The steps of the setup">
-          {STEPS.map((name, i) => {
-            const done = all || (at !== undefined && i + 1 < at)
-            const here = !all && at === i + 1
-            return <li key={name} className={done ? 'done' : undefined} aria-current={here ? 'step' : undefined}>{name}{done && <span className="sr"> (done)</span>}</li>
-          })}
-        </ol>
+        <Stepper names={STEPS} at={at} all={all} label="The steps of the setup" />
       </aside>
       <main className="panel glass" id="main" tabIndex={-1}>{children}</main>
     </div>

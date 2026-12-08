@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Toasts } from './Toasts'
 import { joinNames, type Group, type Link } from '../../modules/offices/menu'
 import type { ShellView } from '../../modules/offices/shell'
 import { SignOutForm } from '../sign-in/forms'
@@ -52,8 +53,11 @@ export function Shell({ view, current, title, children }: { view: ShellView; cur
         </div>
       </div>
       <main className="main" id="main" tabIndex={-1}>
+        <div id="said" role="status" aria-live="polite" aria-atomic="true" className="sr" />
+        <div id="alerted" role="alert" className="sr" />
         <p className="phone">{lodge}</p>
         {children}
+        <Toasts />
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
     </div>

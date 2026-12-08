@@ -1,0 +1,43 @@
+'use client'
+import { useEffect, useState } from 'react'
+import { say } from './say'
+import { TOAST_EVENT, type ToastInput } from './toast'
+
+const LIFE_MS = 10_000 // success may leave by itself, but not sooner than this (WCAG 2.2.1), never while hovered or focused, never while the tab is hidden
+let seq = 0
+type Item = ToastInput & { id: number }
+
+function Message({ item, close }: { item: Item; close: () => void }) {
+  const [held, setHeld] = useState(false)
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    const on = () => setHidden(document.hidden)
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+  useEffect(() => {
+    if (held || hidden) return
+    const timer = setTimeout(close, LIFE_MS)
+    return () => clearTimeout(timer)
+  }, [held, hidden, close])
+  return <li className="toast" onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+    <span>{item.text}</span>
+    {item.undo && <button type="button" className="link" onClick={() => { item.undo?.run(); close() }}>{item.undo.label}</button>}
+    <button type="button" className="link" onClick={close}>Dismiss<span className="sr">: {item.text.slice(0, 30)}</span></button>
+  </li>
+}
+
+// The place the messages appear: above the phone's bar, in the flow on a short screen. At most three; the oldest goes first. Each is said once, in the page's live region.
+export function Toasts() {
+  const [items, setItems] = useState<Item[]>([])
+  useEffect(() => {
+    const on = (event: Event) => {
+      const input = (event as CustomEvent<ToastInput>).detail
+      setItems((list) => [...list.slice(-2), { ...input, id: ++seq }])
+      say(input.text)
+    }
+    window.addEventListener(TOAST_EVENT, on)
+    return () => window.removeEventListener(TOAST_EVENT, on)
+  }, [])
+  return <ul className="toasts" aria-label="Messages">{items.map((item) => <Message key={item.id} item={item} close={() => setItems((list) => list.filter((x) => x.id !== item.id))} />)}</ul>
+}

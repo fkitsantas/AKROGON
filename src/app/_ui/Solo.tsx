@@ -8,7 +8,11 @@ export function Solo({ title, wide, narrow, children }: { title: string; wide?: 
     <a className="skip" href="#main">Skip to the page</a>
     <div className={wide ? 'solo wide' : narrow ? 'solo slim' : 'solo'}>
       <p className="mark">Akrogon</p>
-      <main className="panel glass" id="main" tabIndex={-1}>{children}</main>
+      <main className="panel glass" id="main" tabIndex={-1}>
+        <div id="said" role="status" aria-live="polite" aria-atomic="true" className="sr" />
+        <div id="alerted" role="alert" className="sr" />
+        {children}
+      </main>
     </div>
   </>
 }

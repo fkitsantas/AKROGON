@@ -23,7 +23,7 @@ export function Field({ id, label, hint, error, children }: { id?: string; label
     ? cloneElement(control, {
       id: uid,
       ...(error ? { 'aria-invalid': true } : {}),
-      'aria-describedby': [error && `${uid}-error`, hint && `${uid}-hint`].filter(Boolean).join(' ') || undefined,
+      'aria-describedby': [error && `${uid}-error`, hint && `${uid}-hint`, control.props['aria-describedby']].filter(Boolean).join(' ') || undefined,
     })
     : control
   return <div className="field">
