@@ -35,6 +35,8 @@ export async function adminChecks(zone: string, now = Date.now()): Promise<Check
     out.push(emailIsSetUp()
       ? { key: 'email', name: 'Sign-in codes are emailed', detail: 'Email is set up.', ok: true, href: '/settings', button: 'Open settings' }
       : { key: 'email', name: 'Sign-in codes cannot be emailed', detail: 'Email is not set up. People can sign in only with the recovery file.', ok: false, href: '/settings', button: 'Set up email' })
+  }
+  if (update) { // scheduled work and the server are the host's business: only a person who may manage updates is told
     out.push(await lastScheduledCall().then((at): Check => at && scheduledWorkRunning(at, now)
       ? { key: 'schedule', name: 'Scheduled work is running', detail: `Last seen ${when(at, zone)}.`, ok: true, href: '/settings', button: 'Open settings' }
       : { key: 'schedule', name: at ? 'Scheduled work has stopped' : 'Scheduled work has not started', detail: at ? `It was last seen ${when(at, zone)}. Messages and update checks wait for it.` : 'Nothing has called it yet. Messages and update checks wait for it.', ok: false, href: '/settings#cron', button: 'See how' },

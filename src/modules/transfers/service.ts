@@ -2,6 +2,7 @@ import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { changedByOther, entityManager, retrying } from '../../platform/db'
 import { enqueue, jobStateByKey } from '../../platform/db/jobs'
+import { AuditEntry } from '../audit/entities'
 import { audited, type Actor, type Entry } from '../audit/service'
 import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
@@ -299,6 +300,8 @@ export async function transferView(id: unknown) {
   const displayStatus = t.status === 'invited' && current && !live ? 'expired' : t.status
   const sinceSend = t.invitationRequestedAt ? now - t.invitationRequestedAt.getTime() : Infinity
   const resendInSeconds = Math.max(0, Math.ceil((60_000 - sinceSend) / 1000))
+  const endAction = ({ cancelled: 'transfer.cancelled', rejected: 'transfer.rejected', declined: 'transfer.declined', completed: 'transfer.completed' } as Record<string, string>)[t.status]
+  const endedRow = endAction ? await em.findOne(AuditEntry, { recordType: 'office_transfer', recordId: t.id, action: endAction }, { orderBy: { createdAt: 'desc' } }) : null
   const openRequired = items.filter((i) => i.required && !i.completedAt && !i.acceptedRiskBy).length
   // effectiveAt is the date that will be used: an Installation's member has the Installation's. (No trailing comments in these lines: they swallow the fields after them.)
   return {
@@ -308,6 +311,7 @@ export async function transferView(id: unknown) {
     // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.
     invitation: { sequence: t.invitationSeq, invitedAt: iso(t.invitationRequestedAt), mail: seen.manage && t.invitationSeq ? await jobStateByKey(inviteKey(t.id, t.invitationSeq)) : null, live, resendInSeconds: seen.manage ? resendInSeconds : 0, sendsLeft: seen.manage ? Math.max(0, 6 - t.invitationSeq) : 0 },
     items: items.map((i) => ({ id: i.id, title: i.title, required: i.required, done: !!i.completedAt, doneBy: i.completedBy ? (people.get(i.completedBy) ?? null) : null, doneAt: iso(i.completedAt), riskAcceptedBy: i.acceptedRiskBy ? (people.get(i.acceptedRiskBy) ?? null) : null, note: seen.manage || ofOffice ? i.note : null })),
+    ended: endedRow ? { by: endedRow.actorKind === 'person' ? endedRow.actorName : null, at: endedRow.createdAt.toISOString() } : null,
     handoverFinished: openRequired === 0, openRequired,
     waiting: notReady({ status: t.status, heldAt: t.heldAt, incomingUserId: t.incomingUserId, effectiveAt: group ? group.effectiveAt : t.effectiveAt }, approvals.map((a) => a.decision), { ignoreDate: true, now: new Date() }),
   }

@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation'
 import { useActionState, useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './answer'
 import { ActionButton } from './ActionButton'
+import { keepFocus, watchFocus } from './focus'
 import { say } from './say'
 import { toast } from './toast'
 
@@ -50,9 +51,10 @@ export function ActionForm({ action, label, working, tone, asleep, id, closes, t
       })
     }
     if (then) setTimeout(() => { for (const target of then) { const el = document.getElementById(target); if (el) { el.focus(); break } } }, 350)
+    keepFocus(...(then ?? [])) // whatever else happens, the focus is never left on the body
   }, [state, closes, then, toastText, undo])
   const quiet = silent || !!toastText
-  return <form ref={form} id={id} action={run} onSubmit={(e) => { if (message.current) message.current.hidden = false; typed.current = new FormData(e.currentTarget) }}>
+  return <form ref={form} id={id} action={run} onSubmit={(e) => { if (message.current) message.current.hidden = false; typed.current = new FormData(e.currentTarget); watchFocus(8000, then) }}>
     {children}
     <div className="acts">
       <ActionButton className={tone} working={working} asleep={asleep}>{label}</ActionButton>

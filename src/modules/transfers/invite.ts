@@ -7,6 +7,7 @@ import { lodgeNameForMail } from '../lodge/service'
 import type { Handlers } from '../../platform/jobs'
 import { isToken, sha256 } from '../auth/session'
 import { LodgeSettings } from '../lodge/entities'
+import { User } from '../auth/entities'
 import { Invitation, OfficeTransfer } from '../offices/entities'
 import { personActor, requireSession, scheduleActor } from '../offices/guard'
 import { MAX_SENDS, RESEND_GAP_MS, readPolicy, refuse, uuid } from './policy'
@@ -75,17 +76,26 @@ export const acceptInvitation = (token: unknown) => reply('accepted', token) as 
 export const declineInvitation = (token: unknown) => reply('declined', token) as Promise<'declined'>
 
 // What the invitation page may say. Read only. A person who is not signed in, or who cannot use this link for any reason, gets no detail.
-export type InvitationView = { state: 'signed_out' } | { state: 'unusable' } | { state: 'usable'; lodge: string; office: string; effectiveAt: string | null }
+// `expired` is told only to the signed-in person the invitation was sent to; everybody else gets the one neutral answer.
+export type InvitationView = { state: 'signed_out' } | { state: 'unusable' } | { state: 'expired'; lodge: string; office: string; invitedBy: string | null } | { state: 'usable'; lodge: string; office: string; effectiveAt: string | null; invitedBy: string | null }
 export async function invitationFor(tokenValue: unknown): Promise<InvitationView> {
   const person = await requireSession().catch(() => null)
   if (!person) return { state: 'signed_out' }
   if (!isToken(tokenValue)) return { state: 'unusable' }
   const em = await entityManager()
   const now = new Date()
-  const invitation = await em.findOne(Invitation, { tokenHash: sha256(tokenValue), purpose: 'office_transfer', email: person.email, usedAt: null, expiresAt: { $gt: now } })
+  const own = await em.findOne(Invitation, { tokenHash: sha256(tokenValue), purpose: 'office_transfer', email: person.email, usedAt: null })
+  const lodgeOf = async () => (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge'
+  const whoInvited = async (by: string) => (await em.findOne(User, { id: by }, { fields: ['email'] }))?.email ?? null
+  if (own && own.expiresAt.getTime() <= now.getTime()) {
+    const gone = own.subjectId ? await em.findOne(OfficeTransfer, { id: own.subjectId, status: 'invited', heldAt: null }) : null
+    if (gone && gone.incomingEmail === person.email) return { state: 'expired', lodge: await lodgeOf(), office: (await nameOf(em, gone.officeId)) ?? '', invitedBy: await whoInvited(gone.createdBy) }
+    return { state: 'unusable' }
+  }
+  const invitation = own
   const t = invitation?.subjectId ? await em.findOne(OfficeTransfer, { id: invitation.subjectId, status: 'invited', heldAt: null }) : null
   if (!t || t.incomingEmail !== person.email) return { state: 'unusable' }
-  return { state: 'usable', lodge: (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge', office: (await nameOf(em, t.officeId)) ?? '', effectiveAt: t.effectiveAt?.toISOString() ?? null }
+  return { state: 'usable', lodge: await lodgeOf(), office: (await nameOf(em, t.officeId)) ?? '', effectiveAt: t.effectiveAt?.toISOString() ?? null, invitedBy: await whoInvited(t.createdBy) }
 }
 
 // ---- The job that makes the token and sends the email (6.3) ----
@@ -118,8 +128,19 @@ export const inviteHandlers: Handlers = {
       const lodge = (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge'
       const link = `https://${config().hosts[0]}/invite/${token}`
       // From here a throw, or a runner killed at any point, leaves the job `uncertain`: it is never sent again by itself.
-      await sendMail(sending.to, `Invitation to an office at ${lodge}`.replace(/[\r\n]+/g, ' '),
+      await sendMail(sending.to, `You are invited to be ${sending.office} of ${lodge}`.replace(/[\r\n]+/g, ' '),
         `You have been invited to hold the office of ${sending.office} at ${lodge}.\n\nTo accept or decline, open this link and sign in with this email address:\n${link}\n\nNothing is granted until the lodge completes the handover. Opening the link changes nothing.\nIf you did not expect this, ignore this email.\n`, await lodgeNameForMail())
     },
   },
+}
+
+// The signed-in person's own waiting invitations, for Home: the office, and from when it would be held. No token is read or returned (it is in the email only).
+export async function myInvitations(): Promise<{ office: string; effectiveAt: string | null }[]> {
+  const person = await requireSession()
+  const em = await entityManager()
+  const rows = await em.find(OfficeTransfer, { incomingEmail: person.email, status: 'invited', heldAt: null, openMarker: 1 })
+  const live = new Set((await em.find(Invitation, { purpose: 'office_transfer', email: person.email, usedAt: null, expiresAt: { $gt: new Date() } }, { fields: ['subjectId'] })).map((i) => i.subjectId))
+  const out: { office: string; effectiveAt: string | null }[] = []
+  for (const t of rows) if (live.has(t.id)) out.push({ office: (await nameOf(em, t.officeId)) ?? '', effectiveAt: t.effectiveAt?.toISOString() ?? null })
+  return out
 }

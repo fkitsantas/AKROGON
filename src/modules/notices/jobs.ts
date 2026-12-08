@@ -6,7 +6,7 @@ import { lodgeNameForMail } from '../lodge/service'
 import type { Handlers } from '../../platform/jobs'
 import { User } from '../auth/entities'
 import { Notice } from '../offices/entities'
-import { noticeText } from './words'
+import { noticeSubject, noticeText } from './words'
 
 // notice.email: one email for one notice, never repeated by itself (repeatable: false): a runner that dies, or an error after the send, leaves the job
 // `uncertain` and nobody sends it again. The in-app notice is the record. The text is the fixed sentence for the kind and the office's name, and a
@@ -20,7 +20,7 @@ export const noticeHandlers: Handlers = {
       const user = notice && (await em.findOne(User, { id: notice.userId }))
       if (!notice || !user) return
       const host = config().hosts[0]
-      await sendMail(user.email, 'A notice from your lodge', `${noticeText(notice.kind, notice.officeName)}\n\nSign in to read more: https://${host}/notices\n`, await lodgeNameForMail())
+      await sendMail(user.email, noticeSubject(notice.kind, notice.officeName).replace(/[\r\n]+/g, ' '), `${noticeText(notice.kind, notice.officeName)}\n\nSign in to read more: https://${host}/notices\n`, await lodgeNameForMail())
     },
   },
 }

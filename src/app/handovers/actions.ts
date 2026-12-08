@@ -39,6 +39,7 @@ const field = (form: FormData, name: string) => form.get(name) ?? undefined
 export async function startAction(_: Result, form: FormData): Promise<Result> {
   const email = normaliseEmail(field(form, 'email'))
   if (!email) return { error: 'Write one plain email address, such as name@example.org.', field: 'email' }
+  if (!/^[0-9a-f-]{36}$/.test(String(field(form, 'office') ?? ''))) return { error: 'Choose the office whose holder changes.', field: 'office' }
   const date = String(field(form, 'date') ?? '')
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Write the date as day, month and year, or leave it empty.', field: 'date' }
   if (date && date < dayKey(new Date(), await lodgeZone())) return { error: 'That date has passed. Choose a date from today on, or leave it empty to hand over as soon as everything is approved and accepted.', field: 'date' }

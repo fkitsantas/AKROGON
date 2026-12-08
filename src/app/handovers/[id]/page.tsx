@@ -50,7 +50,9 @@ export default async function HandoverPage({ params, searchParams }: { params: P
   const seat = v.seat > 1 ? ` (seat ${v.seat})` : ''
   const hidden = <><input type="hidden" name="id" value={v.id} /><input type="hidden" name="title" value={v.office.name} /></>
   const here = `/handovers/${v.id}`
-  const canTick = me.manage || (!closed && v.outgoingEmail === me.email) || (v.status === 'completed' && v.incomingEmail === me.email)
+  // A handover that ended without being completed has nothing left to tick. A completed one keeps its checklist only while a required item is still open: that is work, not a result.
+  const live = !closed || (v.status === 'completed' && v.openRequired > 0)
+  const canTick = live && (me.manage || (!closed && v.outgoingEmail === me.email) || (v.status === 'completed' && v.incomingEmail === me.email))
   const open = (name: string) => dialog === name
   const deciders = v.approvals.map((a, i) => ({ a, i })).filter(({ a }) => mayDecide(v, me, a))
   const others = v.approvals.filter((a) => !a.decision && !mayDecide(v, me, a)).map((a) => whoApproves(v, a))
@@ -99,7 +101,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
         const replace = mayReplace(v, me, a)
         return <Row key={`${a.requiredOfficeId}-${i}`} name={whoApproves(v, a)}
           detail={a.decision ? <>{a.replaced ? 'Given for the holder by an Administrator' : a.decision === 'approved' ? 'Approved' : 'Refused'}{a.decidedBy && <> by {a.decidedBy}</>}{a.decidedAt && <> on {day(a.decidedAt, v.zone)}</>}.{a.reason && <> Reason: {a.reason}</>}</> : a.nobodyToDecide ? 'Nobody holds this office now, so nobody can give this approval. An Administrator can stand in, or the handover can be cancelled.' : undefined}
-          state={a.decision ? (a.decision === 'approved' ? 'Approved' : 'Refused') : a.nobodyToDecide ? 'Nobody to decide' : 'Waiting'} tone={a.decision === 'approved' ? 'ok' : a.decision ? 'late' : 'warn'}>
+          state={a.decision ? (a.decision === 'approved' ? 'Approved' : 'Refused') : closed ? 'Not given' : a.nobodyToDecide ? 'Nobody to decide' : 'Waiting'} tone={a.decision === 'approved' ? 'ok' : a.decision ? 'late' : 'warn'}>
           {replace && !needsFresh && <Dialog id="replace" title="Give the holder's approval" opener="Give the holder's approval…" open={open('replace')} href={`${here}?dialog=replace`}>
             <p>Use this only if {v.outgoingEmail ?? 'the holder'} cannot act. It is recorded with your name and your reason, and the holder is told at once. You cannot also give another approval of this handover.</p>
             <ActionForm action={replaceAction} label="Give the holder's approval" working="Recording…" closes>
@@ -109,7 +111,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
           </Dialog>}
         </Row>
       })}</Rows>
-      {deciding(v) && <p className="quiet">You cannot give an approval of a handover you started or that is for you, if somebody else can give it.</p>}
+      {deciding(v) && deciders.length === 0 && (me.email === v.createdBy || me.email === v.incomingEmail) && <p className="quiet">{me.email === v.incomingEmail ? 'This handover is for you, so you cannot approve it.' : 'You started this handover, so you cannot approve it while somebody else can.'}</p>}
     </Sheet>}
 
     {v.invitation.sequence > 0 && !closed && <Sheet title="The invitation" id="invitation">

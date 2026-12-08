@@ -1,5 +1,6 @@
 import { currentPerson } from '../../modules/auth/session'
 import { noticesFor } from '../../modules/notices/service'
+import { myInvitations } from '../../modules/transfers/invite'
 import { allowed } from '../../modules/offices/guard'
 import { officesHeld } from '../../modules/offices/shell'
 import { tasksOf } from '../../modules/tasks/mine'
@@ -13,6 +14,7 @@ import { adminChecks, overdue, type Check } from './checks'
 import { ActionForm } from '../_ui/ActionForm'
 import { readAllAction } from '../notices/actions'
 import { TaskTick } from './TaskTick'
+import { handoverWork } from './work'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Home'
@@ -28,21 +30,31 @@ export default async function Home() {
   const zone = await lodgeZone()
   const held = await officesHeld(person.id).catch(() => null)
   const taskOffices = (held ?? []).filter((h) => h.permissions.includes('tasks.manage')).map((h) => ({ id: h.id, name: h.office }))
-  const [mine, notices, checks, mayAudit, mayBackups] = await Promise.all([
+  const [mine, notices, checks, mayAudit, mayBackups, mayHost, work, invitations] = await Promise.all([
     taskOffices.length ? tasksOf(taskOffices) : Promise.resolve({ offices: [], failed: false }),
-    noticesFor(50).then((all) => all.filter((n) => !n.read), () => null),
+    noticesFor(50).catch(() => null),
     adminChecks(zone).catch((): Check[] => []),
     allowed('audit.view').catch(() => false),
     allowed('backups.manage').catch(() => false),
+    allowed('updates.manage').catch(() => false),
+    handoverWork(person).catch((): Awaited<ReturnType<typeof handoverWork>> => ({ decisions: [], checklists: [], reach: new Map(), failed: true })),
+    myInvitations().catch(() => null),
   ])
   const open = mine.offices.flatMap((o) => o.open.map((t) => ({ ...t, office: o.name, officeId: o.id })))
     .sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9') || a.createdAt.localeCompare(b.createdAt))
   const done = mine.offices.flatMap((o) => o.done.map((t) => ({ ...t, office: o.name, officeId: o.id }))).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')).slice(0, SHOWN)
   const lateTasks = open.filter((t) => overdue(t.dueAt, zone)), otherTasks = open.filter((t) => !overdue(t.dueAt, zone))
   const wrong = checks.filter((c) => c.ok === false), blind = checks.filter((c) => c.ok === null)
-  const worry = held === null || mine.failed || notices === null || blind.length > 0
-  const needs = open.length + wrong.length + (notices?.length ?? 0)
+  const worry = held === null || mine.failed || notices === null || blind.length > 0 || work.failed || invitations === null
+  const needs = open.length + wrong.length + work.decisions.length + work.checklists.length + (invitations?.length ?? 0)
   const fine = checks.filter((c) => c.ok)
+  // News: what happened, newest first. Of several notices about one handover only the newest counts, whether or not it was read; a notice about an approval
+  // that waits in "Needs doing" is not said twice; one about a handover that is over, or that this person may not open, has no link.
+  const latest = (() => { const seen = new Set<string>(); return (notices ?? []).filter((n) => { const key = n.recordId ?? n.id; if (seen.has(key)) return false; seen.add(key); return true }) })()
+  const news = latest.filter((n) => !n.read && !(n.kind === 'approval.requested' && work.decisions.some((d) => d.id === n.recordId)))
+  const isOpenHandover = (id: string | null) => { const status = id ? work.reach.get(id) : undefined; return !!status && !['completed', 'rejected', 'declined', 'cancelled'].includes(status) }
+  const noLongerHeld = (n: (typeof news)[number]) => n.kind === 'transfer.completed.former' && (held ?? []).every((h) => h.id !== n.officeId)
+  const newsText = (n: (typeof news)[number]) => noLongerHeld(n) ? `${n.text.replace(', and you no longer hold it.', '')} on ${dayIn(n.at, zone)}. You no longer hold it${held && held.length === 0 ? ' and have no office now' : ''}.` : n.text
   const lodge = await lodgeName()
   const task = (t: (typeof open)[number], late: boolean) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${calendarDay(t.dueAt)}` : ''}`} state={late ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>
   return <Members title={TITLE} current="/home">
@@ -54,12 +66,14 @@ export default async function Home() {
         {(held === null || held.length > 0 || checks.length > 0) && <Sheet title="Needs doing" id="needs">
           {needs > 0 || worry ? <Rows>
             {lateTasks.map((t) => task(t, true))}
-            {notices?.slice(0, SHOWN).map((n) => <Row key={n.id} name={n.text} detail={dayIn(n.at, zone)}>{n.recordType === 'office_transfer' && n.recordId && !n.kind.endsWith('.self') && <LinkButton plain href={`/handovers/${n.recordId}`}>Open<span className="sr"> the handover</span></LinkButton>}</Row>)}
+            {work.decisions.map((d) => <Row key={`d-${d.id}`} name={`Approve the handover of ${d.office}`} detail="Your approval is needed."><LinkButton plain href={`/handovers/${d.id}`}>Open<span className="sr"> the handover of {d.office}</span></LinkButton></Row>)}
+            {invitations?.map((i, n) => <Row key={`i-${n}`} name={`You are invited to hold ${i.office}`} detail={`${i.effectiveAt ? `From ${dayIn(i.effectiveAt, zone)}. ` : ''}Use the link in the email sent to you to answer.`} />)}
+            {work.checklists.map((c) => <Row key={`c-${c.id}`} name={`Handover checklist for ${c.office}`} detail={count(c.open, 'required item is', 'required items are') + ' not finished.'}><LinkButton plain href={`/handovers/${c.id}#checklist`}>Open<span className="sr"> the checklist of {c.office}</span></LinkButton></Row>)}
             {wrong.map((c) => <Row key={c.key} name={c.name} detail={c.detail}><LinkButton plain href={c.href}>{c.button}</LinkButton></Row>)}
             {otherTasks.slice(0, SHOWN + 3).map((t) => task(t, false))}
             {held === null && unreadable('Your offices', 'Tasks and notices of your offices are not shown.')}
             {mine.failed && unreadable('Your tasks', 'They are not shown.')}
-            {notices === null && unreadable('Your notices', 'They are not shown.')}
+            {work.failed && unreadable('Your handovers', 'What waits for you in them is not shown.')}
             {blind.map((c) => unreadable(c.name, c.detail))}
           </Rows> : <>
             <p><b className="state ok">&#10003; Nothing needs doing.</b></p>
@@ -70,11 +84,15 @@ export default async function Home() {
               <li><a href="/account/sessions">See where you are signed in</a></li>
             </ul>
           </>}
-          {notices && notices.length > SHOWN && <p className="quiet">{`${notices.length - SHOWN} more notices.`}</p>}
-          {notices && notices.length > 0 && <ActionForm action={readAllAction} label="Mark all notices as read" tone="plain" working="Marking…" />}
           {done.length > 0 && <details className="how quiet"><summary>Done recently</summary>
             <Rows>{done.map((t) => <Row key={t.id} name={t.title} detail={`${t.office}${t.completedAt ? `, done ${dayIn(t.completedAt, zone)}` : ''}`}><TaskTick office={t.officeId} task={t.id} title={t.title} done /></Row>)}</Rows>
           </details>}
+        </Sheet>}
+        {notices === null && <Sheet title="News" id="news"><Rows>{unreadable('Your notices', 'They are not shown.')}</Rows></Sheet>}
+        {news.length > 0 && <Sheet title="News" id="news">
+          <Rows>{news.slice(0, SHOWN).map((n) => <Row key={n.id} name={newsText(n)} detail={dayIn(n.at, zone)}>{n.recordType === 'office_transfer' && n.recordId && !n.kind.endsWith('.self') && isOpenHandover(n.recordId) && <LinkButton plain href={`/handovers/${n.recordId}`}>Open<span className="sr"> the handover</span></LinkButton>}</Row>)}</Rows>
+          {news.length > SHOWN && <p className="quiet">{`${news.length - SHOWN} more.`}</p>}
+          <ActionForm action={readAllAction} label="Mark all as read" tone="plain" working="Marking…" />
         </Sheet>}
       </div>
       <aside>
@@ -84,7 +102,7 @@ export default async function Home() {
             return <Row key={`${h.id}-${i}`} name={h.office} detail={tasks ? count(tasks.open.length, 'open task', 'open tasks') : h.capacity === 'deputy' ? 'You are the deputy.' : 'You hold this office.'}><LinkButton plain href={`/offices/${h.id}`}>Open<span className="sr">{` ${h.office}`}</span></LinkButton></Row>
           })}</Rows>
         </Sheet>}
-        {fine.length > 0 && wrong.length === 0 && blind.length === 0 && <Sheet title="Akrogon itself" id="akrogon">
+        {mayHost && fine.length > 0 && wrong.length === 0 && blind.length === 0 && <Sheet title="Akrogon itself" id="akrogon">
           <Rows>{fine.map((c) => <Row key={c.key} name={<a href={c.href}>{c.name}</a>} detail={c.detail} state="OK" tone="ok" />)}</Rows>
         </Sheet>}
       </aside>

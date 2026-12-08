@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 
 // A window over the page, from the native <dialog>: the page behind is inert, Tab stays inside, Escape closes it, and the focus goes back to the opener.
 // The opener is a link to ?dialog=ID, so without JavaScript the page is drawn with the dialog open (the page passes `open` when searchParams.dialog
@@ -13,7 +13,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 // when its action succeeds and the focus goes back to the opener.
 export function Dialog({ id, title, opener, open, href, done, primary, short, bare, children }: { id: string; bare?: boolean; title: string; opener: string; short?: string; open?: boolean; href?: string; done?: boolean; primary?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  const from = useRef<HTMLAnchorElement>(null)
+  const from = useRef<HTMLElement>(null)
+  const js = useSyncExternalStore(() => () => {}, () => true, () => false) // a button with script (it opens the window), a link without (it asks the server to draw it open)
   const show = () => {
     const el = ref.current
     if (!el) return
@@ -29,7 +30,9 @@ export function Dialog({ id, title, opener, open, href, done, primary, short, ba
   useEffect(() => { if (open) show() }, [open])
   useEffect(() => { if (done) ref.current?.close() }, [done])
   return <>
-    {!bare && <a ref={from} className={primary ? 'btn' : 'btn plain'} href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{short ? <><span aria-hidden="true">{short}</span><span className="sr">{opener}</span></> : opener}</a>}
+    {!bare && (js
+      ? <button ref={from as React.RefObject<HTMLButtonElement>} type="button" className={primary ? undefined : 'plain'} aria-haspopup="dialog" onClick={show}>{short ? <><span aria-hidden="true">{short}</span><span className="sr">{opener}</span></> : opener}</button>
+      : <a ref={from as React.RefObject<HTMLAnchorElement>} className={primary ? 'btn' : 'btn plain'} href={href ?? `?dialog=${id}`} aria-haspopup="dialog">{short ? <><span aria-hidden="true">{short}</span><span className="sr">{opener}</span></> : opener}</a>)}
     <dialog ref={ref} id={id} className="dlg" aria-labelledby={`${id}-t`} open={open} onClose={forget}>
       <div className="top"><h2 id={`${id}-t`}>{title}</h2><form method="dialog"><button className="plain">Close</button></form></div>
       {children}

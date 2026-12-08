@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { keepFocus } from '../_ui/focus'
 import { say } from '../_ui/say'
 import { toast } from '../_ui/toast'
 import type { Answer } from '../_ui/answer'
@@ -19,6 +20,8 @@ export function TaskTick({ office, task, title, done }: { office: string; task: 
     setBusy(false)
     if (answer.error) return say(answer.error, true)
     if (done) return toast({ text: `Reopened: ${title}` })
+    const after = form.closest('li')?.nextElementSibling?.querySelector<HTMLInputElement>('input[name=task]')?.value // the tick of the next task gets the focus
+    keepFocus(() => (after ? document.querySelector<HTMLInputElement>(`input[name=task][value="${after}"]`)?.form?.querySelector('button') : null))
     form.closest('li')?.classList.add('leave') // it leaves the list smoothly; the page is drawn again by the action
     toast({ text: `Marked done: ${title}`, undo: { label: 'Undo', run: () => { void (async () => { const back = await reopenAction(data(office, task)); say(back.error ?? `Reopened: ${title}`, !!back.error) })() } } })
   }
