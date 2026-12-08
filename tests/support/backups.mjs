@@ -49,6 +49,7 @@ export function patchServer(home, replacements) {
 }
 export async function killBackup(db) {
   const id = await lockHolder(db)
+  if (id === undefined) return // it ended between the question and the kill
   await (db.postgres ? db.query('select pg_terminate_backend($1)', [id]) : db.query(`kill ${Number(id)}`))
 }
 

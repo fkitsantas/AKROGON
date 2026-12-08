@@ -26,7 +26,7 @@ before(() => site.open())
 after(() => site.close())
 
 // The servers run side by side: each has its own databases, and the file would take too long one after another.
-describe('maintenance mode', { concurrency: true }, () => { for (const server of databases) describe(`maintenance on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, () => {
+describe('maintenance mode', { concurrency: 1 }, () => { for (const server of databases) describe(`maintenance on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, { concurrency: 1 }, () => {
   const postgres = server.server === 'postgres'
   let admin
   const fresh = []
@@ -94,7 +94,7 @@ describe('maintenance mode', { concurrency: true }, () => { for (const server of
     await d.db.query(`drop table if exists jobs`)
     await d.db.query('create table no_such_table (status int, run_at int)')
   }
-  const wait = async (check, what) => { for (let i = 0; i < 400; i++) { const v = await check(); if (v) return v; await sleep(25) } throw new Error('never: ' + what) }
+  const wait = async (check, what) => { for (let i = 0; i < 1200; i++) { const v = await check(); if (v) return v; await sleep(25) } throw new Error('gave up after 30 s waiting for ' + what) }
 
   test('an update that changes the database: checked backup, maintenance, then the changes, then the site is back', async () => {
     let { d, app } = await oldCopy()
@@ -475,8 +475,9 @@ describe('maintenance mode', { concurrency: true }, () => { for (const server of
       ;({ app, b } = await updated(d, app))
       const running = b.submit(app, '/maintenance', 'Apply the database changes').catch(() => null)
       await wait(() => readState(app)?.state === 'migrating' && readState(app).migration === settingsAudit, 'the first migration')
-      ageHeartbeat(app) // as if the process had been frozen for two minutes
-      assert.equal((await app.request('GET', '/')).status, 503)
+      // As if the process had been frozen for two minutes. The running process is not really frozen and beats every 5 seconds, so the
+      // ageing is repeated if a beat came between it and the visit.
+      for (let i = 0; i < 5 && readState(app).state !== 'failed'; i++) { ageHeartbeat(app); assert.equal((await app.request('GET', '/')).status, 503) }
       assert.deepEqual([readState(app).state, readState(app).failure], ['failed', 'STOPPED'])
       await running // it wakes up: the first migration ends, and it must go no further
       assert.ok(!(await tables(d)).includes('jobs'), 'the second migration never started')

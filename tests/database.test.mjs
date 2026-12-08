@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { after, before, describe, test } from 'node:test'
 import mysql from 'mysql2/promise'
 import pg from 'pg'
@@ -223,19 +224,43 @@ for (const database of databases) {
 
       test('rows written during a backup are left out, two at once are refused', async () => {
         const total = Number((await db.query('select count(*) as n from pilot_events'))[0].n)
+        // A migration must be pending, or there is nothing for the button to run: the jobs migration is taken back out, as an older copy has it.
+        await db.query(db.postgres ? 'drop table if exists jobs cascade' : 'drop table if exists jobs')
+        await db.query(`delete from mikro_orm_migrations where name = ${db.postgres ? '$1' : '?'}`, [migrationNames.at(-1)])
         const running = backupAction(app)
         await waitForData(folder)
         await insert(last, 'bk-marker') // sorts after every other row, so a reader without a snapshot would find it
         const second = await backupAction(app)
         assert.match(second.text, /already being made/)
-        assert.ok((await app.act(1)).status >= 500, 'a migration is refused while a backup runs')
-        const first = await running
+        // A pending migration waits for the lock the backup holds: it neither runs during the backup nor appears in it. The button waits (it does
+        // not fail), so the effect is what is checked.
+        const jobsTable = `select 1 as n from information_schema.tables where table_name = 'jobs' and table_schema = ${db.postgres ? 'current_schema()' : 'database()'}`
+        let first
+        let migrating
+        try {
+          assert.notEqual(await lockHolder(db), undefined, 'the backup holds the lock')
+          migrating = app.act(1)
+          await sleep(500)
+          assert.equal((await db.query(jobsTable)).length, 0, 'the migration did not run during the backup')
+        } finally { first = await running; await migrating?.catch(() => {}) }
         const name = first.text.match(fileName)?.[0]
         assert.ok(name, first.text.slice(0, 300))
         const { tables, hashMatches } = readBackup(path.join(folder, name))
         assert.equal(row(tables.pilot_events, last), undefined, 'the row written during the backup is absent')
         assert.equal(tables.pilot_events.rows.length, total)
+        assert.ok(!tables.jobs, 'the table the migration made is not in the backup')
+        assert.equal((await db.query(jobsTable)).length, 1, 'the migration ran once the backup was done')
         assert.ok(hashMatches)
+        // A lock held from outside: the same kind of migration is refused, and applies nothing.
+        await db.query(db.postgres ? 'drop table if exists jobs cascade' : 'drop table if exists jobs')
+        await db.query(`delete from mikro_orm_migrations where name = ${db.postgres ? '$1' : '?'}`, [migrationNames.at(-1)])
+        const release = await holdLock(database)
+        try {
+          await app.act(1)
+          assert.equal((await db.query(jobsTable)).length, 0, 'nothing was applied while another run holds the lock')
+        } finally { await release() }
+        await app.act(1)
+        assert.equal((await db.query(jobsTable)).length, 1, 'and once the lock is free the same migration runs')
       })
 
       test('a connection lost halfway leaves no file and the next backup works', async () => {
@@ -263,7 +288,7 @@ for (const database of databases) {
       })
 
       test('a backup that takes too long is stopped and leaves nothing', async () => {
-        const slow = await startApp({ database, prepare: (home) => patchServer(home, [['Date.now()+25e3', 'Date.now()+300']]) })
+        const slow = await startApp({ database, prepare: (home) => patchServer(home, [['=25e3){let ', '=300){let ']]) })
         try {
           assert.match((await backupAction(slow)).text, /took too long/)
           assert.deepEqual(existsSync(backupsFolder(slow)) ? readdirSync(backupsFolder(slow)) : [], [])
