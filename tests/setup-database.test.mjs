@@ -163,6 +163,23 @@ for (const server of databases) {
       } finally { await app.stop(); await db.drop() }
     })
 
+    test('the address is saved with and without www, but not for localhost, a number or a port', async () => {
+      const db = await limited(server)
+      try {
+        for (const [host, expected] of [['www.lodge.test', ['www.lodge.test', 'lodge.test']], ['lodge.test', ['lodge.test', 'www.lodge.test']], ['localhost:8080', ['localhost:8080']], ['203.0.113.7', ['203.0.113.7']], ['lodge.test:8443', ['lodge.test:8443']]]) {
+          const app = await bare()
+          try {
+            const w = wizard(app)
+            await w.enter()
+            const body = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Try the database and save', { address: host, ...db.form })
+            const answer = await w.b.post(app, `/setup?step=database&address=${host}`, body, { host, origin: `http://${host}` })
+            assert.match(answer.text, /"done":true/, host)
+            assert.deepEqual(configOf(app).hosts, expected, host)
+          } finally { await app.stop() }
+        }
+      } finally { await db.drop() }
+    })
+
     test('without the code every action is refused, even with the form of someone who has it', async () => {
       const db = await limited(server)
       const app = await bare()
