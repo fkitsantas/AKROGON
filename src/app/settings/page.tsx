@@ -23,7 +23,7 @@ export default async function Settings() {
         <li>Scheduled work: follow &ldquo;Scheduled work&rdquo; below.</li>
       </ol>
     </section>
-    <section aria-labelledby="cron"><h2 id="cron">Scheduled work</h2><Cron /></section>
+    <Cron last={null} />
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
     <p><a href="/pilot">Pilot</a> · <a href="/backups">Backups</a> · <a href="/audit">History</a></p>
   </main>

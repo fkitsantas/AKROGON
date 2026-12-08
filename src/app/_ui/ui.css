@@ -64,6 +64,10 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bot
 .form{display:grid;gap:1.25rem;max-width:36rem}
 .short{max-width:10rem}
 .say{font-weight:500}.say:empty{display:none}
+.say.bad{padding:.75rem 1rem;border-radius:1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line),inset .375rem 0 0 var(--danger)}.say.bad b{color:var(--danger)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sheet form,.main form{display:grid;gap:1rem}.sheet form.inline,.main form.inline{display:block}
+.address{overflow-wrap:anywhere;font-size:1.125rem}
 
 /* Notices: a bar of colour at the left and the label word in bold, so colour is never the only signal. */
 .notice{padding:1rem 1.25rem;border-radius:1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line),inset .375rem 0 0 var(--info)}
