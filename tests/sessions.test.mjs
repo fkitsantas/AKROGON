@@ -44,7 +44,7 @@ for (const server of databases) {
       const a1 = await signInAs(ea), a2 = await signInAs(ea)
       await signInAs(eb)
       const page = (await a1.get('/account/sessions')).text
-      assert.match(page, /This browser/); assert.match(page, /Another browser/)
+      assert.match(page, /This browser/); assert.match(page, /Another device or browser/)
       assert.equal((page.match(/End this session/g) ?? []).length, 1, 'a button for the other session only')
       assert.match(page, /Started .*UTC/); assert.match(page, /Last used .*UTC/)
       const [, idA2] = await mine(ea), [idB1] = await mine(eb)
