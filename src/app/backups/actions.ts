@@ -1,6 +1,10 @@
 'use server'
+import { cookies } from 'next/headers'
 import { refresh } from 'next/cache'
-import { makeBackup } from '../../modules/pilot/backups'
+import { COOKIE, SESSION_SECONDS, sessionForPilot } from '../../modules/maintenance/access'
+import { makeBackup, restoreBackup } from '../../modules/pilot/backups'
+import { inMaintenance } from '../../platform/maintenance'
+import { explain as explainRestore } from '../maintenance/messages'
 import { explain } from './messages'
 
 export type Result = { made?: string; error?: string }
@@ -14,5 +18,28 @@ export async function backupNow(): Promise<Result> {
     if ((error as Error).message === 'FORBIDDEN') throw error
     console.error('Backup failed:', code || (error as Error).name)
     return { error: explain(code) }
+  }
+}
+
+export type RestoreResult = { done?: string; fresh?: string; error?: string; closed?: boolean }
+// No redirect (it can leak the session cookie on shared hosts): the answer says where to go, and the closed site's page is /maintenance.
+export async function restoreNow(_: RestoreResult, form: FormData): Promise<RestoreResult> {
+  const file = String(form.get('file') ?? '')
+  try {
+    const { fresh } = await restoreBackup(file, String(form.get('confirm') ?? ''))
+    refresh()
+    return { done: file, fresh }
+  } catch (error) {
+    if ((error as Error).message === 'FORBIDDEN') throw error
+    const raw = (error as { code?: string }).code ?? ''
+    const code = raw === 'ENOSPC' || raw === 'EDQUOT' ? 'DISK_FULL' : raw
+    console.error('Restore failed:', code || (error as Error).name)
+    const closed = inMaintenance()
+    if (closed) { // the site is closed: the maintenance page, with the session this person has earned here, is where the result is
+      const session = await sessionForPilot()
+      if (session) (await cookies()).set(COOKIE, session, { httpOnly: true, secure: true, sameSite: 'strict', path: '/maintenance', maxAge: SESSION_SECONDS })
+    }
+    refresh()
+    return { error: explainRestore(code), fresh: (error as { fresh?: string }).fresh, closed }
   }
 }

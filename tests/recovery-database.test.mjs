@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
-import { backupsFolder, connect, readBackup, sleep } from './support/backups.mjs'
+import { auth, backupAction, backupsFolder, connect, listed, readBackup, sleep } from './support/backups.mjs'
 import { Browser, codeFile, readState, stateFile } from './support/maintenance.mjs'
 import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
 
@@ -266,6 +266,118 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.deepEqual((await tables(d)).sort(), ['mikro_orm_migrations', 'other_software'])
       assert.equal((await d.db.query('select count(*) as n from mikro_orm_migrations'))[0].n.toString(), '0')
       assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  // Part 2: restoring a chosen backup on a healthy site.
+  async function healthy(options = {}) {
+    const d = await newDatabase()
+    let app = await start(d)
+    assert.equal((await app.act(1)).status, 200)
+    assert.equal((await app.act(2)).status, 200)
+    await backupAction(app) // the oldest: the one that gets restored
+    await addRecord(d, 'later')
+    for (let i = 0; i < 2; i++) { await sleep(20); await backupAction(app) } // three in all: the next backup would prune the oldest
+    const files = (await listed(app)).sort()
+    assert.equal(files.length, 3, "the next backup would prune the oldest, which is why the chosen one must be pinned")
+    app = await restart(d, app, options)
+    return { d, app }
+  }
+  const restoreForm = async (app, file, fields = { confirm: 'RESTORE' }, headers = auth) => {
+    const html = (await app.request('GET', '/backups', auth)).text
+    const form = html.split('<form').find((part) => part.includes(`name="file" value="${file}"`))
+    if (!form) throw new Error('no restore form for ' + file)
+    const unescape = (v) => v.replaceAll('&quot;', '"').replaceAll('&amp;', '&')
+    const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
+    const body = [...hidden, ...Object.entries(fields)].map(([name, value]) => `--x\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--x--\r\n'
+    return app.request('POST', '/backups', { ...headers, origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=x' }, body)
+  }
+  // The oldest backup is the one with the record `later` missing.
+  const oldest = (app) => readdirSync(backupsFolder(app)).filter((n) => n.endsWith('.gz')).sort()[0]
+  const hasLater = async (d) => (await kinds(d)).includes('later')
+
+  test('restoring a chosen backup: a word to confirm, access checked, a fresh backup of the present first, then the data and the site open', async () => {
+    let { d, app } = await healthy()
+    try {
+      const chosen = oldest(app)
+      const names = readdirSync(backupsFolder(app))
+      const before = await contents(d)
+      assert.ok(await hasLater(d))
+      assert.match((await restoreForm(app, chosen, { confirm: 'please' })).text, /word was not typed as shown/)
+      assert.ok((await restoreForm(app, chosen, { confirm: 'RESTORE' }, {})).status >= 400, 'the action checks access itself')
+      assert.ok(!existsSync(stateFile(app)) && deepNames(app, names), 'nothing started')
+      assert.deepEqual(await contents(d), before)
+
+      const response = await restoreForm(app, chosen, { confirm: ' restore ' })
+      assert.doesNotMatch(response.text, /That did not work|The site is closed/)
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'the site is open again')
+      assert.ok(!(await hasLater(d)), 'the data is the chosen backup')
+      const now = readdirSync(backupsFolder(app))
+      const made = now.filter((n) => !names.includes(n))
+      assert.equal(made.length, 1, 'one fresh backup of the present state')
+      assert.ok(now.includes(chosen), 'the chosen file was not pruned')
+      assert.ok(readBackup(path.join(backupsFolder(app), made[0])).tables.pilot_events.rows.some((r) => r.includes('later')), 'the fresh backup has what was there')
+      const page = (await app.request('GET', '/backups', auth)).text
+      assert.match(page, new RegExp(`The last restore[^]*${chosen}[^]*${made[0]}`))
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+  const deepNames = (app, names) => JSON.stringify(readdirSync(backupsFolder(app)).sort()) === JSON.stringify([...names].sort())
+
+  test('restoring a chosen backup: if the fresh backup cannot be made, nothing is changed and the site opens', async () => {
+    let { d, app } = await healthy({ preload: [failpoint], env: { FULL_BACKUP_DISK: '1' } })
+    try {
+      const chosen = oldest(app), names = readdirSync(backupsFolder(app)), before = await contents(d)
+      const response = await restoreForm(app, chosen)
+      assert.match(response.text, /not enough free disk space/)
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)))
+      assert.deepEqual(await contents(d), before)
+      assert.ok(deepNames(app, names))
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  test('a restore of a chosen backup that dies after the drop leaves the site closed: run it again, or restore the fresh backup instead', async () => {
+    let { d, app } = await healthy(withFailpoint({ match: { 'restore.phase': 'loading' }, when: 'after' }))
+    try {
+      const chosen = oldest(app), before = await contents(d)
+      await dies(app, () => restoreForm(app, chosen))
+      const m = readState(app)
+      assert.deepEqual([m.state, m.backup, m.restore.chosen === chosen, !!m.restore.fresh, m.restore.changed], ['restoring', chosen, true, true, true])
+      assert.ok(existsSync(path.join(backupsFolder(app), chosen)) && existsSync(path.join(backupsFolder(app), m.restore.fresh)), 'both files are pinned and still there')
+      app = await start(d, { base: app.base })
+      ageHeartbeat(app)
+      const b = await admin_(app)
+      const page = (await b.get(app, '/maintenance')).text
+      assert.match(page, /Run it again/)
+      assert.match(page, /Restore the backup made just before instead/)
+      assert.match(page, new RegExp(`/maintenance/backup/${m.restore.fresh}`))
+      await b.submit(app, '/maintenance', 'Restore the backup made just before instead')
+      assert.ok(!existsSync(stateFile(app)))
+      assert.deepEqual(await contents(d), before, 'the site is as it was before the restore began')
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  test('a backup from an older release restores that release, and its pending changes wait for the guarded path', async () => {
+    const d = await newDatabase()
+    let app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      await takeOutJobs(d)
+      app = await restart(d, app)
+      await backupAction(app) // made by the release as it was: no `jobs` table
+      const [old] = await listed(app)
+      assert.equal((await app.act(1)).status, 200) // the guarded path: maintenance, its own backup, then the change
+      assert.ok((await tables(d)).includes('jobs'))
+      await restoreForm(app, old)
+      assert.ok(!existsSync(stateFile(app)))
+      assert.ok(!(await tables(d)).includes('jobs'), 'the older schema is back, and the change was not applied silently')
+      const page = (await app.request('GET', '/backups', auth)).text.replaceAll('<!-- -->', '')
+      assert.match(page, /1 database change is waiting/, page.match(/The last restore.*?<\/p>/s)?.[0])
+      assert.deepEqual((await app.report()).database.pendingMigrations, [jobs])
+      assert.equal((await app.act(1)).status, 200)
+      assert.ok((await tables(d)).includes('jobs'), 'applied only when a person pressed the pilot button')
     } finally { await app.stop() }
   })
 }) })
