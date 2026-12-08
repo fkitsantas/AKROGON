@@ -49,6 +49,20 @@ docker compose exec app node -p "require('/akrogon/shared/config.json').pilotSec
 
 Copy it into the page. Treat it like a password.
 
+**Signing in as the Administrator.** The pilot secret opens the Updates, Backups and Settings pages only until somebody is the Administrator. To become one, open <http://localhost:8080/sign-in>. Email is probably not set up on your own computer, so use the recovery file instead: make the file `recover` in the shared folder with your email address as its only line
+
+```
+docker compose exec app sh -c 'echo you@example.org > /akrogon/shared/recover'
+```
+
+press **I made the file** on the page, then read the code Akrogon wrote
+
+```
+docker compose exec app cat /akrogon/shared/recover-code
+```
+
+and enter it. Then press the button that makes you the Administrator (within 15 minutes, in the same browser where you entered the pilot secret). The sign-in cookies need HTTPS; whether a browser keeps them on plain `http://localhost` is untested. The recovery file, the session lengths and the limits are provisional until the owner confirms them.
+
 ## Stopping, starting and where the data is
 
 | You want to | Command |

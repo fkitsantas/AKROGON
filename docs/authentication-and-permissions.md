@@ -1,6 +1,47 @@
 # Authentication and permissions
 
-**Status: planned for Phase 2.**
+**Status: the Administrator's part is *Implemented* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)); invitations, members, passkeys and the rest are planned for Phase 2.** It has automated tests on all five database versions, and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
+
+## What is built now (Phase 1)
+
+- **Where:** `src/modules/auth` (codes, sessions, the recovery file), `src/modules/offices` (the guard, permissions in code, the first Administrator), the page `/sign-in`. Tables: `users`, `sign_in_challenges`, `sessions`, `sign_in_gate`, `offices`, `office_assignments`, with no database foreign keys ([database-strategy.md](database-strategy.md)).
+- **One guard.** `requirePermission(permission)` returns the actor (the person and the office they act in) or refuses. Every service function behind backups, updates, settings, the history and applying database changes calls it itself, and the audit entry gets that actor. Pages ask the same function what to show. A test (`tests/guards.test.mjs`) fails when a Server Action or route handler reaches no guard and is not on its short list of exceptions (health, the tick, the sign-in actions, the maintenance page with its own code).
+- **Permissions come only from an active office assignment**, read from the database on every request, so an ended assignment is refused at once. A verified email, or a session alone, gives nothing. The Administrator office has a fixed id in code, and its permissions are in code (`src/modules/offices/permissions.ts`), not yet editable.
+- **The pilot secret** opens the host checks (`/pilot`, `/api/pilot/*`) always. It opens anything else only while nobody holds the Administrator office: that is, while the sign-in migration is still pending (so that this update can be installed), or while it is applied, a query succeeds and finds no active Administrator. If the database cannot answer, or the query fails for any reason, it opens nothing. A restore of a backup made before the first Administrator therefore opens it again; this is intended, because otherwise nobody could ever get in.
+- **The first Administrator, until the setup wizard exists.** A person signs in (which proves the address and gives no access). While pilot access is valid in the same browser, they are signed in with a code entered in the last 15 minutes, and nobody holds the office, a button naming their address makes them the Administrator: user, office, assignment and audit entry in one transaction. Of two at the same moment, exactly one wins.
+- **Sign-in and the button are Server Actions**, so Next's Origin check applies to them. None calls `redirect()`: the page navigates by itself when an action says it is done.
+
+## The recovery file (*provisional*)
+
+If email does not work, the person who controls the hosting account can still get a code, because the code then reaches them through the shared folder instead of email. It gives nobody an office.
+
+1. The person makes `shared/recover` in the File Manager. Its first line is the address that may sign in. An empty file means nothing.
+2. On the sign-in page they press **I made the file**. Akrogon claims the file with an atomic rename (of several presses, one wins), removes it, and writes `shared/recover-code`: 24 letters and digits (120 random bits), mode `0600`, made with an exclusive create that follows no link. It holds the code and the address, is valid for 15 minutes, works once, and is not bound to a browser. There is no attempt counter, because there is nothing to guess.
+3. A press while an unexpired code exists changes nothing, so a stranger's press does no harm. With no file, the answer is the same.
+4. Using the code signs that address in, removes the file, and writes an audit entry (`auth.recovery.used`, actor kind `recovery-file`). It needs no mail server.
+5. The sign-in page explains this to everybody in plain words. Whoever can read the shared folder already controls the installation.
+
+## Sign-in codes as built
+
+Differences from the plan below are in this section. Numbers marked *provisional* are the proposals in the roadmap.
+
+| Rule | Value |
+|---|---|
+| Key | the first entry of `keys().loginCodes` signs; every listed key is tried when checking |
+| Found by | the hash of a browser cookie (`__Host-akrogon_challenge`), never by the address. No cookie, or none that matches, touches no row and costs no attempt |
+| Replacement | a new request in the same browser cancels that browser's earlier code. A request from another browser cancels nothing. At most 5 codes of one address can be waiting |
+| Sent | only by email (during the request) or through the recovery file. No flag, log line, header, response or file in the release reveals a code |
+| Limits (*provisional*) | 60 seconds between sends and 5 an hour for an address; 30 an hour for the installation. An address that holds an office does not use the installation limit and is not blocked by it, so a stranger cannot lock the Administrator out that way. Counts cover a full hour: rows are deleted after 24 hours. They are exact under parallel requests, because each request first takes a turn on one row (`sign_in_gate`) |
+| Address | one plain ASCII address, at most 120 characters (the history keeps it in a 120-character name), no spaces, quotes or line breaks |
+| Same answer | known and unknown addresses, and a code that was sent or held back, get the same page. See *Timing* in [security-model.md](security-model.md) for the one difference that remains |
+
+A stranger who knows the Administrator's address can still use up that address's 5 codes an hour. The Administrator then signs in with the recovery file.
+
+## Session lengths as built (*provisional*, decision 7)
+
+12 hours in total and 1 hour idle, for everybody, decided by the server from its own clock and the database. A new token at every sign-in. `last_seen_at` moves at most once a minute. Expired rows are deleted while a sign-in request is handled; there is no job. The sign-out button deletes the row. A restore removes every session and code, in the same transaction as the data.
+
+## The plan for Phase 2 (as first written)
 
 ## Sign-in
 

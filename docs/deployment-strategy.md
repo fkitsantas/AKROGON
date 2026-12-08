@@ -122,7 +122,9 @@ cPanel cron calls `POST /api/internal/tick` with a secret header read from a `06
 
 Database credentials are entered once over HTTPS, written to `shared/` with mode `0600`, and never sent back to a browser.
 
-**Locked out because email is broken?** Creating `shared/recover` in File Manager makes Akrogon write a short-lived sign-in code for an Administrator to that folder. Control of the hosting account is already full control, so this adds no new power. It is audited.
+**Locked out because email is broken?** *Implemented* (provisional): make `shared/recover` in File Manager with an email address on its first line, press **I made the file** on the sign-in page, and Akrogon writes a short-lived code (15 minutes, once) to `shared/recover-code`, for that address. It gives nobody an office, needs no mail server, and is audited. Control of the hosting account is already full control, so this adds no new power. Details in [authentication-and-permissions.md](authentication-and-permissions.md#the-recovery-file-provisional).
+
+**Until the setup wizard exists** the pilot secret opens the pages as before, but only while nobody holds the Administrator office: the first person signs in at `/sign-in`, then makes themself the Administrator with the button there. After that the pilot secret opens only the host checks.
 
 ## Upgrades
 

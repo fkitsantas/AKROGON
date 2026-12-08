@@ -63,6 +63,9 @@ export async function requirePilot(): Promise<void> {
 }
 export const pilotPermitted = () => pilotSecretValid()
 
+// Whether the signed-in person themself holds an office that grants it (never the pilot secret): for the sign-in page.
+export const personMay = async (permission: Permission): Promise<boolean> => !!(await attempt(() => viaSession(permission)))
+
 // For pages: refusal is an answer, anything else is a real failure.
 export async function allowed(permission: Permission): Promise<boolean> {
   try { await requirePermission(permission); return true } catch (error) {

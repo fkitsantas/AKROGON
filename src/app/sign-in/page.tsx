@@ -1,5 +1,5 @@
 import { currentPerson } from '../../modules/auth/session'
-import { allowed, pilotMayAdminister, pilotPermitted } from '../../modules/offices/guard'
+import { personMay, pilotMayAdminister, pilotPermitted } from '../../modules/offices/guard'
 import { AdministratorForm, AskForm, CodeForm, RecoveryButton, RecoveryCodeForm, SignOutForm } from './forms'
 
 export const dynamic = 'force-dynamic'
@@ -9,7 +9,7 @@ export const metadata = { title: 'Sign in' }
 export default async function SignIn() {
   const person = await currentPerson().catch(() => null)
   if (person) {
-    const administrator = await allowed('settings.view').catch(() => false)
+    const administrator = await personMay('settings.view')
     const canBegin = !administrator && (await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))
     return <main>
       <h1>Sign in</h1>

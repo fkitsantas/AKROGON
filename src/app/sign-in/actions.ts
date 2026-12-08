@@ -26,7 +26,7 @@ export async function enterCode(_: Result, form: FormData): Promise<Result> {
   const session = await verifyCode(jar.get(CHALLENGE_COOKIE)?.value, form.get('code'))
   if (!session) return { asked: true, error: WRONG }
   jar.set(SESSION_COOKIE, session.token, { ...secure, maxAge: Math.floor(ABSOLUTE_MS / 1000) })
-  jar.delete(CHALLENGE_COOKIE)
+  jar.set(CHALLENGE_COOKIE, '', { ...secure, maxAge: 0 }) // a __Host- cookie can only be changed with the same attributes, Secure included
   return { done: true }
 }
 
@@ -47,7 +47,7 @@ export async function signOut(): Promise<Result> {
   const jar = await cookies()
   const token = jar.get(SESSION_COOKIE)?.value
   if (isToken(token)) await endSession(token)
-  jar.delete(SESSION_COOKIE)
+  jar.set(SESSION_COOKIE, '', { ...secure, maxAge: 0 })
   return { done: true }
 }
 
