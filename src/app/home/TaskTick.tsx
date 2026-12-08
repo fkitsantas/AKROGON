@@ -22,8 +22,8 @@ export function TaskTick({ office, task, title, done }: { office: string; task: 
     form.closest('li')?.classList.add('leave') // it leaves the list smoothly; the page is drawn again by the action
     toast({ text: `Marked done: ${title}`, undo: { label: 'Undo', run: () => { void (async () => { const back = await reopenAction(data(office, task)); say(back.error ?? `Reopened: ${title}`, !!back.error) })() } } })
   }
-  return <form action={act as unknown as (form: FormData) => void} onSubmit={(e) => { e.preventDefault(); void press(e.currentTarget) }}>
+  return <form className={done ? undefined : 'tickform'} action={act as unknown as (form: FormData) => void} onSubmit={(e) => { e.preventDefault(); void press(e.currentTarget) }}>
     <input type="hidden" name="office" value={office} /><input type="hidden" name="task" value={task} />
-    <button className={done ? 'plain' : 'tick'} aria-disabled={busy || undefined}>{done ? 'Reopen' : <span aria-hidden="true">&#10003;</span>}<span className="sr">{done ? '' : 'Mark done'}: {title}</span></button>
+    <button className={done ? 'plain' : 'donebtn'} aria-disabled={busy || undefined}>{done ? 'Reopen' : <span aria-hidden="true">&#10003;</span>}<span className="sr">{done ? '' : 'Mark done'}: {title}</span></button>
   </form>
 }
