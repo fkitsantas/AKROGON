@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, s
 import path from 'node:path'
 import { UPDATE_LIMIT_MS, createBackup } from './backup'
 import { config, home, shared } from './config'
-import { appliedMigrations } from './db'
-import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
+import { appliedMigrations, exclusive } from './db'
+import { STALE_MS, beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { unzip } from './unzip'
 
 // Trust comes from the signature, not from GitHub or the network: the private key is never kept there.
@@ -150,7 +150,7 @@ export async function installUpdate(version: string, { automatic = false } = {})
       attempt = enter(from, version, applied).id
       stopBeat = beat(attempt)
       await new Promise((resolve) => setTimeout(resolve, QUIET_MS))
-      if (applied.length) change(attempt, { backup: await createBackup(UPDATE_LIMIT_MS) }) // an empty database has nothing to lose
+      if (applied.length) change(attempt, { backup: await createBackup(UPDATE_LIMIT_MS) }, ['preparing']) // an empty database has nothing to lose
     }
     // With two releases and no pointer the launcher cannot choose and the site stays down, so the pointer exists before the second one does.
     if (from && !pointed) write(pointer, from)
@@ -159,30 +159,43 @@ export async function installUpdate(version: string, { automatic = false } = {})
     for (const name of ['app.js', 'app.cjs']) if (existsSync(path.join(home(), name))) write(path.join(home(), name), readFileSync(path.join(releaseFolder(), 'launcher.js'), 'utf8'))
     const state: State = { state: 'pending', from, to: version, startedAt: new Date().toISOString(), starts: 0 }
     undo = () => { if (pointed ?? from) write(pointer, (pointed ?? from)!); else rmSync(pointer, { force: true }); rmSync(stateFile(), { force: true }) }
-    if (attempt) change(attempt, { state: 'prepared' }) // before the switch: a prepared file with the pointer still at `from` is cleared by settle()
+    if (attempt) change(attempt, { state: 'prepared' }, ['preparing']) // before the switch: a prepared file with the pointer still at `from` is cleared by settle()
     write(stateFile(), JSON.stringify(state))
     write(pointer, version)
     mkdirSync(path.join(home(), 'tmp'), { recursive: true })
     writeFileSync(path.join(home(), 'tmp', 'restart.txt'), state.startedAt)
   } catch (error) {
     undo?.()
-    if (attempt) leave(attempt)
+    if (attempt) leave(attempt, ['preparing', 'prepared'])
     const { code } = error as { code?: string }
     throw code === 'ENOSPC' || code === 'EDQUOT' ? failure('DISK_FULL') : error
   } finally { stopBeat?.(); rmSync(incoming, { recursive: true, force: true }) }
 }
 
 // Puts the previous release back while the site is still `prepared`: no migration has begun, so the database is as the backup has it.
+// It holds the migration lock and reads the state again inside it, so it can never overlap "Apply": that holds the same lock while it
+// checks the backup (minutes), and a cancel then is refused with MIGRATION_IN_PROGRESS. If the database cannot be reached the lock cannot
+// be taken; then it goes on only when nobody has beaten the heartbeat for 90 seconds (a live "Apply" beats every 5), so the site is not
+// kept closed for ever by a broken database, and a frozen "Apply" that wakes up later finds its marker gone and writes nothing.
 // Callers check permission first.
-export function cancelUpdate() {
-  const m = settle()
-  if (m?.state !== 'prepared' || m.to === m.from) throw failure('UNFINISHED')
-  const pointer = path.join(home(), 'current.txt'), state = updateState()
-  if (m.from) write(pointer, m.from); else rmSync(pointer, { force: true })
-  if (state) write(stateFile(), JSON.stringify({ ...state, state: 'failed', reason: 'cancelled' }))
-  mkdirSync(path.join(home(), 'tmp'), { recursive: true })
-  writeFileSync(path.join(home(), 'tmp', 'restart.txt'), new Date().toISOString())
-  leave(m.id)
+export async function cancelUpdate() {
+  const back = () => {
+    const m = settle()
+    if (m?.state !== 'prepared' || m.to === m.from) throw failure('UNFINISHED')
+    const pointer = path.join(home(), 'current.txt'), state = updateState()
+    if (m.from) write(pointer, m.from); else rmSync(pointer, { force: true })
+    if (state) write(stateFile(), JSON.stringify({ ...state, state: 'failed', reason: 'cancelled' }))
+    mkdirSync(path.join(home(), 'tmp'), { recursive: true })
+    writeFileSync(path.join(home(), 'tmp', 'restart.txt'), new Date().toISOString())
+    if (!leave(m.id, ['prepared'])) throw failure('LOST')
+  }
+  let locked = false
+  try { await exclusive('MIGRATION_IN_PROGRESS', async () => { locked = true; back() }) } catch (error) {
+    if (locked || (error as { code?: string }).code === 'MIGRATION_IN_PROGRESS') throw error
+    const m = readMaintenance()
+    if (!m || Date.now() - Date.parse(m.heartbeat) < STALE_MS) throw failure('DATABASE_UNREACHABLE')
+    back()
+  }
 }
 
 // From the scheduled task: checks once a day and, if the lodge chose it, installs. Never a release that changes

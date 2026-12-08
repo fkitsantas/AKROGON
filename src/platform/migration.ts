@@ -38,8 +38,8 @@ export async function applyDatabaseChanges(): Promise<string[]> {
     const stop = beat(m.id)
     try {
       await sleep(QUIET_MS) // requests that began before maintenance get time to finish before the snapshot
-      m = change(m.id, { state: 'prepared', backup: applied.length ? await createBackup(UPDATE_LIMIT_MS) : null })
-    } catch (error) { leave(m.id); throw error } finally { stop() }
+      m = change(m.id, { state: 'prepared', backup: applied.length ? await createBackup(UPDATE_LIMIT_MS) : null }, ['preparing'])
+    } catch (error) { leave(m.id, ['preparing', 'prepared']); throw error } finally { stop() }
   }
 
   const { id } = m
@@ -61,26 +61,31 @@ export async function applyDatabaseChanges(): Promise<string[]> {
         } else if (now.applied.length) throw fail('NO_BACKUP')
         if (pending()) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back to the previous version
         await sleep(1000) // a copy of the launcher that read the file just before may still write `pending`
-        change(id, { state: 'migrating', migration: names[0] ?? null, completed: [] })
-        started = true // from here on, whatever fails is `failed`
+        change(id, { state: 'migrating', migration: names[0] ?? null, completed: [] }, ['prepared'])
+        started = true // from here on, whatever fails is `failed`, except the one check below, which runs before any SQL
         pinUpdate(version)
-        if (pending()) throw fail('UPDATE_NOT_ACCEPTED')
+        if (pending()) { // nothing ran, so nothing needs a restore: back to `prepared`
+          change(id, { state: 'prepared', migration: null }, ['migrating'])
+          started = false
+          throw fail('UPDATE_NOT_ACCEPTED')
+        }
       },
       step: async (name, apply) => {
-        change(id, { migration: name })
+        // Refused if settle() marked this attempt `failed` meanwhile (a frozen process): then no further migration starts.
+        change(id, { migration: name }, ['migrating'])
         await apply()
-        change(id, { completed: [...(readMaintenance()?.completed ?? []), name] })
+        change(id, { completed: [...(readMaintenance()?.completed ?? []), name] }, ['migrating'])
       },
     })
   } catch (error) {
     // Before the first migration the marker only goes back to `prepared`, and nothing needs repair. Later it is `failed`, for good.
     try {
-      if (started) change(id, { state: 'failed', failure: code(error) })
-      else if (own) leave(id)
+      if (started) change(id, { state: 'failed', failure: code(error) }, ['migrating'])
+      else if (own) leave(id, ['prepared'])
     } catch { /* the file is gone or unwritable: a stale `migrating` is `failed` too */ }
     if (started) console.error('Migration failed:', code(error))
     throw error
   } finally { stop() }
-  leave(id)
+  if (!leave(id, ['migrating'])) throw fail('LOST') // marked `failed` meanwhile: the site stays closed
   return names
 }
