@@ -16,6 +16,8 @@
 4. Phase 3: the public website, its CMS and themes.
 5. The rest of Phase 6, then Phases 7 to 9.
 
+Work plans for the four steps of Phase 4 above, in small pull requests: [lodge and chapter](research/plan-lodge-and-chapter.md), [calendar and Master Elect](research/plan-calendar-and-master-elect.md), [members, degrees and files](research/plan-members-and-files.md).
+
 What each office gets is planned in [office-sections-plan.md](research/office-sections-plan.md), and the shared mailbox in [mailbox-approval-design.md](research/mailbox-approval-design.md) ([#86](https://github.com/fkitsantas/AKROGON/issues/86)).
 
 **Guides for lodges:** [install on cPanel](guides/install-cpanel.md), [update and backup](guides/update-and-backup.md), [sign-in help](guides/sign-in-help.md) ([#65](https://github.com/fkitsantas/AKROGON/issues/65)); the Docker route has [its own guide](docker.md).
