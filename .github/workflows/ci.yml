@@ -126,7 +126,7 @@ jobs:
           name: dist
       - run: tar -xzf dist.tar.gz
       - run: node --test --test-timeout=600000 tests/quoting.mjs # alone, because it changes a setting of the whole server
-      - run: node --test --test-timeout=600000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs tests/sign-in.test.mjs tests/sign-in-recovery.test.mjs tests/sessions.test.mjs tests/updates.test.mjs
+      - run: node --test --test-timeout=600000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs tests/sign-in.test.mjs tests/sessions.test.mjs tests/updates.test.mjs
 
   # The update tests start many copies of the app, so each server gets a runner of its own, and the tests run one after another.
   maintenance:
@@ -163,11 +163,13 @@ jobs:
         with:
           name: dist
       - run: tar -xzf dist.tar.gz
-      - run: node --test --test-timeout=600000 tests/maintenance-database.test.mjs
-      - run: node --test --test-timeout=600000 tests/recovery-database.test.mjs
-      - run: node --test --test-timeout=600000 tests/setup-database.test.mjs
-      - run: node --test --test-timeout=600000 tests/offices.test.mjs
-      - run: node --test --test-timeout=600000 tests/history-database.test.mjs
+      # Run directly, under timeout: node --test holds a file's output back until it ends, so a hang would show nothing. Run this way, every subtest is printed as it finishes.
+      - run: timeout 600 node tests/maintenance-database.test.mjs
+      - run: timeout 600 node tests/recovery-database.test.mjs
+      - run: timeout 600 node tests/setup-database.test.mjs
+      - run: timeout 600 node tests/sign-in-recovery.test.mjs # slow: it has a runner of its own per server
+      - run: timeout 600 node tests/offices.test.mjs
+      - run: timeout 600 node tests/history-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:
