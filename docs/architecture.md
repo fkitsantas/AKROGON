@@ -32,7 +32,7 @@ Versions were current on 7 December 2026. Exact versions are pinned in Phase 1.
 | Sign-in | Small own implementation on `node:crypto` | Narrow scope and own schema. Better Auth is the alternative; see [authentication-and-permissions.md](authentication-and-permissions.md) |
 | Mail | ImapFlow, Nodemailer, postal-mime, sanitize-html | Maintained, permissive licences, no native code |
 | PDF | PDFKit with a bundled Unicode font | The only option found with documented tagged (accessible) PDF support. No Chromium |
-| UI | Tailwind 4, shadcn components on Base UI | Accessible primitives whose source lives in the repository |
+| UI | One plain stylesheet (`src/app/_ui/ui.css`), native elements, shared server components (`src/app/_ui/parts.tsx`) | Every page works without JavaScript and without a build step for looks; the glass recreates Glisse's base layer (MIT, `third-party/`). Base UI primitives only for a widget that needs JavaScript (page builder, table planner), and Tailwind is decided then |
 | Page builder | Puck behind Akrogon's own block schema, **provisional** | Its keyboard accessibility is unverified. Fallback: an ordered block list with ordinary forms |
 | Public themes | LiquidJS templates | Editable without a build. PHP and React themes cannot run in a prebuilt Node release |
 | Rich text | Tiptap, minimal extensions | Text inside blocks only |

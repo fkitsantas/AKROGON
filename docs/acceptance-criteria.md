@@ -48,6 +48,8 @@
 - 20 parallel wrong guesses use at most 5 attempts, two correct codes in parallel give one session, and the limits hold under parallel requests. *Tested* (same tests).
 - The pilot secret opens backups, updates, settings and database changes only while nobody holds the Administrator office, and never when the database cannot answer. *Tested* (same tests).
 - Restoring a backup removes every session. *Tested* (same tests).
+- Every page of the members' area, setup, sign-in, maintenance and the host checks has the approved look ([#75](https://github.com/fkitsantas/AKROGON/issues/75)): one stylesheet, no inline style, solid surfaces for reduced transparency, more contrast and browsers without blur. *Implemented*; the contrast of every pair is calculated by a test (*Tested*, no browser). Seen in a browser on a local copy only, not with a screen reader, not on a real host.
+- The members' menu is the sum of the permissions of all the person's offices, each link once, in a fixed order; a stranger sees no menu and no name. *Tested* in the menu function; the pages are *Implemented* and their tests are written for the database job and not yet run ([#75](https://github.com/fkitsantas/AKROGON/issues/75)). Deputies and several seats come with the offices branch and must be tested again after it.
 
 ## Phase 2 and the first milestone
 
