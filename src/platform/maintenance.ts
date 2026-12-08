@@ -4,6 +4,7 @@ import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, ren
 import path from 'node:path'
 import { home, shared } from './config'
 import type { HistoryActor } from './db/history'
+import { stylesheetLinks } from './stylesheet'
 
 // Maintenance mode (docs/deployment-strategy.md, "Upgrades"). The state is one small file in shared/, never the database: it
 // must work when the database is damaged, and the proxy must not need a connection to refuse visitors.
@@ -144,11 +145,10 @@ export function settle(): Maintenance | null {
 
 // The visitors' page. Plain HTML, no scripts and no assets, and nothing about the state: strangers learn only that the site is closed for a while.
 export const visitorPage = () => new Response(`<!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Back soon</title>
-<style>body{font:1rem/1.5 system-ui;max-width:40rem;margin:3rem auto;padding:0 1rem;color:#111;background:#fff}a{color:#00468c}</style></head>
-<body><main><h1>Back soon</h1>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Back soon</title>${stylesheetLinks()}</head>
+<body><div class="floor" aria-hidden="true"></div><div class="solo"><p class="mark">Akrogon</p><main class="panel glass"><h1>Back soon</h1>
 <p>This site is being updated and is closed for a short time. Please try again in a few minutes. Nothing you entered has been lost.</p>
-<p>If you look after this site, <a href="/maintenance">open the maintenance page</a>.</p></main></body></html>
+<p>If you look after this site, <a href="/maintenance">open the maintenance page</a>.</p></main></div></body></html>
 `, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '120', 'cache-control': 'no-store' } })
 
 // The addresses that still work while the site is closed. Each does its own checking. Health asks nothing of the database, so the
