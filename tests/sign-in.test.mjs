@@ -198,7 +198,9 @@ for (const server of databases) {
       assert.equal(await count('office_assignments'), 0, 'a sign-in of 16 minutes ago is refused')
       await d.q(`update sessions set created_at = ${d.ago(60)} where user_id = (select id from users where email = ?)`, [first])
       await Promise.all([a.submit('/sign-in', 'Administrator</button>', { email: first }), b.submit('/sign-in', 'Administrator</button>', { email: second })])
-      assert.equal(await count('offices'), 1); assert.equal(await count('offices', 'id = ?', [ADMIN_OFFICE]), 1)
+      assert.equal(await count('offices'), 23, 'the Administrator office and the 22 of the starting set, added once by the one who won'); assert.equal(await count('offices', 'id = ?', [ADMIN_OFFICE]), 1)
+      assert.equal(await count('audit_entries', "action = 'office.defaults.added'"), 1)
+      assert.equal(await count('office_permissions', "permission = 'tasks.manage'"), 22)
       assert.equal(await count('office_assignments', 'active_marker = 1'), 1)
       assert.equal(await count('audit_entries', "action = 'office.administrator.first'"), 1)
       const winner = (await d.q('select u.email as email from office_assignments a join users u on u.id = a.user_id'))[0].email

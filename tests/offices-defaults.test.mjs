@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { test } from 'node:test'
+import { STARTING_SET } from './support/starting-set.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const run = (code) => {
@@ -27,11 +28,7 @@ const sets = run(`
   const again = placeStartingSet([admin, ...fresh.add.map((a, i) => ({ id: 'n' + i, name: a.preset.name.toUpperCase(), sortOrder: a.sortOrder, archived: false }))], [], true)
   console.log(JSON.stringify({ DEFAULT_OFFICES, fresh, tidyOld, moved, archived, renamed, own, again, names: { fresh: names(fresh), tidyOld: names(tidyOld), moved: names(moved), archived: names(archived), renamed: names(renamed) } }))
 `)
-const NAMES = [
-  'Worshipful Master', 'Senior Warden', 'Junior Warden', 'Immediate Past Master', 'Chaplain', 'Treasurer', 'Secretary', 'Director of Ceremonies', 'Almoner', 'Charity Steward',
-  'Membership Officer', 'Mentor', 'Senior Deacon', 'Junior Deacon', 'Assistant Director of Ceremonies', 'Organist', 'Assistant Secretary', 'Inner Guard', 'Steward', 'Tyler',
-  'Royal Arch Representative', 'Lodge Preceptor',
-]
+const NAMES = STARTING_SET
 
 test('the starting set is the 22 offices, in the order of Rule 104 and then the two outside it, each with a stable key and a description of its own', () => {
   assert.deepEqual(sets.DEFAULT_OFFICES.map((o) => o.name), NAMES)
