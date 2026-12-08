@@ -179,9 +179,9 @@ button.link{background:none;box-shadow:none;color:var(--link);text-decoration:un
 button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 .back{justify-self:start}.back::before{content:"";width:.5rem;height:.5rem;margin-right:.5rem;border:solid currentColor;border-width:2px 0 0 2px;transform:rotate(-45deg)}
 .field{container-type:inline-size}
-.codebox{width:100%;text-align:center;font-size:2rem;font-size:min(2.5rem,13cqi);line-height:1.2;min-height:4.25rem;letter-spacing:.2em;text-indent:.2em;font-variant-numeric:tabular-nums;font-weight:600}
-.codebox::placeholder{color:var(--muted);opacity:1}
-.signin .state{min-height:3.5rem;margin:.75rem 0 0;font-weight:400}.signin .state.quiet{color:var(--muted)}.signin .state.bad{padding:.5rem .75rem}
+.field input.codebox{width:100%;text-align:center;font-size:2rem;font-size:min(2rem,11cqi);line-height:1.2;min-height:4.25rem;letter-spacing:.2em;text-indent:.2em;font-variant-numeric:tabular-nums;font-weight:600}
+.field input.codebox::placeholder{color:var(--muted);opacity:1}
+.signin .state{min-height:1.75rem;margin:.5rem 0 0;font-weight:400}.signin .state.quiet{color:var(--muted)}.signin .state.bad{padding:.5rem .75rem}
 .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem}
 .row>details{flex:1 1 auto}.row>details[open]{flex-basis:100%}
 .how.quiet{padding:0}.how.quiet>summary{font-weight:600;color:var(--link);text-decoration:underline;text-underline-offset:.2em;min-height:2.75rem}
@@ -195,11 +195,12 @@ button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 .codebox.shake{animation:shake .3s ease-in-out}
 .tick{animation:step-fwd .2s ease-out}
 }
-@media (max-height:34rem){.solo.slim{padding-top:.5rem}.solo.slim>.mark{display:none}.solo.slim .panel{padding:1rem 1.25rem}.signin{gap:.6rem}.signin h1{font-size:1.6rem}.codebox{min-height:3.25rem;font-size:1.6rem}.signin .state{min-height:0;margin-top:.5rem}}
+@media (max-height:34rem){.solo.slim{padding-top:.5rem}.solo.slim>.mark{display:none}.solo.slim .panel{padding:1rem 1.25rem}.signin{gap:.6rem}.signin h1{font-size:1.6rem}.field input.codebox{min-height:3.25rem;font-size:1.6rem}.signin .state{min-height:0;margin-top:.35rem}}
 .tickmark{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;margin-right:.6rem;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:1rem;font-weight:700;vertical-align:middle}
 @media (prefers-reduced-motion:no-preference){@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}.tickmark{animation:pop .25s ease-out}}
 
 [hidden]{display:none!important}
+.panel>#said,.panel>#alerted,.main>#said,.main>#alerted{margin:0}.panel>#alerted+*{margin-top:0}
 .stepnow{display:none}
 @media (max-width:48rem){.stepnow{display:block;margin:.75rem 0 0;font-weight:650}}
 /* Shared parts (docs/ui-parts.md). Motion lives only under no-preference; the default is still. */

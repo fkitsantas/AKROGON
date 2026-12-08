@@ -91,10 +91,11 @@ test('every pair of colours passes in the worst place, light and dark', () => {
 
 test('the sign-in card uses those colours and nothing weaker', () => {
   const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.[\]=:]/g, '\\$&')}\\{([^}]*)\\}`))?.[1] ?? ''
-  assert.doesNotMatch(rule('.codebox::placeholder'), /opacity:\s*0?\.[0-9]/, 'the placeholder is not faded: its contrast is the muted token')
+  assert.doesNotMatch(rule('.field input.codebox::placeholder'), /opacity:\s*0?\.[0-9]/, 'the placeholder is not faded: its contrast is the muted token')
   assert.match(rule('button.link[aria-disabled=true]'), /color:var\(--muted\)/, 'a link that must wait is muted, nothing paler')
   assert.match(rule('.tickmark'), /background:var\(--accent\);color:var\(--on-accent\)/, 'the tick is on the accent')
   assert.match(rule('button.link'), /color:var\(--link\)/)
+  assert.match(rule('.field input.codebox'), /font-size:min\(2rem,11cqi\)/, 'the digits are large: the rule names the element, or the general input rule (font:inherit) wins')
   assert.match(rule('.signin .state.quiet'), /color:var\(--muted\)/)
   for (const selector of ['.error', '.say.ok']) assert.match(rule(selector), /background:var\(--sheet\)/, `${selector} stands on a sheet, not on the glass`)
 })
