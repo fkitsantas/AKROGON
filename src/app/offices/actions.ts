@@ -24,11 +24,15 @@ const said = (result: string, saved: string): Result => ({ ok: result === 'uncha
 export async function createOfficeAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => ({ ok: 'The office was created.', id: (await createOffice(Object.fromEntries(form))).id }))
 }
-export async function editOfficeAction(_: Result, form: FormData): Promise<Result> {
-  return run(async () => said(await editOffice(field(form, 'id'), Object.fromEntries(form)), 'The office was saved.'))
-}
-export async function setSeatsAction(_: Result, form: FormData): Promise<Result> {
-  return run(async () => said(await setSeats(field(form, 'id'), field(form, 'seats')), 'The number of seats was saved.'))
+// The two things on the Edit dialog, one button. What the form carries is what is done: the details when it has a name, the seats when it has seats. The details
+// go first; if the seats are then refused, the details stay saved, and the answer names the seats.
+export async function saveOfficeAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => {
+    const saved: string[] = []
+    if (form.has('name') && await editOffice(field(form, 'id'), Object.fromEntries(form)) === 'saved') saved.push('The office was saved.')
+    if (form.has('seats') && await setSeats(field(form, 'id'), field(form, 'seats')) === 'saved') saved.push('The number of seats was saved.')
+    return { ok: saved.length ? saved.join(' ') : 'Nothing was different, so nothing was changed.' }
+  })
 }
 export async function moveOfficeAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => said(await moveOffice(field(form, 'id'), field(form, 'direction')), 'The office was moved.'))

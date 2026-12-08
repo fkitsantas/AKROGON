@@ -21,10 +21,7 @@ test('no page has an inline style attribute or a style element (a strict content
   const pages = [...files(path.join(root, 'src/app'), /\.(tsx|ts)$/), path.join(root, 'src/proxy.ts'), path.join(root, 'src/platform/maintenance.ts')]
   assert.ok(pages.length > 30)
   const found = pages.flatMap((file) => readFileSync(file, 'utf8').split('\n').flatMap((line, i) => /\sstyle=|<style[\s>]|\bstyle:\s*\{/.test(line) ? [`${path.relative(root, file)}:${i + 1}`] : []))
-  // The offices pages are the next to be built with the shared parts (docs/ui-parts.md); until then their inline styles are listed here, and the list only shrinks.
-  const later = (entry) => /^src\/app\/offices\//.test(entry)
-  assert.deepEqual(found.filter((entry) => !later(entry)), [])
-  assert.ok(found.filter(later).length <= 12, 'no new inline style in the offices pages')
+  assert.deepEqual(found, [])
 })
 
 test('the stylesheet has no remote address, no font file, no script hook and no import, and one file holds all of it (issue 75)', () => {

@@ -37,8 +37,8 @@ for (const server of databases) {
     const makeOffice = async (name, { seats = 1, holder = ['tasks.manage'], deputy = [] } = {}) => {
       assert.match(await send(people.get(A), '/offices', 'Add the office', { name, seats: String(seats) }), /The office was created/)
       const id = await officeId(name)
-      if (holder.length) assert.match(await send(people.get(A), `/offices/${id}`, 'Save the holder permissions', { capacity: 'holder', permission: holder }), /saved/)
-      if (deputy.length) assert.match(await send(people.get(A), `/offices/${id}`, 'Save the deputy permissions', { capacity: 'deputy', permission: deputy }), /saved/)
+      if (holder.length) assert.match(await send(people.get(A), `/offices/${id}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: holder }), /saved/)
+      if (deputy.length) assert.match(await send(people.get(A), `/offices/${id}?tab=permissions`, 'Save the deputy permissions', { capacity: 'deputy', permission: deputy }), /saved/)
       return id
     }
     // The database says how many requests are waiting for a lock; a lock on the office row is held while the requests start and queue behind it.
@@ -88,12 +88,12 @@ for (const server of databases) {
       assert.equal(row.status, 'open')
       let text = await page(q.b, `/offices/${one}`)
       assert.ok(shows(text, 'Secret title xyz'), 'listed')
-      assert.match(text, /due 12 Mar 2027/, 'the due day is a calendar day whatever the time zone')
+      assert.match(text, /Due 12 Mar 2027/, 'the due day is a calendar day whatever the time zone')
       assert.match(await send(q.b, `/offices/${one}`, 'Mark done: Secret title xyz', { office: one, task: row.id }), DONE)
       row = await task('Secret title xyz')
       assert.equal(row.status, 'done'); assert.equal(row.completed_by, await userId(q.email)); assert.ok(row.completed_at)
       text = await page(q.b, `/offices/${one}`)
-      assert.match(text, /\(done on /)
+      assert.match(text, /Done on /)
       assert.match(await send(q.b, `/offices/${one}`, 'Reopen: Secret title xyz', { office: one, task: row.id }), REOPENED)
       row = await task('Secret title xyz')
       assert.equal(row.status, 'open'); assert.equal(row.completed_by, null); assert.equal(row.completed_at, null)
@@ -200,20 +200,20 @@ for (const server of databases) {
       assert.match(await add(holder.b, deputyOffice, 'Holder task'), ADDED)
       const text = await page(deputy.b, `/offices/${deputyOffice}`)
       assert.match(text, /<h1>Task Deputy<\/h1>/, 'a deputy opens the office\'s page')
-      assert.ok(!shows(text, 'Holder task') && !text.includes('>Add the task</button>') && !text.includes('id="tasks"'), 'no tasks without the right')
+      assert.ok(!shows(text, 'Holder task') && !text.includes('>Add the task</button>') && !text.includes('id="of-tasks"'), 'no tasks without the right')
       assert.ok(!text.includes('History of this office') && !text.includes(holder.email), 'no history and no addresses for a deputy')
       const mine = await task('Holder task')
       assert.match(await add(deputy.b, deputyOffice, 'by deputy', {}, { from: holder.b }), REFUSED)
       assert.match(await send(deputy.b, `/offices/${deputyOffice}`, 'Mark done: Holder task', { office: deputyOffice, task: mine.id }, { from: holder.b }), REFUSED)
       assert.equal(await count("office_tasks where title = 'by deputy'"), 0)
       // The holder sees the history and the address; the deputy's set is then given the right and no more.
-      const holderText = await page(holder.b, `/offices/${deputyOffice}`)
+      const holderText = await page(holder.b, `/offices/${deputyOffice}?tab=history`)
       assert.match(holderText, /History of this office/); assert.ok(holderText.includes(holder.email))
-      assert.match(await send(a, `/offices/${deputyOffice}`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['tasks.manage'] }), /saved/)
+      assert.match(await send(a, `/offices/${deputyOffice}?tab=permissions`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['tasks.manage'] }), /saved/)
       assert.match(await add(deputy.b, deputyOffice, 'by deputy'), ADDED, 'at once')
       const after = await page(deputy.b, `/offices/${deputyOffice}`)
       assert.ok(shows(after, 'Holder task') && !after.includes('History of this office'), 'tasks, still no history')
-      assert.match(await send(a, `/offices/${deputyOffice}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
+      assert.match(await send(a, `/offices/${deputyOffice}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
       assert.match(await add(holder.b, deputyOffice, 'holder without the right', {}, { from: deputy.b }), REFUSED, 'taking the right away acts at once')
       assert.ok(!(await page(holder.b, `/offices/${deputyOffice}`)).includes('>Add the task</button>'))
       assert.equal(await count("office_tasks where title = 'holder without the right'"), 0)
@@ -346,9 +346,9 @@ for (const server of databases) {
       }
       const expected = (await d.q('select action from audit_entries where subject_office_id = ? order by created_at desc, id desc', [history])).map((r) => r.action)
       assert.ok(expected.length >= 45 + 3, 'and the real entries: created, its permissions, the holder')
-      const actions = (text) => [...text.matchAll(/\b([a-z]+\.[a-z0-9.]+) on [a-z_]+/g)].map((m) => m[1])
+      const actions = (text) => [...text.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1])
       const seen = []
-      let url = `/offices/${history}`, pages = 0
+      let url = `/offices/${history}?tab=history`, pages = 0
       while (url) {
         const text = await page(h.b, url)
         const found = actions(text)
@@ -356,24 +356,24 @@ for (const server of databases) {
         seen.push(...found)
         assert.ok(!text.includes('foreign.'), 'nothing of another office')
         if (pages++ > 0) assert.match(text, /Back to the newest/)
-        url = text.match(/href="(\/offices\/[^"?]+\?history=[^"#]+)#history"/)?.[1]
+        url = text.match(/href="(\/offices\/[^"?]+\?history=[^"#]+)"/)?.[1]
         assert.ok(pages <= 4, 'it ends')
       }
       assert.equal(pages, Math.ceil(expected.length / 20), 'a page for every 20')
       assert.deepEqual(seen, expected, 'every entry once, newest first, ties kept in order')
       // The cursor of this office, used on another: the other office's own newest entries, never this one's.
-      const cursor = (await page(h.b, `/offices/${history}`)).match(/\?history=([^"#]+)#history/)[1]
+      const cursor = (await page(h.b, `/offices/${history}?tab=history`)).match(/\?history=([^"#]+)"/)[1]
       const forged = await page(p.b, `/offices/${two}?history=${cursor}`)
       assert.match(forged, /History of this office/); assert.ok(!forged.includes('seed.'), 'nothing of the first office')
       // Without the check of the office the cursor would be a position in Two's own list, and the newest entries would be missing: the page must be its first page.
-      assert.deepEqual(actions(forged), actions(await page(p.b, `/offices/${two}`)), 'a cursor of another office is no cursor')
+      assert.deepEqual(actions(forged), actions(await page(p.b, `/offices/${two}?tab=history`)), 'a cursor of another office is no cursor')
       assert.ok(actions(forged).includes('foreign.4'), 'its own newest entries')
       assert.ok(actions(forged).includes('task.added'), 'and the newest of all')
       assert.ok(!(await page(h.b, `/offices/${history}?history=not-a-cursor`)).includes('Sign in first'), 'a garbage cursor is the first page')
       assert.ok(actions(await page(h.b, `/offices/${history}?history=not-a-cursor`)).length > 0)
       // Somebody who may read history in general (audit.view) reads it without the tasks or the addresses; a person with neither reads nothing.
-      const read = await page(auditor.b, `/offices/${history}`)
-      assert.ok(actions(read).length > 0 && !read.includes('id="tasks"'), 'the history, and no tasks')
+      const read = await page(auditor.b, `/offices/${history}?tab=history`)
+      assert.ok(actions(read).length > 0 && !read.includes('id="of-tasks"'), 'the history, and no tasks')
       assert.match(await page(auditor.b, `/offices/${history}?history=${cursor}`), /History of this office/)
       const stranger = await person()
       assert.match(await page(stranger.b, `/offices/${history}?history=${cursor}`), /Sign in first/)
@@ -391,9 +391,9 @@ for (const server of databases) {
       await d.q(`insert into office_transfers (id, office_id, incoming_email, status, open_marker, created_by, created_at, updated_at) values (?, ?, ?, 'draft', 1, ?, ${d.ago(5)}, ${d.ago(5)})`, [open, plainOffice, unique('next'), await userId(A)])
       const text = await page(holder.b, `/offices/${plainOffice}`)
       assert.match(text, /Past handovers/); assert.ok(text.includes(`${gone.email} to ${holder.email}`), 'who left and who joined')
-      assert.match(text, /Draft: nothing has been sent/); assert.ok(text.includes(`href="/transfers/${open}"`), 'a link to the open handover')
+      assert.match(text, /Draft: nothing has been sent/); assert.ok(!text.includes(open), 'the handover is named by no id here: its link is added when the handover screens are joined')
       assert.match(text, /Tasks and history belong to the office/)
-      assert.ok(!text.includes('id="tasks"'), 'this holder\'s set has no tasks')
+      assert.ok(!text.includes('id="of-tasks"'), 'this holder\'s set has no tasks')
       const seen = await page(deputy.b, `/offices/${plainOffice}`)
       assert.match(seen, /Past handovers/); assert.ok(!seen.includes(gone.email) && !seen.includes(holder.email), 'no address for a deputy')
       assert.match(seen, /Draft: nothing has been sent/)

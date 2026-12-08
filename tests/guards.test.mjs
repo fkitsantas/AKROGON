@@ -126,7 +126,7 @@ test('the handover guards are known to the scan: an action behind requireHolder 
 test('every action of the offices page is scanned, none is an exception, and each reaches the guard through the office services', () => {
   const file = path.join(root, 'src/app/offices/actions.ts')
   const names = [...readFileSync(file, 'utf8').matchAll(/^export async function (\w+)/gm)].map((m) => m[1]).sort()
-  assert.deepEqual(names, ['addDefaultOfficesAction', 'archiveOfficeAction', 'assignPersonAction', 'createOfficeAction', 'editOfficeAction', 'endAssignmentAction', 'moveOfficeAction', 'setPermissionsAction', 'setSeatsAction'])
+  assert.deepEqual(names, ['addDefaultOfficesAction', 'archiveOfficeAction', 'assignPersonAction', 'createOfficeAction', 'endAssignmentAction', 'moveOfficeAction', 'saveOfficeAction', 'setPermissionsAction'])
   assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/offices')), 'no exception')
   assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('src/app/offices')), [])
   // Every service function the actions call checks its own permission, and refuses the pilot secret's actor.

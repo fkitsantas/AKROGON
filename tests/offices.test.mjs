@@ -29,7 +29,7 @@ for (const server of databases) {
     const people = new Map() // email -> browser
     // A person who is signed in (through the recovery file, which needs no mail server).
     const person = async (email = unique()) => { const b = browser(app); await recover(app, b, email); people.set(email, b); return { email, b } }
-    const send = async (b, url, label, fields = {}) => plain((await b.submit(url, `>${label}</button>`, fields, { refusal: true })).text)
+    const send = async (b, url, label, fields = {}, options = {}) => plain((await b.submit(url, `>${label}</button>`, fields, { refusal: true, ...options })).text)
     const assign = (b, office, email, capacity = 'holder', seat = 1) => send(b, `/offices/${office}`, 'Assign', { email, capacity, seat })
     const endOf = async (email, office) => (await d.q('select a.id from office_assignments a join users u on u.id = a.user_id where u.email = ? and a.office_id = ? and a.active_marker = 1', [email, office]))[0]?.id
     const activeHolders = (office) => count("office_assignments where office_id = ? and capacity = 'holder' and active_marker = 1", [office])
@@ -77,11 +77,12 @@ for (const server of databases) {
     test('the starting set is added by the button, once: all 22 in order, with only permissions that something enforces', async () => {
       assert.equal(await count('offices'), 1, 'no migration made any office but the one the Administrator needed')
       assert.equal(await count('office_permissions'), 0)
-      assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /Added 22 offices: Worshipful Master, Senior Warden, Junior Warden, Immediate Past Master, Chaplain, Treasurer, Secretary, [^]*, Tyler, Royal Arch Representative, Lodge Preceptor\./)
+      const stale = await people.get(A).get('/offices') // once everything is there the button is not drawn; a form already on screen can still be pressed
+      assert.match(await send(people.get(A), '/offices', 'Add the usual offices'), /Added 22 offices: Worshipful Master, Senior Warden, Junior Warden, Immediate Past Master, Chaplain, Treasurer, Secretary, [^]*, Tyler, Royal Arch Representative, Lodge Preceptor\./)
       assert.equal(await count('offices'), 23)
       assert.deepEqual((await d.q('select name from offices order by sort_order, name')).map((r) => r.name), ['Administrator', ...STARTING_SET])
       assert.deepEqual((await d.q("select name, seats from offices where seats <> 1 and id <> ?", [ADMIN_OFFICE])).map((r) => [r.name, Number(r.seats)]), [['Steward', 4]])
-      assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /already exists, so nothing was added/)
+      assert.match(await send(people.get(A), '/offices', 'Add the usual offices', {}, { from: { get: async () => stale } }), /already exists, so nothing was added/)
       assert.equal(await count('offices'), 23)
       const granted = (await d.q('select distinct permission from office_permissions')).map((r) => r.permission).sort()
       assert.deepEqual(granted, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']) // transfers.manage only for the Master
@@ -103,14 +104,14 @@ for (const server of databases) {
       assert.match(await send(a, '/offices', 'Add the office', { name: 'Stewards', seats: '0' }), /check what you entered/)
       assert.match(await send(a, '/offices', 'Add the office', { name: 'Stewards', seats: '2' }), /The office was created\./)
       const librarian = await officeId('Librarian')
-      assert.match(await send(a, `/offices/${librarian}`, 'Save', { name: 'Librarian', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /The office was saved\./)
-      assert.match(await send(a, `/offices/${librarian}`, 'Save', { name: 'Librarian', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /Nothing was different/)
+      assert.match(await send(a, `/offices/${librarian}`, 'Save the office', { name: 'Librarian', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /The office was saved\./)
+      assert.match(await send(a, `/offices/${librarian}`, 'Save the office', { name: 'Librarian', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /Nothing was different/)
       const before = (await d.q('select name from offices where archived_at is null order by sort_order, name')).map((r) => r.name)
-      assert.match(await send(a, '/offices', `Move ${before.at(-1)} up`), /The office was moved\./)
+      assert.match(await send(a, '/offices?order=1', `Move ${before.at(-1)} up`), /The office was moved\./)
       const after_ = (await d.q('select name from offices where archived_at is null order by sort_order, name')).map((r) => r.name)
       assert.deepEqual(after_, [...before.slice(0, -2), before.at(-1), before.at(-2)])
       assert.ok(await count('audit_entries where action = ? and subject_office_id = ?', ['office.edited', librarian]) === 1)
-      assert.match(await send(a, `/offices/${librarian}`, 'Save the seats', { seats: '3' }), /seats was saved/)
+      assert.match(await send(a, `/offices/${librarian}`, 'Save the office', { seats: '3' }), /seats was saved/)
       assert.equal((await d.q('select seats from offices where id = ?', [librarian]))[0].seats, 3)
     })
 
@@ -125,7 +126,7 @@ for (const server of databases) {
       assert.match(await assign(a, secretary, s2, 'deputy'), ASSIGNED)
       assert.match(await assign(a, stewards, unique(), 'holder', 1), ASSIGNED)
       assert.match(await assign(a, stewards, unique(), 'holder', 2), ASSIGNED)
-      assert.match(await send(a, `/offices/${stewards}`, 'Save the seats', { seats: '1' }), /seat above that number/, 'reducing seats below the holders is refused')
+      assert.match(await send(a, `/offices/${stewards}`, 'Save the office', { seats: '1' }), /seat above that number/, 'reducing seats below the holders is refused')
       assert.equal((await d.q('select seats from offices where id = ?', [stewards]))[0].seats, 2)
       const row = (await d.q('select capacity, seat, active_marker from office_assignments a join users u on u.id = a.user_id where u.email = ?', [s1]))[0]
       assert.deepEqual([row.capacity, Number(row.seat), Number(row.active_marker)], ['holder', 1, 1])
@@ -140,9 +141,9 @@ for (const server of databases) {
       assert.match(await assign(a, secretary, holder.email), ASSIGNED)
       assert.doesNotMatch((await holder.b.get('/settings')).text, /Sign in first/, 'the Secretary may see the settings')
       assert.match((await holder.b.get('/backups')).text, /Sign in first/, 'and nothing else')
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { capacity: 'holder', permission: [] }), /The permissions were saved/)
+      assert.match(await send(a, `/offices/${secretary}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: [] }), /The permissions were saved/)
       assert.match((await holder.b.get('/settings')).text, /Sign in first/, 'taking the permission away acts at once')
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', 'audit.view'] }), /The permissions were saved/)
+      assert.match(await send(a, `/offices/${secretary}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', 'audit.view'] }), /The permissions were saved/)
       assert.doesNotMatch((await holder.b.get('/audit')).text, /Sign in first/)
       const id = await endOf(holder.email, secretary)
       assert.match(await send(a, `/offices/${secretary}`, `End the assignment of ${holder.email}`), ENDED)
@@ -154,29 +155,29 @@ for (const server of databases) {
     test('nobody grants or removes a permission, or a seat, that they do not hold themselves', async () => {
       const a = people.get(A), clerkOffice = (await send(a, '/offices', 'Add the office', { name: 'Clerk', seats: '1' }), await officeId('Clerk'))
       const treasurer = await officeId('Treasurer'), secretary = await officeId('Secretary')
-      assert.match(await send(a, `/offices/${clerkOffice}`, 'Save the holder permissions', { capacity: 'holder', permission: ['offices.view', 'offices.manage', 'settings.view', 'tasks.manage'] }), /saved/) // tasks.manage: every office of the starting set has it
+      assert.match(await send(a, `/offices/${clerkOffice}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['offices.view', 'offices.manage', 'settings.view', 'tasks.manage'] }), /saved/) // tasks.manage: every office of the starting set has it
       const clerk = await person()
       assert.match(await assign(a, clerkOffice, clerk.email), ASSIGNED)
-      const page = plain((await clerk.b.get(`/offices/${treasurer}`)).text)
-      assert.match(page, /you do not hold this yourself/)
-      assert.match(await send(clerk.b, `/offices/${treasurer}`, 'Save the holder permissions', { capacity: 'holder', permission: ['backups.restore'] }), /only give, or take away, permissions that you hold/)
-      assert.match(await send(clerk.b, `/offices/${treasurer}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /The permissions were saved/, 'a permission they hold')
-      assert.match(await send(clerk.b, `/offices/${treasurer}`, 'Save the holder permissions', { capacity: 'holder', permission: [] }), /The permissions were saved/)
+      const page = plain((await clerk.b.get(`/offices/${treasurer}?tab=permissions`)).text)
+      assert.match(page, /You do not hold this yourself/)
+      assert.match(await send(clerk.b, `/offices/${treasurer}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['backups.restore'] }), /only give, or take away, permissions that you hold/)
+      assert.match(await send(clerk.b, `/offices/${treasurer}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /The permissions were saved/, 'a permission they hold')
+      assert.match(await send(clerk.b, `/offices/${treasurer}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: [] }), /The permissions were saved/)
       assert.match(await assign(clerk.b, ADMIN_OFFICE, unique()), /only give, or take away/, 'the Administrator office grants everything')
       const t = unique('treasurer')
       assert.match(await assign(clerk.b, treasurer, t), ASSIGNED, 'a seat that grants nothing the clerk lacks')
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', 'backups.restore'] }), /saved/)
+      assert.match(await send(a, `/offices/${secretary}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', 'backups.restore'] }), /saved/)
       assert.match(await assign(clerk.b, secretary, unique()), /only give, or take away/, 'a seat that grants backups.restore')
       assert.equal(await count("office_permissions where permission = 'backups.restore' and office_id = ?", [treasurer]), 0)
-      await send(a, `/offices/${secretary}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] })
+      await send(a, `/offices/${secretary}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] })
     })
 
     test('the Administrator office is fixed: no rename, no archive, no loss of its own permissions, and its last holder stays', async () => {
       const a = people.get(A)
-      assert.match(await send(a, `/offices/${ADMIN_OFFICE}`, 'Save', { name: 'Chief', description: '', responsibilities: '' }), /fixed/)
+      assert.match(await send(a, `/offices/${ADMIN_OFFICE}`, 'Save the office', { name: 'Chief', description: '', responsibilities: '' }), /fixed/)
       assert.match(plain((await a.get(`/offices/${ADMIN_OFFICE}`)).text), /Back to the offices|Administrator/)
       assert.ok(!(await a.get(`/offices/${ADMIN_OFFICE}`)).text.includes('Archive this office'), 'no archive button')
-      assert.match(await send(a, `/offices/${ADMIN_OFFICE}`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['offices.view'] }), /saved/, 'a deputy may be given something')
+      assert.match(await send(a, `/offices/${ADMIN_OFFICE}?tab=permissions`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['offices.view'] }), /saved/, 'a deputy may be given something')
       assert.equal(await count("office_permissions where office_id = ? and capacity = 'holder'", [ADMIN_OFFICE]), 0, 'the holder set is in code, not in rows')
       const last = await endOf(A, ADMIN_OFFICE)
       assert.match(await send(a, `/offices/${ADMIN_OFFICE}`, `End the assignment of ${A}`), /last Administrator/)
@@ -197,9 +198,9 @@ for (const server of databases) {
       // A form of another office, posted with the archived office's id: the service refuses on its own.
       const secretary = await officeId('Secretary'), forged = unique('forged')
       assert.match(await send(a, `/offices/${secretary}`, 'Assign', { id: librarian, email: forged, capacity: 'holder', seat: 1 }), /archived/)
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { id: librarian, capacity: 'holder', permission: ['settings.view'] }), /archived/)
-      assert.match(await send(a, `/offices/${secretary}`, 'Save', { id: librarian, name: 'Librarian', description: 'changed', responsibilities: '' }), /archived/)
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the seats', { id: librarian, seats: '2' }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}?tab=permissions`, 'Save the holder permissions', { id: librarian, capacity: 'holder', permission: ['settings.view'] }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save the office', { id: librarian, name: 'Librarian', description: 'changed', responsibilities: '' }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save the office', { id: librarian, seats: '2' }), /archived/)
       assert.equal(await count('users where email = ?', [forged]), 0)
       assert.equal(await count('office_assignments where office_id = ?', [librarian]), 1)
       assert.equal(await count('office_permissions where office_id = ?', [librarian]), 0)
@@ -217,7 +218,7 @@ for (const server of databases) {
 
     test('two Administrators end each other at once, again and again: exactly one is left each time', async () => {
       const a = people.get(A)
-      assert.match(await send(a, `/offices/${ADMIN_OFFICE}`, 'Save the seats', { seats: '2' }), /seats was saved/)
+      assert.match(await send(a, `/offices/${ADMIN_OFFICE}`, 'Save the office', { seats: '2' }), /seats was saved/)
       const second = await person(B)
       assert.match(await assign(a, ADMIN_OFFICE, B, 'holder', 2), ASSIGNED)
       const b = second.b
@@ -266,9 +267,9 @@ for (const server of databases) {
     test('seats cannot be reduced under an assignment that is being made at the same moment', async () => {
       const a = people.get(A), b = people.get(B), stewards = await officeId('Stewards')
       for (const email of (await d.q("select u.email from office_assignments a join users u on u.id = a.user_id where a.office_id = ? and a.active_marker = 1", [stewards])).map((r) => r.email)) await send(a, `/offices/${stewards}`, `End the assignment of ${email}`)
-      assert.match(await send(a, `/offices/${stewards}`, 'Save the seats', { seats: '3' }), /saved/)
+      assert.match(await send(a, `/offices/${stewards}`, 'Save the office', { seats: '3' }), /saved/)
       const answers = await holding(stewards, async (started) => {
-        started.push(assign(a, stewards, unique('steward'), 'holder', 3), send(b, `/offices/${stewards}`, 'Save the seats', { seats: '2' }))
+        started.push(assign(a, stewards, unique('steward'), 'holder', 3), send(b, `/offices/${stewards}`, 'Save the office', { seats: '2' }))
         await waitFor(2)
       })
       const seats = Number((await d.q('select seats from offices where id = ?', [stewards]))[0].seats)
@@ -303,9 +304,9 @@ for (const server of databases) {
       const a = people.get(A)
       for (const name of ['Union One', 'Union Two']) assert.match(await send(a, '/offices', 'Add the office', { name, seats: '2' }), /was created/)
       const one = await officeId('Union One'), two = await officeId('Union Two')
-      assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
-      assert.match(await send(a, `/offices/${one}`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['audit.view'] }), /saved/)
-      assert.match(await send(a, `/offices/${two}`, 'Save the holder permissions', { capacity: 'holder', permission: ['audit.view', 'backups.manage'] }), /saved/)
+      assert.match(await send(a, `/offices/${one}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
+      assert.match(await send(a, `/offices/${one}?tab=permissions`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['audit.view'] }), /saved/)
+      assert.match(await send(a, `/offices/${two}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['audit.view', 'backups.manage'] }), /saved/)
       const sees = async (b, url) => !/Sign in first/.test((await b.get(url)).text)
       const deputy = await person(), holder = await person(), both = await person()
       assert.match(await assign(a, one, deputy.email, 'deputy'), ASSIGNED)
@@ -317,10 +318,10 @@ for (const server of databases) {
       assert.deepEqual([await sees(both.b, '/audit'), await sees(both.b, '/settings'), await sees(both.b, '/backups'), await sees(both.b, '/updates')], [true, false, true, false], 'exactly the union of what each seat grants')
       // Not offered: a permission nothing enforces yet, and one that does not exist.
       for (const permission of ['members.view', 'nothing.at.all', '']) {
-        assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', permission] }), /check what you entered/, permission)
+        assert.match(await send(a, `/offices/${one}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', permission] }), /check what you entered/, permission)
       }
       assert.equal(await count("office_permissions where permission in ('members.view', 'nothing.at.all', '')"), 0)
-      assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'nobody', permission: [] }), /check what you entered/)
+      assert.match(await send(a, `/offices/${one}?tab=permissions`, 'Save the holder permissions', { capacity: 'nobody', permission: [] }), /check what you entered/)
     })
 
     test('the Server Actions refuse a person who holds no office', async () => {
