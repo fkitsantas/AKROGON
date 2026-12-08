@@ -5,8 +5,10 @@
 // go: the order is certain, and nothing depends on how fast a request is.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
+import { downgradeOffices } from './support/offices-down.mjs'
 import { connect, sleep } from './support/backups.mjs'
 import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, pilot, recover } from './support/sign-in.mjs'
 
@@ -181,6 +183,15 @@ for (const server of databases) {
       assert.equal(await count('office_assignments where office_id = ?', [chaplain]), 1, 'the assignment is still there')
       assert.match(plain((await a.get(`/offices/${chaplain}`)).text), /archived/)
       assert.ok(!(await a.get(`/offices/${chaplain}`)).text.includes('>Assign</button>'), 'no form on an archived office')
+      // A form of another office, posted with the archived office's id: the service refuses on its own.
+      const secretary = await officeId('Secretary'), forged = unique('forged')
+      assert.match(await send(a, `/offices/${secretary}`, 'Assign', { id: chaplain, email: forged, capacity: 'holder', seat: 1 }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { id: chaplain, capacity: 'holder', permission: ['settings.view'] }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save', { id: chaplain, name: 'Chaplain', description: 'changed', responsibilities: '' }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save the seats', { id: chaplain, seats: '2' }), /archived/)
+      assert.equal(await count('users where email = ?', [forged]), 0)
+      assert.equal(await count('office_assignments where office_id = ?', [chaplain]), 1)
+      assert.equal(await count('office_permissions where office_id = ?', [chaplain]), 0)
     })
 
     test('every change is in the history, and a refused one leaves nothing behind', async () => {
@@ -251,7 +262,54 @@ for (const server of databases) {
       })
       const seats = Number((await d.q('select seats from offices where id = ?', [stewards]))[0].seats)
       const top = Number((await d.q("select coalesce(max(seat), 0) as n from office_assignments where office_id = ? and active_marker = 1", [stewards]))[0].n)
-      assert.ok(top <= seats, `every active seat exists: seat ${top} of ${seats} (${answers.map((t) => t.slice(-160)).join(' | ')})`)
+      assert.ok(top <= seats, `every active seat exists: seat ${top} of ${seats}`)
+      // Whichever got the lock first wins, and the other is refused: exactly one of the two succeeds.
+      assert.equal(answers.filter((t) => ASSIGNED.test(t) || /seats was saved/.test(t)).length, 1, answers.map((t) => t.slice(-200)).join(' | '))
+    })
+
+    test('"Chaplain" and "chaplain" created at once, or an office renamed to a name being created: exactly one wins', async () => {
+      const a = people.get(A), b = people.get(B)
+      const answers = await holding(ADMIN_OFFICE, async (started) => {
+        started.push(send(a, '/offices', 'Add the office', { name: 'Marshal', seats: '1' }), send(b, '/offices', 'Add the office', { name: 'marshal', seats: '1' }))
+        await waitFor(2)
+      })
+      assert.equal(answers.filter((t) => /The office was created/.test(t)).length, 1, answers.map((t) => t.slice(-200)).join(' | '))
+      assert.match(answers.find((t) => !/The office was created/.test(t)), /already has that name|Someone else changed/)
+      assert.equal(await count('offices where lower(name) = ?', ['marshal']), 1)
+    })
+
+    test('somebody who may manage offices but lacks the Administrator\'s permissions cannot end one of two Administrators', async () => {
+      const a = people.get(A), clerkOffice = await officeId('Clerk')
+      assert.equal(await activeHolders(ADMIN_OFFICE), 2)
+      const weak = await person()
+      assert.match(await assign(a, clerkOffice, weak.email), ASSIGNED)
+      assert.match(await send(weak.b, `/offices/${ADMIN_OFFICE}`, `End the assignment of ${B}`), /only give, or take away/)
+      assert.equal(await activeHolders(ADMIN_OFFICE), 2)
+      assert.equal(await count("audit_entries where action = 'office.assignment.ended' and record_id = ?", [await endOf(B, ADMIN_OFFICE)]), 0)
+    })
+
+    test('a deputy gets the deputy\'s set and nothing more; several offices together give exactly the union; unknown and planned permissions are refused', async () => {
+      const a = people.get(A)
+      for (const name of ['Union One', 'Union Two']) assert.match(await send(a, '/offices', 'Add the office', { name, seats: '1' }), /was created/)
+      const one = await officeId('Union One'), two = await officeId('Union Two')
+      assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
+      assert.match(await send(a, `/offices/${one}`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['audit.view'] }), /saved/)
+      assert.match(await send(a, `/offices/${two}`, 'Save the holder permissions', { capacity: 'holder', permission: ['audit.view', 'backups.manage'] }), /saved/)
+      const sees = async (b, url) => !/Sign in first/.test((await b.get(url)).text)
+      const deputy = await person(), holder = await person(), both = await person()
+      assert.match(await assign(a, one, deputy.email, 'deputy'), ASSIGNED)
+      assert.deepEqual([await sees(deputy.b, '/audit'), await sees(deputy.b, '/settings'), await sees(deputy.b, '/backups')], [true, false, false], 'a deputy has the deputy set, not the holder set')
+      assert.match(await assign(a, one, holder.email, 'holder'), ASSIGNED)
+      assert.deepEqual([await sees(holder.b, '/audit'), await sees(holder.b, '/settings'), await sees(holder.b, '/backups')], [false, true, false], 'a holder has the holder set, not the deputy set')
+      assert.match(await assign(a, two, both.email, 'holder'), ASSIGNED)
+      assert.match(await assign(a, one, both.email, 'deputy'), ASSIGNED)
+      assert.deepEqual([await sees(both.b, '/audit'), await sees(both.b, '/settings'), await sees(both.b, '/backups'), await sees(both.b, '/updates')], [true, false, true, false], 'exactly the union of what each seat grants')
+      // Not offered: a permission nothing enforces yet, and one that does not exist.
+      for (const permission of ['members.view', 'nothing.at.all', '']) {
+        assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', permission] }), /check what you entered/, permission)
+      }
+      assert.equal(await count("office_permissions where permission in ('members.view', 'nothing.at.all', '')"), 0)
+      assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'nobody', permission: [] }), /check what you entered/)
     })
 
     test('the Server Actions refuse a person who holds no office', async () => {
@@ -263,27 +321,43 @@ for (const server of databases) {
     })
   })
 
-  // The migration on a database that already has an Administrator, and the Administrator who must still get in while it waits.
+  const downgrade = (d) => downgradeOffices((sql) => d.q(sql), d.postgres)
+// The statements of the migration, one by one, as the file has them.
+const statements = (family) => readFileSync(`src/migrations/${family}/${readdirSync(`src/migrations/${family}`).find((n) => n.endsWith('_offices.ts'))}`, 'utf8')
+  .split('override down')[0].split('\n').flatMap((l) => { const m = /this\.addSql\(`(.*)`\);\s*$/.exec(l); return m ? [m[1].replaceAll('\\`', '`')] : [] })
+
+// The migration on a database that already has an Administrator, and the Administrator who must still get in while it waits.
   describe(`the offices migration on a copy that has an Administrator, on ${where}`, () => {
+    // MariaDB and MySQL keep every statement that has run, and a failure stops the rest. So the migration is run one statement at a time, and after
+    // every one the Administrator must still be recognised and nobody may have more than before.
+    test('stopped after any statement, the Administrator is still recognised and nobody gets more', async () => {
+      const d = await ownDatabase(server, 'officesstep')
+      const app = await startApp({ database: d.database })
+      try {
+        assert.equal((await app.act(1)).status, 200)
+        await downgrade(d)
+        const admin = unique('admin'), other = unique('other')
+        await makeAdministrator(d, admin)
+        const b = browser(app); await recover(app, b, admin)
+        const stranger = browser(app); await recover(app, stranger, other)
+        const list = statements(d.postgres ? 'postgres' : 'mysql')
+        assert.ok(list.length > 20, `the statements were read: ${list.length}`)
+        for (let i = 0; i <= list.length; i++) {
+          if (i > 0) await d.q(list[i - 1])
+          const where = `after ${i} of ${list.length} statements (${i ? list[i - 1].slice(0, 60) : 'none'})`
+          assert.match((await b.get('/updates')).text, /Database changes are waiting/, `the Administrator is recognised ${where}`)
+          for (const url of ['/settings', '/audit', '/backups']) assert.match((await stranger.get(url)).text, /Sign in first/, `a person with no office sees nothing ${where}`)
+          assert.equal((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403, `the pilot secret opens nothing ${where}`)
+        }
+      } finally { await app.stop(); await d.drop() }
+    })
+
     test('the Administrator can still apply it, keeps the office, and the rows have the new columns', async () => {
       const d = await ownDatabase(server, 'officesup')
       const app = await startApp({ database: d.database })
       try {
         assert.equal((await app.act(1)).status, 200)
-        const q = (name) => (d.postgres ? `"${name}"` : `\`${name}\``)
-        const drop = (sql) => d.q(sql)
-        // Back to the state of the sign-in migration: the new tables and columns out, the old key and check back.
-        for (const table of ['office_permissions', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'notices', 'invitations']) await drop(`drop table ${q(table)}`)
-        await drop(`alter table audit_entries drop column subject_office_id`)
-        await drop(`alter table office_assignments drop constraint office_assignments_marker_state`)
-        await drop(`alter table office_assignments drop constraint office_assignments_capacity_seat`)
-        await drop(d.postgres ? 'alter table office_assignments drop constraint office_assignments_seat_active' : 'alter table office_assignments drop index office_assignments_seat_active')
-        await drop(d.postgres ? 'drop index office_assignments_transfer_id_index' : 'alter table office_assignments drop index office_assignments_transfer_id_index')
-        await drop('alter table office_assignments drop column capacity, drop column seat, drop column transfer_id')
-        await drop(d.postgres ? 'alter table office_assignments add constraint office_assignments_office_id_active_marker_unique unique (office_id, active_marker)' : 'alter table office_assignments add unique office_assignments_office_id_active_marker_unique (office_id, active_marker)')
-        await drop('alter table office_assignments add constraint office_assignments_active_marker check ((ended_at is null and active_marker = 1) or (ended_at is not null and active_marker is null))')
-        await drop('alter table offices drop constraint offices_seats')
-        await drop('alter table offices drop column description, drop column responsibilities, drop column seats, drop column sort_order, drop column archived_at')
+        await downgrade(d)
         await d.q(`delete from mikro_orm_migrations where name like '%\\_offices'`)
         const admin = unique('admin')
         await makeAdministrator(d, admin)
