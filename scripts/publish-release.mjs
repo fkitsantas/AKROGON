@@ -34,7 +34,8 @@ if (statSync(keyFile).mode & 0o077) throw new Error(`${keyFile} is readable by o
 // The FTP account is read here but kept out of this process's environment: only the upload step is given it.
 const remote = ftpRemote(ftpEnv(defaultEnvFile()))
 // Early, so that a version that is too low is found before the build. publishToSite() asks again just before it uploads.
-const published = await remote.versions()
+// Also the version tags: the first listing of an empty akrogon.org says nothing, and a tag is a version that was published somewhere.
+const published = [...await remote.versions(), ...read('git', 'tag', '--list', 'v*').split('\n').map((t) => t.slice(1)).filter((v) => /^\d+\.\d+\.\d+$/.test(v))]
 if (published.some((v) => order(v) >= order(version))) throw new Error(`${version} must be higher than every published version (${published.join(', ')})`)
 
 process.env.BUILD_SHA = commit

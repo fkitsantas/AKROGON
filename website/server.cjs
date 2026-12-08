@@ -49,7 +49,7 @@ const page = (version) => `<!doctype html>
 <body>
 <main>
 <h1>Akrogoniaios Lithos</h1>
-<p>Akrogon: the Digital Cornerstone of the Lodge. Free, open-source software that each lodge installs and runs for itself.</p>
+<p>Akrogon: The Digital Cornerstone of the Lodge. Free, open-source software that each lodge installs and runs for itself.</p>
 <h2>Download</h2>
 ${version
     ? `<p>The newest stable version is ${version}.</p>

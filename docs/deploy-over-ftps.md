@@ -58,7 +58,7 @@ The project's own website (`website/`) is separate from the lodge software and i
   releases/               every published version and latest.json. Outside website/, so a deployment cannot delete it
 ```
 
-The website's settings go in cPanel's **Environment variables** list (Setup Node.js App), not in a `config.json` (owner's decision); for development they go in `.env.local`, which is never committed. The only one is `AKROGON_RELEASES`, the full path of the `releases/` folder (without it every file is a 404 and the page says that no version is published).
+The website's settings go in cPanel's **Environment variables** list (Setup Node.js App), not in a `config.json` (owner's decision). To try it on this computer: `AKROGON_RELEASES=/some/folder PORT=8080 node website/app.js`. The only one is `AKROGON_RELEASES`, the full path of the `releases/` folder (without it every file is a 404 and the page says that no version is published).
 
 **Set up once** (the host currently shows its "It works!" page):
 
