@@ -2,6 +2,6 @@
 // a test compares them. Nothing here may claim a sending as done: a code goes out only if the address can be used.
 export const GAP_MS = 60_000 // between two codes for one address: the page counts it from its own sending, the same for every address
 export const BAD_ADDRESS = 'That does not look like an email address. Type it like this: name@example.org. Do not leave spaces.'
-export const HINT = 'You are signed in when all eight are there.'
+export const HINT = 'Signs you in at the eighth digit'
 export const WRONG = 'That code did not work. Check the newest email, or ask for a new code.'
 export const RULES = 'Akrogon sends one code a minute and no more than five an hour. A code works once, for 10 minutes, and only the newest one works.'

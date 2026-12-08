@@ -141,7 +141,7 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
           <label htmlFor={`${id}-code`}>Your eight-digit code</label>
           <input ref={codeBox} id={`${id}-code`} className="codebox" name="code" inputMode="numeric" pattern="[0-9 ]*" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={12} placeholder="0000 0000" required
             aria-invalid={bad || undefined} aria-describedby={`${id}-state`} onInput={onCode} />
-          <p id={`${id}-state`} role="status" aria-live={bad ? 'off' : 'polite'} className={bad ? 'say bad state' : 'say state'}>{bad && <b className="sr">Problem: </b>}{line}</p>
+          <p id={`${id}-state`} role="status" aria-live={bad ? 'off' : 'polite'} className={bad ? 'say bad state' : 'say state quiet'}>{bad && <b className="sr">Problem: </b>}{line}</p>
         </div>
         <button className={entered.done ? 'tick' : entering ? 'working' : undefined} aria-disabled={entering || entered.done || undefined}>{entered.done ? 'Signed in ✓' : entering ? 'Signing in…' : 'Sign in'}</button>
       </form>

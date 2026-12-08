@@ -62,6 +62,14 @@ for (const [name, t] of [['light', light], ['dark', dark]]) {
   check('muted placeholder in a field', color('muted'), 'field', 4.5)
   check('border of a control on a field', color('line-strong'), 'field', 3)
   check('danger text in a field', color('danger'), 'field', 4.5)
+  // The sign-in card: the digits and the placeholder of the code box, the quiet links (and their waiting colour), the countdown, the tick mark.
+  check('code box digits (ink on the field)', color('ink'), 'field', 4.5)
+  check('code box placeholder (muted on the field)', color('muted'), 'field', 4.5)
+  for (const on of ['glass', 'solid']) {
+    check('quiet link', color('link'), on, 4.5)
+    check('countdown and waiting link (muted)', color('muted'), on, 4.5)
+  }
+  rows.push({ mode: name, what: 'tick mark (on-accent on accent)', on: 'accent', ratio: Math.round(ratio(rgba(t['on-accent']), rgba(t.accent)) * 100) / 100, needs: 4.5 })
   // Text straight on the floor is only the h1 and the name of Akrogon, both large and bold (3).
   check('h1 on the floor', color('ink'), 'floor', 3)
   // A button: its label on the accent, at the lightest the shine can make it (white at 18 % over the accent).
@@ -76,4 +84,13 @@ test('every pair of colours passes in the worst place, light and dark', () => {
   const failing = rows.filter((r) => r.ratio < r.needs)
   assert.deepEqual(failing, [], 'these pairs are below their threshold')
   assert.ok(rows.length > 40, 'the checks ran')
+})
+
+test('the sign-in card uses those colours and nothing weaker', () => {
+  const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.[\]=:]/g, '\\$&')}\\{([^}]*)\\}`))?.[1] ?? ''
+  assert.doesNotMatch(rule('.codebox::placeholder'), /opacity:\s*0?\.[0-9]/, 'the placeholder is not faded: its contrast is the muted token')
+  assert.match(rule('button.link[aria-disabled=true]'), /color:var\(--muted\)/, 'a link that must wait is muted, nothing paler')
+  assert.match(rule('.tickmark'), /background:var\(--accent\);color:var\(--on-accent\)/, 'the tick is on the accent')
+  assert.match(rule('button.link'), /color:var\(--link\)/)
+  assert.match(rule('.state.quiet'), /color:var\(--muted\)/)
 })
