@@ -9,6 +9,7 @@ const maintenance = read('src/app/maintenance/page.tsx')
 test('the maintenance page never reloads itself without a way to stop: no meta refresh outside a noscript that also has a Stop link, and a status address follows the run', () => {
   assert.doesNotMatch(maintenance.replace(/<noscript>[^]*?<\/noscript>/g, ''), /refresh/)
   assert.match(maintenance, /<noscript>[^]*content="20"[^]*Stop reloading[^]*<\/noscript>/)
+  assert.match(maintenance, /alive \? <Follow at="preparing"/); assert.match(maintenance, /alive \? <Follow at="migrating"/, 'a stopped run is not followed: it would reload for ever')
   assert.match(maintenance, /<StatusPoll url=\{`\/maintenance\/status\?at=\$\{at\}`\}/)
 })
 

@@ -49,6 +49,8 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
   const r = m.restore
   const running = m.state === 'restoring' && !!r?.active && !stale(m) // a live run: the page follows it
   const download = (file: { name: string; at: string; bytes: number } | null, what: string) => file && <p>The backup {what} was made on {time(file.at)} ({size(file.bytes)}). <a className="btn plain" href={`/maintenance/backup/${file.name}`}>Download it</a> <span className="quiet">Keep it as safe as the records themselves.</span></p>
+  const alive = !stale(m) // the status address answers by the same rule, so a page that is drawn following never loops
+  const stopped = <p role="alert"><strong>Nothing has moved for two minutes.</strong> The work may have been stopped. <a href="/maintenance">Reload this page</a> to see where things stand.</p>
   const support = (what: string) => <details className="how quiet"><summary>Details for support</summary><p>{what}</p></details>
   return <Solo title="Maintenance">
     <h1>Maintenance</h1>
@@ -56,15 +58,15 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
     {AT[m.state] && <Stepper names={STEPS} at={AT[m.state]} label="Steps of this update" />}
     {m.state === 'preparing' && <>
       <h2>Making a backup</h2>
-      <p>Akrogon is making a checked copy of all the records before it changes anything. This usually takes a minute or two. <strong>Nothing has been changed yet</strong>, and it is safe to leave this page.</p>
-      <Follow at="preparing" label="Making a checked backup" hold={hold} />
+      <p>Akrogon is making a checked copy of all the records before it changes anything. This can take a few minutes. <strong>Nothing has been changed yet</strong>, and it is safe to leave this page.</p>
+      {alive ? <Follow at="preparing" label="Making a checked backup" hold={hold} /> : stopped}
       <p className="quiet">If nothing moves for a few minutes, the work was stopped: reload this page, and try the update again.</p>
     </>}
     {m.state === 'prepared' && <>
       <h2>Ready to apply the database changes</h2>
       {backup ? <p>A backup was made and checked on {time(backup.at)} ({size(backup.bytes)}). <a className="btn plain" href={`/maintenance/backup/${backup.name}`}>Download it</a> <span className="quiet">Keep it safe, as you would the records themselves.</span></p>
         : <p>The database was empty, so there is nothing to back up.</p>}
-      <p>{pending === null ? 'The database could not be reached just now.' : `${pending.length} database change${pending.length === 1 ? '' : 's'} waiting.`} Applying them is usually quick. The site opens again by itself when they are done. If one fails, this page says so and offers the backup.</p>
+      <p>{pending === null ? 'The database could not be reached just now.' : `${pending.length} database change${pending.length === 1 ? '' : 's'} waiting.`} How long it takes depends on how many there are and how big the records are. The site opens again by itself when they are done. If one fails, this page says so and offers the backup.</p>
       <ActionForm action={apply} label="Apply the database changes" busyLabel="Applying…" />
       {backup && <>
         <p className="quiet">Records changed since that backup? Make a new one first.</p>
@@ -72,14 +74,14 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
       </>}
       {m.from && m.from !== m.to && <details className="how quiet ca-back">
         <summary>Go back to version {m.from}</summary>
-        <p>The update is undone and the site opens with version {m.from}. No database change has been made yet, so nothing in the records is lost. The backup stays.</p>
+        <p>The update is undone and the site opens with version {m.from}. No database change has been made yet, so nothing in the records is lost.</p>
         <ActionForm action={cancel} label={`Go back to version ${m.from}`} busyLabel="Going back…" tone="danger" />
       </details>}
     </>}
     {m.state === 'migrating' && <>
       <h2>Applying the database changes</h2>
-      <p>The work carries on by itself, so you may leave this page and come back. Please do not restart the site. If nothing moves for two minutes, the work was stopped, and this page will say so.</p>
-      <Follow at="migrating" label="Applying the database changes" hold={hold} />
+      <p>You may leave this page and come back. Please do not restart the site. If nothing moves for two minutes, the work was stopped, and this page will say so.</p>
+      {alive ? <Follow at="migrating" label="Applying the database changes" hold={hold} /> : stopped}
       {support(`Working on ${m.migration}. ${m.completed.length} finished.`)}
     </>}
     {m.state === 'failed' && <>
@@ -105,7 +107,8 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
     {m.state === 'restoring' && <section aria-labelledby="restoring">
       <h2 id="restoring">Restoring</h2>
       {running ? <>
-        <p>{r?.kind === 'reset' ? 'Removing the tables.' : 'Putting the backup back.'} {PHASES[r?.phase ?? ''] ?? 'Starting.'} Visitors cannot use the site until it has finished. You can leave this page and come back to it.</p>
+        <p>Visitors cannot use the site until it has finished. You can leave this page and come back to it.</p>
+        <noscript><p>{r?.kind === 'reset' ? 'Removing the tables.' : 'Putting the backup back.'} {PHASES[r?.phase ?? ''] ?? 'Starting.'}</p></noscript>
         <Follow at="restoring" label={r?.kind === 'reset' ? 'Removing the tables' : 'Putting the backup back'} hold={hold} />
       </> : <>
         <p role="alert"><strong>The restore stopped before it finished.</strong> {r?.loaded ? 'The records are back; only the last steps are left.' : r?.changed ? 'The database may be empty or only partly built, so the site stays closed.' : 'The database was not changed.'}</p>

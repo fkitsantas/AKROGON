@@ -6,7 +6,7 @@ import { Stepper } from '../_ui/Stepper'
 import { LinkButton } from '../_ui/parts'
 import { updateNow, type Result } from './actions'
 
-const STEPS = ['Backup', 'Install', 'Database changes'] as const
+const STEPS = ['Download and backup', 'Restart', 'Database changes'] as const
 const SLOW_MS = 120_000 // after this long without an answer the words say what to do
 
 // One update, start to end, in one place: what will happen, the button, then (on the same page, with no reload) where it stands. Without script the form
@@ -54,7 +54,7 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
   const phase = stage === 'arrived' ? (changesDatabase ? 'The new version is running. The site is now closed. Opening the maintenance page…' : `Now running ${result.installing}. Reloading this page…`)
     : stage === 'slow' ? 'The new version has not answered. Reload this page in a few minutes. If the new version cannot run, the previous one is put back by itself.'
     : installing ? `Restarting on version ${result.installing}. This page moves on by itself.`
-    : changesDatabase ? 'Making a checked backup, then downloading the new version. Nothing in the records has been changed.' : `Downloading Akrogon ${version}…`
+    : changesDatabase ? `Downloading Akrogon ${version}, then making a checked backup. Nothing in the records has been changed.` : `Downloading Akrogon ${version}…`
   const form = <form action={action}>
     <input type="hidden" name="version" value={version} />
     <div className="acts"><ActionButton working={changesDatabase ? 'Making the backup…' : 'Downloading…'}>Update now</ActionButton></div>
@@ -63,7 +63,7 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
     {changesDatabase && <Stepper names={STEPS} at={at} label="What happens in this update" />}
     <div hidden={changesDatabase ? wait : installing}>{changesDatabase
       ? <Dialog id="update" title={`Update to ${version}?`} opener={`Update to ${version}`} open={open} done={wait}>
-        <p>The lodge’s site will be <strong>closed to visitors until you have applied the database changes</strong>, which usually takes a few minutes. They see a “Back soon” page. Akrogon first makes a checked backup, which can take a few minutes. Nothing in the records changes until you apply the changes on the maintenance page.</p>
+        <p>The lodge’s site will be <strong>closed to visitors until you have applied the database changes</strong>, which usually takes a few minutes. They see a “Back soon” page. Akrogon first downloads the update and makes a checked backup, which can take a few minutes. Nothing in the records changes until you apply the changes on the maintenance page.</p>
         <details className="how quiet"><summary>You will then need the maintenance code</summary>
           <p>It is in the file <code>shared/maintenance-code.txt</code> on the hosting account. Open the File Manager in your hosting control panel to read it.</p>
         </details>
@@ -78,6 +78,7 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
       <p role="status">{phase}</p>
       <p className="quiet" aria-hidden="true">{seconds >= 5 && `${seconds} s`}</p>
       {stage === 'arrived' && changesDatabase && <div className="acts"><LinkButton href="/maintenance">Open the maintenance page</LinkButton></div>}
+      <noscript><p>Without script this page does not move on by itself. <a href={changesDatabase ? '/maintenance' : '/updates'}>{changesDatabase ? 'Open the maintenance page' : 'Reload this page'}</a> in a minute.</p></noscript>
     </div>}
     {result.error && <div className="notice bad" role="alert"><p><b>Not updated.</b> Akrogon is still running {running}. {result.error} You can try again.</p></div>}
   </>

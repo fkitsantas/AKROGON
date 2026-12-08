@@ -1,5 +1,5 @@
 'use client'
-import { useActionState, useEffect, useRef, useState } from 'react'
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ActionButton } from '../_ui/ActionButton'
 import { Field } from '../_ui/parts'
 import { backupNow, restoreNow, type Result, type RestoreResult } from './actions'
@@ -23,9 +23,10 @@ export function BackupForm() {
 export function RestoreForm({ file, made }: { file: string; made: string }) {
   const [result, action, busy] = useActionState<RestoreResult, FormData>(restoreNow, {})
   const [typed, setTyped] = useState('')
+  const script = useSyncExternalStore(() => () => {}, () => true, () => false) // false while drawn on the server; before the script runs the button is not marked dimmed: the server alone decides
   const message = useRef<HTMLParagraphElement>(null)
   useEffect(() => { if (result.error || result.done) message.current?.focus() }, [result])
-  const ready = typed.trim().toUpperCase() === 'RESTORE'
+  const ready = !script || typed.trim().toUpperCase() === 'RESTORE'
   return <form action={action} onSubmit={(e) => { if (busy || !ready) e.preventDefault() }}>
     <input type="hidden" name="file" value={file} />
     <ul className="ca-lost">

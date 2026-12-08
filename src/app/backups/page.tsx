@@ -12,7 +12,7 @@ const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(byte
 
 export default async function Backups({ searchParams }: { searchParams: Promise<{ dialog?: string }> }) {
   if (!(await allowed('backups.manage'))) return <Members title={TITLE} current="/backups"><PageHeading title={TITLE} /><SignedOut>If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</SignedOut></Members>
-  const files = (await backups()).toSorted((a, b) => b.at.localeCompare(a.at))
+  const files = await backups() // newest first
   const last = await lastRestoreResult()
   const { dialog } = await searchParams
   const newest = files[0]
