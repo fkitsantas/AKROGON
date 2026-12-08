@@ -16,9 +16,12 @@ import { ADMIN_OFFICE_ID, CAPACITIES, DEFAULT_OFFICES, PERMISSIONS, fixedPermiss
 // MariaDB and MySQL run these transactions in REPEATABLE READ: the first plain read fixes what the whole transaction sees. So the lock on the office row is
 // the first statement of every transaction (a plain read before it would leave the later checks looking at rows from before the wait), and everything
 // that decides is read after it. What the lock does not protect, the actor's own assignments and permissions in other offices, is read with a shared
-// locking read, which sees the latest committed rows. LOCK ORDER, everywhere: the office row first (a move: every office that is not archived, in id
-// order), then the actor's own assignment and permission rows. No function locks a second office. A deadlock or a refused write (changedByOther) is
-// answered CHANGED, never a failure. Where an office's id has to be looked up from something else (an assignment), it is looked up before the
+// locking read, which sees the latest committed rows. LOCK ORDER, everywhere, and the first statement of every transaction is
+// the first of these that the function takes: (1) the Administrator office's row, the one gate for everything that depends on all the names (create,
+// rename, the starting set, a move); (2) the office's own row (a move: every office that is not archived, in id order); (3) the actor's own assignment
+// and permission rows, shared. A function that takes 2 without 1 never takes 1 later. Names are unique ignoring case, which the database key does not
+// know (it compares bytes), so the gate is what makes "Chaplain" and "chaplain" at once come out as one winner. A deadlock, a lock wait that ran out
+// (1205) or a refused write (changedByOther) is answered CHANGED, never a failure. Where an office's id has to be looked up from something else (an assignment), it is looked up before the
 // transaction with a manager of its own, and checked again after the lock.
 // Errors are Error objects with a `code` (the screens say what each means): FORBIDDEN, NOT_FOUND, BAD_INPUT, NAME_TAKEN, FIXED, HAS_HOLDERS, SEATS_IN_USE,
 // SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
@@ -36,11 +39,13 @@ async function officer(permission: Permission): Promise<Officer> {
 async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry }>): Promise<T> {
   try { return await audited(actor, work) } catch (error) {
     const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
-    if (changedByOther(error) || errno === 1213 || code === '40P01') throw refuse('CHANGED') // 1213 and 40P01: a deadlock, which the database ended for us
+    if (changedByOther(error) || errno === 1213 || errno === 1205 || code === '40P01' || code === '55P03') throw refuse('CHANGED') // a deadlock (1213, 40P01) or a lock wait that ran out (1205, 55P03): someone else is changing this
     throw error
   }
 }
 
+// The gate: the Administrator office's row, whether or not it is the office at hand. It is missing only in a copy made by hand.
+const gate = (em: EntityManager) => em.findOne(Office, { id: ADMIN_OFFICE_ID }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
 const lock = async (em: EntityManager, id: string) => {
   const office = await em.findOne(Office, { id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
   if (!office) throw refuse('NOT_FOUND')
@@ -95,6 +100,7 @@ export async function createOffice(input: Record<string, unknown>): Promise<{ id
   const actor = await officer('offices.manage')
   const v = details(input), seats = number(input.seats ?? 1, 1, MAX_SEATS)
   return change(actor, async (em) => {
+    await gate(em)
     await heldNow(em, actor)
     if ((await em.find(Office, {}, { fields: ['name'] })).some((o) => sameName(o.name, v.name))) throw refuse('NAME_TAKEN')
     const office = em.create(Office, { ...v, seats, sortOrder: await nextSort(em) })
@@ -107,6 +113,7 @@ export async function editOffice(id: unknown, input: Record<string, unknown>): P
   const actor = await officer('offices.manage')
   const officeId = uuid(id), v = details(input)
   const result = await orUnchanged(() => change(actor, async (em) => {
+    await gate(em)
     const office = await lock(em, officeId)
     await heldNow(em, actor)
     if (office.archivedAt) throw refuse('ARCHIVED')
@@ -147,6 +154,7 @@ export async function moveOffice(id: unknown, direction: unknown): Promise<'save
   const officeId = uuid(id)
   if (direction !== 'up' && direction !== 'down') throw refuse('BAD_INPUT')
   return orUnchanged(() => change(actor, async (em) => {
+    await gate(em)
     const all = await em.find(Office, { archivedAt: null }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
     await heldNow(em, actor)
     const ordered = all.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
@@ -173,7 +181,7 @@ export async function archiveOffice(id: unknown): Promise<'saved'> {
     if (await em.count(OfficeAssignment, { officeId, activeMarker: 1 })) throw refuse('HAS_HOLDERS')
     office.archivedAt = new Date()
     await em.flush()
-    return { result: 'saved' as const, entry: { action: 'office.archived', recordType: 'office', recordId: officeId } }
+    return { result: 'saved' as const, entry: { action: 'office.archived', recordType: 'office', recordId: officeId, officeId } }
   })
 }
 
@@ -242,12 +250,13 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
     if (!assignment || assignment.officeId !== office.id || assignment.activeMarker !== 1 || assignment.endedAt) throw refuse('CHANGED') // someone else ended it first
     mustHoldAll(held, await seatPermissions(em, office.id, assignment.capacity as Capacity))
     if (office.id === ADMIN_OFFICE_ID && assignment.capacity === 'holder' && (await em.count(OfficeAssignment, { officeId: office.id, capacity: 'holder', activeMarker: 1 })) < 2) throw refuse('LAST_ADMINISTRATOR')
+    const who = (await em.findOne(User, { id: assignment.userId }))?.email ?? ''
     assignment.endedAt = new Date()
     assignment.activeMarker = null
     await em.flush()
     return {
       result: 'saved' as const,
-      entry: { action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, officeId: office.id, changes: { office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } },
+      entry: { action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, officeId: office.id, changes: { person: { from: who, to: null }, office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } },
     }
   })
 }
@@ -257,6 +266,7 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
 export async function addDefaultOffices(): Promise<string[]> {
   const actor = await officer('offices.manage')
   const result = await orUnchanged(() => change(actor, async (em) => {
+    await gate(em)
     const held = await heldNow(em, actor)
     const names = (await em.find(Office, {}, { fields: ['name'] })).map((o) => o.name)
     const added: string[] = []
