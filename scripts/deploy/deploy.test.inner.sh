@@ -65,10 +65,15 @@ deploy v5
 expect "web is v5" "$(remote 'cat web/current/app.cjs')" "web-v5"
 
 echo "6. later deploys upload only what differs from the idle slot, and remove what's gone"
+# The idle slot updated itself from inside the app while it was live.
+active="$(remote 'cat web/ACTIVE' | tr -d '[:space:]')"; idle=$([ "$active" = a ] && echo b || echo a)
+echo 9.9.9 > /tmp/current.txt
+remote "put /tmp/current.txt -o web/slot-$idle/current.txt; put /tmp/current.txt -o web/slot-$idle/update.json; mkdir -p web/slot-$idle/releases/9.9.9"
 artifacts v6
 bash $D web /tmp/art/web 2> /tmp/web.log
 cat /tmp/web.log
 expect "only the two changed files uploaded, one removed" "$(grep -o 'web: [0-9]* changed, [0-9]* removed' /tmp/web.log)" "web: 2 changed, 1 removed"
+expect "a version the app installed itself is no longer used" "$(remote 'cls -1 web/current/' | grep -cE 'current.txt|update.json' | tr -d ' ')" "0"
 expect "web is v6" "$(remote 'cat web/current/app.cjs')" "web-v6"
 expect "the new chunk is there" "$(remote 'cat web/current/chunk-v6.js')" "only in v6"
 expect "unchanged files are still there" "$(remote 'cat "web/current/node_modules/lib dir/index.js"')" "same in every release"

@@ -14,6 +14,7 @@ Tested on 7 December 2026 with version 0.0.6, deployed over FTPS and then update
 | `after()` work across a restart | Survived |
 | Forwarded headers | Visitor address in `cf-connecting-ip` and `x-forwarded-for`. `x-forwarded-proto` is `https, https`, so never compare it with `https` exactly |
 | Update from 0.0.5 to 0.0.6 on the Updates page | Pass, 9 seconds |
+| Database backup (after 0.0.6, 8 December 2026) | Pass: made in half a second, downloaded whole through Cloudflare without being cached, refused to strangers |
 | Going back to an earlier version | Not tested |
 | Waking after an hour idle | Not tested |
 | Processes over a day | Not tested |

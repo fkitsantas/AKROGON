@@ -152,9 +152,10 @@ deploy_web() {
   # (.next/server/route-cache, .next/cache). They're in no manifest, so they would survive into
   # this release and keep serving an earlier build's HTML, pointing at chunks this build doesn't
   # have (the site unstyled while every page still answers 200). Every release starts without them.
-  # The same goes for versions the app installed itself (src/platform/updates.ts): a deploy replaces them.
+  # The same goes for the pointer to a version the app installed itself (src/platform/updates.ts). Its files stay in
+  # releases/: unused without the pointer, slow to delete over FTP, and removed by the app's next update.
   local cache
-  for cache in "$slot/.next/server/route-cache" "$slot/.next/cache" "$slot/releases" "$slot/current.txt" "$slot/update.json"; do
+  for cache in "$slot/.next/server/route-cache" "$slot/.next/cache" "$slot/current.txt" "$slot/update.json"; do
     if exists "$cache"; then ftp "rm -rf $cache"; fi
   done
   fault web_before_manifest
