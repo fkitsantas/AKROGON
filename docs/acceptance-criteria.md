@@ -43,7 +43,7 @@
 - A request with an unknown host is refused and never appears in a link. *Implemented*: refused on a page, a route handler, a Server Action and a static file; nothing links to the host yet.
 - The Docker package installs on a clean computer from the guide alone, on x86-64 and Arm, and is reachable on the lodge's domain through the tunnel with no open router ports.
 - A backup from cPanel restores into the Docker package, and the reverse.
-- A job whose runner died is picked up after its lease ends. *Implemented*; tests pass on four database versions, not yet *Tested* until CI has run all five.
+- A job whose runner died is picked up after its lease ends. *Tested*
 
 ## Phase 2 and the first milestone
 
