@@ -13,7 +13,7 @@ import { orm, type Run } from '../db'
 //   - Times are UTC: the session is switched to UTC for the snapshot, and set back after.
 // A restore reads the column types from the table line and converts the text back.
 const PAGE = 500
-const BINARY = /^(binary|varbinary|tinyblob|blob|mediumblob|longblob|bit|bytea|geometry\w*|point|linestring|polygon)$/
+export const BINARY =/^(binary|varbinary|tinyblob|blob|mediumblob|longblob|bit|bytea|geometry\w*|point|linestring|polygon)$/
 
 const failure = (code: string) => Object.assign(new Error(code), { code })
 type Column = { name: string; type: string }

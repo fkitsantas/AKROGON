@@ -10,14 +10,20 @@ export const MAX_LINE = 64 * 2 ** 20 // characters; a damaged file cannot make t
 
 // Reads the file as a stream and checks all of it: header, structure, row counts and the hash in the trailer.
 // The hash finds damage, not deliberate changes: whoever can change the file can change the hash too.
-export async function verifyBackup(file: string, { maxLine = MAX_LINE, deadline = Infinity } = {}): Promise<{ version: string; createdAt: string; rows: Record<string, number> }> {
+//
+// onLine, if given, is awaited for every line before the trailer, in order, with its number (0 is the header). It runs before the hash is
+// known, so a caller that acts on lines must be able to undo that when this function throws at the end. Whatever it throws comes out
+// unchanged; every other fault is BAD_BACKUP (or TOO_SLOW).
+export type Header = { format: number; version: string; database: string; migrations: string[]; createdAt: string }
+export async function verifyBackup(file: string, { maxLine = MAX_LINE, deadline = Infinity, onLine }: { maxLine?: number; deadline?: number; onLine?: (line: string, index: number) => void | Promise<void> } = {}): Promise<{ version: string; createdAt: string; database: string; migrations: string[]; rows: Record<string, number> }> {
   const hash = createHash('sha256'), rows: Record<string, number> = {}
-  let header: { format: number; version: string; createdAt: string } | undefined, table: string | undefined
+  let header: Header | undefined, table: string | undefined, own: unknown
   let line = '', previous: string | undefined, seen = 0
-  const take = (current: string) => { // a line is hashed only once the next one has arrived, because the last one is the trailer
+  const take = async (current: string) => { // a line is hashed only once the next one has arrived, because the last one is the trailer
     if (current.length > maxLine) throw failure('BAD_BACKUP')
     if (seen === 0) header = JSON.parse(current)
     if (previous !== undefined) {
+      if (onLine) try { await onLine(previous, seen - 1) } catch (error) { throw (own = error) }
       hash.update(previous + '\n')
       if (seen >= 2) { // the first line is the header; the others are a table or a row
         if (previous[0] === '{') rows[(table = JSON.parse(previous).table as string)] = 0
@@ -34,11 +40,11 @@ export async function verifyBackup(file: string, { maxLine = MAX_LINE, deadline 
       if (Date.now() > deadline) throw failure('TOO_SLOW')
       const parts = (line + chunk).split('\n')
       line = parts.pop()!
-      for (const part of parts) take(part)
+      for (const part of parts) await take(part)
       if (line.length > maxLine) throw failure('BAD_BACKUP')
     }
     const trailer = previous === undefined ? undefined : (JSON.parse(previous).trailer as { rows: Record<string, number>; sha256: string } | undefined)
-    if (line !== '' || header?.format !== 1 || !trailer || trailer.sha256 !== hash.digest('hex') || JSON.stringify(trailer.rows) !== JSON.stringify(rows)) throw failure('BAD_BACKUP')
-  } catch (error) { throw (error as { code?: string }).code === 'TOO_SLOW' ? error : failure('BAD_BACKUP') }
-  return { version: header!.version, createdAt: header!.createdAt, rows }
+    if (line !== '' || header?.format !== 1 || typeof header.database !== 'string' || !Array.isArray(header.migrations) || header.migrations.some((name) => typeof name !== 'string') || !trailer || trailer.sha256 !== hash.digest('hex') || JSON.stringify(trailer.rows) !== JSON.stringify(rows)) throw failure('BAD_BACKUP')
+  } catch (error) { throw error === own || (error as { code?: string }).code === 'TOO_SLOW' ? error : failure('BAD_BACKUP') }
+  return { version: header!.version, createdAt: header!.createdAt, database: header!.database, migrations: header!.migrations, rows }
 }
