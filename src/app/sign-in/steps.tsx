@@ -1,5 +1,5 @@
 'use client'
-import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react'
 import { Field } from '../_ui/parts'
 import { say } from '../_ui/say'
 import { ASLEEP, useSlow } from '../slow'
@@ -48,6 +48,8 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
   const [auto, setAuto] = useState(false)
   const [stale, setStale] = useState(false) // after a wrong code nothing is sent by itself until a new code is asked for
   const [typed, setTyped] = useState(false) // the person has typed since the last answer: the old error goes
+  const [edited, setEdited] = useState(false) // the same for the code: a wrong code's message goes when the person types again
+  const js = useSyncExternalStore(() => () => {}, () => true, () => false) // false while the server draws it and without script: the hint about the eighth digit is a thing script does
   const [email, setEmail] = useState(more.email ?? ask.email) // the address of the answer that came last
   // The step and the line follow the newest answer. Worked out while rendering, from the answers that changed, rather than in an effect.
   const [seen, setSeen] = useState({ ask, more, again, entered })
@@ -56,6 +58,7 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
     if (more !== seen.more && more.email) setEmail(more.email)
     else if (ask !== seen.ask && ask.email) setEmail(ask.email)
     if (ask !== seen.ask) setTyped(false)
+    if (entered !== seen.entered) setEdited(false)
     if (entered !== seen.entered && entered.error) setStale(true)
     if ((ask !== seen.ask && ask.asked) || (more !== seen.more && more.asked)) setStale(false)
     if (again !== seen.again) { setStep(1); setWay('back') }
@@ -77,8 +80,8 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
 
   useEffect(() => {
     if (!entered.done) return
-    const timer = setTimeout(() => window.location.assign(next ?? '/sign-in'), calm() ? 0 : 600) // the tick on the button is seen first
-    return () => clearTimeout(timer)
+    // Not cancelled when this unmounts: the answer redraws the page as the signed-in page, which removes this form, and the person must still be taken on.
+    setTimeout(() => window.location.assign(next ?? '/home'), 0)
   }, [entered, next])
   useEffect(() => { // a wrong code stays in the box, selected, so one digit can be corrected
     const box = codeBox.current
@@ -107,6 +110,7 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
 
   const onCode = (e: FormEvent<HTMLInputElement>) => {
     const box = e.currentTarget
+    setEdited(true)
     const digits = box.value.replace(/\D/g, '').slice(0, 8)
     const text = digits.length > 4 ? `${digits.slice(0, 4)} ${digits.slice(4)}` : digits
     if (box.value !== text) { // the caret stays after the same digit, so correcting one in the middle does not move it
@@ -128,16 +132,20 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
   const line = auto || entering ? wait('Checking the code…')
     : entered.done ? 'You are signed in. Opening your page…'
     : moreBusy ? wait('Sending the code. This can take up to a minute.')
-    : shown === 'error' && entered.error ? `${entered.error} ${AGAIN}`
+    : shown === 'error' && entered.error && !edited ? `${entered.error} ${AGAIN}`
     : shown === 'unavailable' && more.error ? more.error
     : shown === 'resent' ? 'If this address can be used, a new code is on its way.'
-    : HINT
-  const bad = shown === 'error' && !!entered.error && !entering && !auto
+    : js ? HINT : ''
+  const bad = shown === 'error' && !!entered.error && !entering && !auto && !edited
 
   return <div ref={wrap}>
     {step === 1 ? <div className={`step signin ${way}`} key="ask">
       {h1 && <h1>Sign in</h1>}
-      <form action={askRun} onSubmit={off(asking)}>
+      <form action={askRun} noValidate onSubmit={(e) => { // our own words at the box, not the browser's bubble; the server checks again
+        if (asking) return e.preventDefault()
+        const box = emailBox.current
+        if (box && (!box.value.trim() || !box.validity.valid)) { e.preventDefault(); setNote(box.value.trim() ? BAD_ADDRESS : 'Type your email address.'); box.focus() }
+      }}>
       <Field label="Your email address" error={addressError}>
         <input ref={emailBox} name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} inputMode="email" maxLength={120} defaultValue={email} required
           onFocus={() => { pressing.current = false }} onBlur={(e) => { if (!pressing.current) setNote(e.currentTarget.value && !e.currentTarget.validity.valid ? BAD_ADDRESS : undefined) }} // not while the button is being pressed with a pointer: the error would move it from under the finger (Tab to it is a plain leaving)

@@ -2,6 +2,7 @@ import { lodgeZone } from '../../modules/lodge/zone'
 import { dateTimeIn } from '../../platform/zone'
 import { allowed } from '../../modules/offices/guard'
 import { pendingCount, updatesView } from '../../modules/updates/service'
+import { readMaintenance } from '../../platform/maintenance'
 import { ActionButton } from '../_ui/ActionButton'
 import { Members } from '../_ui/Members'
 import { Notice, PageHeading, Row, Rows, SignedOut } from '../_ui/parts'
@@ -25,6 +26,7 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
   return <Members title={TITLE} current="/updates">
     <PageHeading title={TITLE} lead={<>Akrogon keeps itself up to date from here. Copies of the records are on the <a href="/backups">Backups page</a>.</>} />
     {now === running && <Notice tone="ok" label="Updated." role="status">Now running Akrogon {running}.</Notice>}
+    {readMaintenance()?.state === 'failed' && <Notice tone="bad" label="The database changes stopped part-way." role="alert">The site is closed to visitors and Akrogon will not try again by itself. <a href="/maintenance">Open the maintenance page</a>: it has the backup made before the update and the way to put things right. This notice stays until that is done.</Notice>}
     {state?.state === 'failed' && newer(state.to, running) && <Notice tone="bad" label="Problem:" role="alert">Version {state.to} did not work on this site, so the previous version was put back. Akrogon is still running {running}.</Notice>}
     {check?.error && <Notice tone="bad" label="Problem:" role="alert">The last attempt did not work. {explain(check.error)}</Notice>}
     {waiting > 0 && <section className="sheet" aria-labelledby="hero">

@@ -127,7 +127,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.deepEqual(await pendingNow(app).catch(() => 'closed'), 'closed') // the report is behind the same gate
       const b = await admin_(app)
       const shown = (await b.get(app, '/maintenance')).text
-      assert.match(shown, /Ready to apply the database changes/)
+      assert.match(shown, /ready for the database changes/)
       assert.match(shown, new RegExp(`/maintenance/backup/${marker.backup}`))
       assert.equal(mode(stateFile(app)), 0o600)
 

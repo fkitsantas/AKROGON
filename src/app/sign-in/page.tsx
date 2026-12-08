@@ -7,11 +7,13 @@ import { LinkButton } from '../_ui/parts'
 import { AdministratorForm, SignOutForm } from './forms'
 import { SignInSteps } from './steps'
 import { RecoveryFile } from './recovery-file'
+import { safeNext } from './words'
 
 export const dynamic = 'force-dynamic'
 
 // What the pages may say depends on the person only after they have signed in: a stranger sees the same page whatever address they know.
-export default async function SignIn() {
+export default async function SignIn({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const next = safeNext((await searchParams).next)
   const person = await currentPerson().catch(() => null)
   if (person) {
     const administrator = await personMay('settings.view')
@@ -25,10 +27,10 @@ export default async function SignIn() {
         <h2>First Administrator</h2>
         <p>Nobody holds the office of Administrator yet. If this copy was not set up by the wizard, you can make this address the Administrator, because the pilot secret was entered in this browser. Do it only if this is your own installation. It is recorded in the history. You must have signed in within the last 15 minutes.</p>
       </AdministratorForm>}
-      <div className="acts"><LinkButton href="/home">Go to Home</LinkButton><SignOutForm plain /></div>
+      <div className="acts"><LinkButton href={next ?? '/home'}>{next ? 'Go on' : 'Go to Home'}</LinkButton><SignOutForm plain /></div>
     </Solo>
   }
   return <Solo title="Sign in" narrow>
-    <SignInSteps h1 hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} recovery={<RecoveryFile quiet open={!config().smtp} />} />
+    <SignInSteps h1 next={next} hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} recovery={<RecoveryFile quiet open={!config().smtp} />} />
   </Solo>
 }

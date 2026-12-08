@@ -1,14 +1,14 @@
 import { lodgeZone } from '../../modules/lodge/zone'
 import { dateTimeIn } from '../../platform/zone'
 import { personMay } from '../../modules/offices/guard'
-import { recentEvents } from '../../modules/pilot/service'
+import { lastScheduledCall } from '../../modules/pilot/tick'
 import { config, shared } from '../../platform/config'
 import { scheduledWorkRunning } from '../../platform/readiness'
 import { Sheet } from '../_ui/parts'
 
 
 // The time of the last scheduled call, read from the tick's own record: null if none has arrived, undefined if it cannot be read.
-export const lastTick = () => recentEvents().then((events) => events.find((e) => e.kind === 'tick')?.at ?? null, () => undefined)
+export const lastTick = () => lastScheduledCall().then((at) => at, () => undefined) // the service checks that the person may manage updates
 
 // What counts as running is decided once, in platform/readiness.ts (Home says the same).
 export type Schedule = 'running' | 'late' | 'never' | 'unknown'

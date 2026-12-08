@@ -1,8 +1,9 @@
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { getSettings } from '../../../modules/lodge/service'
+import { allowed as may } from '../../../modules/offices/guard'
 import { config } from '../../../platform/config'
 import { Members } from '../../_ui/Members'
-import { PageHeading, SignedOut, Sheet } from '../../_ui/parts'
+import { Notice, PageHeading, SignedOut, Sheet } from '../../_ui/parts'
 import { ScheduleStatus, lastTick } from '../cron'
 import { TestEmail } from './test-email'
 
@@ -13,6 +14,7 @@ const TITLE = 'Test email and scheduled work'
 export default async function Checks() {
   const allowed = await getSettings().then(() => true, (error) => { if (error.message === 'FORBIDDEN') return false; throw error })
   if (!allowed) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!(await may('updates.manage'))) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><Notice label="Not for you.">Whether email leaves and whether the hosting account calls Akrogon is for the person who looks after the hosting account. <a href="/settings">Back to the settings</a>.</Notice></Members>
   const last = await lastTick()
   return <Members title={TITLE} current="/settings">
     <PageHeading title={TITLE} lead={<>Check that Akrogon can do the two things the hosting account must help with. <a href="/settings">Back to the settings</a>.</>} />
