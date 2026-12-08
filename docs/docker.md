@@ -19,7 +19,7 @@ On [akrogon.org](https://akrogon.org) download, for one version:
 1. `akrogon-<version>.zip` and `akrogon-<version>.zip.sha256`
 2. `akrogon-<version>-source.zip` (the source code)
 
-Unpack the source code. Inside it is a folder called `docker`. Put the two `akrogon-` files into that folder, beside `compose.yaml`. Do not unpack the `akrogon-` zip. **Only one version may be there.** With two zips the build stops with the message "the docker folder must hold exactly one akrogon-<version>.zip"; remove the other zip and its `.sha256` file.
+Unpack the source code (`akrogon-<version>-source.zip`). Inside it is a folder called `docker`. Put only `akrogon-<version>.zip` and `akrogon-<version>.zip.sha256` into that folder, beside `compose.yaml`; not the source zip, which would count as a second release. Do not unpack `akrogon-<version>.zip`. **Only one version may be there.** With two zips the build stops with the message "the docker folder must hold exactly one akrogon-<version>.zip"; remove the other zip and its `.sha256` file.
 
 ## 2. Say where it will be reached
 

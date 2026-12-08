@@ -154,7 +154,7 @@ test('the start page names the project, the software and the newest stable downl
   assert.match(r.headers['content-security-policy'], /default-src 'none'/)
   assert.match(html, /<html lang="en">/)
   assert.match(html, /<h1>Akrogoniaios Lithos<\/h1>/)
-  assert.match(html, /Akrogon: the Digital Cornerstone of the Lodge/)
+  assert.match(html, /Akrogon: The Digital Cornerstone of the Lodge/)
   assert.match(html, /newest stable version is 1\.2\.3/)
   assert.match(html, /href="\/releases\/download\/v1\.2\.3\/akrogon-1\.2\.3\.zip"/)
   assert.doesNotMatch(html, /1\.3\.0/) // the preview feed is not offered as a download
