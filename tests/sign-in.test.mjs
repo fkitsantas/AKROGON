@@ -50,8 +50,9 @@ for (const server of databases) {
       assert.ok(!stored.includes(code), 'only a keyed hash is stored')
       const other = person()
       assert.ok(!(await other.enter(code)).headers['set-cookie']?.toString().includes(SESSION), 'another browser cannot use it')
-      await b.enter(code)
+      const entered = await b.enter(code)
       assert.ok(b.signedIn(), 'the session cookie is set')
+      for (const [where, text] of [['the answer to the request', asked.text + JSON.stringify(asked.headers)], ['the answer to the code', entered.text + JSON.stringify(entered.headers)], ['the log', app.log()]]) assert.ok(!text.includes(code), `the code is not in ${where}`)
       const cookie = (await d.q('select count(*) as n from sessions'))[0].n
       assert.ok(Number(cookie) >= 1)
       const reuse = person(); reuse.set(CHALLENGE, b.cookie(CHALLENGE) ?? 'x')
@@ -189,6 +190,11 @@ for (const server of databases) {
       const foreign = await a.submit('/sign-in', 'Administrator</button>', { email: first }, { origin: 'http://evil.test', refusal: true })
       assert.ok(foreign.status >= 400, 'another Origin is refused')
       assert.equal(await count('office_assignments'), 0)
+      // a sign-in older than 15 minutes cannot do it, however valid the rest is
+      await d.q(`update sessions set created_at = ${d.ago(16 * 60)} where user_id = (select id from users where email = ?)`, [first])
+      await a.submit('/sign-in', 'Administrator</button>', { email: first })
+      assert.equal(await count('office_assignments'), 0, 'a sign-in of 16 minutes ago is refused')
+      await d.q(`update sessions set created_at = ${d.ago(60)} where user_id = (select id from users where email = ?)`, [first])
       await Promise.all([a.submit('/sign-in', 'Administrator</button>', { email: first }), b.submit('/sign-in', 'Administrator</button>', { email: second })])
       assert.equal(await count('offices'), 1); assert.equal(await count('offices', 'id = ?', [ADMIN_OFFICE]), 1)
       assert.equal(await count('office_assignments', 'active_marker = 1'), 1)
@@ -212,7 +218,7 @@ for (const server of databases) {
       assert.equal(await count('sign_in_challenges', 'counted = ? and email = ?', [true, holder]), 0, 'and it does not use the installation limit')
     })
 
-    test('a stale sign-in cannot make the first Administrator (see the test above: a fresh one did)', async () => {
+    test('a late press is refused whoever presses it, because the office is taken', async () => {
       // the office is taken now, so a late press is refused whoever presses it
       await clearChallenges()
       const late = browser(app, { pilotHeader: true }); const email = unique('late'); await late.signIn(smtp, email)
@@ -245,25 +251,21 @@ for (const server of databases) {
       for (const url of ['/backups', '/updates', '/settings', '/audit']) assert.match((await nobody.get(url)).text, /Sign in first/, url)
       assert.equal((await nobody.get('/api/backups/x.ndjson.gz')).status, 403)
       assert.equal((await nobody.get('/api/pilot/report')).status, 403)
-      // the actions, with ids that the Administrator's pages show
+      // The actions, with the forms the Administrator's pages show: the same body is sent by a person without an office, which changes nothing,
+      // and by the Administrator, which does. Whatever else is guarded is covered by tests/guards.test.mjs.
       const { winner } = app
-      const attempts = [
-        ['/backups', 'Make a backup now', {}], ['/updates', 'Check for updates', {}],
-      ]
-      for (const [url, needle, fields] of attempts) {
-        const html = (await winner.get(url)).text
-        const form = html.split('<form').find((part) => part.includes(needle))
-        assert.ok(form, `${needle} is offered to the Administrator`)
-        const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'), (m[2] ?? '').replaceAll('&quot;', '"').replaceAll('&amp;', '&')])
-        const body = [...hidden, ...Object.entries(fields)].map(([name, value]) => `--akrogon-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--akrogon-boundary--\r\n'
-        const send = (who) => app.request('POST', url, { ...who.headers(), origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=akrogon-boundary' }, body)
-        await send(nobody)
-      }
-      assert.equal(existsSync(path.join(app.shared, 'update-check.json')), false, 'the update check was not run for a person without an office')
+      const settings = { lodgeName: 'Test Lodge', lodgeNumber: '1', jurisdiction: 'Test', currency: 'GBP', financialYearStartMonth: '1', financialYearStartDay: '1', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
+      const attempts = [['/backups', 'Make a backup now', {}], ['/updates', 'Check for updates', {}], ['/settings', 'Save the settings', settings]]
+      const changed = async () => [existsSync(path.join(app.shared, 'update-check.json')), readdirOf(app.shared, 'backups').length, await count('lodge_settings'), await count('audit_entries', "action like 'lodge.settings%'")]
+      const before = await changed()
+      for (const [url, needle, fields] of attempts) await nobody.submit(url, needle, fields, { from: winner, refusal: true })
+      assert.deepEqual(await changed(), before, 'a person without an office changed nothing')
+      for (const [url, needle, fields] of attempts) await winner.submit(url, needle, fields)
+      assert.deepEqual(await changed(), [true, 1, 1, 1], 'the same requests from the Administrator did their work, so the refusal above was the guard')
+      assert.equal(Number((await d.q("select count(*) as n from audit_entries where action = 'lodge.settings.create' and actor_kind = 'person' and office_name = 'Administrator'"))[0].n), 1, 'and the entry names the person and the office')
       assert.equal(await count('mikro_orm_migrations', "name like '%sign_in'"), 1)
       const listed = (await d.q("select count(*) as n from information_schema.tables where table_name = 'sessions'"))[0].n
       assert.ok(Number(listed) >= 1)
-      assert.deepEqual(readdirOf(app.shared, 'backups'), [], 'nothing was made')
     })
 
     test('an ended assignment is refused at once', async () => {

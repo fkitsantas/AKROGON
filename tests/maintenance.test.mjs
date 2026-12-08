@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { secret, startApp, tickSecret } from './support/app.mjs'
+import { actionId, secret, startApp, tickSecret } from './support/app.mjs'
 import { Browser, backupName, clear, code, codeFile, exists, fakeBackup, mark, mode, readState, stateFile } from './support/maintenance.mjs'
 
 const database = { server: 'mariadb', url: 'mysql://nobody:nothing@127.0.0.1:1/none' } // unreachable on purpose
@@ -136,8 +136,7 @@ test('an action of another page, posted to /maintenance while the site is closed
   rmSync(path.join(app.shared, 'update-check.json'), { force: true }) // an earlier tick may have written it
   const pilotPage = (await app.request('GET', '/pilot', pilot)).text
   const probe = pilotPage.match(/data-check="4"[^]*?\$ACTION_ID_([0-9a-f]+)/)?.[1]
-  const updatesPage = (await app.request('GET', '/updates', pilot)).text
-  const check = updatesPage.split('<form').find((part) => part.includes('>Check for updates</button>')).match(/\$ACTION_ID_([0-9a-f]+)/)?.[1]
+  const check = actionId(app.home, 'src/app/updates/actions.ts', 'checkNow') // the Updates page needs the database to say who may see it; the id is in the build
   assert.ok(probe && check, 'the actions were found')
   // The control: with the site open, the probe (it redirects) answers with its redirect, so the same answer missing below means it did not run.
   const control = await new Browser().post(app, '/pilot', '[]', { ...pilot, 'next-action': probe, 'content-type': 'text/plain;charset=UTF-8' })

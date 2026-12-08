@@ -266,12 +266,13 @@ test('a deploy slot installs automatically, and goes back to the slot after repe
 test('a release that changes the database is not installed by the scheduled task, nor when the database cannot be backed up', async () => {
   publish(good, { migrations: ['Migration20990101000000_new'] })
   const app = await start({ updates: { automatic: true } })
+  assert.equal((await app.act(1)).status, 200) // tables exist, so a backup is needed (an empty database needs none)
   const holder = await connect(database) // holds the lock a backup needs, so none can be made
   try {
     await (database.server === 'postgres' ? holder.query('select pg_advisory_lock(4711001)') : holder.query("select get_lock(left(concat('akrogon:', database()), 64), 0)"))
     await tick(app)
     assert.equal(state(app), null)
-    assert.match((await submit(app, 'Update now')).text, /could not be installed/) // another run holds the lock, so there can be no backup
+    assert.match((await submit(app, 'Update now')).text, /already being made/) // another run holds the lock, so there can be no backup
     assert.equal(state(app), null)
     assert.ok(!existsSync(path.join(app.shared, 'maintenance.json')), 'a refused update leaves no maintenance behind')
     assert.deepEqual(readdirSync(path.join(app.home, 'releases')), [current])
