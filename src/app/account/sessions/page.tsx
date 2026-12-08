@@ -27,7 +27,7 @@ export default async function Sessions() {
       <ul className="rows">{[...sessions].sort((a, b) => Number(b.current) - Number(a.current)).map((s) => <li key={s.id} className="wrap">
         <span>
           <b>{s.current ? 'This browser' : 'Another device or browser'}</b>
-          {s.current && <span className="state ok">You are here</span>}
+          {s.current && <> <span className="state ok">You are here</span></>}
           <span className="quiet">Started {time(s.startedAt)}</span>
           <span className="quiet">Last used {time(s.lastUsedAt)}</span>
         </span>
