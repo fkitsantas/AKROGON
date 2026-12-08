@@ -1,9 +1,10 @@
 'use client'
 import { useActionState, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Field } from '../_ui/parts'
+import { say } from '../_ui/say'
 import { ASLEEP, useSlow } from '../slow'
 import { anotherAddress, askForCode, enterCode, type Result } from './actions'
-import { BAD_ADDRESS, GAP_MS, HINT } from './words'
+import { AGAIN, BAD_ADDRESS, GAP_MS, HINT, LASTS } from './words'
 
 const off = (busy: boolean) => (e: { preventDefault: () => void }) => { if (busy) e.preventDefault() }
 const useAction = (action: (state: Result, form: FormData) => Promise<Result>) => useActionState<Result, FormData>(action, {})
@@ -12,16 +13,17 @@ const clock = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); ret
 
 // "Send a new code": a quiet button that shows when it can be used. The page counts from its own sending (it is mounted anew for each), so the
 // count is the same for every address; the server's rule is the real one. The ticking number is hidden from a screen reader, which is told once.
-function Resend({ email, run, busy, counting }: { email: string; run: (form: FormData) => void; busy: boolean; counting: boolean }) {
-  const [start] = useState(() => Date.now())
-  const [now, setNow] = useState(start)
-  const left = counting ? start + GAP_MS - now : 0
-  useEffect(() => {
-    if (left <= 0) return
-    const timer = setTimeout(() => setNow(Date.now()), 1000)
+function Resend({ email, run, busy, counting, round }: { email: string; run: (form: FormData) => void; busy: boolean; counting: boolean; round: number }) {
+  const [left, setLeft] = useState(counting ? GAP_MS : 0)
+  useEffect(() => { // a new sending (a new round) starts the count again in this same button, so the focus stays where it is
+    if (!counting) return
+    const end = Date.now() + GAP_MS
+    let timer: ReturnType<typeof setTimeout>
+    const tick = () => { const rest = end - Date.now(); setLeft(rest); if (rest > 0) timer = setTimeout(tick, 1000) }
+    timer = setTimeout(tick, 0)
     return () => clearTimeout(timer)
-  }, [left, now])
-  return <form action={run} onSubmit={(e) => { if (busy || left > 0) e.preventDefault() }}>
+  }, [counting, round])
+  return <form action={run} onSubmit={(e) => { if (busy || left > 0) e.preventDefault(); if (!busy && left > 0) say(`A new code can be asked for in ${clock(left)}.`) }}>
     <input type="hidden" name="email" value={email} />
     <button className="link" aria-disabled={busy || left > 0 || undefined}>{busy ? 'Sending…' : 'Send a new code'}{left > 0 && <span className="ticker" aria-hidden="true">&nbsp;in {clock(left)}</span>}</button>
     <span className="sr" role="status">{counting && left <= 0 ? 'You can ask for a new code now.' : ''}</span>
@@ -44,6 +46,8 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
   const [round, setRound] = useState(0) // a new round restarts the countdown
   const [note, setNote] = useState<string>()
   const [auto, setAuto] = useState(false)
+  const [stale, setStale] = useState(false) // after a wrong code nothing is sent by itself until a new code is asked for
+  const [typed, setTyped] = useState(false) // the person has typed since the last answer: the old error goes
   const [email, setEmail] = useState(more.email ?? ask.email) // the address of the answer that came last
   // The step and the line follow the newest answer. Worked out while rendering, from the answers that changed, rather than in an effect.
   const [seen, setSeen] = useState({ ask, more, again, entered })
@@ -51,6 +55,9 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
     setSeen({ ask, more, again, entered })
     if (more !== seen.more && more.email) setEmail(more.email)
     else if (ask !== seen.ask && ask.email) setEmail(ask.email)
+    if (ask !== seen.ask) setTyped(false)
+    if (entered !== seen.entered && entered.error) setStale(true)
+    if ((ask !== seen.ask && ask.asked) || (more !== seen.more && more.asked)) setStale(false)
     if (again !== seen.again) { setStep(1); setWay('back') }
     else if ((ask !== seen.ask && ask.asked) || (more !== seen.more && more.asked)) { setStep(2); setWay('fwd'); setRound(round + 1); setShown(more !== seen.more ? 'resent' : 'hint') }
     else if (ask !== seen.ask && ask.error) setStep(1)
@@ -101,54 +108,59 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
     const box = e.currentTarget
     const digits = box.value.replace(/\D/g, '').slice(0, 8)
     const text = digits.length > 4 ? `${digits.slice(0, 4)} ${digits.slice(4)}` : digits
-    if (box.value !== text) box.value = text
+    if (box.value !== text) { // the caret stays after the same digit, so correcting one in the middle does not move it
+      const before = box.value.slice(0, box.selectionStart ?? box.value.length).replace(/\D/g, '').length
+      const at = before > 4 ? before + 1 : before
+      box.value = text
+      if (document.activeElement === box) box.setSelectionRange(at, at)
+    }
     clearTimeout(timer.current)
-    if (digits.length === 8 && text !== lastSent.current && !entering) { // typed, pasted or suggested: sent once, after a moment; the button stays
+    if (digits.length === 8 && !stale && text !== lastSent.current && !entering) { // typed, pasted or suggested: sent once, after a moment; the button stays
       setAuto(true)
       timer.current = setTimeout(() => { setAuto(false); box.form?.requestSubmit() }, 300)
     } else setAuto(false)
   }
 
-  const addressError = note ?? (asking ? undefined : ask.error)
+  const unavailable = ask.error && ask.error !== BAD_ADDRESS ? ask.error : undefined // not a fault of the address: not marked on the box
+  const addressError = note ?? (asking || typed ? undefined : ask.error === BAD_ADDRESS ? ask.error : undefined)
   const wait = (what: string) => <>{what}{slow && ASLEEP}</>
   const line = auto || entering ? wait('Checking the code…')
     : entered.done ? 'You are signed in. Opening your page…'
     : moreBusy ? wait('Sending the code. This can take up to a minute.')
-    : shown === 'error' && entered.error ? entered.error
+    : shown === 'error' && entered.error ? `${entered.error} ${AGAIN}`
     : shown === 'unavailable' && more.error ? more.error
     : shown === 'resent' ? 'If this address can be used, a new code is on its way.'
     : HINT
   const bad = shown === 'error' && !!entered.error && !entering && !auto
 
   return <div ref={wrap}>
-    <p className="sr" role="status">{step === 2 ? 'Check your email. If this address can be used, a code is on its way.' : ''}</p>
     {step === 1 ? <div className={`step signin ${way}`} key="ask">
       {h1 && <h1>Sign in</h1>}
       <form action={askRun} onSubmit={off(asking)}>
       <Field label="Your email address" error={addressError}>
         <input ref={emailBox} name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} inputMode="email" maxLength={120} defaultValue={email} required
-          onBlur={(e) => setNote(e.currentTarget.value && !e.currentTarget.validity.valid ? BAD_ADDRESS : undefined)}
-          onChange={(e) => { if (note && e.currentTarget.validity.valid) setNote(undefined) }} />
+          onBlur={(e) => { if (!(e.relatedTarget instanceof HTMLButtonElement)) setNote(e.currentTarget.value && !e.currentTarget.validity.valid ? BAD_ADDRESS : undefined) }} // not when the button is being pressed: the error would move it
+          onChange={(e) => { setTyped(true); if (note && e.currentTarget.validity.valid) setNote(undefined) }} />
       </Field>
       <button className={asking ? 'working' : undefined} aria-disabled={asking || undefined}>{asking ? 'Sending…' : 'Send me a code'}</button>
-      <p role="status" className="say">{asking ? wait('Sending the code. This can take up to a minute.') : null}</p>
+      <p role="status" className={unavailable && !asking && !typed ? 'say bad' : 'say'}>{asking ? wait('Sending the code. This can take up to a minute.') : typed ? null : unavailable ? <><b>Problem: </b>{unavailable}</> : null}</p>
       </form>
       {recovery}
     </div> : <div className={`step signin ${way}`} key="code">
       <form action={againRun} onSubmit={off(going)}><button className="link back" aria-disabled={going || undefined}>Change address</button></form>
       {h1 ? <h1>Check your email</h1> : <h3>Check your email</h3>}
-      <p>{email ? <>If <strong>{email}</strong> can be used, a code is on its way.</> : 'If the address you typed can be used, a code is on its way.'}</p>
+      <p id={`${id}-sent`}>{email ? <>If <strong>{email}</strong> can be used, a code is on its way.</> : 'If the address you typed can be used, a code is on its way.'} {LASTS}</p>
       <form action={enterRun} onSubmit={(e) => { if (entering) e.preventDefault(); else lastSent.current = codeBox.current?.value ?? '' }}>
         <div className="field">
           <label htmlFor={`${id}-code`}>Your eight-digit code</label>
           <input ref={codeBox} id={`${id}-code`} className="codebox" name="code" inputMode="numeric" pattern="[0-9 ]*" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={12} placeholder="0000 0000" required
-            aria-invalid={bad || undefined} aria-describedby={`${id}-state`} onInput={onCode} />
+            aria-invalid={bad || undefined} aria-describedby={`${id}-sent ${id}-state`} onInput={onCode} />
           <p id={`${id}-state`} role="status" aria-live={bad ? 'off' : 'polite'} className={bad ? 'say bad state' : 'say state quiet'}>{bad && <b className="sr">Problem: </b>}{line}</p>
         </div>
         <button className={entered.done ? 'tick' : entering ? 'working' : undefined} aria-disabled={entering || entered.done || undefined}>{entered.done ? 'Signed in ✓' : entering ? 'Signing in…' : 'Sign in'}</button>
       </form>
       <div className="row">
-        {email && <Resend key={round} email={email} run={moreRun} busy={moreBusy} counting={round > 0} />}
+        {email && <Resend round={round} email={email} run={moreRun} busy={moreBusy} counting={round > 0} />}
         {recovery}
       </div>
       {!email && <p className="quiet">To get a new code, change the address.</p>}
