@@ -64,12 +64,14 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
   async function oldCopy({ pending = 1, zip = site.makeZip('good', next), options = {} } = {}) {
     const d = await newDatabase()
     let app = await start(d, options)
-    assert.equal((await app.act(1)).status, 200) // an empty database needs no backup: the pilot button applies everything
-    assert.equal((await app.act(2)).status, 200) // a record to lose
-    assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'a run that went well leaves nothing behind')
-    await takeOut(d, pending)
-    site.publish(zip, { migrations: ['Migration20990101000000_new'] })
-    await submit(app, 'Check for updates')
+    try { // a failure here must not leave the app running: its process would keep the whole file from ending
+      assert.equal((await app.act(1)).status, 200) // an empty database needs no backup: the pilot button applies everything
+      assert.equal((await app.act(2)).status, 200) // a record to lose
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'a run that went well leaves nothing behind')
+      await takeOut(d, pending)
+      site.publish(zip, { migrations: ['Migration20990101000000_new'] })
+      await submit(app, 'Check for updates')
+    } catch (error) { await app.stop(); throw error }
     return { d, app }
   }
   const restart = async (d, app, options = {}) => { await app.stop({ keep: true }); return start(d, { ...options, base: app.base }) }
