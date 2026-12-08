@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { UPDATE_LIMIT_MS, backupPath, createBackup } from './backup'
 import { home } from './config'
-import { appliedMigrations, migrateUnderLock, pendingMigrations } from './db'
+import { appliedMigrations, migrateUnderLock, pendingMigrations, snapshot } from './db'
 import { clashingTables } from './db/created'
 import { UPDATE_HISTORY, countRows } from './db/dump'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
@@ -71,7 +71,9 @@ export async function applyDatabaseChanges(): Promise<string[]> {
             else if (actionAt >= 0 && UPDATE_HISTORY.includes((JSON.parse(text) as string[])[actionAt]!)) own++
           } }).catch(() => { throw fail('NO_BACKUP') })
           if ('audit_entries' in rows) rows['audit_entries']! -= own
-          if (JSON.stringify(await countRows(run, Object.keys(rows))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')
+          // On a connection of its own, never on the one that holds the lock: that transaction stays open while the migrations run, and it would keep a
+          // shared lock on every table it has read, so a migration that alters one of them would wait for ever.
+          if (JSON.stringify(await snapshot((read) => countRows(read, Object.keys(rows)))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')
         } else if (now.applied.length) throw fail('NO_BACKUP')
         if (pending()) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back to the previous version
         await sleep(1000) // a copy of the launcher that read the file just before may still write `pending`
