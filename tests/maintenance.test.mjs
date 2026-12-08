@@ -22,9 +22,16 @@ test('visitors get a plain 503 page without scripts, assets or details, and the 
     assert.equal(response.headers['retry-after'], '120')
     assert.equal(response.headers['cache-control'], 'no-store')
     assert.match(response.headers['content-type'], /^text\/html/)
-    assert.doesNotMatch(response.text, /<script|<link|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
+    assert.doesNotMatch(response.text, /<script|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
+    // The only file the page names is the stylesheet, from the static folder that stays open while the site is closed.
+    assert.deepEqual(response.text.match(/<link[^>]*>/g)?.map((l) => l.replace(/[\w.-]+\.css/, 'NAME.css')), ['<link rel="stylesheet" href="/_next/static/chunks/NAME.css">'], url)
     assert.match(response.text, /<html lang="en-GB">[^]*<h1>Back soon<\/h1>/)
   }
+  const sheet = (await app.request('GET', '/')).text.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1]
+  const served = await app.request('GET', sheet)
+  assert.equal(served.status, 200, 'the stylesheet is served while the site is closed')
+  assert.match(served.headers['content-type'], /text\/css/)
+  assert.match(served.text, /Glisse/, 'and it carries the line about the glass')
   const health = await app.request('GET', '/api/health')
   assert.equal(health.status, 200)
   assert.equal(JSON.parse(health.text).ok, true)
