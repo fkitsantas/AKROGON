@@ -1,0 +1,87 @@
+# Akrogon for a lodge's own computer. Read docs/docker.md first. Nothing secret is in this file or in the image:
+# `setup` makes the secrets in Docker volumes the first time.
+name: akrogon
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-image: &image
+  build: .
+  image: akrogon-lodge
+  pull_policy: never # built here from the release zip, never downloaded
+
+services:
+  # Runs once on every start and changes nothing that exists, except the web addresses when AKROGON_HOSTS is set.
+  setup:
+    <<: [*image, *hardened]
+    command: ["setup"]
+    network_mode: none
+    restart: "no"
+    environment:
+      AKROGON_HOSTS: ${AKROGON_HOSTS:-}
+    volumes: [home:/akrogon, secrets:/run/secrets]
+
+  db:
+    image: mariadb:11.4.13
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      MARIADB_DATABASE: akrogon
+      MARIADB_USER: akrogon
+      MARIADB_PASSWORD_FILE: /run/secrets/db-password
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db-root-password
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin"]
+    volumes: [db:/var/lib/mysql, "secrets:/run/secrets:ro"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 30
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  app:
+    <<: [*image, *hardened]
+    restart: unless-stopped
+    stop_grace_period: 2m # a running job or backup finishes first
+    ports: ["${AKROGON_PUBLISH:-127.0.0.1:8080}:3000"]
+    volumes: [home:/akrogon]
+    tmpfs: [/tmp]
+    networks: [web, data]
+    healthcheck:
+      test: ["CMD", "node", "/opt/docker/main.cjs", "health"]
+      interval: 30s
+      start_period: 60s
+    depends_on:
+      db: { condition: service_healthy }
+
+  scheduler:
+    <<: [*image, *hardened]
+    command: ["tick"]
+    restart: unless-stopped
+    volumes: ["secrets:/run/secrets:ro"]
+    networks: [web]
+    depends_on: [app]
+
+  # Optional: docker compose --profile tunnel up -d. Not tested by the project (see docs/docker.md).
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2025.11.1
+    <<: *hardened
+    user: "1000"
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel-token"]
+    volumes: ["secrets:/run/secrets:ro"]
+    networks: [web]
+    depends_on: [app]
+
+volumes:
+  home: # the program, its versions, configuration, keys, uploads and backups
+  secrets: # the database passwords and the tick and tunnel secrets
+  db: # the database
+
+networks:
+  web: {}
+  data: { internal: true } # the database cannot reach out, and nothing outside reaches it

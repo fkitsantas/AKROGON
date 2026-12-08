@@ -38,7 +38,16 @@ With Supabase, use the direct connection or the session pooler (port 5432). Avoi
 
 ### The Docker package
 
-Two containers, the app and MariaDB, plus a small scheduler that calls the tick and, for option 2, the tunnel. It runs the same release zip as cPanel, on x86-64 and Arm; having no native binaries makes that simple. Here the app owns its port, so the cPanel launcher setting does not apply. The database and app ports are never published to the internet.
+**Status: Partially implemented**: built and run with the automatic checks on an Arm Mac. The guide for lodges, what was run and what was not are in [docker.md](docker.md); the files are in `docker/`.
+
+Two containers, the app and MariaDB, plus a small scheduler that calls the tick and, for option 2, the tunnel. It runs the same release zip as cPanel, on x86-64 and Arm; having no native binaries makes that simple. The database is never published, and the app only on `127.0.0.1` unless the lodge changes it.
+
+The launcher is used unchanged, so the container has to do what the cPanel loaders do:
+
+- **Listening.** `docker/listen.cjs` is preloaded in place of the loader. When Next asks for port 1 it listens on 3000 and makes `address()` answer as a socket path, so Next keeps `http://127.0.0.1:1` and the redirect protection above holds. The pilot check proves it.
+- **Restarting.** `docker/main.cjs` watches `tmp/restart.txt` and starts the launcher again whenever it ends, because the launcher kills itself when it puts a bad update back. Nothing else watches the file.
+- **Stopping.** Next finishes running requests, which is where jobs and backups run, before it exits; `main.cjs` forwards the stop and Docker waits two minutes.
+- **What survives a new container:** the whole `/akrogon` folder is a volume (`app.js`, `releases/`, `current.txt`, `update.json`, `shared/`). The image only holds the first copy and the operating system. An update from inside the app replaces the program; a new image does not.
 
 ## cPanel hosting requirements (proposed)
 

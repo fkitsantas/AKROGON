@@ -36,7 +36,7 @@ In `shared/config.json`, all optional (an installed copy updating into a version
 - **Akrogon has no backup yet (Phase 1).** A version that changes the database is installed only after a person confirms that they have made one. Going back to the previous release does not undo database changes.
 - Database changes are still applied with the button on the pilot page.
 - An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later. Versions up to 0.0.6 do not do this: there, replace `app.js` by hand or with a deployment.
-- The Docker route needs its own method (Phase 1).
+- Docker: the same updates and the same return to the previous version work there; see [docker.md](../docker.md). The image is not replaced by an update.
 - Someone controlling GitHub or the network could hide new versions from a site, but not install anything.
 - If the signing key is lost, installed copies cannot be updated and lodges must install a release by hand. If it is stolen, the same applies after a new key is made. Keep an offline backup of it.
 
