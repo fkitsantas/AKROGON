@@ -2,10 +2,10 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { backupPath } from './backup'
-import { home } from './config'
-import { exclusive } from './db'
-import { beat, change, leave, readMaintenance, settle, stale, type Maintenance, type MaintenanceState, type Restore } from './maintenance'
+import { UPDATE_LIMIT_MS, backupPath, createBackup, listBackups } from './backup'
+import { home, shared } from './config'
+import { appliedMigrations, exclusive, pendingMigrations } from './db'
+import { beat, change, enter, leave, readMaintenance, settle, stale, type Maintenance, type MaintenanceState, type Restore } from './maintenance'
 import { clearOwn, restoreBackup, type Progress } from './restore'
 import { currentVersion, markRestored, write } from './updates'
 
@@ -13,6 +13,7 @@ import { currentVersion, markRestored, write } from './updates'
 //   resume()      a failed update (state `failed`): puts back the pinned backup and the release in `from`. Also "Run it again" for any
 //                 `restoring` that is no longer being run.
 //   startOver()   a failed first installation, which has no backup: removes Akrogon's own tables, then setup can start again.
+//   restoreChosen(name)  a healthy site: a fresh backup of the present state first, then the chosen file.
 //   restoreFreshBackup()     after a restore of a chosen file failed: restore the fresh backup instead.
 //
 // The marker (src/platform/maintenance.ts) says `restoring` BEFORE the engine deletes anything, and `restore.changed` is set before the first
@@ -23,10 +24,13 @@ import { currentVersion, markRestored, write } from './updates'
 // The finish is repeatable after a kill at any point, and its order matters: the pointer back to `from`, update.json to `failed` with its
 // own reason, restart.txt, and only then the marker (and with it the code) is removed. If `loaded` was recorded, only the finish is repeated.
 // Two presses cannot both start: the marker is claimed under the database lock, where a live `restore.run` refuses the second.
+const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 const fail = (code: string) => Object.assign(new Error(code), { code })
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const codeOf = (error: unknown) => { const c = (error as { code?: unknown })?.code; return typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
 const pointerFile = () => path.join(home(), 'current.txt')
 const readPointer = () => (existsSync(pointerFile()) ? readFileSync(pointerFile(), 'utf8').trim() : null)
+const resultFile = () => path.join(shared(), 'last-restore.json')
 
 // Offered only to a failed first installation: no backup was pinned and no migration had been applied when the run began.
 // A marker that cannot be read (id '') is never eligible.
@@ -80,8 +84,13 @@ async function finish(id: string) {
     mkdirSync(path.join(home(), 'tmp'), { recursive: true })
     writeFileSync(path.join(home(), 'tmp', 'restart.txt'), new Date().toISOString())
   }
+  if (isChosen(m)) {
+    // The marker is about to go, so what happened stays readable on /backups. Only names of our own files, never content.
+    write(resultFile(), JSON.stringify({ at: new Date().toISOString(), restored: m.backup, chosen: m.restore!.chosen, fresh: m.restore!.fresh, pending: await pendingMigrations().catch(() => null) }))
+  }
   if (!leave(id, ['restoring'])) throw fail('LOST')
 }
+export const lastRestore = () => { try { return JSON.parse(readFileSync(resultFile(), 'utf8')) as { at: string; restored: string; chosen: string; fresh: string | null; pending: string[] | null } } catch { return null } }
 
 async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], useFresh = false) {
   const { id } = m
@@ -134,4 +143,27 @@ export async function restoreFreshBackup() {
   if (m?.state !== 'restoring' || !m.restore?.fresh || m.restore.loaded) throw fail('UNFINISHED')
   if (m.restore.active && !stale(m)) throw fail('BUSY')
   return execute(m, ['restoring'], 'backup', true)
+}
+
+// A healthy site. Both files are pinned in the marker before anything else is written, so pruning cannot remove either. If the fresh backup
+// fails, nothing has changed: the marker goes and the site opens. A backup of an older release leaves pending migrations, which the
+// existing guarded path (applyDatabaseChanges: its own backup, maintenance, then the changes) applies later, when a person says so.
+export async function restoreChosen(name: string): Promise<{ fresh: string }> {
+  const entry = listBackups().find((file) => file.name === name)
+  if (!entry) throw fail('NOT_FOUND')
+  if (settle()) throw fail('IN_MAINTENANCE')
+  const version = currentVersion()
+  const applied = await appliedMigrations() // first: an unreachable database leaves no trace
+  const m = enter(readPointer() === null ? null : version, version, applied)
+  const stopEarly = beat(m.id)
+  let fresh: string
+  try {
+    const empty: Restore = { kind: 'backup', run: '', active: false, changed: false, loaded: false, phase: null, error: null, chosen: name, fresh: null }
+    change(m.id, { backup: name, restore: empty }, ['preparing']) // pinned before the fresh backup is made: its pruning must not take this file
+    await sleep(QUIET_MS)
+    fresh = await createBackup(UPDATE_LIMIT_MS)
+    change(m.id, { restore: { ...empty, fresh } }, ['preparing'])
+  } catch (error) { leave(m.id, ['preparing']); throw error } finally { stopEarly() }
+  try { await execute(readMaintenance()!, ['preparing'], 'backup') } catch (error) { throw Object.assign(error as Error, { fresh }) } // so the person is told where it is
+  return { fresh }
 }
