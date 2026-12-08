@@ -6,7 +6,10 @@
 
 **Order after Phase 2 (owner's decision, 8 December 2026).** The Secretary's work comes before the public website. The phases keep their numbers, because other documents use them:
 
-1. Phase 4: members, then meetings and the summons.
+1. Phase 4, in this order:
+   - The calendar of the lodge's meetings, with the work to be done at each ([#89](https://github.com/fkitsantas/AKROGON/issues/89)). It needs only offices.
+   - The Master Elect, who arranges next year's officers for the day of the Installation ([#90](https://github.com/fkitsantas/AKROGON/issues/90)).
+   - Members, then the summons and the rest of meetings.
 2. Phase 5: mailboxes, with the Assistant Secretary's drafts that the Secretary approves.
 3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted.
 4. Phase 3: the public website, its CMS and themes.
