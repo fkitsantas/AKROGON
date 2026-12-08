@@ -5,7 +5,7 @@ import { UPDATE_LIMIT_MS, backupPath, createBackup } from './backup'
 import { home } from './config'
 import { appliedMigrations, migrateUnderLock, pendingMigrations } from './db'
 import { clashingTables } from './db/created'
-import { countRows } from './db/dump'
+import { UPDATE_HISTORY, countRows } from './db/dump'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { currentVersion, pinUpdate, updateState } from './updates'
 import { verifyBackup } from './verify-backup'
@@ -64,12 +64,14 @@ export async function applyDatabaseChanges(): Promise<string[]> {
         if (now.backup) {
           const file = backupPath(now.backup)
           if (!file) throw fail('NO_BACKUP')
-          const { rows } = await verifyBackup(file, { deadline: Date.now() + UPDATE_LIMIT_MS }).catch(() => { throw fail('NO_BACKUP') })
-          // The history only ever grows, and the closed site adds to it (the download of this very backup is recorded), so more entries than the
-          // backup has is not a change of the lodge's records. Every other table must have exactly the rows the backup has.
-          const live = await countRows(run, Object.keys(rows))
-          const unchanged = Object.keys(rows).length === Object.keys(live).length && Object.entries(rows).every(([table, n]) => (table === 'audit_entries' ? (live[table] ?? -1) >= n : live[table] === n))
-          if (!unchanged) throw fail('CHANGED_SINCE_BACKUP')
+          // The entries the update itself adds to the history are counted out of the file as they go past (see UPDATE_HISTORY).
+          let table = '', actionAt = -1, own = 0
+          const { rows } = await verifyBackup(file, { deadline: Date.now() + UPDATE_LIMIT_MS, onLine: (text) => {
+            if (text[0] === '{') { const head = JSON.parse(text) as { table?: string; columns?: { name: string }[] }; if (head.table) { table = head.table; actionAt = table === 'audit_entries' ? (head.columns?.findIndex((c) => c.name === 'action') ?? -1) : -1 } }
+            else if (actionAt >= 0 && UPDATE_HISTORY.includes((JSON.parse(text) as string[])[actionAt]!)) own++
+          } }).catch(() => { throw fail('NO_BACKUP') })
+          if ('audit_entries' in rows) rows['audit_entries']! -= own
+          if (JSON.stringify(await countRows(run, Object.keys(rows))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')
         } else if (now.applied.length) throw fail('NO_BACKUP')
         if (pending()) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back to the previous version
         await sleep(1000) // a copy of the launcher that read the file just before may still write `pending`

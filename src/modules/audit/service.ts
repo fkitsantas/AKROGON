@@ -9,7 +9,8 @@ import { AuditEntry } from './entities'
 // Made only by the guard (src/modules/offices/guard.ts), from the person and the office they act in, at the moment they act.
 export type Actor = { kind: string; id: string | null; name: string; officeId: string | null; officeName: string | null }
 
-export type Entry = { action: string; recordType: string; recordId: string; changes?: Record<string, { from: unknown; to: unknown }> }
+// `result` is 'success' unless the entry says what it is instead (an update that has started has not succeeded).
+export type Entry = { action: string; recordType: string; recordId: string; changes?: Record<string, { from: unknown; to: unknown }>; result?: string }
 
 // The only way for a module to change data. The work returns what it did as well as its result, and the entry is written in the
 // same transaction: if either fails, neither happens. Lint stops other modules importing transaction(), so this is the only door.
@@ -18,7 +19,7 @@ export type Entry = { action: string; recordType: string; recordId: string; chan
 export async function audited<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry }>): Promise<T> {
   return transaction(async (em) => {
     const { result, entry } = await work(em)
-    em.create(AuditEntry, { ...entry, changes: entry.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: 'success' })
+    em.create(AuditEntry, { ...entry, changes: entry.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: entry.result ?? 'success' })
     await em.flush()
     return result
   })

@@ -134,7 +134,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.ok(existsSync(path.join(backupsFolder(app), marker.backup)), 'the backup stays')
       assert.deepEqual(await pendingNow(app), [])
       // The history: the first tables (pilot access), the update that was started (by the old release), and the changes applied on the maintenance page.
-      const history = await d.db.query("select action, actor_kind, actor_name, record_type, record_id from audit_entries order by created_at, id")
+      const history = await d.db.query("select action, actor_kind, actor_name, record_type, record_id, result from audit_entries order by created_at, id")
       assert.deepEqual(history.map((e) => [e.action, e.actor_kind, e.record_type, e.record_id]), [
         ['database.applied', 'pilot-administrator', 'migration', migrationNames.at(-1)],
         ['update.started', 'pilot-administrator', 'release', next],
@@ -142,6 +142,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
         ['database.applied', 'maintenance-code', 'migration', jobs],
       ])
       assert.equal(history[3].actor_name, 'Maintenance code')
+      assert.deepEqual(history.map((e) => e.result), ['success', 'started', 'success', 'success'], 'an update that has started has not succeeded')
     } finally { await app.stop() }
   })
 
@@ -424,6 +425,11 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       const again = await b.form(app, '/maintenance', 'Apply the database changes')
       const newer = await b.form(app, '/maintenance', 'Make a new backup first')
       const cancel = await b.form(app, '/maintenance', `Go back to version ${current}`)
+      // An entry in the history that is not about the update itself counts like any record (the ones about backups and the update are left out: see the first test).
+      const entry = (action) => d.db.query(`insert into audit_entries (id, actor_kind, actor_name, action, record_type, record_id, result, created_at) values (${postgres ? 'gen_random_uuid()' : `'${randomUUID()}'`}, 'person', 'x', '${action}', 'lodge', '1', 'success', ${postgres ? 'now()' : "'2026-01-02 03:04:05.678'"})`)
+      await entry('lodge.settings.update')
+      assert.match((await b.post(app, '/maintenance', again)).text, /Records changed after the backup was made/)
+      await d.db.query("delete from audit_entries where action = 'lodge.settings.update'")
       await d.db.query(postgres ? "insert into pilot_events (id, kind, process_id, detail, created_at) values (gen_random_uuid(), 'late', 'p', '{}', now())" : `insert into pilot_events (id, kind, process_id, detail, created_at) values ('${randomUUID()}', 'late', 'p', '{}', '2026-01-02 03:04:05.678')`)
       assert.match((await b.post(app, '/maintenance', again)).text, /Records changed after the backup was made/)
       assert.equal(readState(app).state, 'prepared')
