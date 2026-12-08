@@ -9,6 +9,7 @@ import { stage } from '../setup/stage'
 import { Office, OfficeAssignment } from './entities'
 import { personActor, pilotMayAdminister } from './guard'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME } from './permissions'
+import { addDefaultOffices } from './service'
 
 // The first Administrator: the last step of the setup wizard, and still the pilot pages' button. The person has signed in (which proves the
 // address and gives no access) and has either the pilot secret (while nobody holds the office now) or the setup code's cookie (while nobody has
@@ -37,6 +38,9 @@ export async function becomeAdministrator(email: string): Promise<Become> {
     // leaves setup closed (the database says so, and the next visit writes the marker and deletes the code).
     try { markSetupDone() } catch (error) { console.error('Writing the setup marker failed:', (error as { code?: string }).code ?? (error as Error).name) }
     removeSetupCode()
+    // The usual offices, by the same service as the button on /offices (it checks the new Administrator's permission, takes the locks and writes the
+    // history). Last, and on its own: if it fails, or an older copy has no tables for it yet, the person is still the Administrator and the button does the rest.
+    try { await addDefaultOffices() } catch (error) { console.error('Adding the starting offices failed:', (error as { code?: string }).code ?? (error as Error).name) }
     return 'done'
   } catch (error) {
     if ((error as { code?: string }).code === 'TAKEN' || changedByOther(error)) return 'taken'
