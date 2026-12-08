@@ -10,7 +10,7 @@ It is made by the **Akrogoniaios Lithos** project (Ακρογωνιαίος Λί
 ![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
 
 > **Status: early development. Akrogon cannot be used by a lodge yet.**
-> Only Phase 0 exists: a small hosting test that checks whether Akrogon can run on ordinary cPanel hosting. It has passed in local containers (Apache with Passenger, and OpenLiteSpeed). It also starts on one real cPanel host, where testing has begun. Only test versions are published, marked as pre-releases. Every feature below is **planned**, not built.
+> Most of Phase 1 is built in the development version: the setup wizard, backup and restore, updates, and signing in as the Administrator. It passes automated tests and runs on one real cPanel host, where testing goes on. The published test versions, marked as pre-releases, do not have these parts yet. Every lodge feature below is **planned**, not built.
 
 ## Who it is for
 
@@ -37,7 +37,7 @@ The full list is in the [product requirements](https://github.com/fkitsantas/AKR
 
 ## How a lodge will run it
 
-Both routes are planned. Neither exists yet.
+Both routes exist in the development version only. Neither has been followed by a lodge from beginning to end.
 
 1. **cPanel hosting.** The lodge buys ordinary shared hosting that offers Node.js 22.17 or later, and uploads a prebuilt release. No server skills, Docker or command line are meant to be needed.
 2. **Docker Compose.** A free route on the lodge's own computer, for lodges with no hosting budget.
@@ -63,8 +63,8 @@ No phase has a date. Details are in the [development roadmap](https://github.com
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Hosting pilot | In progress, local containers only |
-| 1 | Foundation: setup wizard, backup, update, Docker package | Planned |
-| 2 | Sign-in, offices and handover | Planned |
+| 1 | Foundation: setup wizard, backup, update, Docker package | Built, being tested |
+| 2 | Sign-in, offices and handover | Started |
 | 3 | Website and themes | Planned |
 | 4 | Membership and meetings | Planned |
 | 5 | Mailboxes | Planned |
