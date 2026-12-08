@@ -1,9 +1,8 @@
-// A local copy of the akrogon.org website (website/server.cjs) with real signed releases, and the Updates page as a browser without JavaScript uses it. Needs a release in dist/.
+// A fake download site with real signed releases, and the Updates page as a browser without JavaScript uses it. Needs a release in dist/.
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { secret } from './app.mjs'
 import { tmpFolder } from './tmp.mjs'
@@ -12,13 +11,19 @@ const root = path.resolve(import.meta.dirname, '../..')
 export const { version: current } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
 export const next = '99.0.0'
 
+// Serves the files under `root` (after `prefix`) as they are: only what the tests publish, no checks of a public site.
+export const staticSite = (root, prefix = '') => http.createServer((req, res) => {
+  const file = path.join(root, (req.url ?? '').split('?')[0].slice(prefix.length))
+  const ok = (req.url ?? '').startsWith(prefix + '/') && file.startsWith(root + path.sep) && existsSync(file) && statSync(file).isFile()
+  res.writeHead(ok ? 200 : 404)
+  res.end(ok ? readFileSync(file) : undefined)
+})
+
 export function updateSite() {
   const ours = generateKeyPairSync('ed25519')
   const work = tmpFolder('akrogon-site-')
   const releases = path.join(work, 'releases')
-  const website = createRequire(import.meta.url)('../../website/server.cjs').handler(releases)
-  // The updater is given the site's address without /releases (the test configuration only allows a bare local address), so the prefix is added here.
-  const server = http.createServer((req, res) => { req.url = '/releases' + req.url; return website(req, res) })
+  const server = staticSite(releases)
   const put = (rel, body) => { mkdirSync(path.dirname(path.join(releases, rel)), { recursive: true }); writeFileSync(path.join(releases, rel), body) }
   const site = {
     url: '',

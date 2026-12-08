@@ -30,6 +30,5 @@ export function ftpRemote(env) {
     versions: async () => run('release-list').split('\n').map((l) => /(?:^|\/)v(\d{1,5}\.\d{1,5}\.\d{1,5})\/?$/.exec(l.trim())?.[1]).filter(Boolean),
     uploadVersion: async (version, files) => { run('release-version', version, ...files) },
     replaceFeed: async (file, remote) => { run('release-feed', file, remote) },
-    site: async (dir) => { run('site', dir) },
   }
 }

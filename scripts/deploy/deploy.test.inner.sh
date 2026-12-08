@@ -136,7 +136,7 @@ deploy v12
 expect "web is v12" "$(remote 'cat web/current/app.cjs')" "web-v12"
 expect "config survives the swap" "$(remote 'cat shared/config.json')" '{"secret":"x"}'
 
-echo "12. akrogon.org: a version appears whole and is never replaced, a feed is renamed into place, a deploy of the site leaves releases/ alone"
+echo "12. akrogon.org: a version appears whole and is never replaced, a feed is renamed into place"
 mkdir -p /tmp/rel && echo zip > /tmp/rel/akrogon-1.0.0.zip && echo hash > /tmp/rel/akrogon-1.0.0.zip.sha256 && echo src > /tmp/rel/akrogon-1.0.0-source.zip
 expect "nothing is published" "$(bash $D release-list)" ""
 bash $D release-version 1.0.0 /tmp/rel/akrogon-1.0.0.zip /tmp/rel/akrogon-1.0.0.zip.sha256 /tmp/rel/akrogon-1.0.0-source.zip
@@ -152,9 +152,5 @@ bash $D release-feed /tmp/feed2.json latest/download/latest.json
 expect "the feed is the newer one" "$(remote 'cat releases/latest/download/latest.json')" '{"signed":"2"}'
 expect "no temporary feed is left" "$(remote 'cls -1 releases/latest/download' | tr -d '[:space:]')" "releases/latest/download/latest.json"
 if bash $D release-feed /tmp/feed1.json ../shared/config.json 2>/dev/null; then echo "  FAIL: a path outside the feeds was accepted"; exit 1; fi
-mkdir -p /tmp/site && echo a > /tmp/site/server.cjs && echo b > /tmp/site/app.js
-bash $D site /tmp/site
-expect "the site is uploaded" "$(remote 'cat website/app.js')" "b"
-expect "releases survive the site deploy" "$(remote 'cat releases/latest/download/latest.json')" '{"signed":"2"}'
 
 echo "deploy.sh: $pass checks passed"

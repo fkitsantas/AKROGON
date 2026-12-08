@@ -20,7 +20,7 @@ step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 fail() { printf '\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
 NAME="${1:-}" WEB_URL="${2:-}" FULL=0 CONFIG=""
 [[ "$NAME" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ && "$WEB_URL" =~ ^https://[a-z0-9.-]+$ ]] || fail "Usage: scripts/deploy/local.sh <name> <https://site> [--full-upload | --config <file>]"
-[ "$NAME" != akrogon ] && [[ ! "$WEB_URL" =~ ^https://(www\.)?akrogon\.org$ ]] || fail "akrogon.org is for the project's own website, not the lodge software: use npm run deploy:site."
+[ "$NAME" != akrogon ] && [[ ! "$WEB_URL" =~ ^https://(www\.)?akrogon\.org$ ]] || fail "akrogon.org is for the project's own website, not the lodge software: it is deployed from its own repository (fkitsantas/akrogon.org)."
 shift 2
 while [ $# -gt 0 ]; do
   case "$1" in
