@@ -2,7 +2,7 @@ import 'server-only'
 import { changedByOther } from '../../platform/db'
 import { audited } from '../audit/service'
 import { currentPerson } from '../auth/session'
-import { removeSetupCode } from '../../platform/setup'
+import { markSetupDone, removeSetupCode } from '../../platform/setup'
 import { pilotSecretValid } from '../pilot/access'
 import { setupCookieValid } from '../setup/access'
 import { stage } from '../setup/stage'
@@ -34,7 +34,10 @@ export async function becomeAdministrator(email: string): Promise<Become> {
       em.create(OfficeAssignment, { officeId: ADMIN_OFFICE_ID, userId: person.id, startedAt: new Date(), endedAt: null, activeMarker: 1 })
       return { result: null, entry: { action: 'office.administrator.first', recordType: 'office', recordId: ADMIN_OFFICE_ID } }
     })
-    removeSetupCode() // closed for good already, by the assignment; the code is no longer needed. A kill before this line leaves a file that opens nothing
+    // After the commit, in this order: the marker that closes setup for good without asking the database, then the code. A kill between any two
+    // leaves setup closed (the database says so, and the next visit writes the marker and deletes the code).
+    try { markSetupDone() } catch (error) { console.error('Writing the setup marker failed:', (error as { code?: string }).code ?? (error as Error).name) }
+    removeSetupCode()
     return 'done'
   } catch (error) {
     if ((error as { code?: string }).code === 'TAKEN' || changedByOther(error)) return 'taken'

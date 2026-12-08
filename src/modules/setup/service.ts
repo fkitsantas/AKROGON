@@ -8,7 +8,7 @@ import { normaliseEmail } from '../auth/service'
 import { requireSetup, setupCookieValid } from './access'
 
 // What a person is told. Plain words, what to do next, never the driver's text and never a password.
-export type Answer = { done?: boolean; error?: string; next?: string; values?: Record<string, string> }
+export type Answer = { done?: boolean; error?: string; field?: string; link?: { href: string; text: string }; next?: string; values?: Record<string, string> }
 const WHY: Record<Extract<Probe, { ok: false }>['reason'], string> = {
   password: 'The database refused this user name or password. In cPanel, open MySQL Databases and check both. Make sure the user has been added to the database with all privileges. Then type the password again.',
   database: 'There is no database with that name. In cPanel, open MySQL Databases: the full name usually begins with your account name and an underscore.',
@@ -19,8 +19,9 @@ const WHY: Record<Extract<Probe, { ok: false }>['reason'], string> = {
   failed: 'Akrogon could not use this database. Check each detail again.',
 }
 
+const FIELD: Partial<Record<Extract<Probe, { ok: false }>['reason'], string>> = { password: 'password', database: 'dbname', unreachable: 'host', slow: 'host' }
 // Step: the web address and the database. The address is the one this request came to; the database is tried before anything is written.
-const MOVED: Answer = { error: 'Somebody else saved the settings a moment ago. Reload this page to see where setup stands.' }
+const MOVED: Answer = { error: 'Somebody else saved the settings a moment ago.', link: { href: '/setup', text: 'Reload this page to see where setup stands' } }
 // Someone with the code who arrives after another person has saved is told so; anyone without the code is refused.
 async function stillAtConfig(): Promise<boolean> {
   try { await requireSetup(['config']); return true } catch (error) {
@@ -28,16 +29,16 @@ async function stillAtConfig(): Promise<boolean> {
     return false
   }
 }
-export async function saveDatabase(form: FormData, host: string | null, forwarded: string | null): Promise<Answer> {
+export async function saveDatabase(form: FormData, host: string | null, forwarded: string | null, proxied: boolean): Promise<Answer> {
   if (!(await stillAtConfig())) return MOVED
   const text = (name: string) => String(form.get(name) ?? '')
-  const address = ownAddress(host, forwarded)
-  if (!address || text('address').trim().toLowerCase() !== address) return { error: "The web address must be the one in your browser's address bar now. Go back one step and confirm it again." }
+  const address = ownAddress(host, forwarded, proxied)
+  if (!address || text('address').trim().toLowerCase() !== address) return { error: "The web address must be the one in your browser's address bar now. Go back one step and confirm it again.", link: { href: '/setup?step=address', text: 'Go back to the web address' } }
   const { password, ...shown } = { server: text('server'), host: text('host'), port: text('port'), name: text('dbname'), user: text('user'), password: text('password') }
   const built = databaseUrl({ ...shown, password })
-  if ('error' in built) return { error: built.error, values: { ...shown, dbname: shown.name } }
+  if ('error' in built) return { error: built.error, field: built.field, values: { ...shown, dbname: shown.name } }
   const probe = await probeDatabase(built.server, built.url)
-  if (!probe.ok) return { error: WHY[probe.reason], values: { ...shown, dbname: shown.name } }
+  if (!probe.ok) return { error: WHY[probe.reason], field: FIELD[probe.reason], values: { ...shown, dbname: shown.name } }
   // Written once, whole, and never over a file that is there: of two people at once, one wins.
   if (!(await stillAtConfig())) return MOVED // the connection test may have been slow: ask again just before the write
   const written = writeFirstConfig({
@@ -52,9 +53,9 @@ export async function createTables(): Promise<Answer> {
   try { await applyDatabaseChanges(); return { done: true } } catch (error) {
     const code = (error as { code?: string }).code ?? ''
     console.error('Creating the tables failed:', /^[A-Za-z0-9_]{1,32}$/.test(code) ? code : (error as Error).name)
-    if (code === 'BUSY' || code === 'MIGRATION_IN_PROGRESS') return { error: 'Another run is using the database. Wait a minute and press the button again.' }
+    if (code === 'BUSY' || code === 'MIGRATION_IN_PROGRESS') return { error: 'Another run is using the database. Wait a minute and press the button again.', link: { href: '/setup', text: 'Reload this page' } }
     if (code === 'TABLE_EXISTS') return { error: 'The database already holds a table that Akrogon needs. Make a new, empty database for Akrogon in cPanel and set up again.' }
-    return { error: 'The tables could not be made, and the database may be partly changed. Open the page /maintenance on this website. It asks for the maintenance code, which is in the file maintenance-code.txt in the shared folder. There you can remove what was made and start again.' }
+    return { error: 'The tables could not be made, and the database may be partly changed. Open the maintenance page. It asks for the maintenance code, which is in the file maintenance-code.txt in the shared folder. There you can remove what was made and start again.', link: { href: '/maintenance', text: 'Open the maintenance page' } }
   }
 }
 
@@ -75,6 +76,7 @@ function mailReason(error: unknown): string {
   if (code === 'ESOCKET' && !/certificate|TLS|SSL|altnames|handshake|protocol|STARTTLS/i.test(message)) return 'ECONNECTION' // a refused connection has no message of its own
   return code
 }
+const MAIL_FIELD: Record<string, string> = { EAUTH: 'password', ECONNECTION: 'host', ESOCKET: 'host', ETIMEDOUT: 'host', EDNS: 'host', EENVELOPE: 'to', EMESSAGE: 'from' }
 export async function saveEmail(form: FormData): Promise<Answer> {
   await requireSetup(['administrator'])
   const text = (name: string) => String(form.get(name) ?? '').trim()
@@ -82,12 +84,12 @@ export async function saveEmail(form: FormData): Promise<Answer> {
   const port = Number(shown.port || 587)
   const from = normaliseEmail(shown.from), to = normaliseEmail(shown.to)
   const password = String(form.get('password') ?? '')
-  const bad = (error: string): Answer => ({ error, values: shown })
-  if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(shown.host)) return bad('The mail server name is not valid. It looks like mail.example.org.')
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return bad('The port must be a number from 1 to 65535. It is usually 465 or 587.')
-  if (!shown.user || shown.user.length > 120 || /\p{Cc}/u.test(shown.user) || password.length > 200 || /\p{Cc}/u.test(password)) return bad('Enter the user name and the password of the mail account.')
-  if (!from) return bad('The address the messages come from must be one plain email address.')
-  if (!to) return bad('The address the test message goes to must be one plain email address.')
+  const bad = (error: string, field?: string): Answer => ({ error, field, values: shown })
+  if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(shown.host)) return bad('The mail server name is not valid. It looks like mail.example.org.', 'host')
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return bad('The port must be a number from 1 to 65535. It is usually 465 or 587.', 'port')
+  if (!shown.user || shown.user.length > 120 || /\p{Cc}/u.test(shown.user) || password.length > 200 || /\p{Cc}/u.test(password)) return bad('Enter the user name and the password of the mail account.', 'user')
+  if (!from) return bad('The address the messages come from must be one plain email address.', 'from')
+  if (!to) return bad('The address the test message goes to must be one plain email address.', 'to')
   const smtp = { host: shown.host.toLowerCase(), port, user: shown.user, password, from }
   let timer: NodeJS.Timeout | undefined
   try {
@@ -97,7 +99,7 @@ export async function saveEmail(form: FormData): Promise<Answer> {
     clearTimeout(timer)
     const code = mailReason(error)
     console.error('The test message failed:', MAIL_WHY[code] ? code : (error as Error).name)
-    return bad(`${MAIL_WHY[code] ?? 'The test message could not be sent. Check each detail again.'} Nothing was saved.`)
+    return bad(`${MAIL_WHY[code] ?? 'The test message could not be sent. Check each detail again.'} Nothing was saved.`, MAIL_FIELD[code] ?? 'host')
   }
   clearTimeout(timer)
   // The wait above may have been long: setup may have closed meanwhile (the Administrator was made in another tab). Ask again, with nothing slow before the write.

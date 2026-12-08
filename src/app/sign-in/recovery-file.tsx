@@ -1,0 +1,20 @@
+import { RecoveryButton, RecoveryCodeForm } from './forms'
+
+// The recovery file, in the clicks of cPanel's File Manager. One component for /sign-in and /setup: `next` is where the page goes after signing in.
+export function RecoveryFile({ next }: { next?: string }) {
+  return <section aria-labelledby="recovery">
+    <h2 id="recovery">If email does not work</h2>
+    <p>The person who looks after the hosting account can sign in without email. Akrogon then gives the code through a file on the hosting account instead. It signs that address in and gives it no office.</p>
+    <ol>
+      <li>In cPanel, open <strong>File Manager</strong>. Open the folder that Akrogon was uploaded to. It contains a folder called <code>shared</code>. Open <code>shared</code>.</li>
+      <li>Click <strong>+ File</strong> at the top left. Call the new file <code>recover</code> and click <strong>Create New File</strong>.</li>
+      <li>Right-click <code>recover</code>, choose <strong>Edit</strong>, and type the email address that should sign in on the first line, and nothing else.</li>
+      <li>Click <strong>Save Changes</strong>, then close the editor.</li>
+      <li>Come back to this page and press <strong>I made the file</strong>.</li>
+      <li>In File Manager click <strong>Reload</strong>. A new file called <code>recover-code</code> is there. Open it and copy the code. It works once, for 15 minutes.</li>
+      <li>Paste the code into the box below and press the button.</li>
+    </ol>
+    <RecoveryButton next={next} />
+    <RecoveryCodeForm next={next} />
+  </section>
+}

@@ -11,44 +11,44 @@ function useForm(action: Run, next = '/sign-in') {
   useEffect(() => { if (result.done) window.location.assign(next); else if (result.error) message.current?.focus() }, [result, next])
   return { result, run, busy, message }
 }
-const Status = ({ result, message }: { result: Result; message: React.RefObject<HTMLParagraphElement | null> }) =>
-  <p role="status" tabIndex={-1} ref={message}>{result.error ?? result.message}</p>
+const Status = ({ result, message, busy }: { result: Result; message: React.RefObject<HTMLParagraphElement | null>; busy: boolean }) =>
+  <p role="status" tabIndex={-1} ref={message}>{busy ? 'Working…' : (result.error ?? result.message)}</p>
 
 export function AskForm({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(askForCode, next)
-  return <form action={run}>
-    <p><label>Email address <input name="email" type="email" autoComplete="email" maxLength={120} required /></label> <button disabled={busy}>Send me a code</button></p>
-    <Status result={result} message={message} />
+  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}>
+    <p><label>Email address <input name="email" type="email" autoComplete="email" maxLength={120} required /></label> <button aria-disabled={busy || undefined}>Send me a code</button></p>
+    <Status result={result} message={message} busy={busy} />
   </form>
 }
 export function CodeForm({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(enterCode, next)
-  return <form action={run}>
-    <p><label>Code from the email <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} required /></label> <button disabled={busy}>Sign in</button></p>
-    <Status result={result} message={message} />
+  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}>
+    <p><label>Code from the email <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} required /></label> <button aria-disabled={busy || undefined}>Sign in</button></p>
+    <Status result={result} message={message} busy={busy} />
   </form>
 }
 export function RecoveryButton({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(pressRecoveryButton, next)
-  return <form action={run}><p><button disabled={busy}>I made the file</button></p><Status result={result} message={message} /></form>
+  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}><p><button aria-disabled={busy || undefined}>I made the file</button></p><Status result={result} message={message} busy={busy} /></form>
 }
 export function RecoveryCodeForm({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(enterRecoveryCode, next)
-  return <form action={run}>
-    <p><label>Recovery code <input name="code" autoComplete="one-time-code" maxLength={40} required /></label> <button disabled={busy}>Use the recovery code</button></p>
-    <Status result={result} message={message} />
+  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}>
+    <p><label>Recovery code <input name="code" autoComplete="one-time-code" maxLength={40} required /></label> <button aria-disabled={busy || undefined}>Use the recovery code</button></p>
+    <Status result={result} message={message} busy={busy} />
   </form>
 }
 export function SignOutForm() {
   const { run, busy } = useForm(signOut)
-  return <form action={run}><button disabled={busy}>Sign out</button></form>
+  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}><button aria-disabled={busy || undefined}>Sign out</button></form>
 }
 export function AdministratorForm({ email, children, next }: { email: string; children: ReactNode; next?: string }) {
   const { result, run, busy, message } = useForm(makeAdministrator, next)
-  return <form action={run}>
+  return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}>
     {children}
     <input type="hidden" name="email" value={email} />
-    <p><button disabled={busy}>Make {email} the Administrator</button></p>
-    <Status result={result} message={message} />
+    <p><button aria-disabled={busy || undefined}>Make {email} the Administrator</button></p>
+    <Status result={result} message={message} busy={busy} />
   </form>
 }

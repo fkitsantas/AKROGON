@@ -2,7 +2,7 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { existingTables } from '../../platform/db/created'
 import { applied, releaseMigrations, tableExists } from '../../platform/db/restore'
-import { setupMode } from '../../platform/setup'
+import { markSetupDone, setupDone, setupMode } from '../../platform/setup'
 import { OfficeAssignment } from '../offices/entities'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
 
@@ -17,6 +17,7 @@ export type Stage = 'config' | 'tables' | 'administrator' | 'closed' | 'blocked'
 export const isOpen = (stage: Stage) => stage === 'config' || stage === 'tables' || stage === 'administrator'
 
 export async function stage(): Promise<Stage> {
+  if (setupDone()) return 'closed' // the marker decides without the database: an emptied database or an older backup does not reopen setup
   if (setupMode()) return 'config'
   try {
     const done = await applied()
@@ -24,7 +25,9 @@ export async function stage(): Promise<Stage> {
     if (!done.length) return (await existingTables()).length ? 'blocked' : 'tables'
     if (done.length !== release.length || release.some((name) => !done.includes(name))) return 'blocked' // some applied, or newer than this release
     if (!(await tableExists('office_assignments'))) return 'blocked'
-    return (await (await entityManager()).count(OfficeAssignment, { officeId: ADMIN_OFFICE_ID })) > 0 ? 'closed' : 'administrator'
+    if ((await (await entityManager()).count(OfficeAssignment, { officeId: ADMIN_OFFICE_ID })) === 0) return 'administrator'
+    try { markSetupDone() } catch { /* the database still says closed */ }
+    return 'closed'
   } catch (error) {
     console.error('Setup check failed:', (error as { code?: string }).code ?? (error as Error).name)
     return 'blocked'

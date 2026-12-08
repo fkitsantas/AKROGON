@@ -1,6 +1,7 @@
 import { config } from '../../platform/config'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
 import { getSettings } from '../../modules/lodge/service'
+import { Cron } from './cron'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
@@ -19,9 +20,10 @@ export default async function Settings() {
       <ol>
         <li>The lodge&rsquo;s details: fill in the form below.</li>
         <li>{config().smtp ? 'Email is set up.' : <strong>Email is not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.</strong>}</li>
-        <li>Scheduled work: Akrogon needs a cron job that calls it every 15 minutes. The screen that shows the exact line and confirms the first call is not built yet. Until it is, follow &ldquo;Scheduled work&rdquo; in <code>docs/deployment-strategy.md</code>.</li>
+        <li>Scheduled work: follow &ldquo;Scheduled work&rdquo; below.</li>
       </ol>
     </section>
+    <section aria-labelledby="cron"><h2 id="cron">Scheduled work</h2><Cron /></section>
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
     <p><a href="/pilot">Pilot</a> · <a href="/backups">Backups</a> · <a href="/audit">History</a></p>
   </main>

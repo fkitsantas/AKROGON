@@ -1,6 +1,6 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readdirSync, readSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readdirSync, readSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { home, parseSecret, shared } from './config'
 import { hostPattern } from './hosts'
@@ -12,9 +12,32 @@ const keysFile = () => path.join(shared(), 'keys.json')
 const codeFile = () => path.join(shared(), 'setup-code.txt')
 const absent = (file: string) => { try { lstatSync(file); return false } catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' } }
 
-// A new copy has neither settings nor keys. Settings that are damaged or unreadable, or keys without settings, are not a new copy: they
-// stay a 500, as before, and nothing may be set up over them.
-export const setupMode = () => absent(configFile()) && absent(keysFile())
+// A new copy has neither settings nor keys, and a shared folder that holds nothing but what a fresh release ships (config.example.json),
+// the setup code and its temporary copies, and the dot files that a hosting panel or macOS leaves behind. Anything else (backups, update or
+// maintenance files, recover files, a file nobody here knows) means this is not a new installation: a 500 as before, so that the launcher
+// still goes back from an update that lost its shared folder (the launcher makes an empty one, which has no config.example.json).
+// Settings that are damaged or unreadable, or keys without settings, are not a new copy either.
+// A folder the launcher made empty (it makes one when shared/ is missing) has no config.example.json, so it is not new. A deployed slot never starts in setup mode: the deploy script uploads the settings first.
+const FRESH = /^(config\.example\.json|(setup-code\.txt|config\.json)(\.\d+\.[0-9a-f]{8})?|\..*)$/
+export function setupMode(): boolean {
+  if (!absent(configFile()) || !absent(keysFile()) || existsSync(doneFile())) return false
+  let names: string[]
+  try { names = readdirSync(shared()) } catch { return false }
+  if (!names.every((name) => FRESH.test(name))) return false
+  return names.includes('config.example.json')
+}
+
+// Closed for good: written after the first Administrator's transaction has committed, and before the code is deleted. While it exists,
+// setup is closed without asking the database, so an emptied database or an older backup does not reopen it. Deleting it by hand, in the
+// hosting account, is the deliberate way to start again. No secret is in it.
+const doneFile = () => path.join(shared(), 'setup-done')
+export const setupDone = () => existsSync(doneFile())
+export function markSetupDone(): void {
+  const file = doneFile()
+  const temporary = writeTemporary(file, `${new Date().toISOString()}\n`)
+  try { linkSync(temporary, file) } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error } finally { unlinkSync(temporary) }
+  syncFolder(file)
+}
 
 // The setup code (docs/security-model.md, "Stranger claims a new installation"): 128 bits in shared/setup-code.txt, made like keys.json
 // (private temporary file, then a link), so many first requests make one code and nobody ever sees half a file. It is never shown,
@@ -34,6 +57,7 @@ export function ensureSetupCode(): string {
   const existing = readSetupCode()
   if (existing) return existing
   const file = codeFile()
+  sweep(file)
   const temporary = `${file}.${process.pid}.${randomBytes(4).toString('hex')}`
   const fd = openSync(temporary, 'wx', 0o600)
   try { writeSync(fd, randomBytes(16).toString('hex') + '\n'); fsyncSync(fd) } finally { closeSync(fd) }
@@ -50,28 +74,34 @@ export function removeSetupCode(): void {
 // The web address (docs/deployment-strategy.md): the one this very request came to, and nothing a person or a header merely claims. The
 // address must be the Host, pass the same pattern config.json is checked with, and x-forwarded-host must be absent or the same.
 // Links are never built from it: it is only compared and then saved.
-export function ownAddress(host: string | null, forwarded: string | null): string | null {
+export function ownAddress(host: string | null, forwarded: string | null, proxied = false): string | null {
   const own = (host ?? '').toLowerCase().replace(/\.(?=:\d+$|$)/, '')
   if (!own || own.includes(',') || !hostPattern.test(own)) return null
   if (forwarded !== null && forwarded.toLowerCase().replace(/\.(?=:\d+$|$)/, '') !== own) return null
+  // localhost, a number, or a port is the computer's own address or the one a proxy uses inside. A lodge's website has none of them, so it is
+  // taken only when nothing stands in front of this request: a host that does not pass on the website's address would be saved wrongly.
+  if (proxied && (/^localhost(:\d+)?$/.test(own) || /^\d+(\.\d+){3}(:\d+)?$/.test(own) || /:\d+$/.test(own))) return null
   return own
 }
+// True when the visitor is not on this computer: a proxy or tunnel in front names them (a visitor on the same computer names a loopback address or nothing).
+const loopback = (value: string) => /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/.test(value.trim().replace(/^\[|\]$/g, ''))
+export const behindProxy = (h: Headers) => h.has('forwarded') || ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip'].some((name) => { const first = h.get(name)?.split(',')[0]; return first !== undefined && !loopback(first) })
 
 // The database form (docs/deployment-strategy.md: entered once over HTTPS, written with mode 0600, never sent back).
 export type DatabaseFields = { server: string; host: string; port: string; name: string; user: string; password: string }
 const HOST = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/
 const PLAIN = /^[^\p{Cc}]+$/u
-export function databaseUrl(f: DatabaseFields): { server: 'mysql' | 'postgres'; url: string; values: Omit<DatabaseFields, 'password'> } | { error: string } {
+export function databaseUrl(f: DatabaseFields): { server: 'mysql' | 'postgres'; url: string; values: Omit<DatabaseFields, 'password'> } | { error: string; field: string } {
   const server = f.server === 'postgres' ? 'postgres' : f.server === 'mysql' ? 'mysql' : null
   const host = f.host.trim().toLowerCase()
   const port = Number(f.port.trim() || (server === 'postgres' ? 5432 : 3306))
   const values = { server: server ?? 'mysql', host: f.host.trim(), port: f.port.trim(), name: f.name.trim(), user: f.user.trim() }
-  if (!server) return { error: 'Choose the kind of database.' }
-  if (!HOST.test(host)) return { error: 'The database server name is not valid. It is usually localhost.' }
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'The port must be a number from 1 to 65535.' }
-  if (!values.name || values.name.length > 64 || !PLAIN.test(values.name)) return { error: 'Enter the name of the database, up to 64 characters.' }
-  if (!values.user || values.user.length > 80 || !PLAIN.test(values.user)) return { error: 'Enter the database user name, up to 80 characters.' }
-  if (f.password.length > 200 || !PLAIN.test(f.password || 'x')) return { error: 'The password is too long, or has a character that is not allowed.' }
+  if (!server) return { error: 'Choose the kind of database.', field: 'server' }
+  if (!HOST.test(host)) return { error: 'The database server name is not valid. It is usually localhost.', field: 'host' }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { error: 'The port must be a number from 1 to 65535.', field: 'port' }
+  if (!values.name || values.name.length > 64 || !PLAIN.test(values.name)) return { error: 'Enter the name of the database, up to 64 characters.', field: 'dbname' }
+  if (!values.user || values.user.length > 80 || !PLAIN.test(values.user)) return { error: 'Enter the database user name, up to 80 characters.', field: 'user' }
+  if (!f.password || f.password.length > 200 || !PLAIN.test(f.password)) return { error: 'Enter the password of the database user (up to 200 characters).', field: 'password' }
   const part = encodeURIComponent
   return { server, values: { ...values, port: String(port) }, url: `${server === 'postgres' ? 'postgres' : 'mysql'}://${part(values.user)}:${part(f.password)}@${host}:${port}/${part(values.name)}` }
 }
@@ -108,6 +138,7 @@ export function writeFirstConfig(value: object): 'written' | 'exists' {
   return 'written'
 }
 // A later change (the email settings): every other key stays as it is, including keys this release does not know. Atomic: temporary, fsync, rename, fsync of the folder.
+// shortcut: no lock around the read and the rename, because the wizard is the only writer while it is open (two people at once with the code could lose one change). Upgrade when anything else writes config.json.
 export function changeConfig(change: (raw: Record<string, unknown>) => void): void {
   const file = path.join(shared(), 'config.json')
   const raw = parseSecret(file) as Record<string, unknown>
