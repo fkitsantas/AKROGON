@@ -44,7 +44,7 @@ test('every holder gets tasks.manage; only the Master and the Secretary get more
   for (const o of sets.DEFAULT_OFFICES) {
     assert.ok(o.holder.includes('tasks.manage'), o.name)
     assert.deepEqual(o.deputy, [], o.name)
-    if (o.name === 'Worshipful Master') assert.deepEqual([...o.holder].sort(), ['offices.view', 'settings.view', 'tasks.manage'])
+    if (o.name === 'Worshipful Master') assert.deepEqual([...o.holder].sort(), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
     else if (o.name === 'Secretary') assert.deepEqual([...o.holder].sort(), ['settings.view', 'tasks.manage'])
     else assert.deepEqual(o.holder, ['tasks.manage'], o.name)
   }
