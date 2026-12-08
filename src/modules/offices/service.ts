@@ -1,12 +1,14 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
+import { AuditEntry } from '../audit/entities'
 import { audited, changed, type Actor, type Entry } from '../audit/service'
 import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
 import { forbidden, holdings, requirePermission } from './guard'
-import { ADMIN_OFFICE_ID, CAPACITIES, DEFAULT_OFFICES, PERMISSIONS, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
+import { ADMIN_OFFICE_ID, CAPACITIES, PERMISSIONS, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
+import { placeStartingSet, sameName } from './starting-set'
 
 // The office services (docs/office-and-handover-model.md). Each one checks its permission itself, and does its work in one transaction with its audit entry.
 // Every change to an office or to who holds it starts by locking the office's row (docs/database-strategy.md, rule 8) and decides everything after that:
@@ -89,7 +91,6 @@ const longText = (value: unknown, max: number): string | null => {
   return value.replace(/\r\n?/g, '\n').trim() || null
 }
 const details = (input: Record<string, unknown>) => ({ name: nameOf(input.name), description: longText(input.description, 2000), responsibilities: longText(input.responsibilities, 4000) })
-const sameName = (a: string, b: string) => a.toLocaleLowerCase('en') === b.toLocaleLowerCase('en')
 const nextSort = async (em: EntityManager) => ((await em.find(Office, {}, { orderBy: { sortOrder: 'desc' }, limit: 1, fields: ['sortOrder'] }))[0]?.sortOrder ?? 0) + 1
 // Nothing to do: the work is undone and the caller says "unchanged".
 const unchanged = () => refuse('UNCHANGED')
@@ -262,26 +263,31 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
   })
 }
 
-// The starting set: only the offices whose names are not taken, with the permissions in DEFAULT_OFFICES (those that some module enforces today).
-// Added by a button and never by a migration. Offices that exist are left alone, so pressing it twice, or two people pressing it, adds each once.
+// The starting set (DEFAULT_OFFICES): the offices of it whose names are not taken, with the permissions it gives (those that some module enforces today).
+// Added by the first Administrator's action and by a button, never by a migration. Offices that exist are left alone, so pressing it twice, or two people
+// pressing it, adds each once. An office is not made again if it exists under that name, archived or not, or if the history says it was renamed away from it.
+// Where they go: see placeStartingSet(). The order is touched only while no office was ever moved by hand. Locks as moveOffice(): the gate, then every office
+// (here the archived ones too, because their names count).
 export async function addDefaultOffices(): Promise<string[]> {
   const actor = await officer('offices.manage')
   const result = await orUnchanged(() => change(actor, async (em) => {
     await gate(em)
+    const all = await em.find(Office, {}, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
     const held = await heldNow(em, actor)
-    const names = (await em.find(Office, {}, { fields: ['name'] })).map((o) => o.name)
-    const added: string[] = []
-    let sort = await nextSort(em)
-    for (const preset of DEFAULT_OFFICES) {
-      if (names.some((n) => sameName(n, preset.name))) continue
+    const edits = await em.find(AuditEntry, { action: 'office.edited' }, { fields: ['changes'] })
+    const renamedFrom = edits.flatMap((e) => { const from = e.changes?.name?.from; return typeof from === 'string' ? [from] : [] })
+    const tidy = (await em.count(AuditEntry, { action: 'office.moved' })) === 0
+    const { add, renumber } = placeStartingSet(all.map((o) => ({ id: o.id, name: o.name, sortOrder: o.sortOrder, archived: !!o.archivedAt })), renamedFrom, tidy)
+    if (!add.length) throw unchanged() // nothing new: a renumbering alone is not worth an entry
+    for (const { id, sortOrder } of renumber) all.find((o) => o.id === id)!.sortOrder = sortOrder
+    for (const { preset, sortOrder } of add) {
       mustHoldAll(held, [...preset.holder, ...preset.deputy])
-      const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: sort++ })
+      const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder })
       for (const capacity of CAPACITIES) for (const permission of preset[capacity]) em.create(OfficePermission, { officeId: office.id, capacity, permission })
-      added.push(preset.name)
     }
-    if (!added.length) throw unchanged()
     await em.flush() // two at once meet on the names' unique key: one wins
-    return { result: added, entry: { action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', changes: { offices: { from: null, to: added.join(', ') } } } }
+    const added = add.map((a) => a.preset.name)
+    return { result: added, entry: { action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', changes: { offices: { from: null, to: added.join(', ') }, ...(renumber.length ? { reordered: { from: null, to: String(renumber.length) } } : {}) } } }
   }))
   return result === 'unchanged' ? [] : result
 }

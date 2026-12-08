@@ -48,6 +48,6 @@ export async function endAssignmentAction(_: Result, form: FormData): Promise<Re
 export async function addDefaultOfficesAction(): Promise<Result> {
   return run(async () => {
     const added = await addDefaultOffices()
-    return { ok: added.length ? `Added: ${added.join(', ')}.` : 'Every office in the starting set already exists, so nothing was added.' }
+    return { ok: added.length ? `Added ${added.length} ${added.length === 1 ? 'office' : 'offices'}: ${added.join(', ')}.` : 'Every office in the starting set already exists, so nothing was added.' }
   })
 }

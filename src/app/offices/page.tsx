@@ -25,7 +25,7 @@ export default async function Offices() {
     </ul>}
     {manage ? <>
       <h2>Add the starting set</h2>
-      <p>Adds the usual offices of a lodge that are not here yet, with the permissions that Akrogon can enforce today. Offices that exist are left alone. You can change everything afterwards.</p>
+      <p>Adds the usual offices of a Craft lodge that are not here yet (22 in all, from Worshipful Master to Lodge Preceptor), with the permissions that Akrogon can enforce today. Offices that exist, or that you renamed or archived, are left alone. If you have not moved any office yourself, they are put in the usual order; otherwise the new ones go to the end. You can change everything afterwards.</p>
       <ActionForm action={addDefaultOfficesAction} label="Add the starting set" />
       <h2>Add an office</h2>
       <ActionForm action={createOfficeAction} label="Add the office">

@@ -17,12 +17,12 @@ export function placeStartingSet(offices: readonly Placed[], renamedFrom: readon
   }
   const live = offices.filter((o) => !o.archived).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
   const admin = live.find((o) => o.id === ADMIN_OFFICE_ID)
-  const presets = DEFAULT_OFFICES.flatMap((p) => { const found = live.find((o) => o !== admin && sameName(o.name, p.name)); return found ? [found] : missing.includes(p) ? [p] : [] })
+  const presets = DEFAULT_OFFICES.flatMap((p): (Placed | DefaultOffice)[] => { const found = live.find((o) => o !== admin && sameName(o.name, p.name)); return found ? [found] : missing.includes(p) ? [p] : [] })
   const own = live.filter((o) => o !== admin && !presets.includes(o))
   const start = (admin?.sortOrder ?? 0) + 1
   const add: { preset: DefaultOffice; sortOrder: number }[] = [], renumber: { id: string; sortOrder: number }[] = []
   ;[...presets, ...own].forEach((item, i) => {
-    if ('key' in item) add.push({ preset: item, sortOrder: start + i })
+    if ('key' in item) add.push({ preset: item as DefaultOffice, sortOrder: start + i })
     else if (item.sortOrder !== start + i) renumber.push({ id: item.id, sortOrder: start + i })
   })
   return { add, renumber }

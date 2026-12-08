@@ -65,7 +65,7 @@ test('the old five get the other seventeen in their places, and the old ones are
   assert.ok(!sets.names.tidyOld.includes('Almoner'))
   const place = Object.fromEntries([...sets.tidyOld.add.map((a) => [a.preset.name, a.sortOrder]), ...sets.tidyOld.renumber.map((r) => [r.id.slice(3), r.sortOrder])])
   assert.deepEqual(Object.keys(place).sort((a, b) => place[a] - place[b]).filter((n) => !NAMES.includes(n)), [])
-  const final = [...Object.entries({ 'Worshipful Master': 1, Secretary: 2, Treasurer: 3, Almoner: 4, 'Membership Officer': 5 }).map(([n, s]) => [n, place[n] ?? s])]
+  const final = Object.entries({ 'Worshipful Master': 1, Secretary: 2, Treasurer: 3, Almoner: 4, 'Membership Officer': 5 }).map(([n, s]) => [n, place[n] ?? s])
   assert.deepEqual(final.sort((a, b) => a[1] - b[1]).map((e) => e[0]), ['Worshipful Master', 'Treasurer', 'Secretary', 'Almoner', 'Membership Officer'], 'Treasurer comes before Secretary now')
   assert.deepEqual(Object.values(place).sort((a, b) => a - b), [...new Set(Object.values(place))].sort((a, b) => a - b), 'no place is used twice')
 })
