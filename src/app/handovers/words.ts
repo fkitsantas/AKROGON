@@ -1,0 +1,64 @@
+import type { transferView } from '../../modules/transfers/service'
+
+// What a handover says about itself, in plain words, and who has to act: worked out from what transferView gives and from what THIS person holds.
+// Nothing here is authority: it only decides what is shown first. Every service checks its own permission again.
+export type View = Awaited<ReturnType<typeof transferView>>
+export type Approval = View['approvals'][number]
+export type Me = { email: string; manage: boolean; holds: ReadonlySet<string>; adminReplace: boolean }
+
+export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })
+export const dayTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
+
+export const STEPS = ['Started', 'Approved', 'Invited', 'Accepted', 'Done'] as const
+// The step a handover is at (1 based); `all` when it is complete. A handover that ended without finishing has no step.
+export const stepOf = (status: string): number | 'all' | null =>
+  ({ draft: 1, awaiting_approval: 2, invited: 3, expired: 3, accepted: 4, completed: 'all' } as Record<string, number | 'all'>)[status] ?? null
+
+const STATE: Record<string, string> = {
+  draft: 'Not sent yet', awaiting_approval: 'Waiting for approval', invited: 'Waiting for the new holder', expired: 'Invitation expired', accepted: 'Accepted',
+  completed: 'Complete', rejected: 'Refused', declined: 'Declined by the new holder', cancelled: 'Cancelled',
+}
+export const stateWord = (v: Pick<View, 'displayStatus' | 'held'>) => (v.held ? 'Paused' : (STATE[v.displayStatus] ?? v.displayStatus))
+export const isClosed = (status: string) => ['completed', 'rejected', 'declined', 'cancelled'].includes(status)
+
+const DECIDING = ['awaiting_approval', 'invited', 'expired', 'accepted']
+export const deciding = (v: View) => DECIDING.includes(v.status) && !v.held
+// The holder's row belongs to the person who holds the seat now. The engine refuses the starter and the new holder in some cases: it says why when it does.
+export const mayDecide = (v: View, me: Me, a: Approval) => deciding(v) && !a.decision && me.holds.has(a.requiredOfficeId) && (!a.holder || v.outgoingEmail === me.email) && me.email !== v.incomingEmail
+export const mayReplace = (v: View, me: Me, a: Approval) => deciding(v) && !a.decision && a.holder && me.adminReplace && me.email !== v.createdBy && me.email !== v.incomingEmail
+
+export const whoApproves = (v: View, a: Approval) => (a.holder ? `${v.outgoingEmail ?? 'The present holder'}, who holds ${v.office.name} now` : `Whoever holds ${a.office}`)
+
+export type Waits = { line: string; who: string; mine: boolean }
+export function waits(v: View, me: Me): Waits {
+  const pending = v.approvals.filter((a) => !a.decision)
+  const acts = pending.some((a) => mayDecide(v, me, a) || mayReplace(v, me, a))
+  const names = pending.map((a) => whoApproves(v, a)).join(' and ')
+  const nobody = pending.some((a) => a.nobodyToDecide)
+  if (v.held) return { line: 'It is paused because the website was restored from a backup. Nothing moves until someone continues it.', who: 'Someone who manages handovers', mine: me.manage }
+  switch (v.status) {
+    case 'draft': return { line: 'It has not been sent yet.', who: 'Someone who manages handovers sends it', mine: me.manage }
+    case 'awaiting_approval':
+      return { line: `Waiting for approval from ${names}.${nobody ? ` Nobody holds the office of one of them now, so an Administrator has to stand in for the holder, or the handover has to be cancelled.` : ''}`, who: names, mine: acts }
+    case 'invited':
+    case 'expired':
+      return v.displayStatus === 'expired'
+        ? { line: 'The invitation has expired. Send it again, or cancel the handover.', who: 'Someone who manages handovers', mine: me.manage }
+        : { line: `Waiting for ${v.incomingEmail} to accept the invitation.`, who: 'The new holder', mine: false }
+    case 'accepted':
+      if (pending.length) return { line: `Accepted by ${v.incomingEmail}. Still waiting for approval from ${names}.`, who: names, mine: acts }
+      if (v.effectiveAt && Date.parse(v.effectiveAt) > Date.now()) return { line: `Accepted and approved. It completes by itself on ${day(v.effectiveAt)}.`, who: 'Nobody has to do anything', mine: false }
+      return { line: 'Accepted and approved. It completes by itself within a few minutes, or someone who manages handovers can complete it now.', who: 'Someone who manages handovers', mine: me.manage }
+    default: return { line: '', who: '', mine: false }
+  }
+}
+
+// The sentence of a handover that has ended.
+export function outcome(v: View): string {
+  const at = v.completedAt ? ` on ${day(v.completedAt)}` : ''
+  if (v.status === 'completed') return `The handover is complete${at}. ${v.incomingEmail} now holds the office of ${v.office.name}${v.outgoingEmail ? `, and ${v.outgoingEmail} no longer has access to it` : ''}. What the office recorded stays with the office.`
+  if (v.status === 'rejected') return `The handover was refused. ${v.outgoingEmail ?? 'The present holder'} keeps the office, and nobody was given access.`
+  if (v.status === 'declined') return `${v.incomingEmail} declined the office. Nobody was given access.`
+  if (v.status === 'cancelled') return 'The handover was cancelled. The office stays as it was, and nobody was given access.'
+  return ''
+}

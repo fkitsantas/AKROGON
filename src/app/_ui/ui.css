@@ -233,3 +233,9 @@ dialog.dlg[open]{animation:dlg-in var(--t-base) var(--ease)}
 .steps li::before{border:1px solid CanvasText}.steps .done::before{background:Highlight;border-color:Highlight}.steps [aria-current]::before{border:3px double CanvasText}.steps [aria-current]{text-decoration:underline}
 .steps li{forced-color-adjust:none}.steps li{color:CanvasText}
 @media (max-width:48rem){.steps li{border:1px solid CanvasText;background:Canvas}.steps .done{background:Highlight;border-color:Highlight}.steps [aria-current]{background:Canvas;outline:3px solid Highlight;outline-offset:1px}}}
+
+/* == handovers == */
+.ha-area{display:block;width:100%;min-height:5rem;margin-top:.4rem;padding:.6rem 1rem;font:inherit;font-weight:400;color:inherit;background:var(--field);border:1px solid var(--line-strong);border-radius:.9rem;resize:vertical}
+.ha-area[aria-invalid=true]{border:2px solid var(--danger)}
+.rows li>form,.rows li>.acts{flex:1 1 100%}
+/* == end handovers == */
