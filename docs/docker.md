@@ -19,11 +19,11 @@ On the [Akrogon releases page](https://github.com/fkitsantas/AKROGON/releases) c
 1. `akrogon-<version>.zip` and `akrogon-<version>.zip.sha256`
 2. **Source code (zip)**
 
-Unpack the source code. Inside it is a folder called `docker`. Put the two `akrogon-` files into that folder, beside `compose.yaml`. Do not unpack the `akrogon-` zip.
+Unpack the source code. Inside it is a folder called `docker`. Put the two `akrogon-` files into that folder, beside `compose.yaml`. Do not unpack the `akrogon-` zip. **Only one version may be there.** With two zips the build stops with the message "the docker folder must hold exactly one akrogon-<version>.zip"; remove the other zip and its `.sha256` file.
 
 ## 2. Say where it will be reached
 
-In the `docker` folder, copy `env.example` to a new file called `.env` (note the dot) and open it in a text editor. For use on this computer only, leave it as it is. Otherwise change `AKROGON_HOSTS` to the web address of the lodge, such as `lodge.example.org`. Nothing in this file is secret.
+In the `docker` folder, copy `env.example` to a new file called `.env` (note the dot) and open it in a text editor. For use on this computer only, leave it as it is. Otherwise change `AKROGON_HOSTS` to the web address of the lodge, such as `lodge.example.org`. Nothing in this file is secret. **This file decides the web addresses.** To change them later, change it and run `docker compose up -d`, then `docker compose restart app`; setup changes the saved addresses only when they differ from this file.
 
 ## 3. Start it
 
@@ -59,7 +59,7 @@ Copy it into the page. Treat it like a password.
 | See what it says | `docker compose logs app` |
 | Restart only the program | `docker compose restart app` |
 
-The data is in three Docker volumes, `akrogon_home` (the program, its versions, configuration, keys, uploads and backups), `akrogon_db` (the database) and `akrogon_secrets`. They stay when the containers are removed, rebuilt or updated, and when the computer restarts: the containers start again by themselves once Docker is running.
+The data is in Docker volumes: `akrogon_home` (the program, its versions, configuration, keys, uploads and backups), `akrogon_db` (the database) and three small ones, `akrogon_db-secrets`, `akrogon_tick-secret` and `akrogon_tunnel-secret`, each seen only by the one service that needs it. They stay when the containers are removed, rebuilt or updated, and when the computer restarts: the containers start again by themselves once Docker is running.
 
 > **These delete the lodge's records, and cannot be undone:**
 > `docker compose down -v` (or `--volumes`), `docker volume rm`, `docker volume prune`, `docker system prune --volumes`, and "Clean up data" or "Reset to factory defaults" in Docker Desktop.
@@ -71,18 +71,25 @@ Stopping takes up to two minutes if a job or backup is running: Docker waits for
 
 Do these regularly, and keep the files on another computer or a USB stick that is not left plugged in. **Akrogon cannot yet restore a backup by itself**, so a backup now is a safety copy that a developer can restore, not a button.
 
-1. **The records.** Open <http://localhost:8080/backups> (signed in as in step 4), make a backup and download it.
-2. **The settings and keys.** Without the keys, passwords saved in Akrogon cannot be read after a restore. This copies the folder to a new folder `akrogon-shared` beside you:
+Start with a **new, empty folder** for this backup, with a different name each time, so that nothing is copied into an older copy. In the terminal:
+
+```
+mkdir backup-1
+```
+
+1. **The records.** Open <http://localhost:8080/backups> (signed in as in step 4), make a backup and download it. Move the downloaded file into `backup-1`.
+2. **The settings and keys.** Without the keys, passwords saved in Akrogon cannot be read after a restore:
    ```
-   docker compose cp app:/akrogon/shared ./akrogon-shared
+   docker compose cp app:/akrogon/shared ./backup-1/shared
    ```
    These files are secret. Keep them as safe as the lodge's records, and not on a shared drive.
-3. **The whole database,** as a second safety copy. Run these two commands one after the other:
+3. **The whole database,** as a second safety copy. Run these three commands one after the other:
    ```
-   docker compose exec db sh -c 'MYSQL_PWD=$(cat /run/secrets/db-root-password) mariadb-dump -uroot --single-transaction akrogon > /tmp/akrogon.sql'
-   docker compose cp db:/tmp/akrogon.sql ./akrogon.sql
+   docker compose exec db sh -c 'MYSQL_PWD=$(cat /run/secrets/db/db-root-password) mariadb-dump -uroot --single-transaction akrogon > /tmp/akrogon.sql'
+   docker compose cp db:/tmp/akrogon.sql ./backup-1/akrogon.sql
+   docker compose exec db rm /tmp/akrogon.sql
    ```
-   Keep the single quotes. The file holds the lodge's records, unencrypted.
+   Keep the single quotes. The file holds the lodge's records, unencrypted. The last command removes the copy that was left inside the container.
 
 ## Updating
 
@@ -104,7 +111,9 @@ Cloudflare Tunnel lets people reach the computer without opening anything on you
    ```
    docker compose run --rm setup tunnel
    ```
-4. `docker compose --profile tunnel up -d`
+4. In `.env`, remove the `#` in front of `COMPOSE_PROFILES=tunnel`, then run `docker compose up -d`.
+
+The tunnel is switched on **only in `.env`**, and nowhere else, so that `docker compose stop` and `docker compose down` also stop it. Never start it with a `--profile` option: a later `stop` that lacks the same option would leave the tunnel, and with it the public site, running. To switch it off, put the `#` back and run `docker compose up -d --remove-orphans`.
 
 ## If something does not work
 
@@ -127,7 +136,7 @@ How it differs from cPanel, and why:
 - **Restarting.** On cPanel, Passenger or LiteSpeed notices `tmp/restart.txt`. Here `main.cjs` does, and it starts `app.js` again whenever it ends, within a second (five if it ended within ten seconds of starting). The launcher can put the previous version back and then end itself, so something must start it.
 - **Listening.** `app.js` sets `PORT=1` so that the address Next fetches for a Server Action redirect, with the session cookie, leads nowhere. `listen.cjs` is preloaded where the cPanel loader would be: it listens on port 3000 and answers `address()` as a socket path does, so Next keeps `http://127.0.0.1:1`. The pilot's own check passes on it. `app.js` is not changed.
 - **Stopping.** Next 16 finishes running requests before it exits, which is how a tick (jobs) or backup completes (checked in its source and by the test). `main.cjs` passes Docker's stop signal on and waits; Docker waits two minutes before it ends what is left.
-- **Hardening.** The program runs as an ordinary user (1000), with a read-only file system, no added capabilities and `no-new-privileges`. No container has the Docker socket. Only the program is published, on `127.0.0.1`. The database is on a network that has no outside connection and publishes nothing. To let other computers on the network open it, set `AKROGON_PUBLISH=0.0.0.0:8080` in `.env`; this is plain HTTP, so do not do it on an untrusted network.
+- **Hardening.** The program runs as an ordinary user (1000), with a read-only file system, no added capabilities and `no-new-privileges`. The database drops all capabilities except three (it reads its password files as root, then becomes the database user), and has `no-new-privileges` too. Each of the database, the scheduler and the tunnel sees only its own secrets volume, read-only. No container has the Docker socket. Only the program is published, on `127.0.0.1`. The database is on a network that has no outside connection and publishes nothing. To let other computers on the network open it, set in `.env` both `AKROGON_PUBLISH=0.0.0.0:8080` **and** `AKROGON_HOSTS` to the address people will type, such as `192.168.1.20:8080` (the program refuses an address it does not know). This is plain HTTP, so do not do it on an untrusted network. **On Linux, Docker's published ports bypass `ufw` and `firewalld`**: a rule that blocks port 8080 there does not apply. Use the router, or keep `127.0.0.1`.
 
 ## What has been tested
 

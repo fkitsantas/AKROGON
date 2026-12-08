@@ -21,7 +21,7 @@ services:
     restart: "no"
     environment:
       AKROGON_HOSTS: ${AKROGON_HOSTS:-}
-    volumes: [home:/akrogon, secrets:/run/secrets]
+    volumes: [home:/akrogon, db-secrets:/run/secrets/db, tick-secret:/run/secrets/tick, tunnel-secret:/run/secrets/tunnel]
 
   db:
     image: mariadb:11.4.13
@@ -30,10 +30,13 @@ services:
     environment:
       MARIADB_DATABASE: akrogon
       MARIADB_USER: akrogon
-      MARIADB_PASSWORD_FILE: /run/secrets/db-password
-      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db-root-password
+      MARIADB_PASSWORD_FILE: /run/secrets/db/db-password
+      MARIADB_ROOT_PASSWORD_FILE: /run/secrets/db/db-root-password
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_bin"]
-    volumes: [db:/var/lib/mysql, "secrets:/run/secrets:ro"]
+    volumes: [db:/var/lib/mysql, "db-secrets:/run/secrets/db:ro"]
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE, SETGID, SETUID] # the least that works on a new and on an existing volume: read the secrets as root, then become mysql
+    security_opt: ["no-new-privileges:true"]
     networks: [data]
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
@@ -61,25 +64,28 @@ services:
     <<: [*image, *hardened]
     command: ["tick"]
     restart: unless-stopped
-    volumes: ["secrets:/run/secrets:ro"]
+    volumes: ["tick-secret:/run/secrets/tick:ro"]
     networks: [web]
     depends_on: [app]
 
-  # Optional: docker compose --profile tunnel up -d. Not tested by the project (see docs/docker.md).
+  # Optional, and not tested by the project (docs/docker.md). It is switched on only by COMPOSE_PROFILES=tunnel in .env,
+  # so that stop, down and up all see it. A --profile option given to one command and forgotten in the next would leave it running.
   tunnel:
     profiles: [tunnel]
     image: cloudflare/cloudflared:2025.11.1
     <<: *hardened
     user: "1000"
     restart: unless-stopped
-    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel-token"]
-    volumes: ["secrets:/run/secrets:ro"]
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel/tunnel-token"]
+    volumes: ["tunnel-secret:/run/secrets/tunnel:ro"]
     networks: [web]
     depends_on: [app]
 
 volumes:
   home: # the program, its versions, configuration, keys, uploads and backups
-  secrets: # the database passwords and the tick and tunnel secrets
+  db-secrets: # the database passwords: only setup and the database see them
+  tick-secret: # only setup and the scheduler
+  tunnel-secret: # only setup and the tunnel
   db: # the database
 
 networks:
