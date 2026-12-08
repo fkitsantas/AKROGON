@@ -7,9 +7,10 @@
 **Order after Phase 2 (owner's decision, 8 December 2026).** The Secretary's work comes before the public website. The phases keep their numbers, because other documents use them:
 
 1. Phase 4, in this order:
+   - Craft, Royal Arch or both in one installation: the lodge and the chapter as separate bodies, with their own offices and permissions, and the blue, red and blended members' area ([#93](https://github.com/fkitsantas/AKROGON/issues/93)). First, because everything after it belongs to one of the two.
    - The calendar of the lodge's meetings, with the work to be done at each ([#89](https://github.com/fkitsantas/AKROGON/issues/89)). It needs only offices.
    - The Master Elect, who arranges next year's officers for the day of the Installation ([#90](https://github.com/fkitsantas/AKROGON/issues/90)).
-   - Members, then the summons and the rest of meetings.
+   - Members, with each person's degree and title and the files by degree ([#94](https://github.com/fkitsantas/AKROGON/issues/94)), then the summons and the rest of meetings.
 2. Phase 5: mailboxes, with the Assistant Secretary's drafts that the Secretary approves.
 3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted.
 4. Phase 3: the public website, its CMS and themes.
@@ -130,6 +131,7 @@ Threat-model review, external security review, performance on a 1 GB account, re
 | Minimum sign-in moves to Phase 1 | The wizard creates the Administrator |
 | Statement import comes before the bank link | No provider confirmed yet that accepts small lodges directly |
 | The Secretary's work (Phases 4 and 5, and clearance) comes before the website (Phase 3) | The owner wants a useful Secretary first. The public website arrives later |
+| Akrogon also serves a Royal Arch chapter, alone or together with its lodge | The owner asked for it on 8 December 2026: some lodges and their chapters share one website |
 | Clearance test reworded | UGLE Rule 175 does not allow arrears to block a certificate |
 | Themes use editable templates instead of React, and WordPress support is an importer | Prebuilt releases cannot compile components, and Node cannot run PHP |
 | Public pages are sandboxed in the browser | The owner chose one address for everything, so theme scripts must be kept away from signed-in sessions another way |

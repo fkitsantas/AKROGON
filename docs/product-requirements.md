@@ -102,7 +102,7 @@ Hosting lodges centrally; provincial roll-up; taking card payments; submitting r
 
 ## Assumptions
 
-- One installation serves one lodge.
+- One installation serves one lodge. *Planned* ([#93](https://github.com/fkitsantas/AKROGON/issues/93)): a Craft lodge, a Royal Arch chapter, or a lodge and its chapter together.
 - The first users are English-speaking UK lodges. Nothing in the data model requires UGLE.
 - A lodge has one person willing to follow a step-by-step hosting guide.
 - Lodges are small, up to a few hundred members. Scale is not a design driver.
