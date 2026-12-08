@@ -6,8 +6,8 @@ import { test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 const loader = path.join(import.meta.dirname, 'support/host-loader.cjs')
-// A killed process that nobody has collected yet is a zombie: it is gone, whatever kill(pid, 0) says.
-const alive = (pid) => { try { process.kill(pid, 0) } catch { return false } return !/^Z/.test(spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()) }
+// A killed process that nobody has collected yet is a zombie: it is gone, whatever kill(pid, 0) says. So is one that ps no longer lists.
+const alive = (pid) => { try { process.kill(pid, 0) } catch { return false } return /^[^Z]/.test(spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()) }
 
 test('a process started with the test loader ends when its parent is killed', async () => {
   const script = `const { spawn } = require('node:child_process')
