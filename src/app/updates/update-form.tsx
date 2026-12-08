@@ -18,11 +18,12 @@ export function UpdateForm({ version, changesDatabase }: { version: string; chan
     return () => clearInterval(timer)
   }, [result.installing, changesDatabase])
 
-  return <form action={action}>
+  const wait = busy || !!result.installing
+  return <form action={action} onSubmit={(e) => { if (wait) e.preventDefault() }}>
     <input type="hidden" name="version" value={version} />
     {changesDatabase && <p>This version changes the database. Akrogon first makes a checked backup, which can take a few minutes, and closes the site to visitors. You then open the maintenance page, with the code from the file <code>shared/maintenance-code.txt</code>, and apply the changes there.</p>}
-    <button disabled={busy || !!result.installing}>{busy ? (changesDatabase ? 'Making the backup…' : 'Downloading…') : 'Update now'}</button>
-    <p role="status">
+    <div className="acts"><button aria-disabled={wait || undefined}>{busy ? (changesDatabase ? 'Making the backup…' : 'Downloading…') : 'Update now'}</button></div>
+    <p role="status" className={result.error ? 'say bad' : 'say'}>
       {result.error}
       {result.installing && outcome === 'waiting' && `Starting version ${result.installing}. This page reloads when it is ready.`}
       {result.installing && outcome === 'slow' && 'The new version has not answered. Reload this page in a few minutes. If the new version cannot run, the previous one is put back.'}

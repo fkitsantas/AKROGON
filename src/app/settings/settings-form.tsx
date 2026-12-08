@@ -1,5 +1,6 @@
 'use client'
 import { useActionState, useEffect, useRef } from 'react'
+import { Field } from '../_ui/parts'
 import { save, type State } from './actions'
 
 export type Lists = { currencies: string[]; timezones: string[]; dateFormats: string[]; languages: string[] }
@@ -16,15 +17,11 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   const [state, action, busy] = useActionState<State, FormData>(save, initial)
   const { values, errors = {} } = state
   const message = useRef<HTMLParagraphElement>(null)
-  // The form is rebuilt after every action, so focus goes to the message: it is read out, and the next Tab reaches the fields.
+  // The form is rebuilt after every action, so focus goes to the message beside the button: it is read out, it is in view, and the next Tab reaches the fields.
   useEffect(() => { if (state !== initial) message.current?.focus() }, [state, initial])
   // The form is reset after every action, so each field is given what was last typed: nothing is lost when an error comes back.
-  const field = (name: keyof typeof labels, input: React.ReactNode) => <p key={name}>
-    <label htmlFor={name}>{labels[name]}</label><br />
-    {input}
-    {hints[name] && <><br /><small id={`${name}-hint`}>{hints[name]}</small></>}
-    {errors[name] && <><br /><strong id={`${name}-error`}>{errors[name]}</strong></>}
-  </p>
+  const field = (name: keyof typeof labels, input: React.ReactNode) =>
+    <Field key={name} label={labels[name]} hint={hints[name]} hintId={`${name}-hint`} error={errors[name]} errorId={`${name}-error`}>{input}</Field>
   const aria = (name: keyof typeof labels) => ({
     id: name, name, 'aria-invalid': errors[name] ? true : undefined,
     'aria-describedby': [errors[name] && `${name}-error`, hints[name] && `${name}-hint`].filter(Boolean).join(' ') || undefined,
@@ -33,14 +30,11 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   const choose = (name: keyof typeof labels, options: [string, string][]) => field(name, <select {...aria(name)} defaultValue={values[name]}>
     {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
   </select>)
+  const failed = Object.keys(errors).length > 0 || !!state.current
 
   // The key makes the browser start the fields again from what the server sent back, so a reset after the action cannot empty them.
-  return <form key={JSON.stringify([values, errors])} action={action} noValidate>
+  return <form className="form" key={JSON.stringify([values, errors])} action={action} noValidate onSubmit={(e) => { if (busy) e.preventDefault() }}>
     <input type="hidden" name="version" value={state.version} />
-    <p ref={message} tabIndex={-1} role={Object.keys(errors).length || state.current ? 'alert' : 'status'}>{state.message}</p>
-    {state.current && <dl>
-      {(Object.keys(labels) as (keyof typeof labels)[]).map((name) => <div key={name}><dt>{labels[name]}</dt><dd>{state.current![name]}</dd></div>)}
-    </dl>}
     {text('lodgeName', { maxLength: 120 })}
     {text('lodgeNumber', { maxLength: 16 })}
     {text('jurisdiction', { maxLength: 120 })}
@@ -50,6 +44,12 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
     {field('timezone', <><input {...aria('timezone')} defaultValue={values.timezone} list="timezones" required /><datalist id="timezones">{lists.timezones.map((z) => <option key={z} value={z} />)}</datalist></>)}
     {choose('dateFormat', lists.dateFormats.map((f) => [f, example[f] ?? f]))}
     {choose('language', lists.languages.map((l) => [l, l === 'en-GB' ? 'English (British)' : l]))}
-    <button disabled={busy}>{busy ? 'Saving…' : 'Save the settings'}</button>
+    <div className="acts">
+      <button aria-disabled={busy || undefined}>{busy ? 'Saving…' : 'Save the settings'}</button>
+      <p ref={message} tabIndex={-1} role={failed ? 'alert' : 'status'} className={failed ? 'say bad' : state.saved ? 'say ok' : 'say'}>{state.message}</p>
+    </div>
+    {state.current && <dl>
+      {(Object.keys(labels) as (keyof typeof labels)[]).map((name) => <div key={name}><dt>{labels[name]}</dt><dd>{state.current![name]}</dd></div>)}
+    </dl>}
   </form>
 }

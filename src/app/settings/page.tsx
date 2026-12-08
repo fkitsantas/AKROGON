@@ -1,30 +1,27 @@
-import { config } from '../../platform/config'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
 import { getSettings } from '../../modules/lodge/service'
-import { Cron } from './cron'
+import { Members } from '../_ui/Members'
+import { PageHeading, SignedOut } from '../_ui/parts'
+import { Cron, lastTick } from './cron'
+import { Remaining, todoFrom } from './remaining'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Lodge settings' }
+const TITLE = 'Lodge settings'
 const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
   const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!settings) return <main><h1>Lodge settings</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
-  return <main>
-    <h1>Lodge settings</h1>
-    <p>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</p>
-    <section aria-labelledby="remaining">
-      <h2 id="remaining">Finish setting up</h2>
-      <ol>
-        <li>The lodge&rsquo;s details: fill in the form below.</li>
-        <li>{config().smtp ? 'Email is set up.' : <strong>Email is not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.</strong>}</li>
-        <li>Scheduled work: follow &ldquo;Scheduled work&rdquo; below.</li>
-      </ol>
+  if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const last = await lastTick()
+  return <Members title={TITLE} current="/settings">
+    <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</>} />
+    <Remaining todo={todoFrom(settings.updatedAt !== null, last)} />
+    <section className="sheet" id="lodge" aria-labelledby="lodge-h">
+      <h2 id="lodge-h">The lodge&rsquo;s details</h2>
+      <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
     </section>
-    <Cron last={null} />
-    <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
-    <p><a href="/pilot">Pilot</a> · <a href="/backups">Backups</a> · <a href="/audit">History</a></p>
-  </main>
+    <Cron last={last} />
+  </Members>
 }
