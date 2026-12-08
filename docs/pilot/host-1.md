@@ -22,6 +22,8 @@ Tested on 7 December 2026 with version 0.0.6, deployed over FTPS and then update
 | Settings, history, updates and backups without signing in | Refused |
 | Deploy of `2f85e0c` with the setup wizard (8 December 2026) | Pass. `/setup` asks for the setup code, because nobody is Administrator there yet. The earlier steps of the wizard do not apply: the site already has settings and tables |
 | Last steps of the setup wizard, by the owner (8 December 2026): setup code, email settings with a test message, emailed sign-in code, first Administrator | Pass. Setup closed by itself afterwards, and the pilot secret no longer opens the settings. The owner's first try of the setup code was slow and then refused; the cause of the refusal is not known ([#62](https://github.com/fkitsantas/AKROGON/issues/62)) |
+| Deploy of `b5b9a68` with the rest of Phase 1 (8 December 2026) | Pass. Strangers are asked to sign in on every private page |
+| Deploy of `066a888` with offices, then its database change, applied by the owner on the Updates page (8 December 2026) | Pass: the first change here that alters existing tables. The backup was made first, the site is open again and no maintenance file is left. How long it was closed was not measured |
 | Recovery file | Not tested yet |
 | Going back to an earlier version | Not tested |
 | Waking after an hour idle | Not tested |

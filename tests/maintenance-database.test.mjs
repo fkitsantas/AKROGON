@@ -12,6 +12,7 @@ import { after, before, describe, test } from 'node:test'
 import { startApp, tickSecret } from './support/app.mjs'
 import { backupAction, backupsFolder, connect, killBackup, lockHolder, readBackup, sleep, waitForData } from './support/backups.mjs'
 import { Browser, codeFile, mark, mode, readState, stateFile } from './support/maintenance.mjs'
+import { downgradeOffices, downgradeSignIn } from './support/offices-down.mjs'
 import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
 
 const failpoint = path.join(import.meta.dirname, 'support/failpoint.cjs')
@@ -45,8 +46,12 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     return d
   }
   const tables = async (d) => (await d.db.query(postgres ? 'select table_name as name from information_schema.tables where table_schema = current_schema()' : 'select table_name as name from information_schema.tables where table_schema = database()')).map((r) => r.name ?? r.TABLE_NAME)
-  // Takes the newest migrations back out of the database, as a copy that has not been updated yet would have it.
+  // Takes the newest migrations back out of the database, as a copy that has not been updated yet would have it. A real older copy lacks every
+  // migration after the ones it lacks, so the offices and sign-in migrations (newer than jobs) always go too, newest first.
   async function takeOut(d, count) {
+    const run = (sql) => d.db.query(sql)
+    await downgradeOffices(run, postgres)
+    await downgradeSignIn(run, postgres)
     const out = [[jobs, ['jobs']], [settingsAudit, ['audit_entries', 'lodge_settings']]].slice(0, count)
     if (!postgres) await d.db.query('set foreign_key_checks = 0')
     for (const [name, names] of out) {
@@ -59,12 +64,14 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
   async function oldCopy({ pending = 1, zip = site.makeZip('good', next), options = {} } = {}) {
     const d = await newDatabase()
     let app = await start(d, options)
-    assert.equal((await app.act(1)).status, 200) // an empty database needs no backup: the pilot button applies everything
-    assert.equal((await app.act(2)).status, 200) // a record to lose
-    assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'a run that went well leaves nothing behind')
-    await takeOut(d, pending)
-    site.publish(zip, { migrations: ['Migration20990101000000_new'] })
-    await submit(app, 'Check for updates')
+    try { // a failure here must not leave the app running: its process would keep the whole file from ending
+      assert.equal((await app.act(1)).status, 200) // an empty database needs no backup: the pilot button applies everything
+      assert.equal((await app.act(2)).status, 200) // a record to lose
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'a run that went well leaves nothing behind')
+      await takeOut(d, pending)
+      site.publish(zip, { migrations: ['Migration20990101000000_new'] })
+      await submit(app, 'Check for updates')
+    } catch (error) { await app.stop(); throw error }
     return { d, app }
   }
   const restart = async (d, app, options = {}) => { await app.stop({ keep: true }); return start(d, { ...options, base: app.base }) }
@@ -103,7 +110,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.doesNotMatch(response.text, /could not be installed|already running/)
       const marker = readState(app)
       assert.deepEqual([marker.state, marker.from, marker.to, marker.migration], ['prepared', current, next, null])
-      assert.equal(marker.applied.length, migrationNames.length - 1, 'the backup saw the schema as it was')
+      assert.equal(marker.applied.length, migrationNames.length - 3, 'the backup saw the schema as it was')
       assert.equal(mode(stateFile(app)), 0o600)
       assert.equal(mode(codeFile(app)), 0o600)
       assert.equal(updateJson(app).state, 'pending')
@@ -139,7 +146,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
         ['database.applied', 'pilot-administrator', 'migration', migrationNames.at(-1)],
         ['update.started', 'pilot-administrator', 'release', next],
         ['backup.downloaded', 'maintenance-code', 'backup', marker.backup],
-        ['database.applied', 'maintenance-code', 'migration', jobs],
+        ['database.applied', 'maintenance-code', 'migration', migrationNames.at(-1)], // the newest of the ones taken out: the entry names the last applied
       ])
       assert.equal(history[3].actor_name, 'Maintenance code')
       assert.deepEqual(history.map((e) => e.result), ['success', 'started', 'success', 'success'], 'an update that has started has not succeeded')
@@ -347,7 +354,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       const [file] = readdirSync(backupsFolder(app))
       const backup = readBackup(path.join(backupsFolder(app), file))
       assert.ok(backup.hashMatches)
-      assert.deepEqual(backup.header.migrations, migrationNames.filter((n) => n !== jobs && n !== settingsAudit), 'it saw the database as it was before')
+      assert.deepEqual(backup.header.migrations, migrationNames.filter((n) => n !== jobs && n !== settingsAudit && !n.endsWith('_sign_in') && !n.endsWith('_offices')), 'it saw the database as it was before')
       assert.ok(backup.tables.pilot_events.rows.length >= 1 && !('jobs' in backup.tables) && !('audit_entries' in backup.tables))
       assert.equal(readdirSync(backupsFolder(app)).length, 1)
       assert.equal((await app.act(1)).status, 200) // nothing pending: no second backup, no maintenance

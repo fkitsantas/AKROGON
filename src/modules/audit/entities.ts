@@ -19,6 +19,7 @@ const AuditEntrySchema = defineEntity({
     changes: p.json<Record<string, { from: unknown; to: unknown }>>().nullable(),
     result: p.string().length(16),
     createdAt: p.datetime().length(3).onCreate(() => new Date()).index(),
+    subjectOfficeId: p.uuid().nullable().index(), // the office the entry is about, so one office's history can be found
   },
 })
 export class AuditEntry extends AuditEntrySchema.class {}

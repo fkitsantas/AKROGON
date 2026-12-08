@@ -84,15 +84,27 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
-// The tables of the newest migration (sign-in), as a backup of the release before it has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']
+// The tables of the two newest migrations (sign-in, offices): a backup of the release before them has none of them.
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
     const i = out.findIndex((x) => x.startsWith(`{"table":"${table}"`))
     if (i >= 0) out = [...out.slice(0, i), ...out.slice(blockEnd(out, i))]
   }
+  // The tables that older releases had gain columns in the newest migrations: an older backup has none of them.
+  for (const [table, names] of Object.entries(NEWEST_COLUMNS)) {
+    const i = out.findIndex((x) => x.startsWith(`{"table":"${table}"`))
+    if (i < 0) continue
+    const head = JSON.parse(out[i]), keep = head.columns.map((c) => !names.includes(c.name)), end = blockEnd(out, i)
+    out = [...out.slice(0, i), JSON.stringify({ ...head, columns: head.columns.filter((_, k) => keep[k]) }), ...out.slice(i + 1, end).map((r) => JSON.stringify(JSON.parse(r).filter((_, k) => keep[k]))), ...out.slice(end)]
+  }
   return out
+}
+const NEWEST_COLUMNS = {
+  offices: ['description', 'responsibilities', 'seats', 'sort_order', 'archived_at'],
+  office_assignments: ['capacity', 'seat', 'transfer_id'],
+  audit_entries: ['subject_office_id'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -229,7 +241,27 @@ for (const server of databases) {
       afterFirst = await fingerprint()
     })
 
-    test('values survive: null is not empty, JSON null is not SQL null, Greek, emoji, backslashes and milliseconds', async () => {
+    test('an invitation that was unused in the backup and used afterwards is expired by the restore, and its row is kept', async () => {
+      const ids = [uuid(700), uuid(701)], future = `2099-01-01 00:00:00.000${zone}`
+      const insert = (id, n) => query('insert into invitations (id, token_hash, email, purpose, subject_id, expires_at, used_at, created_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, `${n}`.repeat(64), 'new@example.org', 'office_transfer', null, future, null, uuid(5), `2026-01-02 03:04:05.678${zone}`])
+      try {
+        for (const [i, id] of ids.entries()) await insert(id, i)
+        const file = await backup()
+        await query('update invitations set used_at = ? where id = ?', [`2026-06-01 00:00:00.000${zone}`, ids[0]]) // used after the backup
+        const done = await restore(file)
+        assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
+        const rows = await query(`select id, used_at, ${postgres ? "expires_at <= now()" : 'expires_at <= utc_timestamp(3)'} as expired from invitations where id in (?, ?) order by id`, ids)
+        assert.equal(rows.length, 2, 'the rows are kept')
+        assert.ok(rows.every((r) => r.used_at === null && (r.expired === true || Number(r.expired) === 1)), 'neither can be used again')
+        rmSync(file, { force: true }) // the backups are pruned to the newest three: leave the later tests their own
+      } finally {
+        await query('delete from invitations where id in (?, ?)', ids)
+        assert.equal((await restore(first)).code, 0)
+      }
+    })
+
+    test('values survive: null is not empty,JSON null is not SQL null, Greek, emoji, backslashes and milliseconds', async () => {
       const one = await snapshotData(first)
       const events = Object.fromEntries(one.tables.pilot_events.rows.map((r) => [r[0], r]))
       assert.equal(events[uuid(1)][2], '') // an empty string
@@ -321,15 +353,15 @@ for (const server of databases) {
 
     test('an older backup restores that release\'s schema, and the remaining migrations then apply', async () => {
       const older = forge(first, path.join(context.shared, 'older.gz'), (lines) => {
-        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -1) })
+        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -2) })
       })
       const done = await restore(older)
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
-      assert.deepEqual(done.result.pending, [migrationNames.at(-1)])
+      assert.deepEqual(done.result.pending, migrationNames.slice(-2))
       assert.ok(!(await tablesNow()).includes('users') && (await tablesNow()).includes('jobs'))
-      assert.deepEqual(await must(context, { action: 'pending' }), [migrationNames.at(-1)])
+      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-2))
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
-      assert.deepEqual(await must(context, { action: 'migrate' }), [migrationNames.at(-1)])
+      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-2))
       assert.ok((await tablesNow()).includes('users'))
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))

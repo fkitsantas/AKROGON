@@ -13,6 +13,7 @@ const root = path.resolve(import.meta.dirname, '..')
 // A guard is a call that throws or refuses for a person without permission, and the file that defines it.
 const GUARDS = {
   requirePermission: 'modules/offices/guard', requirePilot: 'modules/offices/guard', pilotPermitted: 'modules/offices/guard',
+  requirePermissionIn: 'modules/offices/guard',
   requireMaintenanceAccess: 'modules/maintenance/access', maintenanceAllowed: 'modules/maintenance/access',
   requireSetup: 'modules/setup/access',
   requirePerson: 'modules/auth/session', // a person's own pages: a valid session, no office
@@ -107,5 +108,46 @@ test('the scan finds an action without a guard, one that only mentions a guard i
     writeFileSync(path.join(dir, 'src/app/p/actions.ts'), "import { requirePerson } from '../../modules/auth/session'\nimport { requirePerson as fake } from '../../modules/m/fake'\nexport async function own() {\n  await requirePerson()\n}\nexport async function pretendOwn() {\n  await fake()\n}\nexport async function nothing() {\n  return 1\n}\n")
     writeFileSync(path.join(dir, 'src/app/x/route.ts'), 'export async function POST() {\n  return new Response()\n}\n')
     assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/p/actions.ts: nothing', 'src/app/p/actions.ts: pretendOwn', 'src/app/s/actions.ts: pretend', 'src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('every action of the offices page is scanned, none is an exception, and each reaches the guard through the office services', () => {
+  const file = path.join(root, 'src/app/offices/actions.ts')
+  const names = [...readFileSync(file, 'utf8').matchAll(/^export async function (\w+)/gm)].map((m) => m[1]).sort()
+  assert.deepEqual(names, ['addDefaultOfficesAction', 'archiveOfficeAction', 'assignPersonAction', 'createOfficeAction', 'editOfficeAction', 'endAssignmentAction', 'moveOfficeAction', 'setPermissionsAction', 'setSeatsAction'])
+  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/offices')), 'no exception')
+  assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('src/app/offices')), [])
+  // Every service function the actions call checks its own permission, and refuses the pilot secret's actor.
+  const service = readFileSync(path.join(root, 'src/modules/offices/service.ts'), 'utf8')
+  for (const name of ['createOffice', 'editOffice', 'setSeats', 'moveOffice', 'archiveOffice', 'setPermissions', 'assignPerson', 'endAssignment', 'addDefaultOffices']) {
+    const body = service.slice(service.indexOf(`export async function ${name}(`)).split(/\nexport /)[0]
+    assert.match(body, /await officer\('offices\.manage'\)/, name)
+  }
+})
+
+test('every action of an office\'s tasks is scanned, none is an exception, and each task service function checks its right in that office itself', () => {
+  const file = path.join(root, 'src/app/offices/[id]/actions.ts')
+  const names = [...readFileSync(file, 'utf8').matchAll(/^export async function (\w+)/gm)].map((m) => m[1]).sort()
+  assert.deepEqual(names, ['addTaskAction', 'completeTaskAction', 'editTaskAction', 'reopenTaskAction'])
+  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/offices')), 'no exception')
+  assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('offices/[id]')), [])
+  // The guard that counts here is the one that looks at THAT office: requirePermission would let an Administrator through to every office's tasks.
+  const service = readFileSync(path.join(root, 'src/modules/tasks/service.ts'), 'utf8')
+  assert.doesNotMatch(service.replace(/\/\/.*$/gm, ''), /\brequirePermission\(/)
+  assert.match(service, /requirePermissionIn\('tasks\.manage', officeId\)/)
+  for (const name of ['listTasks', 'addTask', 'completeTask', 'reopenTask', 'editTask']) {
+    const body = service.slice(service.indexOf(`export async function ${name}(`)).split(/\nexport /)[0]
+    assert.match(body, /await member\(officeId\)/, name)
+  }
+})
+
+test('the scan counts requirePermissionIn only from the guard module', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-guards-'))
+  try {
+    for (const folder of ['src/app/x', 'src/modules/m', 'src/modules/offices']) mkdirSync(path.join(dir, folder), { recursive: true })
+    writeFileSync(path.join(dir, 'src/modules/offices/guard.ts'), 'export async function requirePermissionIn(p: string, o: string) {\n  throw new Error(p + o)\n}\n')
+    writeFileSync(path.join(dir, 'src/modules/m/fake.ts'), 'export async function requirePermissionIn(p: string, o: string) {\n  return p + o\n}\n')
+    writeFileSync(path.join(dir, 'src/app/x/actions.ts'), "import { requirePermissionIn } from '../../modules/offices/guard'\nimport { requirePermissionIn as fake } from '../../modules/m/fake'\nexport async function genuine() {\n  await requirePermissionIn('a', 'b')\n}\nexport async function pretend() {\n  await fake('a', 'b')\n}\n")
+    assert.deepEqual(unguarded(path.join(dir, 'src')), ['src/app/x/actions.ts: pretend'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
