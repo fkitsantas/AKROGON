@@ -45,7 +45,13 @@ function publish(zip, { channel = 'stable', key = ours.privateKey, serve = zip, 
   files.set('/latest/download/latest.json', JSON.stringify({ signed, signature: sign(null, Buffer.from(signed), key).toString('base64') }))
   files.set(`/download/v${version}/akrogon-${version}.zip`, serve)
 }
-const start = (options = {}) => startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates }, ...options.settings } })
+// The database changes are applied first: while any wait, the page offers them before an update (and an update would close the site).
+let migrated = false
+const start = async (options = {}) => {
+  const app = await startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates }, ...options.settings } })
+  if (database && !migrated) { assert.equal((await app.act(1)).status, 200); migrated = true }
+  return app
+}
 const health = async (app) => JSON.parse((await app.request('GET', '/api/health')).text)
 const page = async (app) => (await app.request('GET', '/updates', { 'x-akrogon-pilot': secret })).text
 const tick = (app) => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })

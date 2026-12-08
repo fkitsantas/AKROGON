@@ -25,19 +25,19 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
     {now === running && <Notice tone="ok" label="Updated." role="status">Now running Akrogon {running}.</Notice>}
     {state?.state === 'failed' && newer(state.to, running) && <Notice tone="bad" label="Problem:" role="alert">Version {state.to} did not work on this site, so the previous version was put back. Akrogon is still running {running}.</Notice>}
     {check?.error && <Notice tone="bad" label="Problem:" role="alert">The last attempt did not work. {explain(check.error)}</Notice>}
-    {waiting > 0 ? <section className="sheet" aria-labelledby="hero">
-        <h2 id="hero" className="ca-big">The update is installed. {waiting} database change{waiting === 1 ? ' is' : 's are'} waiting.</h2>
-        <ApplyForm count={waiting} />
-      </section>
-      : channel === 'off' ? <Notice label="Updates are off.">Updates are switched off in the configuration.</Notice>
-      : available ? <section className="sheet" aria-labelledby="hero">
-        <h2 id="hero" className="ca-big">Akrogon {available.version} is ready.</h2>
-        <p className="quiet">You are running {running}.</p>
+    {waiting > 0 && <section className="sheet" aria-labelledby="hero">
+      <h2 id="hero" className="ca-big">The update is installed. {waiting} database change{waiting === 1 ? ' is' : 's are'} waiting.</h2>
+      <ApplyForm count={waiting} />
+    </section>}
+    {channel === 'off' ? <Notice label="Updates are off.">Updates are switched off in the configuration.</Notice>
+      : available ? <section className="sheet" aria-labelledby={waiting > 0 ? 'ready' : 'hero'}>
+        <h2 id={waiting > 0 ? 'ready' : 'hero'} className={waiting > 0 ? undefined : 'ca-big'}>Akrogon {available.version} is ready.</h2>
+        <p className="quiet">You are running {running}.{waiting > 0 && ' Apply the database changes above first if you can: the update makes its backup from the tables as they are.'}</p>
         <h3>What is new</h3>
         <p className="ca-notes">{available.notes}</p>
         <UpdateForm key={available.version} version={available.version} changesDatabase={available.changesDatabase} running={running} open={dialog === 'update'} />
       </section>
-      : <section className="sheet" aria-labelledby="hero">
+      : waiting > 0 ? null : <section className="sheet" aria-labelledby="hero">
         <h2 id="hero" className="ca-big">{checked ? <>Akrogon is up to date. You are running {running}.</> : <>You are running Akrogon {running}.</>}</h2>
         <p className="quiet">{check ? `Last checked ${time(check.at)}.` : 'Akrogon has not looked for a newer version yet.'}</p>
         {checkForm}
