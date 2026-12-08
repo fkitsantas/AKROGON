@@ -9,10 +9,9 @@ try {
   if (action === 'migrate') {
     const { migrate } = await src('db.ts')
     say('RESULT', await migrate())
-  } else if (action === 'migrate-to') { // only the first `count` migrations: a database as an older release left it
-    const { orm } = await src('db.ts'), { releaseMigrations } = await src('db/restore.ts')
-    await (await orm()).migrator.up((await releaseMigrations()).slice(0, args.count))
-    say('RESULT', null)
+  } else if (action === 'migrate-upto') { // the migrator's own `to` option, to see what it does with a name it does not know
+    const { orm } = await src('db.ts')
+    say('RESULT', (await (await orm()).migrator.up({ to: args.to })).map((m) => m.name))
   } else if (action === 'pending') {
     say('RESULT', await (await src('db.ts')).pendingMigrations())
   } else if (action === 'known') {
@@ -37,7 +36,7 @@ try {
     say('RESULT', null)
   } else throw new Error('unknown action')
 } catch (error) {
-  say('ERROR', { code: error?.code, detail: error?.detail, message: error?.message })
+  say('ERROR', { code: error?.code, changed: error?.changed, detail: error?.detail, message: error?.message })
   process.exitCode = 1
 }
 process.exit()

@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 
 const failure = (code: string) => Object.assign(new Error(code), { code })
-export const MAX_LINE = 64 * 2 ** 20 // characters; a damaged file cannot make the check hold more than this
+export const MAX_LINE = 16 * 2 ** 20 // characters, also in a row a restore has to send to the server in one piece; a damaged file cannot make the check hold more than this
 
 // Reads the file as a stream and checks all of it: header, structure, row counts and the hash in the trailer.
 // The hash finds damage, not deliberate changes: whoever can change the file can change the hash too.

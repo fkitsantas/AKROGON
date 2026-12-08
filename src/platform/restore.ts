@@ -1,7 +1,7 @@
 import 'server-only'
 import { exclusive } from './db'
 import { clear, family, knownSchema, liveSchema, load, rebuild, releaseMigrations, type Schema } from './db/restore'
-import { verifyBackup } from './verify-backup'
+import { MAX_LINE, verifyBackup } from './verify-backup'
 
 // Puts a backup file (docs/deployment-strategy.md, "Backup and recovery") into the database, replacing what is there.
 //
@@ -10,9 +10,10 @@ import { verifyBackup } from './verify-backup'
 // It is only the engine: the caller makes sure nobody else uses the site (maintenance), pins the file, and records what it did.
 //
 // Order, and what is true after each failure (every error has a `code`; `detail` may carry the database's own error code, never its text):
+// Every error also has `changed`: false means the database was not touched, true means the first drop was started.
 //   1. The whole file is read and checked before the database is touched, outside the lock: hash, structure, counts, database family,
-//      migrations, tables and columns. Codes: BAD_BACKUP, TOO_SLOW, CROSS_FAMILY, NEWER_BACKUP, UNKNOWN_SCHEMA.
-//      Then the lock is taken: BUSY. After any of these nothing has changed.
+//      migrations, tables and columns. Codes: BAD_BACKUP, TOO_SLOW (the only step `deadline` applies to), CROSS_FAMILY, NEWER_BACKUP,
+//      UNKNOWN_SCHEMA. Then the lock is taken: BUSY. After any of these nothing has changed.
 //   2. Akrogon's own tables are dropped, the schema of the backup's migrations is built again, and its names are checked against the
 //      file (SCHEMA_MISMATCH). From the first drop on, a failure leaves the database empty or partly built, and the site must stay
 //      closed. Running restoreBackup again with the same file is always the way out, and gives the same result as an uninterrupted run.
@@ -24,7 +25,7 @@ export type Restored = { version: string; createdAt: string; migrations: string[
 
 const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'BUSY', 'SCHEMA_MISMATCH', 'FAILED'])
 const failure = (code: string) => Object.assign(new Error(code), { code })
-const MAX_LINE = 16 * 2 ** 20 // characters in one row; the file is read line by line, so this and BATCH bound the memory used
+// The file is read line by line, so MAX_LINE and the batch size bound the memory used.
 const BATCH_ROWS = 500, BATCH_CHARS = 4 * 2 ** 20
 
 // Reads the lines of the file and refuses anything this release does not know. Names go no further than this unless they are in `known`.
@@ -62,6 +63,7 @@ function inspect(known: Schema, release: string[], handle: { onTable: (table: st
 }
 
 export async function restoreBackup(file: string, { deadline = Infinity, onProgress }: { deadline?: number; onProgress?: (progress: Progress) => void | Promise<void> } = {}): Promise<Restored> {
+  let changed = false
   try {
     const known = await knownSchema()
     const release = await releaseMigrations()
@@ -71,11 +73,12 @@ export async function restoreBackup(file: string, { deadline = Infinity, onProgr
     const described: Schema = new Map()
     const summary = await verifyBackup(file, { maxLine: MAX_LINE, deadline, onLine: inspect(known, release, { onTable: (table, columns) => { described.set(table, columns) }, onRow: () => {} }) })
     const full = summary.migrations.length === release.length
-    if (full && [...known.keys()].some((table) => !described.has(table) || known.get(table)!.length !== described.get(table)!.length)) throw failure('UNKNOWN_SCHEMA') // a backup of this release has every table, with every column
+    if (full && [...known].some(([table, columns]) => described.get(table)?.join() !== columns.join())) throw failure('UNKNOWN_SCHEMA') // a backup of this release has every table, with every column, in order
     await progress({ phase: 'checked' })
 
     await exclusive('BUSY', async (run) => {
       // Step 2.
+      changed = true
       await progress({ phase: 'dropping' })
       await clear()
       await progress({ phase: 'dropped' })
@@ -95,8 +98,7 @@ export async function restoreBackup(file: string, { deadline = Infinity, onProgr
           await progress({ phase: 'loading', table, rows: total })
         }
         const again = await verifyBackup(file, {
-          maxLine: MAX_LINE,
-          deadline,
+          maxLine: MAX_LINE, // no deadline now: stopping would only leave the database empty, and a second try would stop in the same place
           onLine: inspect(known, release, {
             onTable: async (name, columns) => {
               await flush()
@@ -117,7 +119,7 @@ export async function restoreBackup(file: string, { deadline = Infinity, onProgr
     return { version: summary.version, createdAt: summary.createdAt, migrations: summary.migrations, pending: release.slice(summary.migrations.length), rows: summary.rows }
   } catch (error) {
     const { code, errno } = (error ?? {}) as { code?: unknown; errno?: unknown }
-    if (typeof code === 'string' && CODES.has(code)) throw error
-    throw Object.assign(failure('FAILED'), { detail: typeof code === 'string' ? code : typeof errno === 'number' ? String(errno) : (error as Error)?.name })
+    if (typeof code === 'string' && CODES.has(code)) throw Object.assign(error as Error, { changed })
+    throw Object.assign(failure('FAILED'), { changed, detail: typeof code === 'string' ? code : typeof errno === 'number' ? String(errno) : (error as Error)?.name })
   }
 }
