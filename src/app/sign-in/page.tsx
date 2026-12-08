@@ -1,9 +1,11 @@
-import { currentPerson } from '../../modules/auth/session'
+import { cookies } from 'next/headers'
+import { CHALLENGE_COOKIE, currentPerson } from '../../modules/auth/session'
 import { personMay, pilotMayAdminister, pilotPermitted } from '../../modules/offices/guard'
 import { config } from '../../platform/config'
 import { Solo } from '../_ui/Solo'
 import { LinkButton } from '../_ui/parts'
-import { AdministratorForm, AskForm, CodeForm, SignOutForm } from './forms'
+import { AdministratorForm, SignOutForm } from './forms'
+import { SignInSteps } from './steps'
 import { RecoveryFile } from './recovery-file'
 
 export const dynamic = 'force-dynamic'
@@ -28,9 +30,7 @@ export default async function SignIn() {
   }
   return <Solo title="Sign in">
     <h1>Sign in</h1>
-    <p>There are no passwords. Enter your email address, and Akrogon sends a code to it. The same message appears whether or not the address is known.</p>
-    <AskForm />
-    <CodeForm />
+    <SignInSteps hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} />
     <RecoveryFile open={!config().smtp} />
   </Solo>
 }

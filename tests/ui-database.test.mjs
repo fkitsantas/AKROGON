@@ -18,6 +18,7 @@ const menu = (html) => [...(html.match(/<nav class="wide"[^>]*>([^]*?)<\/nav>/)?
 for (const server of databases) {
   describe(`the members' shell on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, { concurrency: 1 }, () => {
     let d, smtp, app
+    const noOffices = () => d.q('delete from office_assignments') // one active Administrator at a time: each test starts with nobody holding an office
     const signInAs = async (email) => { await d.q(`update sign_in_challenges set created_at = ${d.ago(120)}`); const b = browser(app); await b.signIn(smtp, email); return b }
 
     before(async () => {
@@ -30,6 +31,7 @@ for (const server of databases) {
 
     test('a stranger sees no name of a person, no office and no menu, and each page says what to do', async () => {
       const admin = unique('admin')
+      await noOffices()
       await makeAdministrator(d, admin)
       for (const url of PAGES) {
         const { status, text } = await browser(app).get(url)
@@ -57,6 +59,7 @@ for (const server of databases) {
 
     test('an Administrator sees every link once, in the same order on every page, with the office named and a way to sign out', async () => {
       const email = unique('admin')
+      await noOffices()
       await makeAdministrator(d, email)
       const b = await signInAs(email)
       const wanted = ['/home', '/settings', '/audit', '/backups', '/updates', '/account/sessions']
@@ -75,6 +78,7 @@ for (const server of databases) {
 
     test('a person with two offices sees the links of both once and both names; when one ends only its links go', async () => {
       const email = unique('two')
+      await noOffices()
       const user = await makeAdministrator(d, email)
       const second = randomUUID()
       await d.q(`insert into offices (id, name, created_at) values (?, 'Membership Officer', ${d.ago(0)})`, [second]) // no permissions are defined for it yet: the menu cannot grow, the names do

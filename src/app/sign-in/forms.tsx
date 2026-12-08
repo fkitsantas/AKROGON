@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useRef, type ReactNode } from 'react'
 import { Field } from '../_ui/parts'
 import { ASLEEP, useSlow } from '../slow'
-import { askForCode, enterCode, enterRecoveryCode, makeAdministrator, signOut, pressRecoveryButton, type Result } from './actions'
+import { enterRecoveryCode, makeAdministrator, signOut, pressRecoveryButton, type Result } from './actions'
 
 type Run = (state: Result, form: FormData) => Promise<Result>
 // A finished sign-in or sign-out reloads the page; the server action itself goes to the form, so it also works without JavaScript.
@@ -20,22 +20,6 @@ function Status({ result, message, busy }: { result: Result; message: React.RefO
 
 const off = (busy: boolean) => (e: { preventDefault: () => void }) => { if (busy) e.preventDefault() }
 
-export function AskForm({ next }: { next?: string } = {}) {
-  const { result, run, busy, message } = useForm(askForCode, next)
-  return <form action={run} onSubmit={off(busy)}>
-    <Field label="Email address"><input name="email" type="email" autoComplete="email" maxLength={120} required /></Field>
-    <div className="acts"><button aria-disabled={busy || undefined}>Send me a code</button></div>
-    <Status result={result} message={message} busy={busy} />
-  </form>
-}
-export function CodeForm({ next }: { next?: string } = {}) {
-  const { result, run, busy, message } = useForm(enterCode, next)
-  return <form action={run} onSubmit={off(busy)}>
-    <Field label="Code from the email" hint="Eight digits. It works once, for 10 minutes."><input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={12} required /></Field>
-    <div className="acts"><button aria-disabled={busy || undefined}>Sign in</button></div>
-    <Status result={result} message={message} busy={busy} />
-  </form>
-}
 export function RecoveryButton({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(pressRecoveryButton, next)
   return <form action={run} onSubmit={off(busy)}><div className="acts"><button aria-disabled={busy || undefined}>I made the file</button></div><Status result={result} message={message} busy={busy} /></form>

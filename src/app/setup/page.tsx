@@ -1,13 +1,14 @@
-import { headers } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { currentPerson } from '../../modules/auth/session'
+import { CHALLENGE_COOKIE, currentPerson } from '../../modules/auth/session'
 import { personMay } from '../../modules/offices/guard'
 import { setupCookieValid } from '../../modules/setup/access'
 import { isOpen, stage } from '../../modules/setup/stage'
 import { config } from '../../platform/config'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
 import { getSettings } from '../../modules/lodge/service'
-import { AdministratorForm, AskForm, CodeForm as SignInCodeForm } from '../sign-in/forms'
+import { AdministratorForm } from '../sign-in/forms'
+import { SignInSteps } from '../sign-in/steps'
 import { RecoveryFile } from '../sign-in/recovery-file'
 import { createTablesStep, enterSetupCode, saveDatabaseStep, saveEmailStep } from './actions'
 import { LinkButton, Notice, Row } from '../_ui/parts'
@@ -104,7 +105,7 @@ async function Administrator({ skipped }: { skipped: boolean }) {
       <AdministratorForm email={person.email} next="/setup" />
     </> : <>
       <p>First sign in with your email address. Signing in proves that the address is yours.</p>
-      {email ? <><AskForm next={back} /><SignInCodeForm next={back} /></> : <Notice tone="bad" label="Problem:" role="alert">Email is not set up, so no code can be emailed. Use the recovery file below.</Notice>}
+      {email ? <SignInSteps next={back} hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} /> : <Notice tone="bad" label="Problem:" role="alert">Email is not set up, so no code can be emailed. Use the recovery file below.</Notice>}
       <RecoveryFile next={back} open={!email} />
     </>}
     {skipped && <Back href="/setup" text="Back to the email step" />}

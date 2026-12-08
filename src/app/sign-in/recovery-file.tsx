@@ -4,8 +4,15 @@ import { RecoveryButton, RecoveryCodeForm } from './forms'
 // Open when email cannot be used, folded away otherwise.
 export function RecoveryFile({ next, open }: { next?: string; open?: boolean }) {
   return <details className="how sheet" open={open}>
-    <summary>If email does not work</summary>
+    <summary>No email arriving?</summary>
     <div className="stack">
+      <h3>Check first</h3>
+      <ul>
+        <li>Look in the junk or spam folder.</li>
+        <li>Check that the address was typed correctly.</li>
+        <li>Wait a minute: a message can be slow.</li>
+      </ul>
+      <h3>If email does not work</h3>
       <p>The person who looks after the hosting account can sign in without email. Akrogon then gives the code through a file on the hosting account instead. It signs that address in and gives it no office.</p>
       <ol>
         <li>In cPanel, open <strong>File Manager</strong>. Open the folder that Akrogon was uploaded to. It contains a folder called <code>shared</code>. Open <code>shared</code>.</li>
