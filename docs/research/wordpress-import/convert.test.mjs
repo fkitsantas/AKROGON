@@ -1,7 +1,10 @@
 // node --test docs/research/wordpress-import/convert.test.mjs   (invented markup only; no theme file is read)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseBlocks, clean, patternToMarkup, convertTheme, checkTheme } from './convert.mjs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { assetFile, parseBlocks, clean, patternToMarkup, convertTheme, checkTheme } from './convert.mjs'
 
 test('nested blocks of the same name close in order', () => {
   const { nodes, errors } = parseBlocks('<!-- wp:group {"a":1} --><div><!-- wp:group --><p>in</p><!-- /wp:group --></div><!-- /wp:group -->')
@@ -64,4 +67,15 @@ test('a tiny theme converts and maps dynamic blocks; patterns are unmapped in th
 test('the theme check refuses what the plan refuses', () => {
   const problems = checkTheme({ 'a.svg': 10, 'b.woff2': 400 * 1024, 'c.liquid': 300 * 1024 })
   assert.equal(problems.length, 3)
+})
+
+test('a theme cannot name a file outside itself, by dots, an absolute path, a link or another kind of file', () => {
+  const base = mkdtempSync(join(tmpdir(), 'wp-asset-')), dir = join(base, 'theme')
+  try {
+    mkdirSync(join(dir, 'assets'), { recursive: true })
+    for (const f of ['secret.png', 'theme/assets/ok.png', 'theme/assets/run.php']) writeFileSync(join(base, f), 'x')
+    symlinkSync(join(base, 'secret.png'), join(dir, 'assets/link.png'))
+    assert.ok(assetFile(dir, 'assets/ok.png'))
+    for (const name of ['assets/../../secret.png', '../secret.png', join(base, 'secret.png'), 'assets/link.png', 'assets/run.php', 'assets/none.png']) assert.equal(assetFile(dir, name), null, name)
+  } finally { rmSync(base, { recursive: true }) }
 })

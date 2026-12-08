@@ -1,7 +1,7 @@
 // Throwaway experiment for issue #70. Plain Node, no package. Never runs a theme's PHP or JavaScript:
 // every file of a theme is read as text and written out as data.
-import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, copyFileSync, statSync } from 'node:fs'
-import { join, dirname, extname, basename } from 'node:path'
+import { readFileSync, readdirSync, existsSync, mkdirSync, writeFileSync, copyFileSync, realpathSync, statSync } from 'node:fs'
+import { join, dirname, extname, basename, sep } from 'node:path'
 
 // ---------------------------------------------------------------- parser
 // Stack-based reader for <!-- wp:name {json} --> ... <!-- /wp:name --> and <!-- wp:name {json} /-->.
@@ -481,14 +481,21 @@ export function writeTheme(theme, result, outDir, { patterns } = {}) {
   const assets = new Set(result.report.assets)
   if (patterns) for (const text of Object.values(result.files)) for (const m of text.matchAll(/(?:src|srcset)="\.\.\/theme\/(assets\/[^"\s,]+)/g)) assets.add(m[1])
   for (const a of assets) {
-    const from = join(theme.dir, a)
-    if (!existsSync(from)) continue
+    const from = assetFile(theme.dir, a)
+    if (!from) continue
     const to = a.startsWith('assets/fonts/') ? join(outDir, a) : join(outDir, 'theme', a)
     mkdirSync(dirname(to), { recursive: true })
     copyFileSync(from, to)
     written[a.startsWith('assets/fonts/') ? a : `theme/${a}`] = statSync(from).size
   }
   return written
+}
+
+// The names come from the theme, which is untrusted: only a font or picture below assets/, whose real path (after links) is inside the theme.
+export function assetFile(dir, name) {
+  if (!/^assets\/[\w@ ./-]+\.(woff2?|ttf|otf|jpe?g|png|webp|gif)$/i.test(name) || name.split('/').includes('..') || !existsSync(join(dir, name))) return null
+  const real = realpathSync(join(dir, name))
+  return real.startsWith(realpathSync(dir) + sep) ? real : null
 }
 
 export function checkTheme(files, liquidEngine) {
