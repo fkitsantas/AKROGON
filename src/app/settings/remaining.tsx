@@ -1,11 +1,11 @@
-import { config } from '../../platform/config'
+import { ADD_USUAL_OFFICES, emailIsSetUp } from '../../platform/readiness'
 import { LinkButton, Row, Rows, Sheet } from '../_ui/parts'
 import { schedule } from './cron'
 
 // What is left to do after the setup wizard. `lastCall` is the time of the last scheduled call (null: none yet, undefined: it could not be read).
 export type Todo = { details: boolean; email: boolean; scheduled: boolean; offices: boolean }
 export const todoFrom = (saved: boolean, lastCall: string | null | undefined, offices = true): Todo =>
-  ({ details: saved, email: !!config().smtp, scheduled: schedule(lastCall) === 'running', offices })
+  ({ details: saved, email: emailIsSetUp(), scheduled: schedule(lastCall) === 'running', offices })
 export const finished = (t: Todo) => t.details && t.email && t.scheduled && t.offices
 const count = (t: Todo) => [t.details, t.email, t.scheduled, t.offices].filter(Boolean).length
 
@@ -19,7 +19,7 @@ export function Remaining({ todo }: { todo: Todo }) {
       <Row name="The lodge’s details" detail={todo.details ? 'Saved.' : 'The name, number and jurisdiction of the lodge, and its currency and time zone.'} {...done(todo.details)}>{!todo.details && <LinkButton plain href="/settings#lodge-h">Fill in</LinkButton>}</Row>
       <Row name="Email" detail={todo.email ? 'Akrogon can email sign-in codes.' : 'Sign-in codes cannot be emailed yet. Until it is, a person who looks after the hosting account can sign in with the recovery file.'} {...done(todo.email)} />
       <Row name="Scheduled work" detail={todo.scheduled ? 'Running.' : 'Akrogon needs your hosting account to call it every 15 minutes. The page shows how.'} {...done(todo.scheduled)}>{!todo.scheduled && <LinkButton plain href="/settings#cron">See how</LinkButton>}</Row>
-      <Row name="The offices" detail={todo.offices ? 'The usual offices are there.' : 'Add the usual offices (Secretary, Treasurer and the rest), then give each one a holder.'} {...done(todo.offices)}>{!todo.offices && <LinkButton plain href="/offices">Add the usual offices</LinkButton>}</Row>
+      <Row name="The offices" detail={todo.offices ? 'The usual offices are there.' : `${ADD_USUAL_OFFICES} (Secretary, Treasurer and the rest), then give each one a holder.`} {...done(todo.offices)}>{!todo.offices && <LinkButton plain href="/offices">Add the usual offices</LinkButton>}</Row>
     </Rows>
   </Sheet>
 }

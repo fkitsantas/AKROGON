@@ -1,3 +1,4 @@
+import { ADD_USUAL_OFFICES } from '../../platform/readiness'
 import { Dialog } from '../_ui/Dialog'
 import { FilterBar } from '../_ui/FilterBar'
 import { Members } from '../_ui/Members'
@@ -35,10 +36,10 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
   const ordering = manage && p.order === '1' && active.length > 1
   const missing = DEFAULT_OFFICES.filter((d) => !all.some((o) => o.name.toLowerCase() === d.name.toLowerCase()))
 
-  const usual = manage && missing.length > 0 && <Dialog id="usual" title="Add the usual offices" opener="Add the usual offices" open={p.dialog === 'usual'} href={here(p, { dialog: 'usual' })}>
+  const usual = manage && missing.length > 0 && <Dialog id="usual" title={ADD_USUAL_OFFICES} opener={ADD_USUAL_OFFICES} open={p.dialog === 'usual'} href={here(p, { dialog: 'usual' })}>
     <p>Adds the offices of a Craft lodge that are not here yet, each with what Akrogon can enforce for it. Offices that exist, or that you renamed or archived, are left alone. You can change every one afterwards.</p>
     <ul className="of-usual">{missing.map((d) => <li key={d.key}><b>{d.name}</b><span className="quiet">{d.description}</span></li>)}</ul>
-    <ActionForm action={addDefaultOfficesAction} label="Add the usual offices" closes />
+    <ActionForm action={addDefaultOfficesAction} label={ADD_USUAL_OFFICES} closes />
     <CancelForm />
   </Dialog>
   const add = manage && <Dialog id="add" title="Add an office" opener="Add an office" open={p.dialog === 'add'} href={here(p, { dialog: 'add' })}>

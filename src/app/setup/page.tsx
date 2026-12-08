@@ -1,10 +1,10 @@
+import { ADD_USUAL_OFFICES, emailIsSetUp } from '../../platform/readiness'
 import { cookies, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { CHALLENGE_COOKIE, FRESH_MS, currentPerson } from '../../modules/auth/session'
 import { personMay } from '../../modules/offices/guard'
 import { setupCookieValid } from '../../modules/setup/access'
 import { isOpen, stage } from '../../modules/setup/stage'
-import { config } from '../../platform/config'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
 import { getSettings } from '../../modules/lodge/service'
 import { listOffices } from '../../modules/offices/service'
@@ -96,7 +96,7 @@ function Address({ address }: { address: string | null }) {
 async function Administrator({ skipped }: { skipped: boolean }) {
   const person = await currentPerson().catch(() => null)
   const left = person ? Math.ceil((person.signedInAt.getTime() + FRESH_MS - Date.now()) / 60_000) : 0 // how long the sign-in may still make the Administrator
-  const email = !!config().smtp
+  const email = emailIsSetUp()
   const back = skipped ? '/setup?email=skip' : '/setup' // a skipped email step must not come back after signing in
   if (!email && !skipped) {
     return <Frame at={5}>
@@ -144,7 +144,7 @@ async function Finished() {
     listOffices().then((all) => all.filter((o) => !o.archived).length > 1, () => false),
   ])
   const todo = todoFrom(saved, last, offices)
-  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? 'Add the usual offices.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
+  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? `${ADD_USUAL_OFFICES}.` : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
   return <Frame all>
     <Heading title="Setup is finished" />
     <Notice tone="ok" label="Done:" role="status">Akrogon is set up and you are its Administrator. Nobody can open the setup again.</Notice>

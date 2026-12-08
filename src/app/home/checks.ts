@@ -2,7 +2,7 @@ import { allowed } from '../../modules/offices/guard'
 import { backups } from '../../modules/pilot/backups'
 import { lastScheduledCall } from '../../modules/pilot/tick'
 import { pendingCount, updatesView } from '../../modules/updates/service'
-import { config } from '../../platform/config'
+import { emailIsSetUp, scheduledWorkRunning } from '../../platform/readiness'
 import { dateTimeIn, daysUntilCalendarDay } from '../../platform/zone'
 
 // What the Administrator is shown on Home. Each check is read through a service that checks its permission itself (`allowed` only decides whether to ask),
@@ -10,7 +10,6 @@ import { dateTimeIn, daysUntilCalendarDay } from '../../platform/zone'
 // offices tables, so it is shown on a copy whose database changes have not been applied yet, which is when the first one matters most.
 export type Check = { key: string; name: string; detail: string; ok: boolean | null; href: string; button: string }
 const DAY = 86_400_000
-const SCHEDULE_STALE_MS = 60 * 60_000 // the call is meant every 15 minutes (the Settings page): four missed ones in a row
 export const when = (value: string, zone: string) => dateTimeIn(value, zone)
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
 const may = (permission: Parameters<typeof allowed>[0]) => allowed(permission).catch(() => false)
@@ -33,10 +32,10 @@ export async function adminChecks(zone: string, now = Date.now()): Promise<Check
       : { key: 'update', name: 'Akrogon is up to date', detail: view.check && !view.check.error ? `Running ${view.running}. Last checked ${when(view.check.at, zone)}.` : `Running ${view.running}. Newer versions have not been looked for yet.`, ok: true, href: '/updates', button: 'Open updates' }
   }, (): Check => ({ key: 'update', name: 'Updates', detail: 'The state of updates could not be read.', ok: null, href: '/updates', button: 'Open updates' })))
   if (settings) {
-    out.push(config().smtp
+    out.push(emailIsSetUp()
       ? { key: 'email', name: 'Sign-in codes are emailed', detail: 'Email is set up.', ok: true, href: '/settings', button: 'Open settings' }
       : { key: 'email', name: 'Sign-in codes cannot be emailed', detail: 'Email is not set up. People can sign in only with the recovery file.', ok: false, href: '/settings', button: 'Set up email' })
-    out.push(await lastScheduledCall().then((at): Check => at && now - new Date(at).getTime() < SCHEDULE_STALE_MS
+    out.push(await lastScheduledCall().then((at): Check => at && scheduledWorkRunning(at, now)
       ? { key: 'schedule', name: 'Scheduled work is running', detail: `Last seen ${when(at, zone)}.`, ok: true, href: '/settings', button: 'Open settings' }
       : { key: 'schedule', name: at ? 'Scheduled work has stopped' : 'Scheduled work has not started', detail: at ? `It was last seen ${when(at, zone)}. Messages and update checks wait for it.` : 'Nothing has called it yet. Messages and update checks wait for it.', ok: false, href: '/settings#cron', button: 'See how' },
     (): Check => ({ key: 'schedule', name: 'Scheduled work', detail: 'Whether it is running could not be read.', ok: null, href: '/settings#cron', button: 'See how' })))

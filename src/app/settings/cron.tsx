@@ -1,6 +1,7 @@
 import { personMay } from '../../modules/offices/guard'
 import { recentEvents } from '../../modules/pilot/service'
 import { config, shared } from '../../platform/config'
+import { scheduledWorkRunning } from '../../platform/readiness'
 import { Sheet } from '../_ui/parts'
 
 export const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
@@ -8,13 +9,12 @@ export const time = (value: string) => new Date(value).toLocaleString('en-GB', {
 // The time of the last scheduled call, read from the tick's own record: null if none has arrived, undefined if it cannot be read.
 export const lastTick = () => recentEvents().then((events) => events.find((e) => e.kind === 'tick')?.at ?? null, () => undefined)
 
-// The job is set to run every 15 minutes, so a call within the last hour means it is running.
-const RUNNING_MS = 60 * 60_000
+// What counts as running is decided once, in platform/readiness.ts (Home says the same).
 export type Schedule = 'running' | 'late' | 'never' | 'unknown'
 export function schedule(last: string | null | undefined): Schedule {
   if (last === undefined) return 'unknown'
   if (last === null) return 'never'
-  return Date.now() - new Date(last).getTime() <= RUNNING_MS ? 'running' : 'late'
+  return scheduledWorkRunning(last) ? 'running' : 'late'
 }
 export function ago(last: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(last).getTime()) / 60_000))

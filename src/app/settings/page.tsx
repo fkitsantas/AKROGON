@@ -1,6 +1,6 @@
+import { emailIsSetUp } from '../../platform/readiness'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
 import { getSettings } from '../../modules/lodge/service'
-import { config } from '../../platform/config'
 import { Members } from '../_ui/Members'
 import { Notice, PageHeading, SignedOut, Sheet } from '../_ui/parts'
 import { Cron, lastTick, schedule, time } from './cron'
@@ -14,7 +14,7 @@ export default async function Settings() {
   const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
   if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
   const last = await lastTick()
-  const email = !!config().smtp
+  const email = emailIsSetUp()
   // Short and in plain words, never a wizard: this page is where the lodge keeps these things, not a step that has to be finished.
   const open = [
     settings.updatedAt === null && <a key="d" href="#lodge-h">the lodge&rsquo;s details</a>,
