@@ -21,11 +21,8 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   useEffect(() => { if (state !== initial) message.current?.focus() }, [state, initial])
   // The form is reset after every action, so each field is given what was last typed: nothing is lost when an error comes back.
   const field = (name: keyof typeof labels, input: React.ReactNode) =>
-    <Field key={name} label={labels[name]} hint={hints[name]} hintId={`${name}-hint`} error={errors[name]} errorId={`${name}-error`}>{input}</Field>
-  const aria = (name: keyof typeof labels) => ({
-    id: name, name, 'aria-invalid': errors[name] ? true : undefined,
-    'aria-describedby': [errors[name] && `${name}-error`, hints[name] && `${name}-hint`].filter(Boolean).join(' ') || undefined,
-  })
+    <Field key={name} id={name} label={labels[name]} hint={hints[name]} error={errors[name]}>{input}</Field>
+  const aria = (name: keyof typeof labels) => ({ name })
   const text = (name: keyof typeof labels, extra = {}) => field(name, <input {...aria(name)} defaultValue={values[name]} required {...extra} />)
   const choose = (name: keyof typeof labels, options: [string, string][]) => field(name, <select {...aria(name)} defaultValue={values[name]}>
     {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

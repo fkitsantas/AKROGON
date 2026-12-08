@@ -48,7 +48,7 @@ for (const server of databases) {
       assert.doesNotMatch(first, /Enter your code/)
       const step = async (browser, email) => {
         const asked = (await browser.ask(email)).text
-        assert.match(asked, /Enter your code/); assert.match(asked, /Code from the email/); assert.match(asked, /If <strong>.*?<\/strong> can be used, a code is on its way to it/)
+        assert.match(asked, /Enter your code/); assert.match(asked, /Code from the email/); assert.match(asked, /If <strong>.*?<\/strong> can be used, a code is on its way\./)
         assert.doesNotMatch(asked, /name="email"[^>]*type="email"|type="email"[^>]*name="email"/, 'the address box is gone')
         const reloaded = (await browser.get('/sign-in')).text
         assert.match(reloaded, /Enter your code/, 'a reload keeps the second step'); assert.doesNotMatch(reloaded, /Send me a code/)
@@ -59,14 +59,14 @@ for (const server of databases) {
       const one = await step(b, known), two = await step(c, strange)
       if (one !== two) { let i = 0; while (one[i] === two[i]) i++; assert.fail(`differs at ${i}: ${one.slice(i - 80, i + 120)} || ${two.slice(i - 80, i + 120)}`) }
       assert.equal(one, two, 'the second step reads the same for an address that is known and one that is not')
-      const back = await b.submit('/sign-in', 'Use another address')
+      const back = await b.submit('/sign-in', 'Use a different address')
       assert.match(back.text, /Send me a code/); assert.doesNotMatch(back.text, /Code from the email/)
       assert.equal(b.cookie(CHALLENGE), undefined, 'the challenge is gone')
       assert.match((await b.get('/sign-in')).text, /Send me a code/, 'and a reload shows the first step')
       assert.match((await person().ask(strange)).text, />Send a new code<\/button>/, 'the answer offers a new code, and another address')
       const wrong = await c.enter('00000000')
       assert.match(wrong.text, /That code did not work/); assert.match(wrong.text, /Enter your code/, 'a wrong code stays on the second step')
-      assert.match(wrong.text, /id="field-error"/, 'with the error at the box')
+      assert.match(wrong.text, /id="[^"]*-error"/, 'with the error at the box')
     })
 
     test('a code is sent by email, works once in the browser that asked, and starts a session of this browser only', async () => {
@@ -180,7 +180,7 @@ for (const server of databases) {
       const sent = smtp.messages.length
       for (const bad of ['', 'nobody', 'a@b', 'a b@example.org', 'a@example.org\r\nBcc: x@example.org', 'a@example.org,b@example.org', '"a"@example.org', 'a@@example.org', `${'a'.repeat(130)}@example.org`, 'a@exa mple.org', '.a@example.org', 'a..b@example.org', 'a%b@example.org', 'a!b@example.org', 'a|b@example.org', 'a/b@example.org', 'a?b@example.org', 'a$b@example.org', 'a{b@example.org', 'a}b@example.org', 'a`b@example.org', 'a*b@example.org', 'a#b@example.org', 'a^b@example.org', 'a~b@example.org']) {
         const r = await person().ask(bad)
-        assert.match(r.text, /Enter one email address/, JSON.stringify(bad))
+        assert.match(r.text, /does not look like an email address/, JSON.stringify(bad))
       }
       assert.equal(smtp.messages.length, sent)
       assert.equal(await count('sign_in_challenges'), 0)

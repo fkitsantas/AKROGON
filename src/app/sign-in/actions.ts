@@ -5,6 +5,7 @@ import { KNOWN_COOKIE } from '../../modules/auth/known'
 import { claimRecoveryFile, redeemRecoveryCode } from '../../modules/auth/recovery'
 import { requestCode, verifyCode } from '../../modules/auth/service'
 import { becomeAdministrator } from '../../modules/offices/bootstrap'
+import { BAD_ADDRESS, WRONG } from './words'
 
 // No redirect() here (it can leak the session cookie on shared hosts): the answer says it is done, and the page navigates.
 // Never close over a secret in these functions, and never put a code in an answer.
@@ -19,12 +20,11 @@ const failsSoftly = async (work: () => Promise<Result>): Promise<Result> => {
     return { error: UNAVAILABLE }
   }
 }
-const WRONG = 'That code did not work. Check the digits. If it is more than 10 minutes old or was used already, press Send a new code, or use another address.'
 
 export const askForCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const jar = await cookies()
   const result = await requestCode(form.get('email'), jar.get(CHALLENGE_COOKIE)?.value, jar.get(KNOWN_COOKIE)?.value)
-  if (!result.ok) return { error: 'Enter one email address, for example name@example.org.' }
+  if (!result.ok) return { error: BAD_ADDRESS, email: String(form.get('email') ?? '').slice(0, 120) }
   jar.set(CHALLENGE_COOKIE, result.browserToken, { ...secure, maxAge: 600 })
   return { asked: true, email: String(form.get('email') ?? '').trim().slice(0, 120) } // what the person typed, handed back to their own page: never stored, never in a URL or cookie
 })

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Children, cloneElement, isValidElement, useId, type ReactNode } from 'react'
 
 // The shared parts of every page (ui.css). Server components: no state, no logic, no inline styles. Each is one native element or a few,
 // so it works without JavaScript. The offices, handover and notices pages use these and add no look of their own.
@@ -11,14 +11,27 @@ export function PageHeading({ title, lead, actions }: { title: string; lead?: Re
   </>
 }
 
-// A label with its hint and its error, tied to the control by the label itself. Pass the ids if the control names them in aria-describedby.
-export function Field({ label, hint, error, hintId, errorId, children }: { label: ReactNode; hint?: ReactNode; error?: ReactNode; hintId?: string; errorId?: string; children: ReactNode }) {
-  return <label>
-    {label}
-    {hint && <span className="hint" id={hintId}>{hint}</span>}
-    {children}
-    {error && <span className="error" id={errorId}>{error}</span>}
-  </label>
+// A label, its hint and its error, each its own element and each tied to the control: the label by `for`, the hint and the error by
+// aria-describedby (the error first), the error also by aria-invalid. So the control's name is the label alone, and the error is read
+// when the box takes the focus. The first element in `children` is the control; it gets the id and the ties. `id` is given when the
+// page needs to name the ids (they are `${id}-hint` and `${id}-error`), else one is made. Works in a server component.
+export function Field({ id, label, hint, error, children }: { id?: string; label: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode }) {
+  const made = useId()
+  const uid = id ?? made
+  const [control, ...rest] = Children.toArray(children)
+  const tied = isValidElement<Record<string, unknown>>(control)
+    ? cloneElement(control, {
+      id: uid,
+      ...(error ? { 'aria-invalid': true } : {}),
+      'aria-describedby': [error && `${uid}-error`, hint && `${uid}-hint`].filter(Boolean).join(' ') || undefined,
+    })
+    : control
+  return <div className="field">
+    <label htmlFor={uid}>{label}</label>
+    {hint && <span className="hint" id={`${uid}-hint`}>{hint}</span>}
+    {tied}{rest}
+    {error && <span className="error" id={`${uid}-error`}><span className="sr">Problem: </span>{error}</span>}
+  </div>
 }
 
 export const LinkButton = ({ href, plain, children }: { href: string; plain?: boolean; children: ReactNode }) => <a className={plain ? 'btn plain' : 'btn'} href={href}>{children}</a>
