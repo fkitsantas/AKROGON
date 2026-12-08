@@ -481,6 +481,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.equal(await count(), records)
       assert.ok((await tables(d)).includes('audit_entries'))
       assert.ok(!existsSync(stateFile(app)))
+      if ((await tables(d)).includes('mikro_orm_migrations')) assert.equal(String((await d.db.query('select count(*) as n from mikro_orm_migrations'))[0].n), '0', 'no migration was run over the records and recorded')
     } finally { await app.stop() }
   })
 
