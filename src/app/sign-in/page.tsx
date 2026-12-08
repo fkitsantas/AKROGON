@@ -16,9 +16,9 @@ export default async function SignIn() {
   if (person) {
     const administrator = await personMay('settings.view')
     const canBegin = !administrator && (await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))
-    return <Solo title="Sign in">
+    return <Solo title="Sign in" narrow>
       <h1>Sign in</h1>
-      <p>You are signed in as <strong>{person.email}</strong>.</p>
+      <p><span className="tickmark" aria-hidden="true">✓</span>You are signed in as <strong>{person.email}</strong>.</p>
       {administrator ? <p>You hold the office of Administrator.</p>
         : <p>Signing in proves that this address is yours. It gives no access: the lodge must give you an office.</p>}
       {canBegin && <AdministratorForm email={person.email}>
@@ -28,9 +28,7 @@ export default async function SignIn() {
       <div className="acts"><LinkButton href="/home">Go to Home</LinkButton><SignOutForm plain /></div>
     </Solo>
   }
-  return <Solo title="Sign in">
-    <h1>Sign in</h1>
-    <SignInSteps hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} />
-    <RecoveryFile open={!config().smtp} />
+  return <Solo title="Sign in" narrow>
+    <SignInSteps h1 hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} recovery={<RecoveryFile quiet open={!config().smtp} />} />
   </Solo>
 }

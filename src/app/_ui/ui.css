@@ -167,4 +167,33 @@ button.working::after{content:"";width:1em;height:1em;margin-left:.6rem;border:2
 button.working::after{animation:spin .8s linear infinite}
 }
 .field{display:grid;gap:.35rem}.field>label{display:block}
-form:has(>button.link){display:flex;justify-content:flex-start}button.link{margin-left:-.5rem}
+
+
+/* Sign in: one narrow card, the same width in both steps. */
+.solo.slim{max-width:27.5rem}
+.morph{display:grid}.panel .morph>*+*,.signin>*+*{margin-top:1rem}
+.signin{display:grid;gap:1rem}.signin>*{margin:0}
+.signin form{gap:.75rem}.signin button:not(.link):not(.plain){width:100%}
+.signin h1,.signin h2{margin:0}
+button.link{background:none;box-shadow:none;color:var(--link);text-decoration:underline;text-underline-offset:.2em;min-height:2.75rem;padding:.4rem .5rem;border-radius:.5rem;font-weight:600}
+button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
+.back{justify-self:start;margin-left:-.5rem}.back::before{content:"";width:.5rem;height:.5rem;margin-right:.5rem;border:solid currentColor;border-width:2px 0 0 2px;transform:rotate(-45deg)}
+.codebox{width:100%;text-align:center;font-size:2rem;line-height:1.2;min-height:4rem;letter-spacing:.35em;text-indent:.35em;font-variant-numeric:tabular-nums;font-weight:600}
+.codebox::placeholder{color:var(--muted);opacity:.7}
+.state{min-height:1.5rem;margin:0}
+.row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem}
+.row>details{flex:1 1 auto}.row>details[open]{flex-basis:100%}
+.how.quiet{padding:0}.how.quiet>summary{font-weight:600;color:var(--link);text-decoration:underline;text-underline-offset:.2em;min-height:2.75rem}
+.how.quiet>.stack{padding:.5rem 0 1rem;display:grid;gap:.75rem}
+.ticker{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:no-preference){
+@keyframes step-back{from{opacity:0;transform:translateX(-1rem)}to{opacity:1;transform:none}}
+@keyframes step-fwd{from{opacity:0;transform:translateX(1rem)}to{opacity:1;transform:none}}
+@keyframes shake{20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+.step.fwd{animation:step-fwd .2s ease-out}.step.back{animation:step-back .2s ease-out}
+.codebox.shake{animation:shake .3s ease-in-out}
+.tick{animation:step-fwd .2s ease-out}
+}
+@media (max-height:34rem){.solo.slim{padding-top:.5rem}.solo.slim>.mark{display:none}.solo.slim .panel{padding:1rem 1.25rem}.signin{gap:.6rem}.signin h1{font-size:1.6rem}.codebox{min-height:3.25rem;font-size:1.6rem}.state{min-height:0}}
+.tickmark{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;margin-right:.6rem;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:1rem;font-weight:700;vertical-align:middle}
+@media (prefers-reduced-motion:no-preference){@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}.tickmark{animation:pop .25s ease-out}}

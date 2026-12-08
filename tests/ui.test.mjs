@@ -52,8 +52,8 @@ test('the shell has no authority: it reads no permission itself and every link c
 test('the numbers the sign-in page states are the numbers the server enforces, and it never says a code was sent', () => {
   const service = readFileSync(path.join(root, 'src/modules/auth/service.ts'), 'utf8')
   const words = readFileSync(path.join(root, 'src/app/sign-in/words.ts'), 'utf8')
-  assert.match(service, /GAP_MS = 60_000/); assert.match(words, /after a minute/)
-  assert.match(service, /PER_ADDRESS = 5\b/); assert.match(words, /five times an hour/)
+  assert.match(service, /GAP_MS = 60_000/); assert.match(words, /GAP_MS = 60_000/); assert.match(words, /one code a minute/)
+  assert.match(service, /PER_ADDRESS = 5\b/); assert.match(words, /no more than five an hour/)
   assert.match(service, /CODE_MS = 10 \* 60_000/); assert.match(words, /10 minutes/)
   for (const file of ['steps.tsx', 'words.ts', 'actions.ts']) assert.doesNotMatch(readFileSync(path.join(root, 'src/app/sign-in', file), 'utf8'), /has been sent|was sent|is sent to/i, file)
 })

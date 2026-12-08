@@ -67,7 +67,7 @@ export function browser(app, { pilotHeader = false } = {}) {
       return response
     },
     ask: (email) => self.submit('/sign-in', 'Send me a code', { email }, { bare: true }),
-    enter: (code) => self.submit('/sign-in', 'Code from the email', { code }, { shown: true }),
+    enter: (code) => self.submit('/sign-in', 'Your eight-digit code', { code }, { shown: true }),
     async signIn(smtp, email) {
       await self.ask(email)
       const code = smtp.codeFor(email)

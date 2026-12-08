@@ -2,11 +2,11 @@ import type { ReactNode } from 'react'
 
 // A page without the members' menu: sign-in, maintenance, the start page and the host checks. The same look, one column, the name of Akrogon
 // above it. It reads nothing about a person, so a stranger learns nothing from it. `title` is the tab's title; the page gives its own h1.
-export function Solo({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
+export function Solo({ title, wide, narrow, children }: { title: string; wide?: boolean; narrow?: boolean; children: ReactNode }) {
   return <>
     <title>{title}</title>
     <a className="skip" href="#main">Skip to the page</a>
-    <div className={wide ? 'solo wide' : 'solo'}>
+    <div className={wide ? 'solo wide' : narrow ? 'solo slim' : 'solo'}>
       <p className="mark">Akrogon</p>
       <main className="panel glass" id="main" tabIndex={-1}>{children}</main>
     </div>

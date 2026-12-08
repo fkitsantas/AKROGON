@@ -44,14 +44,14 @@ for (const server of databases) {
       await person().signIn(smtp, known); await clearChallenges() // a user with this address exists now, with no office
       const first = (await b.get('/sign-in')).text
       assert.match(first, /Send me a code/)
-      assert.doesNotMatch(first, /Code from the email/, 'no code box on the first step')
-      assert.doesNotMatch(first, /Enter your code/)
+      assert.doesNotMatch(first, /Your eight-digit code/, 'no code box on the first step')
+      assert.doesNotMatch(first, /Check your email/)
       const step = async (browser, email) => {
         const asked = (await browser.ask(email)).text
-        assert.match(asked, /Enter your code/); assert.match(asked, /Code from the email/); assert.match(asked, /If <strong>.*?<\/strong> can be used, a code is on its way\./)
+        assert.match(asked, /Check your email/); assert.match(asked, /Your eight-digit code/); assert.match(asked, /If <strong>.*?<\/strong> can be used, a code is on its way\./)
         assert.doesNotMatch(asked, /name="email"[^>]*type="email"|type="email"[^>]*name="email"/, 'the address box is gone')
         const reloaded = (await browser.get('/sign-in')).text
-        assert.match(reloaded, /Enter your code/, 'a reload keeps the second step'); assert.doesNotMatch(reloaded, /Send me a code/)
+        assert.match(reloaded, /Check your email/, 'a reload keeps the second step'); assert.doesNotMatch(reloaded, /Send me a code/)
         assert.ok(!reloaded.includes(encodeURIComponent(email)) && !(browser.headers().cookie ?? '').includes(encodeURIComponent(email)), 'the address is in no URL and no cookie')
         const strip = (html) => html.replaceAll(email, 'ADDRESS').replace(/\$ACTION_ID_[0-9a-f]+/g, '').replace(/name="email" value="[^"]*"/g, '')
         return strip(asked)
@@ -59,14 +59,14 @@ for (const server of databases) {
       const one = await step(b, known), two = await step(c, strange)
       if (one !== two) { let i = 0; while (one[i] === two[i]) i++; assert.fail(`differs at ${i}: ${one.slice(i - 80, i + 120)} || ${two.slice(i - 80, i + 120)}`) }
       assert.equal(one, two, 'the second step reads the same for an address that is known and one that is not')
-      const back = await b.submit('/sign-in', 'Use a different address')
-      assert.match(back.text, /Send me a code/); assert.doesNotMatch(back.text, /Code from the email/)
+      const back = await b.submit('/sign-in', 'Change address')
+      assert.match(back.text, /Send me a code/); assert.doesNotMatch(back.text, /Your eight-digit code/)
       assert.equal(b.cookie(CHALLENGE), undefined, 'the challenge is gone')
       assert.match((await b.get('/sign-in')).text, /Send me a code/, 'and a reload shows the first step')
       assert.match((await person().ask(strange)).text, />Send a new code<\/button>/, 'the answer offers a new code, and another address')
       const wrong = await c.enter('00000000')
-      assert.match(wrong.text, /That code did not work/); assert.match(wrong.text, /Enter your code/, 'a wrong code stays on the second step')
-      assert.match(wrong.text, /id="[^"]*-error"/, 'with the error at the box')
+      assert.match(wrong.text, /That code did not work/); assert.match(wrong.text, /Check your email/, 'a wrong code stays on the second step')
+      assert.match(wrong.text, /aria-invalid="true"/); assert.match(wrong.text, /aria-describedby="([^"]*-state)"[^]*?id="\1"[^>]*>(<b class="sr">Problem: <\/b>)?That code did not work/, 'with the error at the box, tied to it')
     })
 
     test('a code is sent by email, works once in the browser that asked, and starts a session of this browser only', async () => {
@@ -358,7 +358,7 @@ for (const server of databases) {
           const b = browser(site, { pilotHeader: true })
           const answers = [
             ['ask', await b.submit('/sign-in', 'Send me a code', { email: 'someone@example.org' }, { bare: true })],
-            ['code', await (() => { b.set(CHALLENGE, 'a'.repeat(64)); return b.submit('/sign-in', 'Code from the email', { code: '12345678' }) })()],
+            ['code', await (() => { b.set(CHALLENGE, 'a'.repeat(64)); return b.submit('/sign-in', 'Your eight-digit code', { code: '12345678' }) })()],
           ]
           writeFileSync(path.join(site.shared, 'recover-code'), `${CODE_FILE}\nsomeone@example.org\n`, { mode: 0o600 })
           answers.push(['recovery', await b.submit('/sign-in', 'Use the recovery code', { code: CODE_FILE })])

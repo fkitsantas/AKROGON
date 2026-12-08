@@ -1,11 +1,13 @@
 import { RecoveryButton, RecoveryCodeForm } from './forms'
+import { RULES } from './words'
 
 // The recovery file, in the clicks of cPanel's File Manager. One component for /sign-in and /setup: `next` is where the page goes after signing in.
 // Open when email cannot be used, folded away otherwise.
-export function RecoveryFile({ next, open }: { next?: string; open?: boolean }) {
-  return <details className="how sheet" open={open}>
+export function RecoveryFile({ next, open, quiet }: { next?: string; open?: boolean; quiet?: boolean }) {
+  return <details className={quiet ? 'how quiet' : 'how sheet'} open={open}>
     <summary>No email arriving?</summary>
     <div className="stack">
+      <p>{RULES}</p>
       <h3>Check first</h3>
       <ul>
         <li>Look in the junk or spam folder.</li>
