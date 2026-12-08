@@ -7,7 +7,8 @@ const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
 
-const HOME = '/akrogon', SEED = '/opt/akrogon-seed', SECRETS = '/run/secrets'
+// One volume for each who reads secrets, so that a service sees only its own (compose.yaml). Setup mounts all three.
+const HOME = '/akrogon', SEED = '/opt/akrogon-seed', DB = '/run/secrets/db', TICK = '/run/secrets/tick', TUNNEL = '/run/secrets/tunnel'
 const CONFIG = path.join(HOME, 'shared/config.json')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const random = () => randomBytes(32).toString('hex')
@@ -20,7 +21,7 @@ function write(file, text) { // complete or not there at all, and never readable
 }
 // Made once and never changed: a new database password would lock the app out of its database.
 function once(name) {
-  const file = path.join(SECRETS, name)
+  const file = path.join(DB, name)
   try { fs.writeFileSync(file, random(), { flag: 'wx', mode: 0o600 }) } catch (error) { if (error.code !== 'EEXIST') throw error }
   const value = fs.readFileSync(file, 'utf8')
   if (!/^[0-9a-f]{64}$/.test(value)) throw new Error(`${file} is damaged. Nothing was changed`)
@@ -44,9 +45,12 @@ function setup() {
     pilotSecret: random(), tickSecret: random(), database: { server: 'mariadb', url: `mysql://akrogon:${dbPassword}@db:3306/akrogon` }, ...old,
     hosts: hosts.length ? hosts : old.hosts ?? ['localhost:8080'],
   }
-  write(CONFIG, JSON.stringify(config, null, 2))
+  // Written only when something changed: this runs on every `up`, also while the app is running.
+  if (!old.pilotSecret || !old.tickSecret || !old.database || JSON.stringify(old.hosts) !== JSON.stringify(config.hosts)) write(CONFIG, JSON.stringify(config, null, 2))
   // The scheduler gets only what it needs to call the tick.
-  write(path.join(SECRETS, 'tick.json'), JSON.stringify({ secret: config.tickSecret, host: config.hosts[0] }))
+  const tick = JSON.stringify({ secret: config.tickSecret, host: config.hosts[0] })
+  const tickFile = path.join(TICK, 'tick.json')
+  if (!fs.existsSync(tickFile) || fs.readFileSync(tickFile, 'utf8') !== tick) write(tickFile, tick)
   console.log(`Akrogon is set up for ${config.hosts.join(', ')}`)
 }
 
@@ -56,13 +60,15 @@ function setup() {
 function start() {
   const touched = path.join(HOME, 'tmp/restart.txt')
   const stamp = () => { try { return fs.statSync(touched).mtimeMs } catch { return 0 } }
-  let child, seen, stopping = false
-  const stop = (grace) => { const c = child; c.kill('SIGTERM'); setTimeout(() => c.kill('SIGKILL'), grace).unref() }
+  let child, seen, killer, stopping = false
+  // One timer, for the child that is running: a later stop replaces it, and the child's end cancels it, so it can never hit a newer child.
+  const stop = (grace) => { const c = child; clearTimeout(killer); c.kill('SIGTERM'); killer = setTimeout(() => c.kill('SIGKILL'), grace) }
   const run = () => {
     seen = stamp()
     const started = Date.now()
     child = spawn(process.execPath, ['--require', path.join(__dirname, 'listen.cjs'), path.join(HOME, 'app.js')], { stdio: ['ignore', 'inherit', 'inherit'] })
     child.on('exit', (code, signal) => {
+      clearTimeout(killer)
       child = undefined
       if (stopping) process.exit(0)
       console.error(`Akrogon stopped (${signal ?? code}) and starts again`)
@@ -85,7 +91,7 @@ async function tick() {
   for (;;) {
     let wait = 15 * 60_000
     try {
-      const { secret, host } = JSON.parse(fs.readFileSync(path.join(SECRETS, 'tick.json'), 'utf8'))
+      const { secret, host } = JSON.parse(fs.readFileSync(path.join(TICK, 'tick.json'), 'utf8'))
       const status = await call({ host: 'app', method: 'POST', path: '/api/internal/tick', headers: { host, 'x-akrogon-tick': secret } })
       console.log(new Date().toISOString(), 'tick', status)
       if (status !== 200) wait = 60_000
@@ -112,7 +118,7 @@ async function tunnel() {
   const token = text.trim()
   console.log()
   if (!/^[A-Za-z0-9+/=_-]{40,}$/.test(token)) throw new Error('That does not look like a tunnel token. Nothing was saved')
-  write(path.join(SECRETS, 'tunnel-token'), token)
+  write(path.join(TUNNEL, 'tunnel-token'), token)
   console.log('Saved. Start the tunnel with: docker compose --profile tunnel up -d')
 }
 
