@@ -237,8 +237,8 @@ test('the address step refuses localhost, a number or a port behind a proxy, and
       const page = await b.get('/setup?step=address', { host, ...extra })
       assert.equal(page.status, 200)
       const text = page.text.replaceAll('<!-- -->', '')
-      if (accepted) assert.match(text, new RegExp(`This is the right address`), `${host} ${JSON.stringify(extra)}`)
-      else { assert.match(text, /cannot be sure/, `${host} ${JSON.stringify(extra)}`); assert.doesNotMatch(text, /This is the right address/) }
+      if (accepted) assert.match(text, new RegExp(`Yes, that is the address`), `${host} ${JSON.stringify(extra)}`)
+      else { assert.match(text, /cannot be sure/, `${host} ${JSON.stringify(extra)}`); assert.doesNotMatch(text, /Yes, that is the address/) }
     }
   } finally { await app.stop() }
 })

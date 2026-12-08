@@ -7,6 +7,7 @@ import { isOpen, stage } from '../../modules/setup/stage'
 import { config } from '../../platform/config'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
 import { getSettings } from '../../modules/lodge/service'
+import { listOffices } from '../../modules/offices/service'
 import { AdministratorForm } from '../sign-in/forms'
 import { SignInSteps } from '../sign-in/steps'
 import { RecoveryFile } from '../sign-in/recovery-file'
@@ -20,58 +21,73 @@ import { Frame, How } from './frame'
 export const dynamic = 'force-dynamic'
 const STEPS = 6 // the number in "Step 3 of 6"; the names are in frame.tsx
 
-// Each screen has its own title (the tab, and what a screen reader says first) and an h1 that names it.
-const Heading = ({ n, title }: { n?: number; title: string }) => {
-  const text = n ? `Step ${n} of ${STEPS}: ${title}` : title
-  return <><title>{`${text} - Set up Akrogon`}</title><h1>{text}</h1></>
-}
+// Each screen has its own title (the tab, and what a screen reader says first). The h1 is the task; "Step n of 6" is a small line above it.
+const Heading = ({ n, title }: { n?: number; title: string }) => <>
+  <title>{`${n ? `Step ${n} of ${STEPS}: ${title}` : title} - Set up Akrogon`}</title>
+  {n && <p className="se-step">Step {n} of {STEPS}</p>}
+  <h1>{title}</h1>
+</>
 const Back = ({ href, text }: { href: string; text: string }) => <div className="acts"><a href={href}>{text}</a></div>
 
 function CodeScreen() {
   return <Frame>
     <Heading title="Enter the setup code" />
-    <p>This is a new Akrogon. To show that you look after this website, Akrogon has made a <strong>setup code</strong> for you. It is in a file on your hosting account. It is not shown on this page.</p>
-    <How title="How to find the code in cPanel" open>
+    <p>It proves that you look after this website. Akrogon put it in a file on your hosting account, and it is not shown on this page.</p>
+    <CodeForm action={enterSetupCode} />
+    <How title="Where do I find the code?">
       <ol>
         <li>In cPanel, open <strong>File Manager</strong>.</li>
         <li>Open the folder that Akrogon was uploaded to. It is the folder that contains a folder called <code>shared</code>. Open <code>shared</code>.</li>
         <li>Right-click the file <code>setup-code.txt</code> and choose <strong>View</strong> (or double-click it). Copy the line of letters and numbers in it.</li>
-        <li>Paste it into the box below.</li>
+        <li>Paste it into the box above.</li>
       </ol>
     </How>
-    <p className="quiet">If you run Akrogon with Docker, the command that shows the code is in the Docker guide.</p>
-    <CodeForm action={enterSetupCode} />
+    <How title="I use Docker">
+      <p>The command that shows the code is in the Docker guide.</p>
+    </How>
   </Frame>
 }
 
 function Checks({ proto, host }: { proto: string | null; host: string | null }) {
-  const checks = systemChecks(proto, host)
+  const checks = [...systemChecks(proto, host)].sort((a, b) => Number(a.ok) - Number(b.ok)) // what needs attention comes first
+  const problems = checks.filter((c) => !c.ok).length
   return <Frame at={1}>
-    <Heading n={1} title="check this website" />
+    <Heading n={1} title="Check this website" />
     <p>Akrogon looked at the place it is running in. Nothing was sent to anyone.</p>
-    <ul className="rows">
-      {checks.map((c) => <Row key={c.name} name={<>{c.name}: {c.ok ? 'passed' : 'needs attention'}.</>} detail={c.ok ? c.text : c.fix} state={c.ok ? undefined : 'Fix this'} tone="warn" />)}
-    </ul>
-    {checks.some((c) => !c.ok) && <p>You can carry on, but fix what needs attention first if you can. Reload this page after each fix.</p>}
+    <div className="sheet"><ul className="rows">
+      {checks.map((c) => <Row key={c.name} name={c.name} detail={c.ok ? c.text : c.fix} state={<><span aria-hidden="true">{c.ok ? '\u2713' : '!'} </span>{c.ok ? 'OK' : 'Needs attention'}</>} tone={c.ok ? 'ok' : 'warn'} />)}
+    </ul></div>
     <p className="quiet">The database is checked in step 3, when you give it.</p>
-    <div className="acts"><LinkButton href="/setup?step=address">Next: the web address</LinkButton></div>
+    {problems > 0 && <p>{problems === 1 ? 'One check needs' : `${problems} checks need`} attention. Fix {problems === 1 ? 'it' : 'them'} if you can, then check again. You can also carry on: nothing is lost.</p>}
+    <div className="acts">
+      {problems > 0
+        ? <><LinkButton href="/setup">Check again</LinkButton><LinkButton plain href="/setup?step=address">Continue anyway</LinkButton></>
+        : <LinkButton href="/setup?step=address">Next: the web address</LinkButton>}
+    </div>
   </Frame>
 }
 
 function Address({ address }: { address: string | null }) {
   return <Frame at={2}>
-    <Heading n={2} title="the web address" />
+    <Heading n={2} title="The web address" />
     {address ? <>
       <p>Akrogon answers only to the web address it is set up for. This page was opened at:</p>
-      <p className="address"><strong>{address}</strong></p>
-      <p>If that is the address of your lodge&rsquo;s website, press the button.</p>
+      <p className="address se-address"><strong>{address}</strong></p>
+      <p>Is this the address of your lodge&rsquo;s website?</p>
       <form method="get" action="/setup">
         <input type="hidden" name="step" value="database" />
         <input type="hidden" name="address" value={address} />
-        <div className="acts"><button>This is the right address</button><a href="/setup">Back to the checks</a></div>
+        <div className="acts"><button>Yes, that is the address</button></div>
       </form>
+      <How title="No, it is not">
+        <p>Open this page again using the address of your website, for example <code>https://www.your-lodge.org/setup</code>. Akrogon cannot be set up under another address.</p>
+      </How>
+      <Back href="/setup" text="Back to the checks" />
     </> : <>
-      <Notice tone="bad" label="Problem:" role="alert">Akrogon cannot be sure of the address of your website from this page. The hosting passes on a different address, or one that only names the computer itself (such as localhost, a number or a port). Open this page again using the address of your website, for example https://www.your-lodge.org/setup, and write to support@akrogon.org if this stays.</Notice>
+      <Notice tone="bad" label="Problem:" role="alert">Akrogon cannot be sure of the address of your website from this page. Open this page again using your website&rsquo;s address, for example https://www.your-lodge.org/setup. If it stays like this, write to support@akrogon.org.</Notice>
+      <How title="Why does this happen?">
+        <p>The hosting passes on a different address, or one that only names the computer itself (such as localhost, a number or a port). Akrogon will not guess, because it answers only to the address it was set up for.</p>
+      </How>
       <Back href="/setup" text="Back to the checks" />
     </>}
   </Frame>
@@ -83,25 +99,33 @@ async function Administrator({ skipped }: { skipped: boolean }) {
   const back = skipped ? '/setup?email=skip' : '/setup' // a skipped email step must not come back after signing in
   if (!email && !skipped) {
     return <Frame at={5}>
-      <Heading n={5} title="email" />
-      <p>Akrogon sends each person a code by email to sign them in. For that it needs a mail account of the lodge. Akrogon sends a test message before it keeps anything.</p>
-      <How title="How to find the mail settings in cPanel" open>
+      <Heading n={5} title="Email for sign-in codes" />
+      <p>Akrogon emails each person a code to sign them in. It needs a mail account of the lodge. Akrogon sends a test email before it keeps anything.</p>
+      <EmailForm action={saveEmailStep} />
+      <How title="How to find these in cPanel">
         <ol>
           <li>Open <strong>Email Accounts</strong>. Make an account if there is none, for example <code>akrogon@your-lodge.org</code>.</li>
           <li>Click <strong>Connect Devices</strong> next to it, and find <strong>Mail Client Manual Settings</strong>.</li>
           <li>Copy the <strong>Outgoing Server</strong> and its <strong>port</strong> from the <strong>Secure SSL/TLS Settings</strong>. The user name is the full email address of the account.</li>
         </ol>
       </How>
-      <EmailForm action={saveEmailStep} />
-      <p><a href="/setup?email=skip">Skip this for now</a>. You can still sign in with the recovery file. Akrogon will keep reminding you that email is not set up.</p>
+      <div className="se-skip">
+        <p>No mail account yet? You can set this up later in Settings. Until then, someone who looks after the hosting account signs in with the recovery file, and Akrogon keeps reminding you that email is not set up.</p>
+        <div className="acts"><LinkButton plain href="/setup?email=skip">Skip for now</LinkButton></div>
+      </div>
     </Frame>
   }
   return <Frame at={6}>
-    <Heading n={6} title="the Administrator" />
-    <p>The Administrator is the person who looks after Akrogon itself: its backups, updates and settings. In Akrogon this is an office, so it can be handed over to someone else later.</p>
+    <Heading n={6} title="The Administrator" />
+    <p>The Administrator is the person who looks after Akrogon itself: its backups, updates and settings.</p>
     {person ? <>
-      <p>You are signed in as <strong>{person.email}</strong>.</p>
-      <p>Nobody holds this office yet. Make this address the Administrator only if it is yours. It is recorded in the history, and setup closes for good when you do. You must have signed in within the last 15 minutes.</p>
+      <p>You are signed in as <strong>{person.email}</strong>. Make this address the Administrator only if it is yours.</p>
+      <ul className="se-points">
+        <li>It is an office, so it can be handed to someone else later.</li>
+        <li>This is recorded in the history.</li>
+        <li>Setup closes for good when you do.</li>
+      </ul>
+      <p className="quiet">You must have signed in within the last 15 minutes. If it was longer ago, sign in again first.</p>
       <AdministratorForm email={person.email} next="/setup" />
     </> : <>
       <p>First sign in with your email address. Signing in proves that the address is yours.</p>
@@ -112,14 +136,20 @@ async function Administrator({ skipped }: { skipped: boolean }) {
   </Frame>
 }
 
-// The end. Nothing else is on this screen but what happened and what to do next, so it cannot be mistaken for a step.
+// The end. It says that setup is finished, says what to do first, and lists what is left as things to do, so it cannot be mistaken for another step.
 async function Finished() {
-  const todo = todoFrom(!!(await getSettings().then((s) => s.updatedAt, () => null)), await lastTick())
+  const [saved, last, offices] = await Promise.all([
+    getSettings().then((s) => s.updatedAt !== null, () => false), lastTick(),
+    listOffices().then((all) => all.filter((o) => !o.archived).length > 1, () => false),
+  ])
+  const todo = todoFrom(saved, last, offices)
+  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? 'Add the usual offices.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Set up email.' : null
   return <Frame all>
     <Heading title="Setup is finished" />
-    <Notice tone="ok" label="Done:" role="status">Akrogon is set up, and you are its Administrator. Nobody can open the setup again.</Notice>
-    <h2>What comes next</h2>
-    {finished(todo) ? <p>Nothing else is left to set up.</p> : <Remaining todo={todo} base="/settings" />}
+    <Notice tone="ok" label="Done:" role="status">Akrogon is set up and you are its Administrator. Nobody can open the setup again.</Notice>
+    {finished(todo)
+      ? <p>Everything is in place. Go to Home to start.</p>
+      : <><p>{first && <><strong>Do this first:</strong> {first} </>}The rest can wait: each thing below has a button that takes you to it.</p><Remaining todo={todo} /></>}
     <div className="acts"><LinkButton href="/home">Go to Home</LinkButton><a href="/settings">Open the settings</a></div>
   </Frame>
 }
@@ -142,10 +172,10 @@ export default async function Setup({ searchParams }: { searchParams: Promise<Re
     const address = ownAddress(h.get('host'), h.get('x-forwarded-host'), behindProxy(h))
     if (params.step === 'database' && address && params.address === address) {
       return <Frame at={3}>
-        <Heading n={3} title="the database" />
+        <Heading n={3} title="The database" />
         <p>Web address: <strong>{address}</strong></p>
         <p>Akrogon keeps the lodge&rsquo;s records in a database that is its own: do not use a database that another program uses. It tries the database before it saves anything.</p>
-        <How title="How to make one in cPanel" open>
+        <How title="How to make one in cPanel">
           <ol>
             <li>Open <strong>MySQL Databases</strong>. Under <strong>Create New Database</strong>, type a name and press <strong>Create Database</strong>.</li>
             <li>Under <strong>MySQL Users</strong>, <strong>Add New User</strong>: type a user name and a strong password, and press <strong>Create User</strong>.</li>
@@ -162,9 +192,9 @@ export default async function Setup({ searchParams }: { searchParams: Promise<Re
   }
   if (now === 'tables') {
     return <Frame at={4}>
-      <Heading n={4} title="make the tables" />
-      <p>The database is saved and is empty. Akrogon now makes the tables it keeps the lodge&rsquo;s records in. This takes up to a minute. Do not close this page.</p>
-      <SetupForm action={createTablesStep} label="Make the tables" working="Making the tables. This takes up to a minute…" />
+      <Heading n={4} title="Prepare the database" />
+      <p>The database is saved. Akrogon now prepares it to hold the lodge&rsquo;s records. This takes up to a minute. Please keep this page open.</p>
+      <SetupForm action={createTablesStep} label="Prepare the database" working="Preparing the database. This takes up to a minute…" />
     </Frame>
   }
   return <Administrator skipped={params.email === 'skip'} />

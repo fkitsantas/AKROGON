@@ -48,8 +48,8 @@ function wizard(app) {
     page: (url = '/setup') => b.get(app, url),
     async enter(entered) { await self.page(); return b.submit(app, '/setup', 'Continue', { code: entered ?? code() }) },
     // The page is always the one for this very address, whatever address the form then claims.
-    database: async (form, address = 'lodge.test') => { const page = '/setup?step=database&address=lodge.test'; const r = await b.post(app, page, await b.form(app, page, 'Try the database and save', { address, ...form })); return r },
-    tables: () => b.submit(app, '/setup', 'Make the tables'),
+    database: async (form, address = 'lodge.test') => { const page = '/setup?step=database&address=lodge.test'; const r = await b.post(app, page, await b.form(app, page, 'Check the database and save', { address, ...form })); return r },
+    tables: () => b.submit(app, '/setup', 'Prepare the database'),
   }
   return self
 }
@@ -68,7 +68,7 @@ for (const server of databases) {
         assert.doesNotMatch((await w.page('/setup?step=database&address=lodge.test')).text, /Database name/)
         assert.equal((await w.b.post(app, '/setup', 'x')).status >= 400, true)
         await w.enter()
-        assert.match((await w.page()).text, /check this website/)
+        assert.match((await w.page()).text, /Check this website/)
         assert.match((await w.page('/setup?step=address')).text, /value="lodge.test"/)
         const form = await w.page('/setup?step=database&address=lodge.test')
         assert.match(form.text, /Database name/)
@@ -89,14 +89,14 @@ for (const server of databases) {
 
         // The address check is on now, and the next step is the tables.
         assert.equal((await app.request('GET', '/api/health', { host: 'other.example' })).status, 400)
-        assert.match((await w.page()).text, /make the tables/i)
-        assert.match((await w.page()).text, /Make the tables/)
+        assert.match((await w.page()).text, /Prepare the database/)
+        assert.match((await w.page()).text, /Prepare the database/)
         assert.equal((await w.tables()).status, 200)
         assert.equal(Number((await db.d.q('select count(*) as n from mikro_orm_migrations'))[0].n), migrations())
         assert.equal(existsSync(path.join(app.shared, 'maintenance.json')), false, 'the site is open again')
         assert.ok(existsSync(path.join(app.shared, 'keys.json')), 'the keys were made by the first request in normal mode')
         // The same press again: the stage is no longer "tables", so nothing is run.
-        const again = await w.b.submit(app, '/setup', 'Make the tables').catch(() => ({ status: 500 }))
+        const again = await w.b.submit(app, '/setup', 'Prepare the database').catch(() => ({ status: 500 }))
         assert.ok(again.status >= 400 || !/Another run/.test(again.text))
         assert.equal(Number((await db.d.q('select count(*) as n from mikro_orm_migrations'))[0].n), migrations())
       } finally { await app.stop(); await db.drop() }
@@ -144,13 +144,13 @@ for (const server of databases) {
         await w.enter()
         // A failed system check says what to do, and the header the real host sends ("https, https") passes.
         const insecure = plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'http' })).text)
-        assert.match(insecure, /Secure connection \(HTTPS\): needs attention/)
+        assert.match(insecure, /Secure connection \(HTTPS\)[^]*Needs attention/)
         assert.match(insecure, /AutoSSL/)
-        assert.match(plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'https, https' })).text), /Secure connection \(HTTPS\): passed/)
+        assert.match(plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'https, https' })).text), /Secure connection \(HTTPS\)[^]*OK/)
         // A different address in the form.
         assert.match((await w.database(db.form, 'evil.example')).text, /must be the one in your browser/)
         // The hosting passes on another address than the one asked for: Origin matches the forwarded one so that Next lets it in, and the check is ours.
-        const body = await w.b.form(app, `/setup?step=database&address=lodge.test`, 'Try the database and save', { address: 'lodge.test', ...db.form })
+        const body = await w.b.form(app, `/setup?step=database&address=lodge.test`, 'Check the database and save', { address: 'lodge.test', ...db.form })
         const forwarded = await w.b.post(app, '/setup?step=database&address=lodge.test', body, { 'x-forwarded-host': 'other.example', origin: 'http://other.example' })
         assert.match(forwarded.text, /must be the one in your browser/, 'the address in the form is right, the forwarded one is not')
         assert.equal(existsSync(path.join(app.shared, 'config.json')), false, 'a claimed address is never saved')
@@ -171,7 +171,7 @@ for (const server of databases) {
           try {
             const w = wizard(app)
             await w.enter()
-            const body = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Try the database and save', { address: host, ...db.form })
+            const body = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Check the database and save', { address: host, ...db.form })
             const answer = await w.b.post(app, `/setup?step=database&address=${host}`, body, { host, origin: `http://${host}` })
             assert.match(answer.text, /"done":true/, host)
             assert.deepEqual(configOf(app).hosts, expected, host)
@@ -187,12 +187,12 @@ for (const server of databases) {
         const w = wizard(app)
         await w.enter()
         const page = '/setup?step=database&address=lodge.test'
-        const body = await w.b.form(app, page, 'Try the database and save', { address: 'lodge.test', ...db.form })
+        const body = await w.b.form(app, page, 'Check the database and save', { address: 'lodge.test', ...db.form })
         const stranger = new Browser()
         assert.ok((await stranger.post(app, page, body)).status >= 400, 'the database form')
         assert.equal(existsSync(path.join(app.shared, 'config.json')), false)
         await w.database(db.form)
-        const tables = await w.b.form(app, '/setup', 'Make the tables')
+        const tables = await w.b.form(app, '/setup', 'Prepare the database')
         assert.ok((await stranger.post(app, '/setup', tables)).status >= 400, 'the tables')
         assert.equal(Number((await db.d.q(`select count(*) as n from information_schema.tables where table_name = 'mikro_orm_migrations' and table_schema = ${db.d.postgres ? 'current_schema()' : 'database()'}`))[0].n), 0, 'nothing was made')
         // A cookie made for another code means nothing.
@@ -231,7 +231,7 @@ for (const server of databases) {
         const names = (await db.d.q('select name from mikro_orm_migrations order by id')).map((r) => r.name)
         await db.d.q('delete from mikro_orm_migrations where name = ?', [names.at(-1)])
         assert.equal((await w.page()).status, 404, 'tables and migrations disagree')
-        assert.equal((await w.b.submit(app, '/setup', 'Make the tables').catch(() => ({ status: 500 }))).status >= 400, true)
+        assert.equal((await w.b.submit(app, '/setup', 'Prepare the database').catch(() => ({ status: 500 }))).status >= 400, true)
       } finally { await app.stop(); await db.drop() }
     })
 
@@ -255,10 +255,10 @@ for (const server of databases) {
           app = await bare({ base: app.base })
           assert.equal(w.code(), w.code())
           if (when === 'before') {
-            assert.match((await w.page()).text, /check this website/, 'a copy with no settings is setup mode again')
+            assert.match((await w.page()).text, /Check this website/, 'a copy with no settings is setup mode again')
             assert.equal((await w.database(db.form)).status, 200)
           }
-          assert.match((await w.page()).text, /Make the tables/)
+          assert.match((await w.page()).text, /Prepare the database/)
           assert.equal((await w.tables()).status, 200)
           assert.equal(Number((await db.d.q('select count(*) as n from mikro_orm_migrations'))[0].n), migrations())
         } finally { await app.stop(); await db.drop() }
@@ -286,7 +286,7 @@ for (const server of databases) {
         await admin.submit(app, '/maintenance', 'Remove the Akrogon tables and start again')
         for (let i = 0; i < 50 && existsSync(state); i++) await sleep(200)
         assert.equal(w.code(), code, 'the code is the same')
-        assert.match((await w.page()).text, /Make the tables/, 'the same browser carries on')
+        assert.match((await w.page()).text, /Prepare the database/, 'the same browser carries on')
         assert.equal((await w.tables()).status, 200)
         assert.equal(Number((await db.d.q('select count(*) as n from mikro_orm_migrations'))[0].n), migrations())
       } finally { await app.stop(); await db.drop() }
@@ -316,8 +316,8 @@ for (const server of databases) {
       try {
         const w = await untilAdministrator(app, db)
         const page = (await w.page()).text
-        assert.match(plain(page), /Step 5 of 6: email/)
-        assert.match(page, /Skip this for now/)
+        assert.match(plain(page), /Step 5 of 6: Email for sign-in codes/)
+        assert.match(page, /Skip for now/)
         // The cookie, sent to every page and action, opens none of them.
         const cookie = `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}`
         for (const url of ['/backups', '/settings', '/updates', '/audit']) assert.match((await app.request('GET', url, { cookie })).text, /Sign in first/, url)
@@ -467,12 +467,12 @@ for (const server of databases) {
         await stranger.get(app, '/setup') // makes the code
         bodies.code = await stranger.form(app, '/setup', 'Continue', { code: w.code() })
         await w.enter()
-        bodies.database = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Try the database and save', { address: 'lodge.test', ...db.form })
+        bodies.database = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Check the database and save', { address: 'lodge.test', ...db.form })
         await w.database(db.form)
-        bodies.tables = await w.b.form(app, '/setup', 'Make the tables')
+        bodies.tables = await w.b.form(app, '/setup', 'Prepare the database')
         await outside('the tables stage', 'tables')
         await w.tables()
-        bodies.email = await w.b.form(app, '/setup', 'Send a test message and save', { host: '127.0.0.1', port: '1', user: 'u', password: 'p', from: 'a@example.org', to: 'b@example.org' })
+        bodies.email = await w.b.form(app, '/setup', 'Send a test email and save', { host: '127.0.0.1', port: '1', user: 'u', password: 'p', from: 'a@example.org', to: 'b@example.org' })
         await outside('the Administrator stage', 'email')
         // The first stage, in a second copy that has made no forms of its own: the others' forms are sent to it.
         const v = wizard(other)
@@ -523,13 +523,13 @@ for (const server of databases) {
           ['a bad address', { ...form, from: 'not an address' }, /plain email address/],
           ['a bad port', { ...form, port: '99999' }, /port must be a number/],
         ]) {
-          const answer = await w.b.submit(app, '/setup', 'Send a test message and save', fields)
+          const answer = await w.b.submit(app, '/setup', 'Send a test email and save', fields)
           assert.match(answer.text, expected, `${what}: ${answer.text.match(/role="status"[^>]*>([^<]*)/)?.[1]}`)
           assert.ok(!answer.text.includes(smtp.password) && !answer.text.includes('wrong-word') && !app.log().includes(smtp.password), `${what}: no password shown`)
           assert.equal(readFileSync(file, 'utf8'), before, `${what}: nothing was saved`)
         }
         assert.equal(smtp.messages.length, 0)
-        const saved = await w.b.submit(app, '/setup', 'Send a test message and save', form)
+        const saved = await w.b.submit(app, '/setup', 'Send a test email and save', form)
         assert.equal(saved.status, 200)
         assert.equal(smtp.sentTo('me@example.org'), 1)
         assert.ok(smtp.messages.every((m) => m.secure))
@@ -558,7 +558,7 @@ for (const server of databases) {
         const w = await untilAdministrator(app, db)
         const file = path.join(app.shared, 'config.json')
         const before = readFileSync(file, 'utf8')
-        const body = await w.b.form(app, '/setup', 'Send a test message and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' })
+        const body = await w.b.form(app, '/setup', 'Send a test email and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' })
         smtp.hold()
         const pending = w.b.post(app, '/setup', body)
         for (let i = 0; i < 100 && !smtp.messages.length; i++) await sleep(100)
@@ -578,7 +578,7 @@ for (const server of databases) {
       try {
         const w = await untilAdministrator(app, db)
         const before = readFileSync(path.join(app.shared, 'config.json'), 'utf8')
-        const answer = await w.b.submit(app, '/setup', 'Send a test message and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' })
+        const answer = await w.b.submit(app, '/setup', 'Send a test email and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' })
         assert.match(answer.text, /secure connection to the mail server failed|could not reach the mail server/)
         assert.equal(readFileSync(path.join(app.shared, 'config.json'), 'utf8'), before)
       } finally { await app.stop(); smtp.close(); await db.drop() }
@@ -597,7 +597,7 @@ for (const server of databases) {
           await app.stop({ keep: true })
           const kill = failpoint({ file: 'config.json', when, action: 'kill' })
           app = await bare({ base: app.base, preload: kill.preload, env: { ...env, ...kill.env } })
-          await gone(w.b.submit(app, '/setup', 'Send a test message and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' }))
+          await gone(w.b.submit(app, '/setup', 'Send a test email and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' }))
           await died(app)
           if (when === 'before') assert.equal(readFileSync(file, 'utf8'), old)
           else assert.equal(JSON.parse(readFileSync(file, 'utf8')).smtp.host, 'localhost')

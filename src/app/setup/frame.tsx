@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Stepper } from '../_ui/Stepper'
 
-export const STEPS = ['Check this website', 'The web address', 'The database', 'Make the tables', 'Email', 'The Administrator']
+export const STEPS = ['Check this website', 'The web address', 'The database', 'Prepare the database', 'Email for sign-in codes', 'The Administrator']
 
 // The setup's look: the steps at the side (a row of bars on a phone), the glass panel for the screen. `at` is the step shown (none: the code
 // screen, before step 1), `all` marks every step done. The words of a step are in the list for a screen reader as well, whatever the width.

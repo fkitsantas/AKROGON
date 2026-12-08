@@ -233,3 +233,14 @@ dialog.dlg[open]{animation:dlg-in var(--t-base) var(--ease)}
 .steps li::before{border:1px solid CanvasText}.steps .done::before{background:Highlight;border-color:Highlight}.steps [aria-current]::before{border:3px double CanvasText}.steps [aria-current]{text-decoration:underline}
 .steps li{forced-color-adjust:none}.steps li{color:CanvasText}
 @media (max-width:48rem){.steps li{border:1px solid CanvasText;background:Canvas}.steps .done{background:Highlight;border-color:Highlight}.steps [aria-current]{background:Canvas;outline:3px solid Highlight;outline-offset:1px}}}
+/* == setup == */
+.se-step{margin:0 0 .25rem;font-weight:600;color:var(--muted)}.panel>.se-step+h1{margin-top:0}
+.se-address{font-size:clamp(1.4rem,1.1rem + 1.5vw,1.9rem);font-weight:700;line-height:1.2}
+.se-code{font-family:ui-monospace,Menlo,Consolas,monospace}.se-ok{display:block;min-height:1.5rem;font-weight:600}
+.se-pw{display:flex;gap:.5rem}.se-pw input{flex:1;min-width:0}.se-points{display:grid;gap:.35rem;padding-left:1.25rem}
+.se-skip{display:grid;gap:.75rem;padding-top:1.25rem;border-top:1px solid var(--line)}
+.se-progress{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;font-weight:600}.se-progress progress{flex:1 1 8rem;max-width:16rem}
+.se-group{display:grid;gap:1rem}.se-group>.quiet{margin-top:-.5rem}.se-status{display:flex;flex-wrap:wrap;gap:.25rem .6rem}
+.se-fix{display:flex;flex-wrap:wrap;gap:0 1.25rem;margin:-.5rem 0 0;padding:0;list-style:none}.se-fix a{display:inline-flex;align-items:center;min-height:2.75rem;font-weight:600}
+@media (max-width:48rem){.se-step{display:none}}
+/* == end setup == */
