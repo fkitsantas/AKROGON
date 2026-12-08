@@ -71,6 +71,7 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
   const height = useRef(0)
   const changed = useRef(false)
   const lastSent = useRef('')
+  const pressing = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const slow = useSlow(asking || entering || moreBusy)
 
@@ -139,10 +140,10 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
       <form action={askRun} onSubmit={off(asking)}>
       <Field label="Your email address" error={addressError}>
         <input ref={emailBox} name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} inputMode="email" maxLength={120} defaultValue={email} required
-          onBlur={(e) => { if (!(e.relatedTarget instanceof HTMLButtonElement)) setNote(e.currentTarget.value && !e.currentTarget.validity.valid ? BAD_ADDRESS : undefined) }} // not when the button is being pressed: the error would move it
+          onFocus={() => { pressing.current = false }} onBlur={(e) => { if (!pressing.current) setNote(e.currentTarget.value && !e.currentTarget.validity.valid ? BAD_ADDRESS : undefined) }} // not while the button is being pressed with a pointer: the error would move it from under the finger (Tab to it is a plain leaving)
           onChange={(e) => { setTyped(true); if (note && e.currentTarget.validity.valid) setNote(undefined) }} />
       </Field>
-      <button className={asking ? 'working' : undefined} aria-disabled={asking || undefined}>{asking ? 'Sending…' : 'Send me a code'}</button>
+      <button className={asking ? 'working' : undefined} aria-disabled={asking || undefined} onPointerDown={() => { pressing.current = true }} onPointerUp={() => { pressing.current = false }} onPointerCancel={() => { pressing.current = false }}>{asking ? 'Sending…' : 'Send me a code'}</button>
       <p role="status" className={unavailable && !asking && !typed ? 'say bad' : 'say'}>{asking ? wait('Sending the code. This can take up to a minute.') : typed ? null : unavailable ? <><b>Problem: </b>{unavailable}</> : null}</p>
       </form>
       {recovery}
