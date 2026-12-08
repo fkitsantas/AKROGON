@@ -29,6 +29,15 @@ for (const server of databases) {
     })
     after(async () => { await app?.stop(); smtp?.close(); await d?.drop() })
 
+    test('the invitation page is never stored, never indexed and sends no referrer, whatever the token', async () => {
+      for (const url of ['/invite/not-a-token', '/invite/' + 'a'.repeat(43)]) {
+        const r = await app.request('GET', url)
+        assert.equal(r.headers['referrer-policy'], 'no-referrer', url)
+        assert.match(r.headers['x-robots-tag'] ?? '', /noindex/, url)
+        assert.match(r.headers['cache-control'] ?? '', /no-store/, url)
+      }
+    })
+
     test('a stranger sees no name of a person, no office and no menu, and each page says what to do', async () => {
       const admin = unique('admin')
       await noOffices()
