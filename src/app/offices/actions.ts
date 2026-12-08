@@ -1,0 +1,53 @@
+'use server'
+import { refresh } from 'next/cache'
+import { addDefaultOffices, archiveOffice, assignPerson, createOffice, editOffice, endAssignment, moveOffice, setPermissions, setSeats } from '../../modules/offices/service'
+import { explain, known } from './messages'
+
+// Each action only passes the form on: the service checks the permission itself, so hiding a button decides nothing.
+// No redirect() (it can leak the session cookie on shared hosts): the answer says what happened, and a link in it says where to go.
+export type Result = { ok?: string; error?: string; id?: string }
+
+async function run(work: () => Promise<Result>): Promise<Result> {
+  try {
+    const result = await work()
+    refresh()
+    return result
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? ''
+    if (!known(code)) console.error('Offices failed:', code || (error as Error).name)
+    return { error: explain(code) }
+  }
+}
+const field = (form: FormData, name: string) => form.get(name) ?? undefined
+const said = (result: string, saved: string): Result => ({ ok: result === 'unchanged' ? 'Nothing was different, so nothing was changed.' : saved })
+
+export async function createOfficeAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => ({ ok: 'The office was created.', id: (await createOffice(Object.fromEntries(form))).id }))
+}
+export async function editOfficeAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => said(await editOffice(field(form, 'id'), Object.fromEntries(form)), 'The office was saved.'))
+}
+export async function setSeatsAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => said(await setSeats(field(form, 'id'), field(form, 'seats')), 'The number of seats was saved.'))
+}
+export async function moveOfficeAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => said(await moveOffice(field(form, 'id'), field(form, 'direction')), 'The office was moved.'))
+}
+export async function archiveOfficeAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => { await archiveOffice(field(form, 'id')); return { ok: 'The office was archived. Its history is kept.' } })
+}
+export async function setPermissionsAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => said(await setPermissions(field(form, 'id'), field(form, 'capacity'), form.getAll('permission')), 'The permissions were saved.'))
+}
+export async function assignPersonAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => { await assignPerson(field(form, 'id'), field(form, 'email'), field(form, 'capacity'), field(form, 'seat')); return { ok: 'The person was assigned.' } })
+}
+export async function endAssignmentAction(_: Result, form: FormData): Promise<Result> {
+  return run(async () => { await endAssignment(field(form, 'assignment')); return { ok: 'The assignment was ended. It stays in the history.' } })
+}
+export async function addDefaultOfficesAction(): Promise<Result> {
+  return run(async () => {
+    const added = await addDefaultOffices()
+    return { ok: added.length ? `Added: ${added.join(', ')}.` : 'Every office in the starting set already exists, so nothing was added.' }
+  })
+}
