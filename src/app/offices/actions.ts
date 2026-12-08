@@ -13,8 +13,8 @@ async function run(work: () => Promise<Result>): Promise<Result> {
     refresh()
     return result
   } catch (error) {
-    const code = (error as { code?: string }).code ?? ''
-    if (!known(code)) console.error('Offices failed:', code || (error as Error).name)
+    const code = (error as { code?: string }).code ?? (error as Error).message // FORBIDDEN has no code; the message is only looked up, never shown or logged
+    if (!known(code)) console.error('Offices failed:', (error as { code?: string }).code ?? (error as Error).name)
     return { error: explain(code) }
   }
 }
