@@ -96,6 +96,7 @@ These live on the `Development` branch.
 - [Architecture](https://github.com/fkitsantas/AKROGON/blob/Development/docs/architecture.md)
 - [Development roadmap](https://github.com/fkitsantas/AKROGON/blob/Development/docs/development-roadmap.md)
 - [Hosting pilot](https://github.com/fkitsantas/AKROGON/blob/Development/docs/pilot/README.md): Phase 0 results and how to try a host
+- Guides, written ahead of the first usable version: [install on cPanel](https://github.com/fkitsantas/AKROGON/blob/Development/docs/guides/install-cpanel.md), [update and backup](https://github.com/fkitsantas/AKROGON/blob/Development/docs/guides/update-and-backup.md), [sign-in help](https://github.com/fkitsantas/AKROGON/blob/Development/docs/guides/sign-in-help.md), and [Docker](https://github.com/fkitsantas/AKROGON/blob/Development/docs/docker.md)
 - [Security model](https://github.com/fkitsantas/AKROGON/blob/Development/docs/security-model.md)
 - [All documents](https://github.com/fkitsantas/AKROGON/tree/Development/docs)
 - [Wiki](https://github.com/fkitsantas/AKROGON/wiki)

@@ -1,6 +1,6 @@
 # Architecture
 
-**Status: approved in outline on 7 December 2026.** Only the Phase 0 pilot exists.
+**Status: approved in outline on 7 December 2026.** What exists is the Phase 0 pilot and the Phase 1 foundation (setup, backup, restore, updates, maintenance mode and Administrator sign-in); see [development-roadmap.md](development-roadmap.md) for what is tested and on which host. Nothing else in this document is built.
 
 ## Summary
 

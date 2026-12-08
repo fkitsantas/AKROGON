@@ -2,6 +2,10 @@
 
 **Current phase: 1, foundation.** The owner started it on 7 December 2026, after one real cPanel host passed the automatic checks. The remaining pilot checks continue alongside, and a real LiteSpeed host must be tested before the setup wizard. No phase has an estimate; the scope of one is confirmed when the previous one ends.
 
+**Faster work (8 December 2026).** The owner asked for faster work, so coding of Phase 2 has started while the Phase 1 checks on a real host go on. The rule stays: **no Phase 3 code starts before the first working milestone (end of Phase 2) passes on a real host.**
+
+**Guides for lodges:** [install on cPanel](guides/install-cpanel.md), [update and backup](guides/update-and-backup.md), [sign-in help](guides/sign-in-help.md) ([#65](https://github.com/fkitsantas/AKROGON/issues/65)); the Docker route has [its own guide](docker.md).
+
 Each phase ends with tests run, documentation updated and a report covering: completed, verification, architecture changes, outstanding work, risks and next phase. A phase is not complete while any of its [acceptance criteria](acceptance-criteria.md) fails.
 
 ## Decisions for approval
@@ -47,7 +51,7 @@ Steps 5 and 6 are in no published version yet. Until a copy runs a version that 
 
 Repository, lint and boundary rules, CI on all five database versions; configuration and keys; MikroORM with both migration sets and the migration lock; release build with the native-file check; Docker Compose package for the free route; setup wizard; lodge settings and domain handling; jobs and tick; backup, restore and the update screen; first Administrator, using the minimum of sign-in.
 
-Repository files: the README, licence, contribution guide with DCO, security policy, code of conduct, issue forms, wiki, linter and automated checks (CI) were brought forward to Phase 0. Still to write: installation and upgrade guides. Architecture decision records start once the decisions above are approved.
+Repository files: the README, licence, contribution guide with DCO, security policy, code of conduct, issue forms, wiki, linter and automated checks (CI) were brought forward to Phase 0. The installation, backup and sign-in guides are written, in [guides/](guides/install-cpanel.md); they need a real-host run before they count as tested. Architecture decision records start once the decisions above are approved.
 
 ### Wizard steps by phase
 
