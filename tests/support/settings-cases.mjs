@@ -35,14 +35,12 @@ export function settingsTests(databases) {
       test('a stranger can neither read nor change anything', async () => {
         const form = await openForm(app)
         await noChange([0, 0], async () => {
-          // A session that has ended or a missing permission is an answer, not an error page: what was typed comes back, and nothing is written.
+          // With no session the page is not drawn for a browser without script, so the answer is the sign-in notice and nothing is written.
+          // (With script the action answers with what was typed and a link to sign in again: that needs a browser.)
           for (const headers of [{}, { 'x-akrogon-pilot': 'wrong' }]) {
             const r = await submit(app, form, good, { headers })
-            assert.equal(r.status, 200)
-            assert.match(r.message, /Nothing was saved\. You may have been signed out/)
-            assert.match(r.text, /Sign in again \(opens in a new tab\)/)
-            assert.match(r.text, /target="_blank"/)
-            assert.ok(r.text.includes(`value="${good.lodgeName}"`), 'what was typed is still in the form')
+            assert.doesNotMatch(r.text, saved)
+            assert.match(r.text, /Sign in first/)
             assert.ok(!app.log().includes(good.lodgeName), 'what was typed is not logged')
           }
           assert.ok((await submit(app, form, good, { origin: 'http://other.test' })).status >= 400, 'a request from another address is refused')

@@ -144,9 +144,9 @@ for (const server of databases) {
         await w.enter()
         // A failed system check says what to do, and the header the real host sends ("https, https") passes.
         const insecure = plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'http' })).text)
-        assert.match(insecure, /Secure connection \(HTTPS\)[^]*Needs attention/)
+        assert.match(insecure, /<li>(?:(?!<\/li>)[^])*Secure connection \(HTTPS\)(?:(?!<\/li>)[^])*Needs attention/)
         assert.match(insecure, /AutoSSL/)
-        assert.match(plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'https, https' })).text), /Secure connection \(HTTPS\)[^]*OK/)
+        assert.match(plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'https, https' })).text), /<li>(?:(?!<\/li>)[^])*Secure connection \(HTTPS\)(?:(?!<\/li>)[^])*>OK</)
         // A different address in the form.
         assert.match((await w.database(db.form, 'evil.example')).text, /must be the one in your browser/)
         // The hosting passes on another address than the one asked for: Origin matches the forwarded one so that Next lets it in, and the check is ours.

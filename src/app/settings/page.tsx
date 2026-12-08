@@ -27,9 +27,10 @@ export default async function Settings() {
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
     <Sheet title="Email" id="email">
       <p className="quiet">Akrogon emails each person a code to sign them in.</p>
-      <p className="se-status"><span className={email ? 'state ok' : 'state warn'}><span aria-hidden="true">{email ? '✓' : '!'} </span>{email ? 'Set up' : 'Not set up'}.</span> {email
+      <p className="se-status"><span className={email ? 'state ok' : 'state warn'}><span aria-hidden="true">{email ? '✓' : '!'} </span>{email ? 'OK' : 'To do'}.</span> {email
         ? 'Akrogon can send sign-in codes. The test is further down.'
         : 'Email is not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.'}</p>
+      {email || <details className="how"><summary>How to add email now</summary><p>Setup is closed, and Settings cannot add a mail account yet. Whoever looks after the hosting account adds an <code>smtp</code> block to the file <code>shared/config.json</code>, as in <code>launcher/config.example.json</code>, then Akrogon uses it.</p></details>}
     </Sheet>
     <Cron last={last} />
     <Sheet title="Check that it works" id="checks">

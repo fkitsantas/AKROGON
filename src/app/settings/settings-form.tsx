@@ -51,17 +51,18 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   // What the browser found while the person typed; it wins over the server's answer, until the next answer comes.
   const [found, setFound] = useState<{ at: State; map: Partial<Record<Name, string>> }>({ at: state, map: {} })
   const typed = found.at === state ? found.map : {}
-  const message = useRef<HTMLParagraphElement>(null)
+  const message = useRef<HTMLParagraphElement>(null) // the answer to a failure, at the top, where the boxes to fix are listed
+  const done = useRef<HTMLParagraphElement>(null) // the answer to a success, beside the button that was pressed
   const failed = !state.saved && !!state.message
   // The form is rebuilt after every action: a failure takes the focus (the message names the boxes), a success only says so.
-  useEffect(() => { if (state !== initial && failed) message.current?.focus() }, [state, initial, failed])
+  useEffect(() => { if (state !== initial) (failed ? message : done).current?.focus() }, [state, initial, failed])
   const shown = (name: Name) => (name in typed ? typed[name] : errors[name]) || undefined
   const check = (name: Name) => (e: { currentTarget: { form: HTMLFormElement | null } }) => {
     const form = e.currentTarget.form
-    if (form) setFound({ at: state, map: { ...typed, [name]: problem(name, form, lists, initial.values) } })
+    if (form) { const target = name === 'financialYearStartMonth' ? 'financialYearStartDay' : name; setFound({ at: state, map: { ...typed, [target]: problem(target, form, lists, initial.values) } }) }
   }
   // Once a box shows a fault it is checked at every key, so the fault goes as soon as it is put right. Before that it waits for the person to leave the box.
-  const live = (name: Name) => (e: { currentTarget: { form: HTMLFormElement | null } }) => { if (shown(name)) check(name)(e) }
+  const live = (name: Name) => (e: { currentTarget: { form: HTMLFormElement | null } }) => { if (shown(name === 'financialYearStartMonth' ? 'financialYearStartDay' : name)) check(name)(e) }
   const handlers = (name: Name) => ({ onBlur: check(name), onInput: live(name), onChange: live(name) })
   const field = (name: Name, input: ReactNode) => <Field key={name} id={name} label={labels[name]} hint={hints[name]} error={shown(name)}>{input}</Field>
   const text = (name: Name, extra = {}) => field(name, <input name={name} defaultValue={values[name]} required {...handlers(name)} {...extra} />)
@@ -75,9 +76,8 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   return <>
     <form className="form se-form" id="settings-form" key={key} action={action} noValidate>
       <input type="hidden" name="version" value={state.version} />
-      <p ref={message} tabIndex={-1} role={failed ? 'alert' : 'status'} className={failed ? 'say bad' : state.saved ? 'say ok' : 'say'}>{state.message}</p>
+      {failed && <p ref={message} tabIndex={-1} role="alert" className="say bad">{state.message}</p>}
       {failed && bad.length > 0 && <ul className="se-fix">{bad.map((n) => <li key={n}><a href={`#${n}`}>{labels[n]}</a></li>)}</ul>}
-      {state.saved && <p className="quiet">Every change is recorded in the <a href="/audit">history</a>.</p>}
       {state.signedOut && <p><a href="/sign-in" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a></p>}
       <Group id="lodge" title="The lodge" why="Who the lodge is. Akrogon uses this in the menu, in page titles and in the emails it sends.">
         {text('lodgeName', { maxLength: 120 })}
@@ -99,7 +99,9 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
       {state.current && <section className="sheet" aria-labelledby="se-now"><h2 id="se-now">What is saved now</h2><dl>
         {(Object.keys(labels) as Name[]).map((name) => <div key={name}><dt>{labels[name]}</dt><dd>{state.current![name]}</dd></div>)}
       </dl></section>}
-      <div className="acts"><ActionButton working="Saving…">Save the settings</ActionButton></div>
+      <div className="acts"><ActionButton working="Saving…">Save the settings</ActionButton>
+        <p ref={done} tabIndex={-1} role="status" className={state.saved ? 'say ok' : 'say'}>{state.saved && state.message}{state.saved && <> <a href="/audit">See it in the history</a></>}</p>
+      </div>
     </form>
     <SaveBar key={key} form="settings-form" what="the settings" />
   </>

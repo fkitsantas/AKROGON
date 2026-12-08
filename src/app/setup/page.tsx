@@ -1,6 +1,6 @@
 import { cookies, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
-import { CHALLENGE_COOKIE, currentPerson } from '../../modules/auth/session'
+import { CHALLENGE_COOKIE, FRESH_MS, currentPerson } from '../../modules/auth/session'
 import { personMay } from '../../modules/offices/guard'
 import { setupCookieValid } from '../../modules/setup/access'
 import { isOpen, stage } from '../../modules/setup/stage'
@@ -95,6 +95,7 @@ function Address({ address }: { address: string | null }) {
 
 async function Administrator({ skipped }: { skipped: boolean }) {
   const person = await currentPerson().catch(() => null)
+  const left = person ? Math.ceil((person.signedInAt.getTime() + FRESH_MS - Date.now()) / 60_000) : 0 // how long the sign-in may still make the Administrator
   const email = !!config().smtp
   const back = skipped ? '/setup?email=skip' : '/setup' // a skipped email step must not come back after signing in
   if (!email && !skipped) {
@@ -110,13 +111,13 @@ async function Administrator({ skipped }: { skipped: boolean }) {
         </ol>
       </How>
       <div className="se-skip">
-        <p>No mail account yet? You can set this up later in Settings. Until then, someone who looks after the hosting account signs in with the recovery file, and Akrogon keeps reminding you that email is not set up.</p>
+        <p>No mail account yet? You can skip this. Until email is set up, someone who looks after the hosting account signs in with the recovery file, and Akrogon keeps reminding you that email is not set up. Adding it later is done on the hosting account, not in Settings.</p>
         <div className="acts"><LinkButton plain href="/setup?email=skip">Skip for now</LinkButton></div>
       </div>
     </Frame>
   }
   return <Frame at={6}>
-    <Heading n={6} title="The Administrator" />
+    <Heading n={6} title={person ? `Make ${person.email} the Administrator` : 'The Administrator'} />
     <p>The Administrator is the person who looks after Akrogon itself: its backups, updates and settings.</p>
     {person ? <>
       <p>You are signed in as <strong>{person.email}</strong>. Make this address the Administrator only if it is yours.</p>
@@ -125,7 +126,7 @@ async function Administrator({ skipped }: { skipped: boolean }) {
         <li>This is recorded in the history.</li>
         <li>Setup closes for good when you do.</li>
       </ul>
-      <p className="quiet">You must have signed in within the last 15 minutes. If it was longer ago, sign in again first.</p>
+      <p className="quiet">{left > 0 ? `Your sign-in is valid for this for ${left} more minute${left === 1 ? '' : 's'}.` : 'Your sign-in is too old for this. Sign in again below, then press the button.'}</p>
       <AdministratorForm email={person.email} next="/setup" />
     </> : <>
       <p>First sign in with your email address. Signing in proves that the address is yours.</p>
@@ -143,7 +144,7 @@ async function Finished() {
     listOffices().then((all) => all.filter((o) => !o.archived).length > 1, () => false),
   ])
   const todo = todoFrom(saved, last, offices)
-  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? 'Add the usual offices.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Set up email.' : null
+  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? 'Add the usual offices.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
   return <Frame all>
     <Heading title="Setup is finished" />
     <Notice tone="ok" label="Done:" role="status">Akrogon is set up and you are its Administrator. Nobody can open the setup again.</Notice>

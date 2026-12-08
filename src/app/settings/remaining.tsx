@@ -17,7 +17,7 @@ export function Remaining({ todo }: { todo: Todo }) {
     <p className="se-progress" role="group" aria-label="Progress"><progress max={4} value={count(todo)} aria-label="Steps done" /> <span>{count(todo)} of 4 done</span></p>
     <Rows>
       <Row name="The lodge’s details" detail={todo.details ? 'Saved.' : 'The name, number and jurisdiction of the lodge, and its currency and time zone.'} {...done(todo.details)}>{!todo.details && <LinkButton plain href="/settings#lodge-h">Fill in</LinkButton>}</Row>
-      <Row name="Email" detail={todo.email ? 'Akrogon can email sign-in codes.' : 'Not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.'} {...done(todo.email)} />
+      <Row name="Email" detail={todo.email ? 'Akrogon can email sign-in codes.' : 'Sign-in codes cannot be emailed yet. Until it is, a person who looks after the hosting account can sign in with the recovery file.'} {...done(todo.email)} />
       <Row name="Scheduled work" detail={todo.scheduled ? 'Running.' : 'Akrogon needs your hosting account to call it every 15 minutes. The page shows how.'} {...done(todo.scheduled)}>{!todo.scheduled && <LinkButton plain href="/settings#cron">See how</LinkButton>}</Row>
       <Row name="The offices" detail={todo.offices ? 'The usual offices are there.' : 'Add the usual offices (Secretary, Treasurer and the rest), then give each one a holder.'} {...done(todo.offices)}>{!todo.offices && <LinkButton plain href="/offices">Add the usual offices</LinkButton>}</Row>
     </Rows>
