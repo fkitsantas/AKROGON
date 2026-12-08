@@ -1,8 +1,8 @@
 import 'server-only'
 import { config } from '../config'
 import type { EntityMetadata } from '@mikro-orm/core'
-import { migrations } from '../../migrations'
 import { appliedMigrations, orm, pendingMigrations, type Run } from '../db'
+import { tablesCreatedBy } from './created'
 import { RETIRED_TABLES } from './restore'
 
 // How a value is stored in a backup: every value is read from the database as text, never as a JavaScript number or Date,
@@ -40,14 +40,7 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   // in a later release, or a table lost by accident, would drop its records from the backup without a word. Foreign tables (other software
   // in the same database) are never looked at.
   const pending = new Set(await pendingMigrations()), applied = new Set(await appliedMigrations())
-  const makes = new Map<string, string[]>()
-  for (const Migration of migrations[postgres ? 'postgres' : 'mysql']) {
-    try {
-      const migration = new Migration({} as never, db.config) // no driver, on purpose: up() is only read here, and must never be able to run SQL during a backup
-      await migration.up()
-      makes.set(migration.name ?? Migration.name, migration.getQueries().flatMap((sql) => typeof sql === 'string' ? [...sql.matchAll(/create table (?:if not exists )?[`"]?(\w+)[`"]?/gi)].map((m) => m[1]!) : []))
-    } catch { /* a migration that wants the database tells nothing: its tables are neither skipped nor checked. A test keeps such migrations out. */ }
-  }
+  const makes = await tablesCreatedBy()
   const madeBy = (names: Set<string>) => new Set([...makes].filter(([name]) => names.has(name)).flatMap(([, made]) => made))
   const mayBeMissing = madeBy(pending), appliedMade = madeBy(applied)
   const present = new Set((await run(`select table_name as name from information_schema.tables where table_schema = ${postgres ? 'current_schema()' : 'database()'}`)).map((row) => String(row.name ?? row.TABLE_NAME)))

@@ -20,6 +20,7 @@ const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/
 export const currentVersion = () => process.env.AKROGON_VERSION ?? '0.0.0'
 const releaseFolder = () => process.env.AKROGON_RELEASE ?? process.cwd()
 const releases = () => path.join(home(), 'releases')
+export const installLock = () => path.join(releases(), '.incoming')
 const stateFile = () => path.join(home(), 'update.json')
 const checkFile = () => path.join(shared(), 'update-check.json')
 
@@ -107,7 +108,7 @@ export async function checkForUpdate(): Promise<Check> {
   return check
 }
 
-function lock(folder: string) {
+export function lock(folder: string) {
   mkdirSync(releases(), { recursive: true })
   try { mkdirSync(folder) } catch {
     // Left behind by a process the host stopped.
@@ -122,13 +123,14 @@ function lock(folder: string) {
 export async function installUpdate(version: string, { automatic = false } = {}): Promise<void> {
   if (settings().channel === 'off') throw failure('SWITCHED_OFF')
   if (!process.env.AKROGON_RELEASE) throw failure('SWITCHED_OFF') // started without the launcher, which could not go back
-  if (settle()) throw failure('IN_MAINTENANCE') // an unfinished migration, or another update, owns the site
-  const incoming = path.join(releases(), '.incoming')
+  const incoming = installLock()
   lock(incoming)
   const pointer = path.join(home(), 'current.txt')
   let undo: (() => void) | undefined
   let attempt: string | undefined, stopBeat: (() => void) | undefined
   try {
+    // After the lock, not before: a restore of a chosen backup holds the same lock until its marker exists, so one of the two sees the other.
+    if (settle()) throw failure('IN_MAINTENANCE') // an unfinished migration, or another update, owns the site
     // Null: no pointer yet, so the first release is running. In a deploy slot that one is beside the launcher.
     const pointed = existsSync(pointer) ? readFileSync(pointer, 'utf8').trim() : null
     if (pointed && pointed !== currentVersion()) throw failure('RESTART_NEEDED') // already switched: this is the old process
@@ -224,4 +226,12 @@ export async function scheduledUpdate(): Promise<string> {
     write(checkFile(), JSON.stringify({ at: new Date().toISOString(), available, error: code } satisfies Check)) // shown on the Updates page
     return code
   }
+}
+
+// The same folder that keeps two updates from running at once also keeps an update and a restore of a chosen backup apart (the restore holds it
+// until its maintenance marker exists, and installUpdate() looks at the marker only after taking it). Returns the way to let go.
+export function takeInstallLock(): () => void {
+  const folder = installLock()
+  lock(folder)
+  return () => rmSync(folder, { recursive: true, force: true })
 }

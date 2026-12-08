@@ -35,6 +35,7 @@ export type Restore = {
   active: boolean // false when the process that ran it has finished or failed: "Run it again" is offered at once
   changed: boolean // EVER: the first drop was started in any attempt. A later attempt that changed nothing must not make this false
   loaded: boolean // the data is committed; only the finish may be repeated
+  update: boolean // decided once, at the first claim: this run undoes an update, so the finish moves the pointer. The finish itself changes what it was decided from
   phase: string | null
   error: string | null // the engine's code of the last failure
   chosen: string | null // Part 2: the backup a person picked (also `backup` until the person switches to `fresh`)
@@ -106,8 +107,15 @@ export function leave(id: string, expect: MaintenanceState[]): boolean {
   return true
 }
 // Keeps the heartbeat fresh while long work runs in this process. If the process dies, it goes stale and settle() decides.
-export function beat(id: string, extra: () => void = () => {}): () => void {
-  const timer = setInterval(() => { try { change(id, {}, ['preparing', 'prepared', 'migrating', 'restoring']); extra() } catch { /* a stale heartbeat is how the others find out */ } }, BEAT_MS)
+// It beats only for the states it was started for (and, for a restore, only for that run), and stops for good the first time the file is
+// in another state, gone or someone else's: a frozen process that wakes later must not make another run look alive.
+export function beat(id: string, extra: () => void = () => {}, { states = ['preparing', 'prepared', 'migrating'], run }: { states?: MaintenanceState[]; run?: string } = {}): () => void {
+  const timer = setInterval(() => {
+    try {
+      if (run !== undefined && readMaintenance()?.restore?.run !== run) throw fail('LOST')
+      change(id, {}, states); extra()
+    } catch (error) { if ((error as { code?: string }).code === 'LOST') clearInterval(timer) /* any other failure: a stale heartbeat is how the others find out */ }
+  }, BEAT_MS)
   timer.unref()
   return () => clearInterval(timer)
 }

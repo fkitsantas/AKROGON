@@ -26,7 +26,7 @@ export function RestoreForm({ file }: { file: string }) {
       {result.error}
       {result.fresh && ` A fresh backup of the site as it was before is kept as ${result.fresh}.`}
       {result.closed && <> The site is closed. <a href="/maintenance">Open the maintenance page</a>; you are signed in there.</>}
-      {result.done && `The backup was put back. A fresh backup of the site as it was before is kept as ${result.fresh}.`}
+      {result.done && `The backup was put back. A fresh backup of the site as it was before is kept as ${result.fresh}. Download it from the list if you may need it: later backups replace it.`}
     </p>
   </form>
 }

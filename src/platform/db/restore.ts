@@ -59,10 +59,20 @@ export async function maxPacket(): Promise<number> {
 
 // Runs work on one connection that gives up waiting for another connection's lock after `seconds` instead of waiting for ever
 // (a query of someone else, or a migration that is still running, can hold a table). The error is code LOCKED.
-async function patient<T>(seconds: number, work: (run: Run) => Promise<T>): Promise<T> {
+async function patient<T>(seconds: number, work: (run: Run) => Promise<T>, on?: Run): Promise<T> {
   const db = await orm()
   const pg = postgres()
+  const timeout = (error: unknown) => {
+    const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
+    return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' ? failure('LOCKED') : error
+  }
   try {
+    // `on`: the connection that holds the migration lock (MySQL and MariaDB), so that a lost lock means the statement cannot run at all.
+    if (on) {
+      const [old] = await on('select @@session.lock_wait_timeout as n')
+      await on(`set session lock_wait_timeout = ${Math.ceil(seconds)}`)
+      try { return await work(on) } finally { await on('set session lock_wait_timeout = ?', [old?.n]).catch(() => {}) }
+    }
     return await db.em.fork().transactional(async (em) => {
       const run: Run = (sql, params = []) => em.getConnection().execute(sql, params, 'all', em.getTransactionContext())
       if (pg) { await run(`set local lock_timeout = '${Math.ceil(seconds)}s'`); return work(run) }
@@ -70,29 +80,25 @@ async function patient<T>(seconds: number, work: (run: Run) => Promise<T>): Prom
       await run(`set session lock_wait_timeout = ${Math.ceil(seconds)}`)
       try { return await work(run) } finally { await run('set session lock_wait_timeout = ?', [old?.n]).catch(() => {}) }
     })
-  } catch (error) {
-    const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
-    if (errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03') throw failure('LOCKED')
-    throw error
-  }
+  } catch (error) { throw timeout(error) }
 }
 
 // Removes Akrogon's own tables and nothing else: never a table the models and RETIRED_TABLES do not name. In one statement, so tables
 // that refer to each other go together, and on both families all or none: if another connection holds one of them, nothing is dropped.
-export async function dropOwn(seconds: number): Promise<void> {
+export async function dropOwn(seconds: number, on?: Run): Promise<void> {
   const db = await orm()
   const q = (name: string) => db.em.getPlatform().quoteIdentifier(name)
   const names = [...(await knownSchema()).keys(), ...RETIRED_TABLES]
-  await patient(seconds, (run) => run(`drop table if exists ${names.map(q).join(', ')}${postgres() ? ' cascade' : ''}`))
+  await patient(seconds, (run) => run(`drop table if exists ${names.map(q).join(', ')}${postgres() ? ' cascade' : ''}`), on)
 }
 
 // The migrations table stays, emptied: MikroORM remembers that it exists and would not make it again. Numbering starts again, so a
 // second restore gives the same rows.
-export async function resetMigrations(seconds: number): Promise<void> {
+export async function resetMigrations(seconds: number, on?: Run): Promise<void> {
   const db = await orm()
   await db.migrator.getPending() // makes the migrations table if it is missing
   const table = db.em.getPlatform().quoteIdentifier(db.config.get('migrations').tableName as string)
-  await patient(seconds, (run) => run(`truncate table ${table}${postgres() ? ' restart identity' : ''}`))
+  await patient(seconds, (run) => run(`truncate table ${table}${postgres() ? ' restart identity' : ''}`), on)
 }
 
 // Builds the schema of exactly these migrations, with this release's own code: the migrator writes the migrations table too.

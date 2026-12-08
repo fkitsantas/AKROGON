@@ -21,6 +21,10 @@ try {
     say('RESULT', { tables: Object.fromEntries(await knownSchema()), migrations: await releaseMigrations(), retired: RETIRED_TABLES })
   } else if (action === 'backup') {
     say('RESULT', await (await src('backup.ts')).createBackup())
+  } else if (action === 'clear') { // the way out of a failed first installation: Akrogon's own tables only
+    const { clearOwn } = await src('restore.ts')
+    await clearOwn({ onProgress: async (progress) => { say('PHASE', progress); if (progress.phase === args.pauseAt) while (!existsSync(args.go)) await new Promise((r) => setTimeout(r, 20)) } })
+    say('RESULT', null)
   } else if (action === 'restore') {
     const { restoreBackup } = await src('restore.ts')
     const result = await restoreBackup(args.file, {
