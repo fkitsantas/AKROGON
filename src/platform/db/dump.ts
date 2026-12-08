@@ -43,10 +43,10 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   const makes = new Map<string, string[]>()
   for (const Migration of migrations[postgres ? 'postgres' : 'mysql']) {
     try {
-      const migration = new Migration(db.em.getDriver() as never, db.config)
+      const migration = new Migration({} as never, db.config) // no driver, on purpose: up() is only read here, and must never be able to run SQL during a backup
       await migration.up()
       makes.set(migration.name ?? Migration.name, migration.getQueries().flatMap((sql) => typeof sql === 'string' ? [...sql.matchAll(/create table (?:if not exists )?[`"]?(\w+)[`"]?/gi)].map((m) => m[1]!) : []))
-    } catch { /* a migration that needs the database to say what it makes tells nothing: its tables are neither skipped nor checked */ }
+    } catch { /* a migration that wants the database tells nothing: its tables are neither skipped nor checked. A test keeps such migrations out. */ }
   }
   const madeBy = (names: Set<string>) => new Set([...makes].filter(([name]) => names.has(name)).flatMap(([, made]) => made))
   const mayBeMissing = madeBy(pending), appliedMade = madeBy(applied)
