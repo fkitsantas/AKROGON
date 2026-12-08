@@ -2,7 +2,7 @@
 
 Project: Akrogoniaios Lithos (its site is akrogon.org). Software: Akrogon, installed by each lodge. Tagline: "The Digital Cornerstone of the Lodge". Use these exactly. The project's only email address is support@akrogon.org.
 
-Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the website of the Akrogoniaios Lithos project (`website/`, not in the release zip): it sells nothing and never connects to a lodge's installation, data or bank account. It also serves the files an installed copy downloads to update itself (public files; the signing key is never there; copies of 0.0.6 and older still look at GitHub). Each lodge links its own services with its own credentials.
+Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the website of the Akrogoniaios Lithos project: it sells nothing and never connects to a lodge's installation, data or bank account. Its code, setup in cPanel and deployment are in the separate repository fkitsantas/akrogon.org, not here. It also serves the public files an installed copy downloads to update itself, kept in `<FTP root>/releases`, outside the site's slots (the signing key is never there; copies of 0.0.6 and older still look at GitHub). Each lodge links its own services with its own credentials.
 
 **Current phase: 1, foundation**, started by the owner's decision after one real cPanel host passed the automatic checks. The remaining pilot checks (`docs/pilot/README.md`) continue alongside. The order of steps is in `docs/development-roadmap.md`. Pilot code in `src/` stays until the step that replaces it.
 
@@ -44,7 +44,6 @@ npm run migration:create -- name    # both database families, then add to src/mi
 PILOT_SECRET=... npm run pilot:check -- https://host
 npm run publish:release -- preview      # signed release uploaded to akrogon.org, which installed copies download
 npm run deploy -- <name> https://site    # FTPS, two slots, automatic rollback
-npm run deploy:site                      # the akrogon.org website (website/), FTPS
 ```
 
 ## Rules

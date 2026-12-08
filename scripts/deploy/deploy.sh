@@ -15,7 +15,6 @@
 #                         akrogon.org: upload the version's files into a folder the website does not serve, then rename it to v<version>
 #   deploy.sh release-feed <file> <latest/download/latest.json|download/preview/latest.json>
 #                         akrogon.org: upload a signed latest.json under a name the website does not serve, then rename it into place
-#   deploy.sh site <dir>  akrogon.org: upload the website's two files into website/ and restart it (releases/ is never touched)
 #   deploy.sh recover    after any failure: repair a half-finished swap, or (SMOKE_FAILED=1)
 #                         swap the previous version back in
 #
@@ -242,7 +241,7 @@ recover() {
   echo "recover: done" >&2
 }
 
-# akrogon.org keeps its downloads in releases/, beside the website's own folder (website/), which a deployment of the site never touches.
+# akrogon.org keeps its downloads in releases/, outside the website's own folder and slots (<FTP root>/releases), so a deployment of the site cannot delete it.
 release_list() { ftp "mkdir -pf releases/download; cls -1 releases/download"; }
 release_version() {
   local v="$1" f name
@@ -269,21 +268,15 @@ release_feed() {
   [ -f "$file" ] || { echo "release-feed: no file $file" >&2; return 2; }
   ftp "mkdir -pf releases/$(dirname "$remote"); put \"$file\" -o releases/$remote.new; mv releases/$remote.new releases/$remote"
 }
-deploy_site() {
-  local dir="$1" r
-  r="$(restart_file)"
-  ftp "mkdir -pf website/tmp; put \"$dir/server.cjs\" -o website/server.cjs; put \"$dir/app.js\" -o website/app.js; put $r -o website/tmp/restart.txt"
-}
 
 case "${1:-}" in
   release-list) release_list ;;
   release-version) shift; release_version "$@" ;;
   release-feed) release_feed "${2:?file}" "${3:?path}" ;;
-  site) deploy_site "${2:?dir}" ;;
   web) deploy_web "${2:?dir}" ;;
   fetch-static) fetch_static "${2:?dir}" ;;
   check-private) check_private "${2:?url}" ;;
   config) deploy_config "${2:?file}" ;;
   recover) recover ;;
-  *) echo "usage: deploy.sh release-list | release-version <version> <file>... | release-feed <file> <path> | site <dir> | web <dir> | fetch-static <dir> | check-private <url> | config <file> | recover" >&2; exit 2 ;;
+  *) echo "usage: deploy.sh release-list | release-version <version> <file>... | release-feed <file> <path> | web <dir> | fetch-static <dir> | check-private <url> | config <file> | recover" >&2; exit 2 ;;
 esac
