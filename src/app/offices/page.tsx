@@ -1,16 +1,17 @@
+import { Members } from '../_ui/Members'
 import { personMay } from '../../modules/offices/guard'
 import { listOffices } from '../../modules/offices/service'
 import { addDefaultOfficesAction, createOfficeAction, moveOfficeAction } from './actions'
 import { ActionForm } from './forms'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Offices' }
+
 
 export default async function Offices() {
-  if (!(await personMay('offices.view'))) return <main><h1>Offices</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page. Only someone who holds an office that may see the offices can open it.</p></main>
+  if (!(await personMay('offices.view'))) return <Members title="Offices" current="/offices"><h1>Offices</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page. Only someone who holds an office that may see the offices can open it.</p></Members>
   const offices = await listOffices()
   const manage = await personMay('offices.manage')
-  return <main>
+  return <Members title="Offices" current="/offices">
     <h1>Offices</h1>
     <p>An office belongs to the lodge, not to the person who holds it now. People come and go; the office, and what it did, stay.</p>
     {offices.length === 0 ? <p>There are no offices yet.</p> : <ul>
@@ -35,5 +36,5 @@ export default async function Offices() {
       </ActionForm>
     </> : <p>Only someone who may manage offices can change them.</p>}
     <p><a href="/audit">History</a> · <a href="/settings">Settings</a></p>
-  </main>
+  </Members>
 }

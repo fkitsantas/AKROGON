@@ -11,7 +11,7 @@ import { ADMIN_OFFICE, SESSION, browser, mailSettings, makeAdministrator, ownDat
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('shell tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 const unique = (who) => `${who}-${Math.random().toString(36).slice(2, 7)}@example.org`
-const PAGES = ['/home', '/settings', '/audit', '/backups', '/updates', '/account/sessions']
+const PAGES = ['/home', '/settings', '/audit', '/backups', '/updates', '/account/sessions', '/offices']
 // The menu for a wide screen: the first nav of the page. Its links, in order.
 const menu = (html) => [...(html.match(/<nav class="wide"[^>]*>([^]*?)<\/nav>/)?.[1] ?? '').matchAll(/href="([^"]+)"/g)].map((m) => m[1])
 
@@ -62,7 +62,7 @@ for (const server of databases) {
       await noOffices()
       await makeAdministrator(d, email)
       const b = await signInAs(email)
-      const wanted = ['/home', '/settings', '/audit', '/backups', '/updates', '/account/sessions']
+      const wanted = ['/home', '/settings', '/offices', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions']
       for (const url of PAGES) {
         const { status, text } = await b.get(url)
         assert.equal(status, 200, url)
@@ -87,7 +87,7 @@ for (const server of databases) {
       const home = (await b.get('/home')).text
       assert.match(home, /Administrator and Membership Officer/, 'every office is named, the first is not all')
       assert.equal((home.match(/<h2 id="office-\d">/g) ?? []).length, 2, 'one part for each office on Home')
-      assert.deepEqual(menu(home), ['/home', '/settings', '/audit', '/backups', '/updates', '/account/sessions'])
+      assert.deepEqual(menu(home), ['/home', '/settings', '/offices', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions'])
       // The Administrator's assignment ends: its links go, the other office's name stays, the services refuse.
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, ADMIN_OFFICE])
       const after = (await b.get('/home')).text
@@ -95,6 +95,49 @@ for (const server of databases) {
       assert.match(after, /Membership Officer/)
       assert.doesNotMatch(after, /Administrator/)
       assert.match((await b.get('/settings')).text, /Sign in first/)
+    })
+
+    // Offices made directly in the tables, with the permissions of their holder and of their deputy.
+    const makeOffice = async (name, holder, deputy = []) => {
+      const id = randomUUID()
+      await d.q(`insert into offices (id, name, created_at) values (?, ?, ${d.ago(0)})`, [id, name])
+      for (const [capacity, list] of [['holder', holder], ['deputy', deputy]]) for (const permission of list) await d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), id, capacity, permission])
+      return id
+    }
+    const seat = async (userId, officeId, capacity = 'holder', seatNo = 1, ago = 0) => d.q(`insert into office_assignments (id, office_id, user_id, started_at, active_marker, capacity, seat) values (?, ?, ?, ${d.ago(ago)}, 1, ?, ?)`, [randomUUID(), officeId, userId, capacity, seatNo])
+    const person = async (email) => { const id = randomUUID(); await d.q(`insert into users (id, email, created_at) values (?, ?, ${d.ago(0)})`, [id, email]); return id }
+
+    test('one person in several offices gets the union of their permissions, each link once, and a link for each office with tasks', async () => {
+      const email = unique('several')
+      await noOffices()
+      const user = await person(email)
+      const first = await makeOffice('First Test Office', ['settings.view', 'tasks.manage'])
+      const second = await makeOffice('Second Test Office', ['settings.view', 'tasks.manage'], ['audit.view'])
+      const third = await makeOffice('Third Test Office', ['audit.view'])
+      await seat(user, first, 'holder', 1, 30); await seat(user, second, 'holder', 1, 20); await seat(user, third, 'holder', 1, 10)
+      const b = await signInAs(email)
+      for (const url of ['/home', '/settings', '/audit']) assert.deepEqual(menu((await b.get(url)).text), ['/home', '/settings', '/audit', `/offices/${first}`, `/offices/${second}`, '/account/sessions'], url)
+      const home = (await b.get('/home')).text
+      for (const name of ['First Test Office', 'Second Test Office', 'Third Test Office']) assert.match(home, new RegExp(name))
+      assert.match((await b.get('/offices')).text, /Sign in first/, 'no office may see the offices: the link is not shown and the page refuses')
+      assert.equal((await b.get(`/offices/${first}`)).status, 200)
+      await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, second])
+      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/settings', '/audit', `/offices/${first}`, '/account/sessions'], 'when one office ends only what it alone gave goes')
+    })
+
+    test('a deputy is shown only what the deputy seat gives, and a person who holds the same office twice has its link once', async () => {
+      const email = unique('deputy')
+      await noOffices()
+      const user = await person(email)
+      const wide = await makeOffice('Wide Test Office', ['settings.view', 'audit.view', 'tasks.manage'], ['audit.view'])
+      const tasks = await makeOffice('Tasks Test Office', ['audit.view'], ['tasks.manage'])
+      await seat(user, wide, 'deputy', 1, 30)
+      const b = await signInAs(email)
+      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/audit', '/account/sessions'], 'the deputy seat gives history and nothing the holder alone has')
+      assert.match((await b.get('/settings')).text, /Sign in first/)
+      await seat(user, tasks, 'deputy', 1, 20); await seat(user, tasks, 'deputy', 2, 10)
+      const links = menu((await b.get('/home')).text)
+      assert.deepEqual(links, ['/home', '/audit', `/offices/${tasks}`, '/account/sessions'], 'two seats in one office, one link')
     })
   })
 }

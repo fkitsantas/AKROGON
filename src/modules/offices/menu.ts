@@ -14,12 +14,13 @@ export type Group = { name: string | null; links: Link[] }
 export type Menu = { groups: Group[]; links: Link[] }
 
 // The order of the sections. `null` (no heading) is the top.
-export const SECTIONS: readonly (string | null)[] = [null, 'Lodge', 'Akrogon', 'You']
+export const SECTIONS: readonly (string | null)[] = [null, 'Lodge', 'Your offices', 'Akrogon', 'You']
 
 // Icons are the path of a 24 x 24 outline drawing (stroke, no fill); the shell draws them.
 export const ITEMS: readonly Item[] = [
   { section: null, label: 'Home', href: '/home', need: 'signed-in', icon: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z' },
   { section: 'Lodge', label: 'Settings', href: '/settings', need: 'settings.view', icon: 'M4 8h9M19 8h1M4 16h1M11 16h9M16 6a2 2 0 1 0 .01 0M8 14a2 2 0 1 0 .01 0' },
+  { section: 'Lodge', label: 'Offices', href: '/offices', need: 'offices.view', icon: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 20h16' },
   { section: 'Lodge', label: 'History', href: '/audit', need: 'audit.view', icon: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5' },
   { section: 'Akrogon', label: 'Backups', href: '/backups', need: 'backups.manage', icon: 'M5 5h14v5H5zM5 14h14v5H5zM8 7.5h.01M8 16.5h.01' },
   { section: 'Akrogon', label: 'Updates', href: '/updates', need: 'updates.manage', icon: 'M12 4v11M8 11l4 4 4-4M5 20h14' },
@@ -28,9 +29,20 @@ export const ITEMS: readonly Item[] = [
 
 // What each of the person's offices allows (one list per active assignment, as holder or deputy) is added together. A link allowed by two
 // offices is there once. The order is the table's, so the menu does not jump between people or pages.
-export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS): Menu {
+// "Your offices": one link for each office the person holds whose seat gives tasks.manage (its page lists its tasks), once per office however many
+// seats the person has in it. The label is the office's own name from the data, never a name in this file. A deputy gets such a link only if the
+// deputy seat grants it. Whether the page opens is the service's decision, not this link's.
+export type HeldOffice = { id: string; office: string; permissions: readonly Permission[] }
+const TASKS_ICON = 'M5 6h2M5 12h2M5 18h2M10 6h9M10 12h9M10 18h9'
+export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = []): Menu {
   const has = new Set(allowed.flat())
-  const shown = items.filter((i) => (i.need === 'signed-in' ? signedIn : has.has(i.need)))
+  const shown: Item[] = items.filter((i) => (i.need === 'signed-in' ? signedIn : has.has(i.need)))
+  const seen = new Set<string>()
+  for (const h of held) {
+    if (!signedIn || seen.has(h.id) || !held.some((x) => x.id === h.id && x.permissions.includes('tasks.manage'))) continue
+    seen.add(h.id)
+    shown.push({ section: 'Your offices', label: h.office, href: `/offices/${h.id}`, need: 'tasks.manage', icon: TASKS_ICON })
+  }
   const groups = SECTIONS.map((name) => ({ name, links: shown.filter((i) => i.section === name).map(({ label, href, icon }) => ({ label, href, icon })) })).filter((g) => g.links.length)
   return { groups, links: groups.flatMap((g) => g.links) }
 }

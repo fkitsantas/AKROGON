@@ -1,3 +1,4 @@
+import { Members } from '../../_ui/Members'
 import { LABELS, PERMISSIONS } from '../../../modules/offices/permissions'
 import { officeAdmin, workspace } from '../../../modules/workspace/service'
 import { archiveOfficeAction, assignPersonAction, editOfficeAction, endAssignmentAction, setPermissionsAction, setSeatsAction } from '../actions'
@@ -5,7 +6,7 @@ import { ActionForm } from '../forms'
 import { addTaskAction, completeTaskAction, editTaskAction, reopenTaskAction } from './actions'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Office' }
+
 const day = (value: string) => new Date(value).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 const area = { display: 'block', width: '100%', boxSizing: 'border-box' } as const
 
@@ -29,14 +30,14 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
   }
   if (problem === 'cursor') view = await workspace(id)
   if (!view) return problem === 'notfound'
-    ? <main><h1>Office</h1><p>There is no such office. <a href="/offices">Back to the offices</a>.</p></main>
-    : <main><h1>Office</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
+    ? <Members title="Office" current="/offices"><h1>Office</h1><p>There is no such office. <a href="/offices">Back to the offices</a>.</p></Members>
+    : <Members title="Office" current="/offices"><h1>Office</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></Members>
   const admin = view.can.viewOffices ? await officeAdmin(id, view.can.addresses) : null
   const { office, can } = view
   const manage = !!admin && can.manageOffices && !office.archived
   const hidden = <input type="hidden" name="id" value={office.id} />
   const mine = <input type="hidden" name="office" value={office.id} />
-  return <main>
+  return <Members title="Office" current="/offices">
     {view.can.viewOffices && <p><a href="/offices">All offices</a></p>}
     <h1>{office.name}{office.archived && ' (archived)'}</h1>
     {office.description && <p style={{ whiteSpace: 'pre-wrap' }}>{office.description}</p>}
@@ -164,5 +165,5 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
       <h2 id="past">Past handovers</h2>
       <ul>{view.pastHandovers.map((t) => <li key={t.id}>{day(t.at)}{t.from || t.to ? `: ${t.from ?? 'nobody'} to ${t.to ?? 'nobody'}` : ''}</li>)}</ul>
     </section>}
-  </main>
+  </Members>
 }

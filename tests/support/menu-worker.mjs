@@ -14,6 +14,7 @@ out.stranger = menuFor([], false).links.length === 0 && menuFor([], false).group
 const lodge = ['settings.view', 'audit.view'], akrogon = ['backups.manage', 'updates.manage']
 const both = menuFor([lodge, akrogon], true)
 out.twoOffices = JSON.stringify(labels(both)) === JSON.stringify(['Home', 'Settings', 'History', 'Backups', 'Updates', 'Your sessions'])
+out.officesBehindPermission = !labels(menuFor([['settings.view']], true)).includes('Offices') && labels(menuFor([['offices.view']], true)).includes('Offices')
 out.sameLinkTwice = labels(menuFor([['settings.view', 'backups.manage'], ['settings.view', 'audit.view']], true)).filter((l) => l === 'Settings').length === 1
 out.everyLinkOnce = new Set(both.links.map((l) => l.href)).size === both.links.length
 
@@ -37,5 +38,13 @@ out.phoneBar = both.links.slice(0, 4).length === 4 && both.links[0].label === 'H
 // No name of an office is anywhere in the menu table.
 out.noOfficeNames = !/Secretary|Treasurer|Administrator|Master|Warden/.test(JSON.stringify(ITEMS))
 out.names = joinNames([]) === '' && joinNames(['A']) === 'A' && joinNames(['A', 'B']) === 'A and B' && joinNames(['A', 'B', 'C']) === 'A, B and C'
+// "Your offices": a link for each office whose seat gives tasks.manage, once per office, the name from the data, a deputy only if the deputy seat grants it.
+const seat = (id, office, ...permissions) => ({ id, office, permissions })
+const several = menuFor([['tasks.manage', 'settings.view'], ['tasks.manage']], true, ITEMS, [seat('a', 'Alpha', 'tasks.manage', 'settings.view'), seat('b', 'Beta', 'tasks.manage')])
+out.severalOffices = JSON.stringify(several.links.map((l) => l.href)) === JSON.stringify(['/home', '/settings', '/offices/a', '/offices/b', '/account/sessions']) && JSON.stringify(labels(several).slice(2, 4)) === JSON.stringify(['Alpha', 'Beta'])
+out.sameOfficeTwice = menuFor([['tasks.manage'], ['tasks.manage']], true, ITEMS, [seat('a', 'Alpha', 'tasks.manage'), seat('a', 'Alpha', 'tasks.manage')]).links.filter((l) => l.href === '/offices/a').length === 1
+out.seatWithoutTasks = !menuFor([['settings.view']], true, ITEMS, [seat('a', 'Alpha', 'settings.view')]).links.some((l) => l.href.startsWith('/offices/'))
+out.oneSeatEnough = menuFor([['settings.view'], ['tasks.manage']], true, ITEMS, [seat('a', 'Alpha', 'settings.view'), seat('a', 'Alpha', 'tasks.manage')]).links.some((l) => l.href === '/offices/a')
+out.strangerNoOffices = menuFor([['tasks.manage']], false, ITEMS, [seat('a', 'Alpha', 'tasks.manage')]).links.length === 0
 console.log('RESULT ' + JSON.stringify(out))
 process.exit(0)
