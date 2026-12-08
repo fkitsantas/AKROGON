@@ -24,3 +24,13 @@ test('installUpdate looks at the maintenance marker only after it holds the inst
   assert.ok(body.indexOf('lock(incoming)') > 0 && body.indexOf('lock(incoming)') < body.indexOf('settle()'))
   assert.match(read('platform/recovery.ts'), /takeInstallLock\(\)/)
 })
+
+test('maintenanceSessionFor() gives a session only for the attempt that is restoring, and nothing in any other state', () => {
+  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-session-'))
+  try {
+    const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname]
+    const done = spawnSync(process.execPath, [...flags, new URL('support/session-worker.mjs', import.meta.url).pathname], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared }, encoding: 'utf8' })
+    assert.equal(done.status, 0, done.stderr)
+    assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT (.*)$/m)[1]), { noneWhenPreparing: true, none_prepared: true, none_migrating: true, none_failed: true, noneForAnotherAttempt: true, sessionWhenRestoring: true })
+  } finally { rmSync(shared, { recursive: true, force: true }) }
+})

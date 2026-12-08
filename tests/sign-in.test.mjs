@@ -1,11 +1,13 @@
 // Administrator sign-in on a built release and a real database (issue 56): codes, limits, sessions, the guard, the pilot secret, the first
 // Administrator. Needs TEST_DATABASES (see tests/database.test.mjs). Each server gets a database of its own.
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { startApp } from './support/app.mjs'
-import { CHALLENGE, SESSION, browser, mailSettings, ownDatabase, pilot, smtpServer } from './support/sign-in.mjs'
+import { actionId, secret, startApp } from './support/app.mjs'
+import { CHALLENGE, SESSION, browser, mailSettings, makeAdministrator, ownDatabase, pilot, smtpServer } from './support/sign-in.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('sign-in tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -146,7 +148,7 @@ for (const server of databases) {
     test('invalid addresses are refused before anything is stored or sent', async () => {
       await clearChallenges()
       const sent = smtp.messages.length
-      for (const bad of ['', 'nobody', 'a@b', 'a b@example.org', 'a@example.org\r\nBcc: x@example.org', 'a@example.org,b@example.org', '"a"@example.org', 'a@@example.org', `${'a'.repeat(130)}@example.org`, 'a@exa mple.org', '.a@example.org', 'a..b@example.org']) {
+      for (const bad of ['', 'nobody', 'a@b', 'a b@example.org', 'a@example.org\r\nBcc: x@example.org', 'a@example.org,b@example.org', '"a"@example.org', 'a@@example.org', `${'a'.repeat(130)}@example.org`, 'a@exa mple.org', '.a@example.org', 'a..b@example.org', 'a%b@example.org', 'a!b@example.org', 'a|b@example.org', 'a/b@example.org', 'a?b@example.org', 'a$b@example.org', 'a{b@example.org', 'a}b@example.org', 'a`b@example.org', 'a*b@example.org', 'a#b@example.org', 'a^b@example.org', 'a~b@example.org']) {
         const r = await person().ask(bad)
         assert.match(r.text, /Enter one email address/, JSON.stringify(bad))
       }
@@ -309,6 +311,128 @@ for (const server of databases) {
       assert.equal((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403)
       await d.q('alter table office_assignments rename to office_assignments_renamed')
       try { assert.equal((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403, 'a query that fails is not "nobody holds it"') } finally { await d.q('alter table office_assignments_renamed rename to office_assignments') }
+    })
+
+    const UNAVAILABLE = /Sign-in does not work at the moment\. If Akrogon was just installed or updated, its database changes must be applied first\./
+    const CODE_FILE = 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ'
+    const plainText = (text) => text.replaceAll('<!-- -->', '')
+
+    // A site whose sign-in tables are missing (migration pending) and a site whose database cannot be reached answer every sign-in action with the same plain message.
+    for (const [situation, make] of [
+      ['the sign-in migration is pending', async () => { const own = await ownDatabase(server, 'pending'); return { own, app: await startApp({ database: own.database }) } }],
+      ['the database cannot be reached', async () => ({ app: await startApp({ database: { server: d.database.server, url: d.database.url.replace(/:\d+\//, ':1/') } }) })],
+    ]) {
+      test(`when ${situation}, no sign-in action ends in a 500, the code file is not used up, and signing out still clears the cookie`, async () => {
+        const { own, app: site } = await make()
+        try {
+          const b = browser(site, { pilotHeader: true })
+          const answers = [
+            ['ask', await b.submit('/sign-in', 'Send me a code', { email: 'someone@example.org' })],
+            ['code', await (() => { b.set(CHALLENGE, 'a'.repeat(64)); return b.submit('/sign-in', 'Code from the email', { code: '12345678' }) })()],
+          ]
+          writeFileSync(path.join(site.shared, 'recover-code'), `${CODE_FILE}\nsomeone@example.org\n`, { mode: 0o600 })
+          answers.push(['recovery', await b.submit('/sign-in', 'Use the recovery code', { code: CODE_FILE })])
+          assert.ok(existsSync(path.join(site.shared, 'recover-code')), 'the right code was not burnt by the failure')
+          for (const [name, answer] of answers) { assert.equal(answer.status, 200, name); assert.match(plainText(answer.text), UNAVAILABLE, name) }
+          // sign out, with a session cookie that looks real: the cookie is cleared whatever the database says
+          const out = await site.request('POST', '/sign-in', { ...pilot, host: 'lodge.test', origin: 'http://lodge.test', 'next-action': actionId(site.home, 'src/app/sign-in/actions.ts', 'signOut'), 'content-type': 'text/plain;charset=UTF-8', cookie: `${SESSION}=${'a'.repeat(64)}` }, '[]')
+          assert.ok(out.status < 500, `sign out answered ${out.status}`)
+          assert.match([].concat(out.headers['set-cookie'] ?? []).find((c) => c.startsWith(SESSION)) ?? '', /Max-Age=0|Expires=Thu, 01 Jan 1970/i, 'the session cookie is cleared')
+          const log = site.log()
+          assert.match(log, /Sign-in failed: \S+/)
+          assert.ok(!log.includes(CODE_FILE) && !log.includes('someone@example.org'), 'the log holds the error code only')
+          if (own) { // the database is back (the tables are there): the same code now works, once
+            assert.equal((await site.act(1)).status, 200)
+            await b.submit('/sign-in', 'Use the recovery code', { code: CODE_FILE })
+            assert.ok(b.signedIn(), 'the same code signs in')
+            assert.equal(existsSync(path.join(site.shared, 'recover-code')), false, 'and is used up')
+            const again = browser(site, { pilotHeader: true })
+            await again.submit('/sign-in', 'Use the recovery code', { code: CODE_FILE })
+            assert.equal(again.signedIn(), false, 'a second time it does nothing')
+          }
+        } finally { await site.stop(); await own?.drop() }
+      })
+    }
+
+    test('the characters that are allowed before the @ are accepted', async () => {
+      await clearChallenges()
+      const address = `o'brien.x+y_z-1&a=b${Math.random().toString(36).slice(2, 6)}@example.org`
+      await person().ask(address)
+      assert.equal(smtp.sentTo(address), 1)
+    })
+
+    test('a code is bound to its challenge id and address, and an older key still verifies after a new one is put first', async () => {
+      await clearChallenges()
+      const email = unique(), b = person()
+      await b.ask(email)
+      const code = smtp.codeFor(email)
+      const [row] = await d.q('select id from sign_in_challenges where email = ?', [email])
+      const other = unique()
+      await d.q('update sign_in_challenges set email = ? where id = ?', [other, row.id])
+      assert.equal((await b.enter(code)).headers['set-cookie']?.toString().includes(SESSION) ?? false, false, 'the hash does not verify for another address')
+      await d.q('update sign_in_challenges set email = ? where id = ?', [email, row.id])
+      await d.q('update sign_in_challenges set id = ? where id = ?', ['00000000-0000-4000-8000-000000000042', row.id])
+      assert.equal((await b.enter(code)).headers['set-cookie']?.toString().includes(SESSION) ?? false, false, 'nor for another challenge id')
+      await d.q('update sign_in_challenges set id = ?, attempts_left = 5 where id = ?', [row.id, '00000000-0000-4000-8000-000000000042'])
+
+      // A new key goes first and the old one stays listed: the restarted server still accepts the code that was signed with the old one.
+      const keysFile = path.join(app.shared, 'keys.json')
+      const keys = JSON.parse(readFileSync(keysFile, 'utf8'))
+      keys.loginCodes.unshift({ id: keys.loginCodes[0].id + 1, key: 'c'.repeat(64) })
+      await app.stop({ keep: true })
+      writeFileSync(keysFile, JSON.stringify(keys), { mode: 0o600 })
+      app = await startApp({ database: d.database, settings: await mailSettings(smtp), env: { NODE_EXTRA_CA_CERTS: smtp.certificate }, base: app.base })
+      const again = browser(app); again.set(CHALLENGE, b.cookie(CHALLENGE))
+      await again.enter(code)
+      assert.ok(again.signedIn(), 'a code signed with the older key works')
+      const fresh = unique(), c = person()
+      await c.ask(fresh)
+      await c.enter(smtp.codeFor(fresh))
+      assert.ok(c.signedIn(), 'and a code signed with the new first key works too')
+    })
+
+    test('with an Administrator in place, an emptied or a missing migrations table does not open the pilot secret', async () => {
+      const own = await ownDatabase(server, 'drift')
+      const site = await startApp({ database: own.database })
+      try {
+        assert.equal((await site.act(1)).status, 200) // the tables
+        await makeAdministrator(own, unique())
+        const table = 'mikro_orm_migrations'
+        const refused = async () => (await site.request('GET', '/api/backups/x.ndjson.gz', pilot)).status
+        assert.equal(await refused(), 403, 'control: with an Administrator the pilot secret is refused')
+        await own.q(`delete from ${table}`)
+        assert.equal(await refused(), 403, 'migrations table emptied')
+        await own.q(`drop table ${table}`)
+        assert.equal(await refused(), 403, 'migrations table dropped')
+      } finally { await site.stop(); await own.drop() }
+    })
+
+    test('a wrong recovery code touches nothing, and the pilot check still gives a useful result with only the pilot secret', async () => {
+      const files = () => readdirSync(app.shared).filter((f) => f.startsWith('recover')).sort()
+      writeFileSync(path.join(app.shared, 'recover-code'), `${CODE_FILE}\nsomeone@example.org\n`, { mode: 0o600 })
+      const before = files(), users = await count('users')
+      await person().submit('/sign-in', 'Use the recovery code', { code: 'ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZ' })
+      assert.deepEqual(files(), before); assert.equal(await count('users'), users)
+      writeFileSync(path.join(app.shared, 'recover-code'), '')
+      // scripts/pilot-check.mjs talks TCP; the test app listens on a socket, so a small relay stands between them
+      const relay = http.createServer((req, res) => {
+        const upstream = http.request({ socketPath: path.join(app.base, 's'), method: req.method, path: req.url, headers: { ...req.headers, host: 'lodge.test', ...(req.headers.origin && { origin: 'http://lodge.test' }) } }, (answer) => { res.writeHead(answer.statusCode, answer.headers); answer.pipe(res) })
+        upstream.on('error', () => res.destroy()); req.pipe(upstream)
+      })
+      await new Promise((resolve) => relay.listen(0, '127.0.0.1', resolve))
+      try {
+        assert.equal(await count('office_assignments', 'active_marker = 1'), 1, 'the site has an Administrator')
+        const run = await new Promise((resolve) => { // asynchronous: the relay lives in this process
+          const child = spawn(process.execPath, [path.join(import.meta.dirname, '../scripts/pilot-check.mjs'), `http://127.0.0.1:${relay.address().port}`], { env: { ...process.env, PILOT_SECRET: secret } })
+          let stdout = '', stderr = ''
+          child.stdout.on('data', (c) => { stdout += c }); child.stderr.on('data', (c) => { stderr += c })
+          child.on('close', (status) => resolve({ status, stdout, stderr }))
+        })
+        // Only the restart check fails here: Passenger, which restarts on restart.txt, is not part of this test server.
+        assert.deepEqual(run.stdout.split('\n').filter((line) => line.startsWith('FAIL')).map((line) => line.split('  ')[1]), ['restart.txt starts a new process'], run.stdout + run.stderr)
+        assert.match(run.stdout, /INFO  migrations apply  nothing was waiting/)
+        for (const line of ['no pending migrations', 'database write and Greek text', 'action redirect still works']) assert.ok(run.stdout.includes(`PASS  ${line}`), run.stdout)
+      } finally { relay.close() }
     })
   })
 }

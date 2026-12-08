@@ -14,13 +14,12 @@ export const ATTEMPTS = 5
 export const GAP_MS = 60_000 // provisional: between two sends to one address
 export const PER_ADDRESS = 5 // provisional: sends to one address in an hour
 export const PER_INSTALLATION = 30 // provisional: in an hour, below the 40 an hour that shared hosts allow for mail
-export const LIVE_MAX = 5 // codes of one address that can be waiting at once
 const HOUR_MS = 3600_000
 const KEEP_MS = 24 * HOUR_MS // the hourly counts need rows for a full hour: they are deleted long after
 export const MAX_ADDRESS = 120 // the history keeps the address as the name of the actor, in 120 characters
 
-// One plain address: no spaces, quotes, comments, line breaks or non-ASCII, so nothing can add a header or a second recipient.
-const LOCAL = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/
+// One plain address: letters, digits and . _ + - ' & = only (some mail servers treat % ! | / specially); no spaces, quotes, comments, line breaks or non-ASCII, so nothing can add a header or a second recipient.
+const LOCAL = /^[a-z0-9_+&'=-]+(?:\.[a-z0-9_+&'=-]+)*$/
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 export function normaliseEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -72,7 +71,6 @@ export async function requestCode(raw_: unknown, browserToken: string | undefine
     const now = Date.now(), at = (ms: number) => new Date(now - ms)
     if (await tx.count(SignInChallenge, { email, createdAt: { $gte: at(GAP_MS) } })) return false
     if ((await tx.count(SignInChallenge, { email, createdAt: { $gte: at(HOUR_MS) } })) >= PER_ADDRESS) return false
-    if ((await tx.count(SignInChallenge, { email, consumedAt: null, expiresAt: { $gt: new Date(now) } })) >= LIVE_MAX) return false
     if (!exempt && (await tx.count(SignInChallenge, { counted: true, createdAt: { $gte: at(HOUR_MS) } })) >= PER_INSTALLATION) return false
     const browserHash = sha256(browser)
     await tx.nativeUpdate(SignInChallenge, { browserHash, consumedAt: null }, { consumedAt: new Date(now) }) // this browser's earlier code is cancelled

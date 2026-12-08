@@ -66,12 +66,13 @@ export async function redeemRecoveryCode(entered: unknown): Promise<{ token: str
   const [first = '', second = ''] = (readSmall(codeFile()) ?? '').split(/\r?\n/)
   const real = Buffer.from(normal(first)), given = Buffer.from(typed)
   if (real.length !== given.length || !timingSafeEqual(real, given)) return null
+  const email = normaliseEmail(second)
+  if (!email) return null
+  // The database work comes first: if it fails, the code is still there. The rename decides the winner of several requests at once.
+  const user = await ensureUser(email)
   const used = `${codeFile()}.used.${randomBytes(6).toString('hex')}`
   try { renameSync(codeFile(), used) } catch (error) { if (missing(error)) return null; throw error }
   gone(used)
-  const email = normaliseEmail(second)
-  if (!email) return null
-  const user = await ensureUser(email)
   await audited(recoveryActor(user), async () => ({ result: null, entry: { action: 'auth.recovery.used', recordType: 'user', recordId: user.id } }))
   return startSession(user.id)
 }

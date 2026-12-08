@@ -5,6 +5,7 @@ import { register } from 'node:module'
 register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(specifier, context, next) {
   if (specifier === 'server-only') return { url: 'data:text/javascript,', shortCircuit: true }
+  if (specifier === 'next/headers') return next('next/headers.js', context) // a package file without an exports entry
   if (specifier.startsWith('.') && !/\\.\\w+$/.test(specifier)) {
     try { return await next(specifier + '.ts', context) } catch { return next(specifier + '/index.ts', context) } // a folder with an index
   }
