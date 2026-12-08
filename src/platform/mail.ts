@@ -18,8 +18,10 @@ export async function sendWith(smtp: Smtp, to: string, subject: string, text: st
   await createTransport({
     host: smtp.host, port: smtp.port, secure: smtp.port === 465, requireTLS: true,
     auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
-  }).sendMail({ from: smtp.from, to, subject, text, html: mailHtml({ subject, text, lodgeName, hosts: siteHosts() }) })
+  }).sendMail({ from: sender(smtp.from, lodgeName), to, subject, text, html: mailHtml({ subject, text, lodgeName, hosts: siteHosts() }) })
   return { milliseconds: Date.now() - started }
 }
+// The name a mail program shows: the lodge's, or Akrogon before there is one. A settings file may already give "Name <address>", which stays.
+const sender = (from: string, lodgeName?: string) => from.includes('<') ? from : { name: lodgeName?.replace(/[\p{Cc}\s]+/gu, ' ').trim() || 'Akrogon', address: from }
 // The setup wizard sends before there is a config file: then no address is the site's own, and no link becomes a button.
 function siteHosts(): string[] { try { return config().hosts } catch { return [] } }

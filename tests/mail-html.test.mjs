@@ -64,12 +64,19 @@ test('a really sent message has the plain text byte for byte and an HTML part', 
     writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pilotSecret: hex('a'), tickSecret: hex('b'), hosts, database: { server: 'mariadb', url: 'x' } }), { mode: 0o600 })
     const text = code('87654321')
     const input = { smtp: { host: smtp.host, port: smtp.port, user: 'mailer', password: 'secret-word', from: 'lodge@site.example' }, to: 'a@example.org', subject: 'Your Akrogon sign-in code', text, lodgeName: 'Hollow Oak Lodge' }
-    const out = await new Promise((resolve, reject) => execFile(process.execPath, [...flags, worker, 'send', JSON.stringify(input)], { env: { PATH: process.env.PATH, AKROGON_SHARED: dir, NODE_EXTRA_CA_CERTS: smtp.certificate } }, (e, o, s) => e ? reject(new Error(s)) : resolve(o)))
-    assert.equal(parse(out), 'sent')
+    const send = (input) => new Promise((resolve, reject) => execFile(process.execPath, [...flags, worker, 'send', JSON.stringify(input)], { env: { PATH: process.env.PATH, AKROGON_SHARED: dir, NODE_EXTRA_CA_CERTS: smtp.certificate } }, (e, o, s) => e ? reject(new Error(s)) : resolve(o)))
+    assert.equal(parse(await send(input)), 'sent')
     const body = smtp.messages.at(-1).body
     assert.match(body, /multipart\/alternative/)
     assert.match(body, /Content-Type: text\/plain[^\r]*\r\n(?:[^\r]+\r\n)*\r\nYour sign-in code is 87654321\r\n\r\nIt works once, for 10 minutes\.\r\n/)
     assert.match(body, /Content-Type: text\/html/)
     assert.equal(smtp.codeFor('a@example.org'), '87654321')
+    // Who it appears to come from: the lodge, else Akrogon, else what the settings file says. A name cannot add a header.
+    const from = async (lodgeName, address = 'lodge@site.example') => { await send({ ...input, lodgeName, smtp: { ...input.smtp, from: address } }); const head = smtp.messages.at(-1).body.split('\r\n\r\n')[0]; assert.doesNotMatch(head, /^Bcc:/im); return head.match(/^From: (.*)$/m)[1].trim() }
+    assert.match(body, /^From: "?Hollow Oak Lodge"? <lodge@site\.example>\r$/m)
+    assert.match(await from(undefined), /^"?Akrogon"? <lodge@site\.example>$/)
+    assert.match(await from('Hollow Oak', 'The Secretary <lodge@site.example>'), /^"?The Secretary"? <lodge@site\.example>$/)
+    assert.match(await from('Oak\r\nBcc: b@example.org'), /<lodge@site\.example>$/)
+    assert.match(await from('Oak, "No. 1" <x@evil.test>'), /<lodge@site\.example>$/)
   } finally { smtp.close(); rmSync(dir, { recursive: true, force: true }) }
 })
