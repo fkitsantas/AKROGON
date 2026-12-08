@@ -13,6 +13,7 @@ const AuditEntrySchema = defineEntity({
     actorName: p.string().length(120),
     officeId: p.uuid().nullable(),
     officeName: p.string().length(120).nullable(),
+    subjectOfficeId: p.uuid().nullable().index(), // the office the entry is about, so one office's history can be found
     action: p.string().length(64),
     recordType: p.string().length(64),
     recordId: p.string().length(64),
