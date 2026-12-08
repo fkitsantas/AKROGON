@@ -1,6 +1,6 @@
 'use client'
 import { usePathname } from 'next/navigation'
-import { useActionState, useEffect, useRef, type ReactNode } from 'react'
+import { useActionState, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import type { Answer } from './answer'
 import { ActionButton } from './ActionButton'
 import { keepFocus, watchFocus } from './focus'
@@ -54,10 +54,12 @@ export function ActionForm({ action, label, working, tone, asleep, id, closes, t
     keepFocus(...(then ?? [])) // whatever else happens, the focus is never left on the body
   }, [state, closes, then, toastText, undo])
   const quiet = silent || !!toastText
+  const live = useSyncExternalStore(() => () => {}, () => true, () => false) // with script: a Cancel of the same weight beside the main button (without: the one under the form)
   return <form ref={form} id={id} action={run} onSubmit={(e) => { if (message.current) message.current.hidden = false; typed.current = new FormData(e.currentTarget); watchFocus(8000, then) }}>
     {children}
     <div className="acts">
       <ActionButton className={tone} working={working} asleep={asleep}>{label}</ActionButton>
+      {closes && live && <button type="button" className="plain cancel-in" onClick={() => form.current?.closest('dialog')?.close()}>Cancel</button>}
       <p ref={message} role="status" tabIndex={-1} aria-live={state.error ? 'off' : undefined} className={state.error ? 'say bad' : state.ok && !quiet ? 'say ok' : 'say'}>
       {state.error ? <><b>Problem:</b> {state.error}{state.signIn && <> <a href={here}>Sign in again</a></>}</> : state.ok && !quiet ? <>{state.ok}{state.id && <> <a href={`/offices/${state.id}`}>Open it</a></>}</> : null}
       </p>

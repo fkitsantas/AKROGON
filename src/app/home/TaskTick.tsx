@@ -27,6 +27,6 @@ export function TaskTick({ office, task, title, done }: { office: string; task: 
   }
   return <form className={done ? undefined : 'tickform'} action={act as unknown as (form: FormData) => void} onSubmit={(e) => { e.preventDefault(); void press(e.currentTarget) }}>
     <input type="hidden" name="office" value={office} /><input type="hidden" name="task" value={task} />
-    <button className={done ? 'plain' : 'donebtn'} aria-disabled={busy || undefined}>{done ? 'Reopen' : <span aria-hidden="true">&#10003;</span>}<span className="sr">{done ? '' : 'Mark done'}: {title}</span></button>
+    <button className={done ? 'plain' : 'donebtn'} aria-disabled={busy || undefined}>{done ? 'Reopen' : <><span className="mk" aria-hidden="true">&#10003;</span><span className="donelabel" aria-hidden="true">Done</span></>}<span className="sr">{done ? '' : 'Mark done'}: {title}</span></button>
   </form>
 }

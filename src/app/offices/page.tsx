@@ -38,7 +38,7 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
 
   const usual = manage && missing.length > 0 && <Dialog id="usual" title={ADD_USUAL_OFFICES} opener={ADD_USUAL_OFFICES} open={p.dialog === 'usual'} href={here(p, { dialog: 'usual' })}>
     <p>Adds the offices of a Craft lodge that are not here yet, each with what Akrogon can enforce for it. Offices that exist, or that you renamed or archived, are left alone. You can change every one afterwards.</p>
-    <ul className="of-usual">{missing.map((d) => <li key={d.key}><b>{d.name}</b><span className="quiet">{d.description}</span></li>)}</ul>
+    <ul className="of-usual" tabIndex={0} aria-label="The offices that would be added">{missing.map((d) => <li key={d.key}><b>{d.name}</b><span className="quiet">{d.description}</span></li>)}</ul>
     <ActionForm action={addDefaultOfficesAction} label={ADD_USUAL_OFFICES} closes />
     <CancelForm />
   </Dialog>

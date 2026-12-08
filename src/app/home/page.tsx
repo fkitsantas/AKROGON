@@ -14,7 +14,7 @@ import { adminChecks, overdue, type Check } from './checks'
 import { ActionForm } from '../_ui/ActionForm'
 import { readAllAction } from '../notices/actions'
 import { TaskTick } from './TaskTick'
-import { handoverWork } from './work'
+import { handoverWork, linkable } from './work'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Home'
@@ -52,7 +52,7 @@ export default async function Home() {
   // that waits in "Needs doing" is not said twice; one about a handover that is over, or that this person may not open, has no link.
   const latest = (() => { const seen = new Set<string>(); return (notices ?? []).filter((n) => { const key = n.recordId ?? n.id; if (seen.has(key)) return false; seen.add(key); return true }) })()
   const news = latest.filter((n) => !n.read && !(n.kind === 'approval.requested' && work.decisions.some((d) => d.id === n.recordId)))
-  const isOpenHandover = (id: string | null) => { const status = id ? work.reach.get(id) : undefined; return !!status && !['completed', 'rejected', 'declined', 'cancelled'].includes(status) }
+  const isOpenHandover = (id: string | null) => linkable(work, id)
   const noLongerHeld = (n: (typeof news)[number]) => n.kind === 'transfer.completed.former' && (held ?? []).every((h) => h.id !== n.officeId)
   const newsText = (n: (typeof news)[number]) => noLongerHeld(n) ? `${n.text.replace(', and you no longer hold it.', '')} on ${dayIn(n.at, zone)}. You no longer hold it${held && held.length === 0 ? ' and have no office now' : ''}.` : n.text
   const lodge = await lodgeName()

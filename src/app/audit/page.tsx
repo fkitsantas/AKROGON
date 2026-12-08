@@ -1,5 +1,6 @@
 import { KINDS } from '../../modules/audit/kinds'
 import { historyPage, type HistoryFilter } from '../../modules/audit/service'
+import { Fold } from '../_ui/Fold'
 import { Members } from '../_ui/Members'
 import { Empty, Field, PageHeading, SignedOut } from '../_ui/parts'
 import { clockIn, dayKey, heading, longDay } from '../../platform/zone'
@@ -23,12 +24,14 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
   const page = await historyPage(filter, PAGE).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
   if (!page) return <Members title={TITLE} current="/audit"><PageHeading title={TITLE} /><SignedOut /></Members>
   const narrowed = !!(filter.person || filter.office || filter.kind || filter.from || filter.to)
+  const active = [filter.person, filter.office, filter.kind, filter.from, filter.to].filter(Boolean).length
   const more = new URLSearchParams(Object.entries({ person: filter.person, office: filter.office, kind: filter.kind, from: filter.from, to: filter.to, cursor: page.next }).filter((pair): pair is [string, string] => !!pair[1]))
   const days = [...new Set(page.entries.map((e) => dayKey(e.at, page.zone)))]
   return <Members title={TITLE} current="/audit">
     <PageHeading title={TITLE} lead="What was changed in the lodge's records, by whom and when, newest first." />
     <section className="sheet" aria-labelledby="narrow">
       <h2 id="narrow">Find a change</h2>
+      <Fold summary={`Filters${active ? ` (${active} on)` : ''}`} closed={!active}>
       <form method="get" action="/audit" className="ho-find">
         <Field label="Person"><input type="text" name="person" defaultValue={filter.person} maxLength={120} autoComplete="off" /></Field>
         <Field label="Office"><input type="text" name="office" defaultValue={filter.office} maxLength={120} autoComplete="off" /></Field>
@@ -37,6 +40,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
         <Field label="To the day"><input type="date" name="to" defaultValue={filter.to} /></Field>
         <div className="acts"><button>Show the list</button>{narrowed && <a href="/audit">Clear the filters</a>}</div>
       </form>
+      </Fold>
     </section>
     <p role="status" className="quiet">{page.entries.length === 0 ? (narrowed ? 'No change matches. Clear the filters.' : '') : `${page.entries.length} ${page.entries.length === 1 ? 'change' : 'changes'} shown${page.next ? ', and older ones follow' : ''}.`}</p>
     {page.entries.length === 0 ? <Empty>{narrowed ? <><strong>No change matches.</strong> Try fewer filters, or <a href="/audit">clear them</a>.</> : <><strong>Nothing has been recorded yet.</strong> Each change to the lodge&rsquo;s records, and each backup or update, is written here as it happens.</>}</Empty> : days.map((day, d) => <section className="sheet" key={day} aria-labelledby={`day-${d}`}>

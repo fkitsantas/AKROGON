@@ -11,6 +11,9 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Backups'
 const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 
+// The window is named by the backup's file, not by its place in the list: a link to it, kept or sent, opens that backup or nothing, even when a newer backup has been made since.
+const dialogOf = (name: string) => `restore-${name.replace(/[^A-Za-z0-9_-]/g, '-')}`
+
 export default async function Backups({ searchParams }: { searchParams: Promise<{ dialog?: string }> }) {
   if (!(await allowed('backups.manage'))) return <Members title={TITLE} current="/backups"><PageHeading title={TITLE} /><SignedOut>If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</SignedOut></Members>
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
@@ -32,11 +35,11 @@ export default async function Backups({ searchParams }: { searchParams: Promise<
     <section className="sheet" aria-labelledby="kept">
       <h2 id="kept">Backups kept here ({files.length})</h2>
       {files.length === 0 ? <p className="empty"><strong>No backup has been made yet.</strong> Make the first one now: it takes up to a few minutes.</p> : <ul className="rows">
-        {files.map((file, i) => <li key={file.name} data-file={file.name} className="wrap">
+        {files.map((file) => <li key={file.name} data-file={file.name} className="wrap">
           <span><b>{time(file.at)}</b><span className="quiet">Akrogon {file.version}, {size(file.bytes)}</span></span>
           <span className="ca-acts">
             <a className="btn plain" href={`/api/backups/${file.name}`}>Download<span className="sr"> the backup of {time(file.at)}</span></a>
-            <Dialog id={`restore-${i}`} title={`Restore the backup of ${time(file.at)}?`} opener={`Restore ${time(file.at)}…`} open={dialog === `restore-${i}`}>
+            <Dialog id={dialogOf(file.name)} title={`Restore the backup of ${time(file.at)}?`} opener={`Restore ${time(file.at)}…`} open={dialog === dialogOf(file.name)}>
               <RestoreForm file={file.name} made={time(file.at)} />
             </Dialog>
           </span>

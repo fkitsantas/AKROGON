@@ -51,7 +51,7 @@ export function waits(v: View, me: Me): Waits {
       if (pending.length) return { line: `Accepted by ${v.incomingEmail}. Still waiting for approval from ${names}.`, who: names, mine: acts }
       // Nothing has to be done: it completes by itself at the first scheduled run (every 15 minutes) from its date. Completing it at once is an extra choice, further down.
       if (v.effectiveAt && Date.parse(v.effectiveAt) > Date.now()) return { line: `Accepted and approved. It completes by itself from ${dateTimeIn(v.effectiveAt, v.zone)}, at the first scheduled run after that.`, who: 'Nobody has to do anything', mine: false }
-      return { line: `Accepted and approved. It completes by itself at the next scheduled run, about ${clockIn(new Date(Math.ceil(Date.now() / 900_000) * 900_000 + 60_000).toISOString(), v.zone)}.`, who: 'Nobody has to do anything', mine: false }
+      return { line: `Accepted and approved. It completes by itself at the next scheduled run, about ${nextRun(v.zone)}.`, who: 'Nobody has to do anything', mine: false }
     default: return { line: '', who: '', mine: false }
   }
 }
@@ -65,3 +65,6 @@ export function outcome(v: View): string {
   if (v.status === 'cancelled') return `The handover was cancelled${v.ended?.by ? ` by ${v.ended.by}` : ''}${v.ended ? ` on ${dayTime(v.ended.at, v.zone)}` : ''}. The office stays as it was, and nobody was given access.`
   return ''
 }
+
+// The hosting account calls Akrogon every 15 minutes: the next call is at the next quarter of the hour, and the work follows a minute later. An estimate, said as one.
+export const nextRun = (zone: string) => clockIn(new Date(Math.ceil(Date.now() / 900_000) * 900_000 + 60_000).toISOString(), zone)

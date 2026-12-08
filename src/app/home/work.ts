@@ -26,3 +26,6 @@ export async function handoverWork(person: { id: string; email: string }): Promi
   }
   return out
 }
+
+// One rule for "may this notice link to its handover": the person can open it (it is in `reach`) and it is not over. Home and the notices page both ask it.
+export const linkable = (work: Work, id: string | null): boolean => { const status = id ? work.reach.get(id) : undefined; return !!status && !['completed', 'rejected', 'declined', 'cancelled'].includes(status) }
