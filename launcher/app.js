@@ -22,14 +22,23 @@ function write(file, text) {
 // An update (src/platform/updates.ts) is pending until the new version answers a request. If it cannot, only this
 // file can put the previous version back: the process that installed it has gone. Nothing here may stop the app
 // starting, so a full disk or a damaged file is logged and ignored.
+// Once a migration may have begun (shared/maintenance.json says anything but preparing or prepared, or cannot be read), the database no
+// longer suits the previous version, so nothing here may put it back. Only a restore (src/platform/restore.ts) moves the pointer then.
+const maintenance = path.join(shared, 'maintenance.json')
+function migrationBegun() {
+  let text
+  try { text = fs.readFileSync(maintenance, 'utf8') } catch (error) { return error.code !== 'ENOENT' }
+  try { return !['preparing', 'prepared'].includes(JSON.parse(text).state) } catch { return true }
+}
 const safely = (work) => { try { return work() } catch (error) { console.error('Akrogon update:', error.message) } }
 const read = (file) => { try { return fs.readFileSync(file, 'utf8').trim() } catch {} }
 function pendingUpdate() {
   let update
   try { update = JSON.parse(read(stateFile)) } catch { return }
-  return update.state === 'pending' && read(pointer) === update.to ? update : undefined
+  return update.state === 'pending' && read(pointer) === update.to && !migrationBegun() ? update : undefined
 }
 function goBack(update, reason) {
+  if (migrationBegun()) return // asked again here, because the callers read the file a moment before
   if (update.from) write(pointer, update.from)
   else fs.rmSync(pointer, { force: true })
   write(stateFile, JSON.stringify({ ...update, state: 'failed', reason }))
