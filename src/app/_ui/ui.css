@@ -94,7 +94,7 @@ th,td{min-width:7rem}td:nth-child(n+2):not(:last-child){min-width:13rem}
 .solo{max-width:46rem;margin:0 auto;padding:clamp(1rem,4vw,4rem) 1rem 4rem}.solo.wide{max-width:64rem}
 .solo>.mark{padding:0 .5rem 1.25rem}
 .panel section>*+*{margin-top:1rem}.panel ol{padding-left:1.25rem;display:grid;gap:.5rem}
-.lead{font-size:1.125rem}.main>.lead{padding:.9rem 1.25rem;border-radius:1.1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line);max-width:46rem}
+.lead{font-size:1.125rem;max-width:46rem}
 
 /* Setup */
 .setup{display:grid;grid-template-columns:15rem minmax(0,40rem);gap:3rem;justify-content:center;padding:clamp(1rem,4vw,4rem) 1rem 4rem}
@@ -135,7 +135,7 @@ th,td{min-width:7rem}td:nth-child(n+2):not(:last-child){min-width:13rem}
 .rows b{font-weight:600}.rows .quiet{display:block;font-size:1rem}.state{font-weight:600}.state.ok{color:var(--ok)}.state.warn{color:var(--warn)}.state.late{color:var(--danger)}
 .stack{display:grid;gap:1.25rem}.stack>*{min-width:0}
 .sheet>*+*{margin-top:1rem}.sheet>h2+*{margin-top:.6rem}
-.sheet dl{display:grid;gap:.6rem}.sheet dt{font-weight:600}
+.sheet dl{display:grid;gap:.6rem}.sheet dt{font-weight:600}.panel dl{display:grid;gap:0}.panel dt{color:var(--muted);font-size:.9375rem}.panel dd{font-weight:600;margin-bottom:.75rem}
 .notes{white-space:pre-wrap}.main>footer{padding:.75rem 1.25rem;border-radius:1.1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line);font-size:1rem}
 .links{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;list-style:none;padding:0}
 .links a{display:inline-flex;align-items:center;min-height:2.75rem}
@@ -215,7 +215,7 @@ dialog.dlg:not([open]){display:none}
 .savebar{position:sticky;bottom:1rem;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.6rem 1rem;margin-top:1.5rem;border-radius:1.25rem;background:var(--glass-solid);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -12px var(--lift)}
 .field input,.field select,.field textarea,.field button{scroll-margin-bottom:7rem} /* the bar of unsaved changes must not cover the box that has the focus */
 .savebar p{flex:1 1 12rem;margin:0;font-weight:600}
-.filter{display:grid;gap:.75rem}.filter fieldset{display:flex;flex-wrap:wrap;gap:.5rem;border:0;padding:0;margin:0}.filter legend{font-weight:600;margin-bottom:.35rem}
+.filter{display:grid;gap:.75rem}.filter fieldset{display:flex;flex-wrap:wrap;gap:.5rem;border:0;padding:0;margin:0}.filter legend{font-weight:600;margin-bottom:.35rem}@media(min-width:48rem){.filter{grid-template-columns:1fr auto;column-gap:1.5rem;align-items:end}.filter>label[for],.filter>input[type=search],.filter>p{grid-column:1/-1}}
 .chip{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.3rem 1rem;border-radius:99rem;background:var(--field);box-shadow:inset 0 0 0 1px var(--line-strong);font-weight:500}.chip:has(:checked){box-shadow:inset 0 0 0 2px var(--accent);font-weight:650}
 .chip input{margin:0;accent-color:var(--accent)}
 .poll progress{width:100%;height:.75rem;accent-color:var(--accent)}
@@ -234,7 +234,7 @@ dialog.dlg[open]{animation:dlg-in var(--t-base) var(--ease)}
 .steps li{forced-color-adjust:none}.steps li{color:CanvasText}
 @media (max-width:48rem){.steps li{border:1px solid CanvasText;background:Canvas}.steps .done{background:Highlight;border-color:Highlight}.steps [aria-current]{background:Canvas;outline:3px solid Highlight;outline-offset:1px}}}
 /* == home == */
-.ho-find{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}.ho-find .acts{grid-column:1/-1}
+.ho-find{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.75rem,1fr));gap:1rem}.ho-find .acts{grid-column:1/-1}
 .rows li.ho-entry{display:grid;gap:.25rem}.ho-entry ul{margin:.25rem 0 0;padding-left:1.25rem}
 .ho-offices{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));gap:1rem}
 button.ho-tick{background:var(--well);color:var(--ink);box-shadow:inset 0 0 0 2px var(--accent)}

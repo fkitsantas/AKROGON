@@ -38,7 +38,7 @@ export default async function Invite({ params }: { params: Promise<{ token: stri
 
   return <Solo title="Invitation" narrow>
     {meta}
-    <h1>{view.lodge} invites you to hold an office</h1>
+    <h1>{view.lodge.charAt(0).toUpperCase() + view.lodge.slice(1)} invites you to hold an office</h1>
     <dl>
       <dt>Office</dt><dd>{view.office}</dd>
       <dt>From</dt><dd>{view.effectiveAt ? day(view.effectiveAt) : 'As soon as the lodge completes the handover'}</dd>

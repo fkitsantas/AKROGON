@@ -77,4 +77,4 @@ export function Confirm({ summary, children }: { summary: string; children: Reac
 }
 
 // What every page shows to somebody who is not signed in. Its words are tested: do not change them without the tests.
-export const SignedOut = ({ children }: { children?: ReactNode }) => <div className="notice"><p><b>Not signed in.</b> <a href="/sign-in">Sign in first</a>, then come back to this page.{children && <> {children}</>}</p></div>
+export const SignedOut = ({ children }: { children?: ReactNode }) => <div className="notice"><p><b>Not signed in, or not allowed here.</b> <a href="/sign-in">Sign in first</a>, then come back to this page. Already signed in? Then this page is not for your office; the Administrator can tell you why.{children && <> {children}</>}</p></div>
