@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { startApp } from './support/app.mjs'
@@ -101,7 +101,7 @@ test('setup mode needs a fresh shared folder: anything else, or none, is a 500',
   }
   // The folder is missing: the launcher makes it empty, and an empty folder is not proof of a new copy. Also in a deploy slot, which never starts in setup mode.
   for (const options of [{}, { slot: true }]) {
-    const app = await startApp({ bare: true, ready: 500, ...options })
+    const app = await startApp({ bare: true, ready: 500, prepare: (home) => rmSync(path.join(home, 'shared'), { recursive: true, force: true }), ...options })
     try {
       assert.equal((await app.request('GET', '/api/health')).status, 500, JSON.stringify(options))
       assert.equal((await app.request('GET', '/setup')).status, 500)
@@ -143,6 +143,9 @@ test('config.json that becomes unreadable is ignored by a running process, but n
     assert.ok(!app.log().includes('pilotSecret'), 'no setting is in the message')
     writeFileSync(file, good)
     assert.equal((await app.request('GET', '/api/health')).status, 200, 'a good file is read again')
+    rmSync(file) // some ways of replacing a file remove it for a moment
+    assert.equal((await app.request('GET', '/api/health')).status, 200, 'the cached copy is kept while the file is missing')
+    writeFileSync(file, good)
     writeFileSync(file, '{ "pilotSecret": ')
     base = app.base
   } finally { await app.stop({ keep: true }) }
