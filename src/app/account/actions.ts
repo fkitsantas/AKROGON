@@ -9,7 +9,8 @@ import { SESSION_COOKIE, requirePerson } from '../../modules/auth/session'
 export type Result = Answer
 const MESSAGES = { FORBIDDEN: 'This did not work. If you are signed out, sign in again and try again.' }
 
-export const endAction = (_: Result, form: FormData): Promise<Result> => answering('Ending sessions', MESSAGES, async () => {
+export async function endAction(_: Result, form: FormData): Promise<Result> {
+  return answering('Ending sessions', MESSAGES, async () => {
   await requirePerson()
   if (form.get('what') === 'others') {
     await endOtherSessions()
@@ -18,4 +19,5 @@ export const endAction = (_: Result, form: FormData): Promise<Result> => answeri
   const { current } = await endOwnSession(form.get('id'))
   if (current) (await cookies()).set(SESSION_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
   return { ok: 'Signed out of that browser. It can no longer use your account.' }
-})
+  })
+}
