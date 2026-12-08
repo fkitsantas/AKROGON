@@ -1,6 +1,6 @@
 # Releases and updates
 
-Installed copies of Akrogon update themselves from [GitHub Releases](https://github.com/fkitsantas/AKROGON/releases). **Status: implemented for the pilot; maintenance mode and the backup before a database change are *Implemented* in Phase 1 step 5.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
+Installed copies of Akrogon update themselves from akrogon.org (owner's decision of 8 December 2026, [#96](https://github.com/fkitsantas/AKROGON/issues/96)), so that updates do not depend on the repository staying public. **Status: the website and the publishing script are written and tested locally, but nothing has been published to akrogon.org yet, and the first copy to update from it has not been tried on a real host. Updating itself is *Implemented* for the pilot, and maintenance mode with the backup before a database change in Phase 1 step 5.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds, from GitHub). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
 
 ## What an Administrator sees
 
@@ -8,7 +8,7 @@ Installed copies of Akrogon update themselves from [GitHub Releases](https://git
 
 ## How an update works
 
-1. Akrogon reads a small signed file that names the newest version. It sends no lodge data.
+1. Akrogon reads a small signed file that names the newest version, from `https://akrogon.org/releases/latest/download/latest.json` (test versions: `.../releases/download/preview/latest.json`). It sends no lodge data: akrogon.org, its host and Cloudflare see the address the request came from, as with any download, and keep no list of lodges.
 2. It checks the signature, and that the version is newer, suits the installed Node.js and fits on the disk.
 3. It downloads the zip, compares its hash with the signed one and unpacks it into `releases/`. The running version is not touched.
 4. It changes `current.txt` and asks the host to restart the app.
@@ -16,7 +16,7 @@ Installed copies of Akrogon update themselves from [GitHub Releases](https://git
 
 The configuration in `shared/` is never changed. The previous release is kept.
 
-**Trust comes from the signature, not from GitHub.** The public key, `release-key.pem`, is inside every release. The private key is only on the maintainer's computer, so a stolen GitHub account cannot put code on a lodge's site.
+**Trust comes from the signature, not from the website.** The public key, `release-key.pem`, is inside every release. The private key is only on the maintainer's computer and never on akrogon.org, so a person who controls the website (or a stolen hosting account) can hide a version but cannot install one.
 
 ## Settings
 
@@ -28,8 +28,9 @@ In `shared/config.json`, all optional (an installed copy updating into a version
 
 | Setting | Meaning |
 |---|---|
-| `channel` | `stable` (default): finished releases from `main`. `preview`: test versions too. `off`: never contacts GitHub |
+| `channel` | `stable` (default): finished releases from `main`. `preview`: test versions too. `off`: never contacts akrogon.org |
 | `automatic` | `true` installs new versions by itself, checked once a day by the scheduled task. Never a version that changes the database |
+| `url` | Where the files are (default `https://akrogon.org/releases`). A copy of 0.0.6 or older looks at GitHub's releases page; see the limits below |
 
 ## Limits
 
@@ -37,14 +38,15 @@ In `shared/config.json`, all optional (an installed copy updating into a version
 - A copy updating from 0.0.6 uses the old Updates page, which has no maintenance and no backup. The new version starts open; the pilot page's Apply migrations button then makes the backup itself.
 - An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later. Versions up to 0.0.6 do not do this: there, replace `app.js` by hand or with a deployment.
 - Docker: the same updates and the same return to the previous version work there; see [docker.md](../docker.md). The image is not replaced by an update.
-- Someone controlling GitHub or the network could hide new versions from a site, but not install anything.
+- Someone controlling akrogon.org or the network could hide new versions from a site, but not install anything.
+- **Copies of 0.0.6 and older look at GitHub**, whose default address is in their code. They keep working only while the repository's releases stay public. To move one over, put `"updates": { "url": "https://akrogon.org/releases" }` in its `shared/config.json` (0.0.6 reads the same file names there), or install a newer release by hand. If the repository goes private first, such a copy gets "not found", which it reads as "up to date": it is never told that an update exists.
 - If the signing key is lost, installed copies cannot be updated and lodges must install a release by hand. If it is stolen, the same applies after a new key is made. Keep an offline backup of it.
 
 ## Publishing a version
 
-Needs the signing key in `~/.config/akrogon-release/signing.key` (mode 600) and the `gh` command, signed in.
+Needs the signing key in `~/.config/akrogon-release/signing.key` (mode 600), `lftp` (`brew install lftp`) and the FTP account in `~/.config/akrogon/deploy.env` (mode 600), the same file and tools as [deploy-over-ftps.md](../deploy-over-ftps.md). The key never leaves this computer.
 
-1. Raise the version in `package.json` and `package-lock.json`. Use three numbers only, such as `0.1.0`.
+1. Raise the version in `package.json` and `package-lock.json`. Use three numbers only, such as `0.1.0`. It must be higher than every version already on akrogon.org.
 2. Write what changed, in plain words for lodges, in `docs/releases/<version>.md`.
 3. Commit and push, then run:
    ```
@@ -52,4 +54,11 @@ Needs the signing key in `~/.config/akrogon-release/signing.key` (mode 600) and 
    npm run publish:release -- stable      # from main
    ```
 
-It runs the type check, build and tests first. Never replace the zip of a published version: raise the number instead.
+It runs the type check, build and tests first. Then, in this order:
+
+1. The zip, its `.sha256` and the source (`akrogon-<version>-source.zip`, a `git archive` of the commit, as the AGPL asks) are uploaded to a folder that the website does not serve, which is renamed to `download/v<version>/` only when all three are there. A published version is never replaced: raise the number instead.
+2. The script downloads the zip through the public address and checks its hash and size against the signed ones.
+3. `latest.json` is uploaded under a name that is not served and renamed into place, the test feed first and, for a stable release, the stable one last. The script reads both through the public address and checks the signature.
+4. The git tag `v<version>` is made and pushed. Nothing a lodge needs depends on GitHub.
+
+If it stops before step 3, installed copies still see the old `latest.json`, which stays valid. A version that was uploaded but not offered is not reused: raise the number. The website's own files are in `website/` and deployed separately (`npm run deploy:site`); a site deployment never touches the published versions.

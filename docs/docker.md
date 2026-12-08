@@ -14,10 +14,10 @@ This route needs no hosting plan. A computer that stays switched on runs Akrogon
 
 ## 1. Get the files
 
-On the [Akrogon releases page](https://github.com/fkitsantas/AKROGON/releases) choose one version and download, from that same version:
+On [akrogon.org](https://akrogon.org) download, for one version:
 
 1. `akrogon-<version>.zip` and `akrogon-<version>.zip.sha256`
-2. **Source code (zip)**
+2. `akrogon-<version>-source.zip` (the source code)
 
 Unpack the source code. Inside it is a folder called `docker`. Put the two `akrogon-` files into that folder, beside `compose.yaml`. Do not unpack the `akrogon-` zip. **Only one version may be there.** With two zips the build stops with the message "the docker folder must hold exactly one akrogon-<version>.zip"; remove the other zip and its `.sha256` file.
 
