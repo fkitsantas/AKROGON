@@ -1,6 +1,7 @@
 // One command of the restore tests, run in a process of its own so that a test can kill it. The source is TypeScript and Node 22.17
 // strips types only with a flag, so the test starts this with: node --experimental-strip-types --import ./ts-hooks.mjs restore-worker.mjs '{"action":...}'
 // AKROGON_SHARED names a folder with config.json. The last line printed is RESULT <json> or ERROR <json>.
+import { copyFileSync, existsSync } from 'node:fs'
 const { action, ...args } = JSON.parse(process.argv[2])
 const src = (name) => import(new URL(`../../src/platform/${name}`, import.meta.url).href)
 const say = (kind, value) => console.log(kind + ' ' + JSON.stringify(value))
@@ -23,16 +24,19 @@ try {
     const { restoreBackup } = await src('restore.ts')
     const result = await restoreBackup(args.file, {
       deadline: args.deadline,
+      lockWaitSeconds: args.lockWaitSeconds,
       onProgress: async (progress) => {
         say('PHASE', progress)
         if (progress.phase === args.stallAt) await new Promise(() => {}) // the test kills this process now
+        if (args.swap && progress.phase === args.swap.phase) copyFileSync(args.swap.from, args.file) // another file takes the place of the checked one
+        if (progress.phase === args.pauseAt) while (!existsSync(args.go)) await new Promise((r) => setTimeout(r, 20)) // the test does something, then creates the file `go`
       },
     })
     say('RESULT', result)
   } else if (action === 'load') { // the engine's loader on a table of the test's own, to cover column types the release has no table for
     const { load } = await src('db/restore.ts')
     const live = new Map(Object.entries(args.live))
-    await load(live, args.expected, async (insert) => { for (const [table, rows] of args.rows) await insert(table, rows) }, async () => {})
+    await load(live, args.expected, async (insert) => { for (const [table, rows] of args.rows) await insert(table, live.get(table).map((c) => c.name), rows) }, async () => {})
     say('RESULT', null)
   } else throw new Error('unknown action')
 } catch (error) {
