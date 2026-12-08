@@ -53,16 +53,16 @@ const view = (t: OfficeTask) => ({
 })
 export type TaskView = ReturnType<typeof view>
 
-// Open tasks first (the ones with a date, soonest first), then the latest 50 done.
+// Open tasks first (the ones with a date, soonest first), then the latest 50 done. One query, so a task that changes meanwhile cannot appear twice:
+// open sorts after done by name, so the order is turned round, and the limit (500 open at most, then 50) keeps every open task.
 export async function listTasks(officeIdValue: unknown): Promise<TaskView[]> {
   const officeId = uuid(officeIdValue)
   await member(officeId)
   const em = await entityManager()
-  const open = await em.find(OfficeTask, { officeId, status: 'open' }, { limit: OPEN_MAX })
-  const done = await em.find(OfficeTask, { officeId, status: 'done' }, { orderBy: { completedAt: 'desc', id: 'asc' }, limit: 50 })
+  const all = await em.find(OfficeTask, { officeId, status: { $in: ['open', 'done'] } }, { orderBy: [{ status: 'desc' }, { completedAt: 'desc' }, { id: 'asc' }], limit: OPEN_MAX + 50 })
   const due = (t: OfficeTask) => t.dueAt?.getTime() ?? Infinity
-  open.sort((a, b) => due(a) - due(b) || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
-  return [...open, ...done].map(view)
+  const open = all.filter((t) => t.status === 'open').sort((a, b) => due(a) - due(b) || a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+  return [...open, ...all.filter((t) => t.status === 'done').slice(0, 50)].map(view)
 }
 
 export async function addTask(officeIdValue: unknown, input: Record<string, unknown>): Promise<{ id: string }> {

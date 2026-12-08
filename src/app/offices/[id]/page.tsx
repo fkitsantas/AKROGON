@@ -1,6 +1,5 @@
 import { LABELS, PERMISSIONS } from '../../../modules/offices/permissions'
-import { getOffice } from '../../../modules/offices/service'
-import { workspace } from '../../../modules/workspace/service'
+import { officeAdmin, workspace } from '../../../modules/workspace/service'
 import { archiveOfficeAction, assignPersonAction, editOfficeAction, endAssignmentAction, setPermissionsAction, setSeatsAction } from '../actions'
 import { ActionForm } from '../forms'
 import { addTaskAction, completeTaskAction, editTaskAction, reopenTaskAction } from './actions'
@@ -32,7 +31,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
   if (!view) return problem === 'notfound'
     ? <main><h1>Office</h1><p>There is no such office. <a href="/offices">Back to the offices</a>.</p></main>
     : <main><h1>Office</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
-  const admin = view.can.viewOffices ? await getOffice(id) : null
+  const admin = view.can.viewOffices ? await officeAdmin(id, view.can.addresses) : null
   const { office, can } = view
   const manage = !!admin && can.manageOffices && !office.archived
   const hidden = <input type="hidden" name="id" value={office.id} />
@@ -65,7 +64,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
         </ActionForm>
       </>}
     </> : view.holders.length === 0 ? <p>Nobody: the office is vacant.</p> : <p>{view.holders.length === 1 ? 'One person holds it.' : `${view.holders.length} people hold it.`}</p>}
-    {can.addresses && !admin && view.holders.length > 0 && <ul>{view.holders.map((h) => <li key={h.seat}>Held by {h.email}, since {day(h.since)}</li>)}</ul>}
+    {can.present && !admin && view.holders.length > 0 && <ul>{view.holders.map((h) => <li key={h.seat}>Held by {h.email}, since {day(h.since)}</li>)}</ul>}
     {view.openHandover && <p>A handover of this office is open: {HANDOVER[view.openHandover.status] ?? view.openHandover.status}.{view.openHandover.to && <> The new holder will be {view.openHandover.to}.</>} <a href={`/transfers/${view.openHandover.id}`}>Open the handover</a></p>}
 
     {view.tasks && <section aria-labelledby="tasks">
@@ -145,7 +144,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
 
       <h2>Who held it before</h2>
       {admin.history.length === 0 ? <p>Nobody has held this office before.</p> : <ul>
-        {admin.history.map((a) => <li key={a.id}>{a.email}, {a.capacity === 'holder' ? 'holder' : 'deputy'}{office.seats > 1 ? `, seat ${a.seat}` : ''}: {day(a.from)} to {a.to ? day(a.to) : 'now'}</li>)}
+        {admin.history.map((a) => <li key={a.id}>{a.email || 'A former holder'}, {a.capacity === 'holder' ? 'holder' : 'deputy'}{office.seats > 1 ? `, seat ${a.seat}` : ''}: {day(a.from)} to {a.to ? day(a.to) : 'now'}</li>)}
       </ul>}
     </>}
 

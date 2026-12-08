@@ -183,7 +183,7 @@ const OfficeTaskSchema = defineEntity({
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     completedBy: p.uuid().nullable(),
     completedAt: p.datetime().length(3).nullable(),
-    updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate((task) => new Date(Math.max(Date.now(), task.updatedAt.getTime() + 1))), // always grows: a task's version is this time
   },
 })
 export class OfficeTask extends OfficeTaskSchema.class {}

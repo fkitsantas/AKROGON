@@ -20,8 +20,9 @@ export function titleOf(value: unknown): string {
 }
 export function notesOf(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null
-  if (typeof value !== 'string' || value.length > NOTES_MAX) throw refuse('BAD_INPUT')
-  const notes = value.replace(/\r\n?/g, '\n').trim()
+  if (typeof value !== 'string') throw refuse('BAD_INPUT')
+  const notes = value.replace(/\r\n?/g, '\n').trim() // a line break is one character, whatever the browser sent: measured after this
+  if (notes.length > NOTES_MAX) throw refuse('BAD_INPUT')
   if (CONTROL.test(notes.replace(/[\n\t]/g, ''))) throw refuse('BAD_INPUT')
   return notes || null
 }
