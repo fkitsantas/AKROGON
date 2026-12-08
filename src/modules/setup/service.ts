@@ -1,8 +1,10 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { probeDatabase, type Probe } from '../../platform/db/probe'
+import { sendWith } from '../../platform/mail'
 import { applyDatabaseChanges } from '../../platform/migration'
-import { databaseUrl, ownAddress, writeFirstConfig } from '../../platform/setup'
+import { changeConfig, databaseUrl, ownAddress, writeFirstConfig } from '../../platform/setup'
+import { normaliseEmail } from '../auth/service'
 import { requireSetup } from './access'
 
 // What a person is told. Plain words, what to do next, never the driver's text and never a password.
@@ -45,4 +47,44 @@ export async function createTables(): Promise<Answer> {
     if (code === 'TABLE_EXISTS') return { error: 'The database already holds a table that Akrogon needs. Make a new, empty database for Akrogon in cPanel and set up again.' }
     return { error: 'The tables could not be made, and the database may be partly changed. Open the page /maintenance on this website. It asks for the maintenance code, which is in the file maintenance-code.txt in the shared folder. There you can remove what was made and start again.' }
   }
+}
+
+// Step: email. The settings are tried with a real message before they are kept, and the answer says what to change, never the mail
+// server's own words (they can hold the address of the account). Kept in config.json with every other key left as it was.
+const MAIL_WHY: Record<string, string> = {
+  EAUTH: 'The mail server refused the user name or password. Check both in cPanel, under Email Accounts, and type the password again.',
+  ECONNECTION: 'Akrogon could not reach the mail server. Check the server name and the port. For cPanel mail, use the server name shown under Email Accounts, Connect Devices, and port 465 or 587.',
+  ESOCKET: 'The secure connection to the mail server failed. The server must offer TLS with a valid certificate. Use the server name that is on its certificate.',
+  ETIMEDOUT: 'The mail server did not answer in time. Check the server name and the port.',
+  EDNS: 'The mail server name was not found. Check how it is spelled.',
+  EENVELOPE: 'The mail server did not accept one of the addresses. Check both.',
+  EMESSAGE: 'The mail server did not accept the message. Check that the From address belongs to this account.',
+}
+// nodemailer calls a refused connection and a rejected certificate by the same code, so the words of the error tell them apart. They are read, never shown.
+function mailReason(error: unknown): string {
+  const { code = '', message = '' } = error as { code?: string; message?: string }
+  if (code === 'ESOCKET' && !/certificate|TLS|SSL|altnames|handshake|protocol|STARTTLS/i.test(message)) return 'ECONNECTION' // a refused connection has no message of its own
+  return code
+}
+export async function saveEmail(form: FormData): Promise<Answer> {
+  await requireSetup(['administrator'])
+  const text = (name: string) => String(form.get(name) ?? '').trim()
+  const shown = { host: text('host'), port: text('port'), user: text('user'), from: text('from'), to: text('to') }
+  const port = Number(shown.port || 587)
+  const from = normaliseEmail(shown.from), to = normaliseEmail(shown.to)
+  const password = String(form.get('password') ?? '')
+  const bad = (error: string): Answer => ({ error, values: shown })
+  if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/i.test(shown.host)) return bad('The mail server name is not valid. It looks like mail.example.org.')
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return bad('The port must be a number from 1 to 65535. It is usually 465 or 587.')
+  if (!shown.user || shown.user.length > 120 || /\p{Cc}/u.test(shown.user) || password.length > 200 || /\p{Cc}/u.test(password)) return bad('Enter the user name and the password of the mail account.')
+  if (!from) return bad('The address the messages come from must be one plain email address.')
+  if (!to) return bad('The address the test message goes to must be one plain email address.')
+  const smtp = { host: shown.host.toLowerCase(), port, user: shown.user, password, from }
+  try { await sendWith(smtp, to, 'Akrogon test message', 'This is a test from Akrogon. If you can read it, Akrogon can send email, and sign-in codes will reach you.\n') } catch (error) {
+    const code = mailReason(error)
+    console.error('The test message failed:', MAIL_WHY[code] ? code : (error as Error).name)
+    return bad(`${MAIL_WHY[code] ?? 'The test message could not be sent. Check each detail again.'} Nothing was saved.`)
+  }
+  changeConfig((raw) => { raw.smtp = { ...smtp, testRecipient: to } })
+  return { done: true }
 }

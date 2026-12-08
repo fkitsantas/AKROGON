@@ -4,9 +4,14 @@ import { config } from './config'
 // The one place that sends system email, with the lodge's own SMTP account. TLS is always required and the certificate is always
 // checked: there is no setting that weakens either. The caller has validated `to` as one plain address (no line breaks), and `text`
 // goes out as the body only. Never log the arguments: a code may be in them.
+export type Smtp = { host: string; port: number; user: string; password: string; from: string }
 export async function sendMail(to: string, subject: string, text: string): Promise<{ milliseconds: number }> {
   const { smtp } = config()
   if (!smtp) throw Object.assign(new Error('SMTP_NOT_CONFIGURED'), { code: 'SMTP_NOT_CONFIGURED' })
+  return sendWith(smtp, to, subject, text)
+}
+// The same, with settings that are not saved yet (the setup wizard tries them before it keeps them).
+export async function sendWith(smtp: Smtp, to: string, subject: string, text: string): Promise<{ milliseconds: number }> {
   const { createTransport } = await import('nodemailer')
   const started = Date.now()
   await createTransport({

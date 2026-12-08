@@ -6,10 +6,11 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from '
 import net from 'node:net'
 import path from 'node:path'
 import { describe, test } from 'node:test'
-import { startApp } from './support/app.mjs'
+import { createHmac } from 'node:crypto'
+import { actionId, startApp } from './support/app.mjs'
 import { connect } from './support/backups.mjs'
 import { Browser } from './support/maintenance.mjs'
-import { ownDatabase } from './support/sign-in.mjs'
+import { browser, makeAdministrator, ownDatabase, recover, smtpServer } from './support/sign-in.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('setup tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -263,6 +264,216 @@ for (const server of databases) {
         assert.equal((await w.tables()).status, 200)
         assert.equal(Number((await db.d.q('select count(*) as n from mikro_orm_migrations'))[0].n), migrations())
       } finally { await app.stop(); await db.drop() }
+    })
+
+    // To the last step: the code, the database and the tables.
+    async function untilAdministrator(app, db) {
+      const w = wizard(app)
+      await w.enter()
+      await w.database(db.form)
+      await w.tables()
+      return w
+    }
+    // A person signs in on /setup through the recovery file: no mail server needed.
+    async function recoverOnSetup(app, b, email) {
+      writeFileSync(path.join(app.shared, 'recover'), `${email}\n`, { mode: 0o600 })
+      await b.submit(app, '/setup?email=skip', 'I made the file')
+      await b.submit(app, '/setup?email=skip', 'Use the recovery code', { code: readFileSync(path.join(app.shared, 'recover-code'), 'utf8').split('\n')[0] })
+    }
+    const plain = (html) => html.replaceAll('<!-- -->', '')
+    const press = (email) => `Make <!-- -->${email}<!-- --> the Administrator`
+    const rows = async (db, table, where = '1 = 1') => Number((await db.d.q(`select count(*) as n from ${table} where ${where}`))[0].n)
+    const ADMIN = 'a3d1c0de-0000-4000-8000-000000000001'
+
+    test('the Administrator: the setup cookie opens nothing else, setup closes for good, and the code goes', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      try {
+        const w = await untilAdministrator(app, db)
+        const page = (await w.page()).text
+        assert.match(plain(page), /Step 5 of 6: email/)
+        assert.match(page, /Skip this for now/)
+        // The cookie, sent to every page and action, opens none of them.
+        const cookie = `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}`
+        for (const url of ['/backups', '/settings', '/updates', '/audit']) assert.match((await app.request('GET', url, { cookie })).text, /Sign in first/, url)
+        const act = (page, file, name, jar = cookie) => app.request('POST', page, { host: 'lodge.test', origin: 'http://lodge.test', 'next-action': actionId(app.home, file, name), 'content-type': 'text/plain;charset=UTF-8', cookie: jar }, '[]')
+        const refused = await act('/backups', 'src/app/backups/actions.ts', 'backupNow')
+        assert.ok(refused.status >= 400, `backups ${refused.status} ${refused.text.slice(0, 300)}`)
+        assert.ok((await act('/updates', 'src/app/updates/actions.ts', 'applyChanges')).status >= 400, 'database changes')
+        assert.equal((await app.request('GET', '/api/backups/akrogon-20260101T000000000Z-0.0.6.ndjson.gz', { cookie })).status, 403)
+        assert.equal(await rows(db, 'office_assignments'), 0)
+
+        // Sign in and become the Administrator, from /setup.
+        const email = 'person@example.org'
+        await recoverOnSetup(app, w.b, email)
+        assert.match(plain((await w.page('/setup?email=skip')).text), /Step 6 of 6/)
+        const body = await w.b.form(app, '/setup?email=skip', press(email))
+        assert.equal((await w.b.post(app, '/setup?email=skip', body)).status, 200)
+        assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}' and active_marker = 1`), 1)
+        assert.equal(await rows(db, 'audit_entries', "action = 'office.administrator.first'"), 1)
+        assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, 'the code is deleted')
+        // Closed: a stranger meets a 404, the signed-in Administrator a friendly page (a browser without JavaScript lands here).
+        assert.equal((await app.request('GET', '/setup')).status, 404)
+        assert.match((await w.page()).text, /Setup is finished/)
+        // The same request that was refused for the cookie works for the Administrator.
+        const settings = await w.b.get(app, '/settings')
+        assert.doesNotMatch(settings.text, /Sign in first/)
+        assert.match(settings.text, /Email is not set up/, 'the warning that email was skipped does not go away')
+        const made = await act('/backups', 'src/app/backups/actions.ts', 'backupNow', [...w.b.cookies].map(([n, c]) => `${n}=${c.value}`).join('; '))
+        assert.match(made.text, /akrogon-\d{8}T\d+Z-/, 'the same request makes a backup for the Administrator')
+      } finally { await app.stop(); await db.drop() }
+    })
+
+    test('closed for good: an ended assignment does not reopen setup, and a forged cookie with a new code file opens nothing', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      try {
+        const w = await untilAdministrator(app, db)
+        const email = 'first@example.org'
+        await recoverOnSetup(app, w.b, email)
+        const body = await w.b.form(app, '/setup?email=skip', press(email))
+        assert.equal((await w.b.post(app, '/setup?email=skip', body)).status, 200)
+        // The office is now empty, as when the Administrator's term ended.
+        await db.d.q(`update office_assignments set active_marker = null, ended_at = ${db.d.ago(0)}`)
+        assert.equal(await rows(db, 'office_assignments', 'active_marker = 1'), 0)
+        // A person with the code file (it is put back by hand) and a cookie made from it, pressing the same button again.
+        const code = 'ab'.repeat(16)
+        writeFileSync(path.join(app.shared, 'setup-code.txt'), code + '\n', { mode: 0o600 })
+        const expires = String(Date.now() + 3600_000)
+        w.b.cookies.set('akrogon_setup', { value: `${expires}.${createHmac('sha256', code).update(`setup-session:${expires}`).digest('hex')}`, path: '/setup', attributes: {} })
+        const again = await w.b.post(app, '/setup?email=skip', body)
+        assert.equal(await rows(db, 'office_assignments', 'active_marker = 1'), 0, 'nobody became the Administrator')
+        assert.equal(await rows(db, 'office_assignments'), 1)
+        assert.doesNotMatch(again.text, /done":true/)
+        assert.equal((await app.request('GET', '/setup', { cookie: `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}` })).status, 404, 'setup is over')
+        assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, 'a stale code file is removed by the next visit')
+      } finally { await app.stop(); await db.drop() }
+    })
+
+    test('two people press the button at once: one becomes the Administrator', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      try {
+        const w = await untilAdministrator(app, db)
+        const other = new Browser()
+        other.cookies.set('akrogon_setup', w.b.cookies.get('akrogon_setup'))
+        await recoverOnSetup(app, w.b, 'a@example.org')
+        await recoverOnSetup(app, other, 'b@example.org')
+        const forms = await Promise.all([[w.b, 'a@example.org'], [other, 'b@example.org']].map(async ([b, email]) => [b, await b.form(app, '/setup?email=skip', press(email))]))
+        const answers = await Promise.all(forms.map(([b, body]) => b.post(app, '/setup?email=skip', body)))
+        assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}'`), 1)
+        assert.equal(answers.filter((r) => r.status === 200 && r.text.includes('"done":true')).length, 1)
+      } finally { await app.stop(); await db.drop() }
+    })
+
+    test('email: the settings are tried with a real message, saved with every other key kept, used at once, and a failure saves nothing', async () => {
+      const db = await limited(server)
+      const smtp = await smtpServer()
+      const app = await bare({ env: { NODE_EXTRA_CA_CERTS: smtp.certificate } })
+      try {
+        const w = await untilAdministrator(app, db)
+        const file = path.join(app.shared, 'config.json')
+        writeFileSync(file, JSON.stringify({ ...configOf(app), custom: { keep: 'me' } }), { mode: 0o600 })
+        const before = readFileSync(file, 'utf8')
+        const form = { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' }
+        for (const [what, fields, expected] of [
+          ['wrong password', { ...form, password: 'wrong-word' }, /refused the user name or password/],
+          ['nothing listens', { ...form, port: '1' }, /could not reach the mail server/],
+          ['a bad address', { ...form, from: 'not an address' }, /plain email address/],
+          ['a bad port', { ...form, port: '99999' }, /port must be a number/],
+        ]) {
+          const answer = await w.b.submit(app, '/setup', 'Send a test message and save', fields)
+          assert.match(answer.text, expected, `${what}: ${answer.text.match(/role="status"[^>]*>([^<]*)/)?.[1]}`)
+          assert.ok(!answer.text.includes(smtp.password) && !answer.text.includes('wrong-word') && !app.log().includes(smtp.password), `${what}: no password shown`)
+          assert.equal(readFileSync(file, 'utf8'), before, `${what}: nothing was saved`)
+        }
+        assert.equal(smtp.messages.length, 0)
+        const saved = await w.b.submit(app, '/setup', 'Send a test message and save', form)
+        assert.equal(saved.status, 200)
+        assert.equal(smtp.sentTo('me@example.org'), 1)
+        assert.ok(smtp.messages.every((m) => m.secure))
+        const { smtp: kept, ...rest } = JSON.parse(readFileSync(file, 'utf8'))
+        assert.deepEqual(rest, JSON.parse(before), 'every other key is as it was, the unknown one too')
+        assert.deepEqual(kept, { host: 'localhost', port: smtp.port, user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', testRecipient: 'me@example.org' })
+        assert.equal(statSync(file).mode & 0o777, 0o600)
+        assert.ok(!saved.text.includes(smtp.password) && !app.log().includes(smtp.password))
+        // Used at once, without a restart: the next page offers the email sign-in, and a code arrives.
+        assert.match(plain((await w.page()).text), /Step 6 of 6/)
+        const email = 'person@example.org'
+        await w.b.submit(app, '/setup', 'Send me a code', { email })
+        await w.b.submit(app, '/setup', 'Sign in', { code: smtp.codeFor(email) })
+        const body = await w.b.form(app, '/setup', press(email))
+        assert.equal((await w.b.post(app, '/setup', body)).status, 200)
+        assert.equal(await rows(db, 'office_assignments', 'active_marker = 1'), 1)
+        assert.doesNotMatch((await w.b.get(app, '/settings')).text, /Email is not set up/)
+      } finally { await app.stop(); smtp.close(); await db.drop() }
+    })
+
+    test('email: a certificate the host does not trust is refused with a plain message', async () => {
+      const db = await limited(server)
+      const smtp = await smtpServer()
+      const app = await bare() // does not trust the test certificate
+      try {
+        const w = await untilAdministrator(app, db)
+        const before = readFileSync(path.join(app.shared, 'config.json'), 'utf8')
+        const answer = await w.b.submit(app, '/setup', 'Send a test message and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' })
+        assert.match(answer.text, /secure connection to the mail server failed|could not reach the mail server/)
+        assert.equal(readFileSync(path.join(app.shared, 'config.json'), 'utf8'), before)
+      } finally { await app.stop(); smtp.close(); await db.drop() }
+    })
+
+    for (const when of ['before', 'after']) {
+      test(`email: killed ${when} the settings file is replaced, it is the old file or the new one, whole`, async () => {
+        const db = await limited(server)
+        const smtp = await smtpServer()
+        const env = { NODE_EXTRA_CA_CERTS: smtp.certificate }
+        let app = await bare({ env })
+        try {
+          const w = await untilAdministrator(app, db)
+          const file = path.join(app.shared, 'config.json')
+          const old = readFileSync(file, 'utf8')
+          await app.stop({ keep: true })
+          const kill = failpoint({ file: 'config.json', when, action: 'kill' })
+          app = await bare({ base: app.base, preload: kill.preload, env: { ...env, ...kill.env } })
+          await gone(w.b.submit(app, '/setup', 'Send a test message and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' }))
+          await died(app)
+          if (when === 'before') assert.equal(readFileSync(file, 'utf8'), old)
+          else assert.equal(JSON.parse(readFileSync(file, 'utf8')).smtp.host, 'localhost')
+          assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).hosts, ['lodge.test'])
+          app = await bare({ base: app.base, env })
+          assert.equal((await w.page()).status, 200, 'the wizard goes on')
+        } finally { await app.stop(); smtp.close(); await db.drop() }
+      })
+    }
+
+    test('database changes that wait (after an older backup was restored) are applied from /updates by the Administrator, with a session alone', async () => {
+      const d = await ownDatabase(server, 'apply')
+      const app = await startApp({ database: d.database })
+      try {
+        assert.equal((await app.act(1)).status, 200) // the tables
+        const names = (await d.q('select name from mikro_orm_migrations')).map((r) => r.name)
+        await makeAdministrator(d, 'admin@example.org')
+        const admin = browser(app), other = browser(app)
+        await recover(app, admin, 'admin@example.org')
+        await recover(app, other, 'other@example.org') // signed in, holds no office
+        // What an older backup leaves: one migration not applied, and its table not there.
+        await d.q('drop table jobs')
+        await d.q("delete from mikro_orm_migrations where name like '%\\_jobs'")
+        const page = (await admin.get('/updates')).text
+        assert.match(page, /Database changes are waiting/)
+        assert.match(plain(page), /1 database change is waiting/)
+        assert.doesNotMatch((await other.get('/updates')).text, /waiting/, 'a person without the office is not offered it')
+        // Refused when pressed by that person, with the Administrator's own form.
+        assert.ok((await other.submit('/updates', 'Apply the database changes', {}, { from: admin, refusal: true })).status >= 400)
+        assert.equal(Number((await d.q('select count(*) as n from mikro_orm_migrations'))[0].n), names.length - 1)
+        // Pressed by the Administrator: a backup first, then the change, then the site is open again.
+        const done = await admin.submit('/updates', 'Apply the database changes')
+        assert.match(done.text, /done":true/)
+        assert.deepEqual((await d.q('select name from mikro_orm_migrations')).map((r) => r.name).sort(), names.sort())
+        assert.equal(existsSync(path.join(app.shared, 'maintenance.json')), false)
+        assert.ok(readdirSync(path.join(app.shared, 'backups')).length >= 1, 'the backup was made first')
+        assert.doesNotMatch((await admin.get('/updates')).text, /Database changes are waiting/)
+      } finally { await app.stop(); await d.drop() }
     })
 
     test('the database server that accepts a connection and never answers is given up on', { timeout: 60_000 }, async () => {

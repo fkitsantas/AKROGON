@@ -1,4 +1,5 @@
 import 'server-only'
+import { pendingMigrations } from '../../platform/db'
 import { applyDatabaseChanges } from '../../platform/migration'
 import { checkForUpdate, currentVersion, installUpdate, lastCheck, newer, settings, updateState } from '../../platform/updates'
 import { requirePermission } from '../offices/guard'
@@ -19,4 +20,9 @@ export async function installNow(version: string) {
 export async function applyNow(): Promise<string[]> {
   await requirePermission('database.apply')
   return applyDatabaseChanges()
+}
+// How many database changes wait, for the Updates page (for example after an older backup was restored). Only for those who may apply them.
+export async function pendingCount(): Promise<number> {
+  await requirePermission('database.apply')
+  return (await pendingMigrations()).length
 }

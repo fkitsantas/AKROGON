@@ -92,7 +92,13 @@ test('the scan finds an action without a guard, one that only mentions a guard i
     writeFileSync(path.join(dir, 'src/app/x/other.ts'), '')
     mkdirSync(path.join(dir, 'src/app/y'), { recursive: true })
     writeFileSync(path.join(dir, 'src/app/y/actions.ts'), "import { requirePermission } from '../../modules/m/fake'\nexport async function lookalike() {\n  await requirePermission('a')\n}\n")
+    // The setup guard counts only from its own module.
+    mkdirSync(path.join(dir, 'src/modules/setup'), { recursive: true })
+    writeFileSync(path.join(dir, 'src/modules/setup/access.ts'), 'export async function requireSetup() {\n  throw new Error(\'FORBIDDEN\')\n}\n')
+    writeFileSync(path.join(dir, 'src/modules/m/fake.ts'), 'export async function requirePermission(p: string) {\n  return p\n}\nexport async function requireSetup() {\n  return 1\n}\n')
+    mkdirSync(path.join(dir, 'src/app/s'), { recursive: true })
+    writeFileSync(path.join(dir, 'src/app/s/actions.ts'), "import { requireSetup } from '../../modules/setup/access'\nimport { requireSetup as fake } from '../../modules/m/fake'\nexport async function genuine() {\n  await requireSetup()\n}\nexport async function pretend() {\n  await fake()\n}\n")
     writeFileSync(path.join(dir, 'src/app/x/route.ts'), 'export async function POST() {\n  return new Response()\n}\n')
-    assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
+    assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/s/actions.ts: pretend', 'src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
