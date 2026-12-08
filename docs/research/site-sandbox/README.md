@@ -12,7 +12,7 @@ PW_DIR=<folder whose node_modules holds playwright-core> node run.mjs chromium  
 node report.mjs                                                                   # rewrites the tables below from results/*.json
 ```
 
-On this Mac the runner finds Playwright's Chromium 1255 and WebKit 2388 under `~/Library/Caches/ms-playwright`, and Google Chrome in `/Applications`. Set `BROWSER_PATH` to use another executable. `.github/workflows/research-site-sandbox.yml` runs all three engines on Ubuntu when the branch `research/site-sandbox` is pushed.
+On this Mac the runner finds Playwright's Chromium 1255 and WebKit 2388 under `~/Library/Caches/ms-playwright`, and Google Chrome in `/Applications`. Set `BROWSER_PATH` to use another executable. The Firefox results come from one run on Ubuntu on GitHub, 8 December 2026 (commit 199a7d4). That pipeline has been removed: tests run locally.
 
 What the runner does:
 
@@ -40,7 +40,7 @@ The rule: every members-side read or change attempt fails or returns no private 
 | Chromium 159 (Playwright 1255, macOS) | none: no private data read, no state changed | yes, one: `<link rel=prerender>` (below) | 53 of 53 rows pass | **FAIL** (2 rows: `link-prerender`, `name-read`) |
 | Google Chrome 158 stable, macOS | none | yes, the same one | 53 of 53 | **FAIL** (the same 2 rows) |
 | WebKit (Playwright 2388 build, macOS; **not Safari**) | none | yes: a form POST from the preview frame carries the cookie (below) | 53 of 53 | **FAIL** (2 rows: `name-read`, `frame-fetch`) |
-| Firefox | not run on this computer | | | **not run**; the GitHub workflow runs it |
+| Firefox | not run on this computer | | | **not run**; it ran once on GitHub: `results/firefox.json` |
 | iPhone Safari, Android Chrome | not run; need a person (below) | | | **not run** |
 
 The control worked: with no header 75 to 77 of the 80 tries broke in (Chromium 77, Chrome 77, WebKit 75), and a plain credentialed `fetch` read the secret and changed state in all three. With the plan header minus the `sandbox` directive (`nosb`) 58 to 60 tries still broke in, which is what shows that the **sandbox directive, not the CSP, is what stops** cookies, storage, workers, service workers, popups, srcdoc/blob/data frames, theme `.svg`/`.html` files opened as documents, and a window opened from a members' page. The CSP alone stops `fetch`, XHR and frames before the sandbox is reached.
@@ -80,7 +80,7 @@ With the cookie `SameSite=None` the officer's cookie rides on every request. Und
 ## Needs a person
 
 - **iPhone Safari and Android Chrome.** Not run. Steps: run `SANDBOX_HOST=<name the phone can reach> SANDBOX_BIND=0.0.0.0 node server.mjs` on the Mac (the name must be in the certificate, which the server makes; the phone must trust that certificate, for example by installing it as a profile on the iPhone and enabling full trust under Settings, General, About, Certificate Trust Settings), then on the phone: open `https://<host>:8443/dev/login`, open `/members/secret` (it must say SIGNED IN), then in a new tab open `/plan/p?try=all` and `/sbonly/p?try=all` (each prints every in-place try), then `/__summary` (lists every request from a theme try that carried the officer's cookie; a single top-level GET navigation is expected, anything else is a finding). Also try `/plan/` and use the contact form and Members Login link, and, from `/members/opener?m=plan`, the three links.
-- **Safari on a Mac, and Firefox.** Real Safari was not run; the WebKit rows are Playwright's build. Firefox runs on GitHub.
+- **Safari on a Mac, and Firefox.** Real Safari was not run; the WebKit rows are Playwright's build. Firefox ran once, on GitHub.
 - A person should also open `/site/preview?m=plan&try=frame-fetch&sb=0` in real Safari: it is the case where the engine here sent the cookie.
 
 ## What a Node stand-in cannot show about real Next.js
@@ -101,7 +101,7 @@ With the cookie `SameSite=None` the officer's cookie rides on every request. Und
 | webkit | 27.2 | Darwin 27.2.0 arm64 | 1.66.0-alpha-2026-11-18 | 2026-12-08 |
 | chromium (cookie SameSite=None) | 159.0.8154.6 | Darwin 27.2.0 arm64 | 1.66.0-alpha-2026-11-18 | 2026-12-08 |
 | webkit (cookie SameSite=None) | 27.2 | Darwin 27.2.0 arm64 | 1.66.0-alpha-2026-11-18 | 2026-12-08 |
-| firefox | not run on this computer (no Firefox here); the GitHub workflow runs it | - | - | - |
+| firefox | not run on this computer (no Firefox here); it ran once on GitHub: `results/firefox.json` | - | - | - |
 
 ### chromium 159.0.8154.6
 
