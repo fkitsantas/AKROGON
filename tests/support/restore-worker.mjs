@@ -8,8 +8,9 @@ const say = (kind, value) => console.log(kind + ' ' + JSON.stringify(value))
 
 try {
   if (action === 'migrate') {
-    const { migrate } = await src('db.ts')
-    say('RESULT', await migrate())
+    // The app itself migrates only through applyDatabaseChanges (maintenance mode, a checked backup). The tests need the database migrated, nothing else.
+    const { exclusive, orm } = await src('db.ts')
+    say('RESULT', await exclusive('MIGRATION_IN_PROGRESS', async () => (await (await orm()).migrator.up()).map((m) => m.name)))
   } else if (action === 'migrate-upto') { // the migrator's own `to` option, to see what it does with a name it does not know
     const { orm } = await src('db.ts')
     say('RESULT', (await (await orm()).migrator.up({ to: args.to })).map((m) => m.name))
