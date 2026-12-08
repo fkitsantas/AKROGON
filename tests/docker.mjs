@@ -120,6 +120,7 @@ test('the Docker package', { skip, timeout: 1_200_000 }, async (t) => {
   })
 
   await t.test('a request still running when the container is stopped finishes', async () => {
+    await ready() // it retries: a connection kept from the tests before may have been closed meanwhile
     const response = await fetch(`${base}/api/pilot/stream`, { headers: pilot() })
     const reader = response.body.getReader()
     await reader.read()
