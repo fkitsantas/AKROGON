@@ -146,7 +146,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
   for (const t of members) {
     const name = offices.get(t.officeId)!.name
     const outgoingUser = leaving.get(t.id)
-    await notify(em, 'transfer.completed', outgoingUser && outgoingUser !== t.incomingUserId ? [outgoingUser] : [], t, name, { email: true })
+    await notify(em, 'transfer.completed.former', outgoingUser && outgoingUser !== t.incomingUserId ? [outgoingUser] : [], t, name, { email: true })
     await notify(em, 'transfer.completed.self', [t.incomingUserId], t, name)
     await notify(em, 'transfer.completed', [t.createdBy, ...masterHolders].filter((id) => id !== outgoingUser && id !== t.incomingUserId), t, name, { email: false })
     if (await em.count(HandoverItem, { transferId: t.id, required: true, completedAt: null, acceptedRiskBy: null })) await notify(em, 'handover.open', [t.incomingUserId, ...masterHolders], t, name)

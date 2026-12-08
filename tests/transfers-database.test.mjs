@@ -86,7 +86,7 @@ for (const server of databases) {
       for (const [table, column] of [['jobs', 'payload'], ['audit_entries', 'changes'], ['notices', 'kind'], ['invitations', 'token_hash']]) assert.equal(await w.count(`${table} where ${w.postgres ? `cast(${column} as text)` : column} like ?`, [`%${token}%`]), 0, `${table} has no token`)
       assert.ok(!w.worker(0).log().includes(token))
       assert.equal(await w.count("notices where kind = 'transfer.completed.self' and user_id = ?", [N.userId]), 1)
-      assert.equal(await w.count("notices where kind = 'transfer.completed' and user_id = ?", [P.userId]), 1)
+      assert.equal(await w.count("notices where kind = 'transfer.completed.former' and user_id = ?", [P.userId]), 1)
     })
 
     test('every service refuses a signed-out person, a person with no office, a holder of another office, and an old sign-in, and changes nothing', async () => {
@@ -576,7 +576,7 @@ for (const server of databases) {
       await w.d.q(`update office_transfers set invitation_requested_at = ${w.d.ago(120)} where id = ?`, [x.id])
       assert.equal(await w.refused(A.session, 'resendInvitation', x.id), 'LIMIT', 'the seventh send is refused')
       assert.equal(w.smtp.sentTo(x.N.email), 6)
-      assert.deepEqual(await w.ok(x.N.session, 'invitationFor', x.token), { state: 'unusable' }, 'the first link is dead')
+      assert.equal((await w.ok(x.N.session, 'invitationFor', x.token)).state, 'expired', 'the first link is dead, and the addressee is told so')
       const latest = w.linkFor(x.N.email)
       assert.notEqual(latest, x.token)
       assert.equal((await w.ok(x.N.session, 'invitationFor', latest)).state, 'usable')

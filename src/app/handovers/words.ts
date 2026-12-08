@@ -1,4 +1,4 @@
-import { dateTimeIn } from '../../platform/zone'
+import { clockIn, dateTimeIn } from '../../platform/zone'
 import type { transferView } from '../../modules/transfers/service'
 
 // What a handover says about itself, in plain words, and who has to act: worked out from what transferView gives and from what THIS person holds.
@@ -49,8 +49,9 @@ export function waits(v: View, me: Me): Waits {
         : { line: `Waiting for ${v.incomingEmail} to accept the invitation.`, who: 'The new holder', mine: false }
     case 'accepted':
       if (pending.length) return { line: `Accepted by ${v.incomingEmail}. Still waiting for approval from ${names}.`, who: names, mine: acts }
-      if (v.effectiveAt && Date.parse(v.effectiveAt) > Date.now()) return { line: `Accepted and approved. It completes by itself on ${day(v.effectiveAt, v.zone)}.`, who: 'Nobody has to do anything', mine: false }
-      return { line: 'Accepted and approved. It completes by itself within a few minutes, or someone who manages handovers can complete it now.', who: 'Someone who manages handovers', mine: me.manage }
+      // Nothing has to be done: it completes by itself at the first scheduled run (every 15 minutes) from its date. Completing it at once is an extra choice, further down.
+      if (v.effectiveAt && Date.parse(v.effectiveAt) > Date.now()) return { line: `Accepted and approved. It completes by itself from ${dateTimeIn(v.effectiveAt, v.zone)}, at the first scheduled run after that.`, who: 'Nobody has to do anything', mine: false }
+      return { line: `Accepted and approved. It completes by itself at the next scheduled run, about ${clockIn(new Date(Math.ceil(Date.now() / 900_000) * 900_000 + 60_000).toISOString(), v.zone)}.`, who: 'Nobody has to do anything', mine: false }
     default: return { line: '', who: '', mine: false }
   }
 }
@@ -59,8 +60,8 @@ export function waits(v: View, me: Me): Waits {
 export function outcome(v: View): string {
   const at = v.completedAt ? ` on ${day(v.completedAt, v.zone)}` : ''
   if (v.status === 'completed') return `The handover is complete${at}. ${v.incomingEmail} now holds the office of ${v.office.name}${v.outgoingEmail ? `, and ${v.outgoingEmail} no longer has access to it` : ''}. What the office recorded stays with the office.`
-  if (v.status === 'rejected') return `The handover was refused. ${v.outgoingEmail ?? 'The present holder'} keeps the office, and nobody was given access.`
-  if (v.status === 'declined') return `${v.incomingEmail} declined the office. Nobody was given access.`
-  if (v.status === 'cancelled') return 'The handover was cancelled. The office stays as it was, and nobody was given access.'
+  if (v.status === 'rejected') return `The handover was refused${v.ended?.by ? ` by ${v.ended.by}` : ''}${v.ended ? ` on ${dayTime(v.ended.at, v.zone)}` : ''}. ${v.outgoingEmail ?? 'The present holder'} keeps the office, and nobody was given access.`
+  if (v.status === 'declined') return `${v.incomingEmail} declined the office${v.ended ? ` on ${dayTime(v.ended.at, v.zone)}` : ''}. Nobody was given access.`
+  if (v.status === 'cancelled') return `The handover was cancelled${v.ended?.by ? ` by ${v.ended.by}` : ''}${v.ended ? ` on ${dayTime(v.ended.at, v.zone)}` : ''}. The office stays as it was, and nobody was given access.`
   return ''
 }

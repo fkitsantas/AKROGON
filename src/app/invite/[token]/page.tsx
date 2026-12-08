@@ -37,20 +37,33 @@ export default async function Invite({ params }: { params: Promise<{ token: stri
     <div className="acts"><SignOutForm plain /></div>
   </Solo>
 
-  return <Solo title="Invitation" narrow>
+  const title = `${view.lodge.charAt(0).toUpperCase() + view.lodge.slice(1)} invites you to be ${view.office}`
+  if (view.state === 'expired') return <Solo title="Invitation" narrow>
     {meta}
-    <h1>{view.lodge.charAt(0).toUpperCase() + view.lodge.slice(1)} invites you to hold an office</h1>
+    <h1>This invitation has expired</h1>
+    <p>{view.lodge.charAt(0).toUpperCase() + view.lodge.slice(1)} invited you ({person.email}) to be {view.office}, but the link has run out. Nothing was changed.</p>
+    <Notice tone="warn" label="What to do.">Ask {view.invitedBy ? <strong>{view.invitedBy}</strong> : 'the person who invited you'} to send the invitation again. The new email has a new link.</Notice>
+  </Solo>
+
+  const zone = await lodgeZone()
+  const intro = <>
+    <h1>{title}</h1>
     <dl>
-      <dt>Office</dt><dd>{view.office}</dd>
-      <dt>From</dt><dd>{view.effectiveAt ? day(view.effectiveAt, await lodgeZone()) : 'As soon as the lodge completes the handover'}</dd>
+      <dt>Invited by</dt><dd>{view.invitedBy ?? 'The lodge'}</dd>
+      <dt>You would hold it</dt><dd>{view.effectiveAt ? `From ${day(view.effectiveAt, zone)}` : 'As soon as the lodge completes the handover'}</dd>
       <dt>Signed in as</dt><dd>{person.email}</dd>
     </dl>
-    <p>Accepting gives you no access yet. The lodge gives you the office when it completes the handover, and you will have a notice. If you do not know about this, decline it or ignore it.</p>
+    <p>Accepting does not give you the office yet: the lodge does that when it completes the handover.</p>
+  </>
+  const after = <p className="quiet">You will have a notice when it is done. If you do not know about this, decline it or ignore it.</p>
+  return <Solo title="Invitation" narrow>
+    {meta}
     {stale(person)
       ? <>
+        {intro}
         <Notice tone="warn" label="Sign in again first.">For safety, answering needs a sign-in from the last 15 minutes, and yours is older. Sign in again with a new code below. You will come back to this page.</Notice>
         <SignInSteps next={back} hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} />
       </>
-      : <InviteAnswer token={token} office={view.office} />}
+      : <InviteAnswer token={token} office={view.office} intro={intro} after={after} />}
   </Solo>
 }

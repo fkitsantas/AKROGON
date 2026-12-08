@@ -13,10 +13,31 @@ export const NOTICE_KINDS = {
   'transfer.expired': { email: false, text: (office: string) => `The invitation for ${office} has expired. You can send it again.` },
   'transfer.cancelled': { email: true, text: (office: string) => `The handover of ${office} was cancelled.` },
   'transfer.completed': { email: false, text: (office: string) => `The handover of ${office} is complete. ${office} now has a new holder.` },
+  'transfer.completed.former': { email: true, text: (office: string) => `The office of ${office} was handed over, and you no longer hold it.` }, // the outgoing holder
   'transfer.completed.self': { email: true, text: (office: string) => `You now hold the office of ${office}.` }, // the incoming person
   'handover.open': { email: false, text: (office: string) => `Some required handover items for ${office} are not finished.` },
   'restore.held': { email: false, text: (office: string) => `A handover of ${office} was paused because the installation was restored from a backup.` },
 } as const
 export type NoticeKind = keyof typeof NOTICE_KINDS
+// What an email about a notice is called: what it is about, never a code, a token or an address.
+const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
+  'approval.requested': (o) => `Your approval is needed: the handover of ${o}`,
+  'approval.replaced': (o) => `An Administrator approved the handover of ${o} for you`,
+  'transfer.stalled': (o) => `The handover of ${o} needs someone to complete it`,
+  'handover.started': (o) => `A handover of ${o} has been started`,
+  'transfer.approved': (o) => `The handover of ${o} is approved`,
+  'transfer.rejected': (o) => `The handover of ${o} was refused`,
+  'transfer.accepted': (o) => `The new holder accepted ${o}`,
+  'transfer.accepted.self': (o) => `You accepted ${o}`,
+  'transfer.declined': (o) => `The invitation to hold ${o} was declined`,
+  'transfer.expired': (o) => `The invitation for ${o} has expired`,
+  'transfer.cancelled': (o) => `The handover of ${o} was cancelled`,
+  'transfer.completed': (o) => `The handover of ${o} is complete`,
+  'transfer.completed.former': (o) => `You no longer hold ${o}`,
+  'transfer.completed.self': (o) => `You now hold ${o}`,
+  'handover.open': (o) => `Handover items for ${o} are not finished`,
+  'restore.held': (o) => `The handover of ${o} was paused`,
+}
+export const noticeSubject = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? SUBJECTS[kind](office ?? 'an office') : 'A notice from your lodge')
 export const isNoticeKind = (value: unknown): value is NoticeKind => typeof value === 'string' && Object.hasOwn(NOTICE_KINDS, value)
 export const noticeText = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? NOTICE_KINDS[kind].text(office ?? 'an office') : 'Something changed.')
