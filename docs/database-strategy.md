@@ -1,6 +1,6 @@
 # Database strategy
 
-**Status: partially implemented.** Entities, generated migrations and the migration lock exist in the Phase 0 pilot. The wider evidence is from a throwaway spike.
+**Status: partially implemented.** Entities, generated migrations and the migration lock exist and are used by the pilot and the Phase 1 foundation. The wider evidence is from a throwaway spike.
 
 ## Requirement
 

@@ -1,6 +1,6 @@
 # Acceptance criteria
 
-**No phase has been completed yet.** Phase 0 is in progress; see [pilot/README.md](pilot/README.md). A feature is complete only when its behaviour, security, persistence, tests and documentation are done.
+**No phase has been completed yet.** Phase 1 is the current phase and the Phase 0 host checks continue alongside it (see [pilot/README.md](pilot/README.md)); coding of Phase 2 has also begun (see [development-roadmap.md](development-roadmap.md)). A feature is complete only when its behaviour, security, persistence, tests and documentation are done.
 
 **Status words:** *Planned*, *Partially implemented*, *Implemented* (code exists), *Tested* (automated tests pass on the supported databases), *Blocked*, *Unsupported*.
 

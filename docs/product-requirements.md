@@ -35,7 +35,7 @@ Many users are not confident with computers. Plain words, large targets and forg
 
 ## Requirements
 
-"Phase" is where it is planned. Only the Phase 0 pilot exists.
+"Phase" is where it is planned. Built so far: the Phase 0 pilot and most of Phase 1 (setup, backup, restore, updates, maintenance mode, Administrator sign-in). See [development-roadmap.md](development-roadmap.md) for the state of each step.
 
 | ID | Requirement | Phase |
 |---|---|---|
