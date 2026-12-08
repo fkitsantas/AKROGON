@@ -9,6 +9,13 @@
 #                         refuse if the site folder can be downloaded from the website
 #   deploy.sh config <file>
 #                         upload the app's configuration to shared/config.json, outside the slots, and restart
+#   deploy.sh release-list
+#                         akrogon.org: print the versions published under releases/download (a failed listing fails)
+#   deploy.sh release-version <version> <file>...
+#                         akrogon.org: upload the version's files into a folder the website does not serve, then rename it to v<version>
+#   deploy.sh release-feed <file> <latest/download/latest.json|download/preview/latest.json>
+#                         akrogon.org: upload a signed latest.json under a name the website does not serve, then rename it into place
+#   deploy.sh site <dir>  akrogon.org: upload the website's two files into website/ and restart it (releases/ is never touched)
 #   deploy.sh recover    after any failure: repair a half-finished swap, or (SMOKE_FAILED=1)
 #                         swap the previous version back in
 #
@@ -235,11 +242,48 @@ recover() {
   echo "recover: done" >&2
 }
 
+# akrogon.org keeps its downloads in releases/, beside the website's own folder (website/), which a deployment of the site never touches.
+release_list() { ftp "mkdir -pf releases/download; cls -1 releases/download"; }
+release_version() {
+  local v="$1" f name
+  shift
+  [[ "$v" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$ ]] || { echo "release-version: not a version: $v" >&2; return 2; }
+  [ $# -gt 0 ] || { echo "release-version: no files" >&2; return 2; }
+  : > "$WORK/put"
+  # A folder left by an interrupted run is removed first (exists() is only asked about what we then remove).
+  if exists "releases/download/incoming-$v"; then ftp "rm -rf releases/download/incoming-$v"; fi
+  echo "mkdir -pf releases/download/incoming-$v" >> "$WORK/put"
+  for f in "$@"; do
+    name="$(basename "$f")"
+    [[ "$name" =~ ^akrogon-$v(\.zip|\.zip\.sha256|-source\.zip)$ && -f "$f" ]] || { echo "release-version: not a file of version $v: $f" >&2; return 2; }
+    echo "put \"$f\" -o releases/download/incoming-$v/$name" >> "$WORK/put"
+  done
+  # A published version is never replaced. One session, so a dropped connection stops before the rename.
+  if exists "releases/download/v$v"; then echo "release-version: v$v is already published" >&2; return 1; fi
+  echo "mv releases/download/incoming-$v releases/download/v$v" >> "$WORK/put"
+  ftp_script "$WORK/put"
+}
+release_feed() {
+  local file="$1" remote="$2"
+  case "$remote" in latest/download/latest.json | download/preview/latest.json) ;; *) echo "release-feed: not a feed: $remote" >&2; return 2 ;; esac
+  [ -f "$file" ] || { echo "release-feed: no file $file" >&2; return 2; }
+  ftp "mkdir -pf releases/$(dirname "$remote"); put \"$file\" -o releases/$remote.new; mv releases/$remote.new releases/$remote"
+}
+deploy_site() {
+  local dir="$1" r
+  r="$(restart_file)"
+  ftp "mkdir -pf website/tmp; put \"$dir/server.cjs\" -o website/server.cjs; put \"$dir/app.js\" -o website/app.js; put $r -o website/tmp/restart.txt"
+}
+
 case "${1:-}" in
+  release-list) release_list ;;
+  release-version) shift; release_version "$@" ;;
+  release-feed) release_feed "${2:?file}" "${3:?path}" ;;
+  site) deploy_site "${2:?dir}" ;;
   web) deploy_web "${2:?dir}" ;;
   fetch-static) fetch_static "${2:?dir}" ;;
   check-private) check_private "${2:?url}" ;;
   config) deploy_config "${2:?file}" ;;
   recover) recover ;;
-  *) echo "usage: deploy.sh web <dir> | fetch-static <dir> | check-private <url> | config <file> | recover" >&2; exit 2 ;;
+  *) echo "usage: deploy.sh release-list | release-version <version> <file>... | release-feed <file> <path> | site <dir> | web <dir> | fetch-static <dir> | check-private <url> | config <file> | recover" >&2; exit 2 ;;
 esac
