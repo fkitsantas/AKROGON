@@ -44,8 +44,9 @@ for (const server of databases) {
     // The database says how many requests are waiting for a lock; a lock on the office row is held while the requests start and queue behind it.
     const waiting = async () => d.postgres
       ? Number((await d.q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
-      : Number((await d.q("select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT' and trx_query like '%offices%'"))[0].n)
-    const waitFor = async (n) => { for (let i = 0; i < 400; i++) { if ((await waiting()) >= n) return; await sleep(50) } throw new Error(`fewer than ${n} requests are waiting for the lock`) }
+      : Number((await d.q("select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT'"))[0].n)
+    // 150 ms, not less: see waitFor in offices.test.mjs.
+    const waitFor = async (n) => { for (let i = 0; i < 130; i++) { if ((await waiting()) >= n) return; await sleep(150) } throw new Error(`fewer than ${n} requests are waiting for the lock`) }
     async function holding(office, during) {
       const c = await connect(d.database)
       let n = 0
