@@ -65,19 +65,21 @@ Control of the hosting account is already full control of the lodge's records, s
 
 ## Starting setup again on purpose
 
-**This deletes the lodge's records.** Do it only on a new installation, or when you have downloaded a backup and mean to start from nothing. It is done by hand, by whoever controls the hosting account. Setup closes for good once the first Administrator exists, so that nobody else can claim an installation.
+Setup closes for good once the first Administrator exists, so that nobody else can claim an installation. Whoever controls the hosting account can open it again by hand. **The new installation starts empty.** These steps delete nothing: the old records stay in the old database and the old folder.
 
 If the first installation failed and the site shows the maintenance page, there is an easier way: open `/maintenance`, enter the maintenance code (see [update and backup](update-and-backup.md#when-the-maintenance-page-appears)) and click **Remove the Akrogon tables and start again**. That button appears only for a first installation that has nothing in it.
 
 Otherwise:
 
-1. **Download your backups** if you may want them: see [Update and backup](update-and-backup.md#downloading-a-backup-and-where-to-keep-it).
-2. In cPanel, open **phpMyAdmin**, choose Akrogon's database, select all its tables and drop them. Use this only on a database that holds nothing but Akrogon.
-3. In **File Manager**, open `akrogon/shared`. Delete `config.json`, `keys.json` and `setup-done`. **Deleting `setup-done` is the deliberate way to start again.**
-4. Delete everything else in `shared` too (the `backups` folder, `tick-header`, `recover` files and so on), **except `config.example.json`**. A `shared` folder that holds anything else is not treated as a new installation, and the site shows an error instead of the setup page. If `config.example.json` is missing, extract it again from the release zip.
-5. Open `/setup` on your website. You should see "Enter the setup code", and a new `setup-code.txt` in `shared`. Then follow [Install on cPanel, from step 10](install-cpanel.md#part-2-the-setup-screens).
+1. **Download your backups** if you can still sign in: see [Update and backup](update-and-backup.md#downloading-a-backup-and-where-to-keep-it).
+2. In cPanel, make a **new, empty database** and its user, as in [Install on cPanel, step 5](install-cpanel.md#part-1-in-cpanel). Do not empty the old one.
+3. In **Setup Node.js App**, click **Stop App** next to Akrogon.
+4. In **File Manager**, open `akrogon`. Right-click `shared`, choose **Rename**, and call it `shared-old`. It holds the old settings, keys and backups. Do not delete it.
+5. Make a new folder called `shared` in the same place, and set its permissions to `700`.
+6. Copy the file `config.example.json` from `shared-old` into the new `shared`. Copy nothing else: Akrogon treats the folder as a new installation only if it holds nothing more. If the file is missing, take it from the release zip.
+7. In **Setup Node.js App**, click **Start App**. Open `/setup` on your website. You should see "Enter the setup code", and a new `setup-code.txt` in `shared`. Follow [Install on cPanel, from step 10](install-cpanel.md#part-2-the-setup-screens), with the new database.
 
-The scheduled task will need its `tick-header` file again (step 20 of the installation guide). The Docker route has its own instructions in [the Docker guide](../docker.md).
+The scheduled task needs its `tick-header` file again (step 20 of the installation guide). Keep `shared-old` and the old database until you are certain that you need nothing from them. The Docker route has its own instructions in [the Docker guide](../docker.md).
 
 ## Still stuck
 
