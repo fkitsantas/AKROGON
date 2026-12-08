@@ -31,9 +31,9 @@ function decode(officeId: string, cursor: string): { at: Date; id: string } {
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
 export async function workspace(officeIdValue: unknown, cursor?: unknown) {
-  const officeId = uuid(officeIdValue)
   const person = await currentPerson()
   if (!person) throw forbidden()
+  const officeId = uuid(officeIdValue)
   const em = await entityManager()
   const held = await holdings(em, person.id)
   const here = held.filter((h) => h.officeId === officeId)

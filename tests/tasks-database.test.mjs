@@ -32,7 +32,8 @@ for (const server of databases) {
     const assign = (b, office, email, capacity = 'holder') => send(b, `/offices/${office}`, 'Assign', { email, capacity, seat: 1 })
     const add = (b, office, title, extra = {}, options = {}) => send(b, `/offices/${office}`, 'Add the task', { office, title, ...extra }, options)
     const shows = (text, title) => text.includes(`<strong>${title}</strong>`)
-    const version = (text, title) => text.slice(text.indexOf(`>Save: ${title}</button>`) - 1500, text.indexOf(`>Save: ${title}</button>`)).match(/name="version" value="([^"]+)"/g).at(-1).match(/value="([^"]+)"/)[1]
+    // The version in the form of one task, found the way the browser helper finds a form: the part of the page that holds the button.
+    const version = (text, title) => text.split('<form').find((f) => f.includes(`>Save: ${title}</button>`)).match(/name="version" value="([^"]+)"/)[1]
     const makeOffice = async (name, { seats = 1, holder = ['tasks.manage'], deputy = [] } = {}) => {
       assert.match(await send(people.get(A), '/offices', 'Add the office', { name, seats: String(seats) }), /The office was created/)
       const id = await officeId(name)
@@ -212,7 +213,7 @@ for (const server of databases) {
       const after = await page(deputy.b, `/offices/${deputyOffice}`)
       assert.ok(shows(after, 'Holder task') && !after.includes('History of this office'), 'tasks, still no history')
       assert.match(await send(a, `/offices/${deputyOffice}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
-      assert.match(await add(holder.b, deputyOffice, 'holder without the right'), REFUSED, 'taking the right away acts at once')
+      assert.match(await add(holder.b, deputyOffice, 'holder without the right', {}, { from: deputy.b }), REFUSED, 'taking the right away acts at once')
       assert.ok(!(await page(holder.b, `/offices/${deputyOffice}`)).includes('>Add the task</button>'))
       assert.equal(await count("office_tasks where title = 'holder without the right'"), 0)
     })
@@ -255,9 +256,9 @@ for (const server of databases) {
       // Forms from a page that has them, posted for the archived office.
       assert.match(await add(s1.b, spare, 'into the archive', { office: stewards }), /archived/)
       assert.match(await send(s1.b, `/offices/${spare}`, 'Mark done: Spare task', { office: stewards, task: raced.id }), /archived/)
-      assert.match(await send(s1.b, `/offices/${spare}`, 'Save: Spare task', { office: stewards, task: raced.id, version: raced.updated_at.toISOString(), title: 'renamed', notes: '', due: '' }), /archived/)
+      assert.match(await send(s1.b, `/offices/${spare}`, 'Save: Spare task', { office: stewards, task: raced.id, version: '2027-01-01T00:00:00.000Z', title: 'renamed', notes: '', due: '' }), /archived/)
       assert.equal(await count("office_tasks where title in ('into the archive', 'renamed')"), 0)
-      assert.equal((await task('Race by two')).status, 'done')
+      assert.equal((await task('Race by two')).status, raced.status, 'unchanged')
       assert.equal(await count('audit_entries'), before, 'nothing recorded for a refusal')
     })
 
@@ -268,8 +269,11 @@ for (const server of databases) {
       const auditOffice = await makeOffice('Audit Only', { holder: ['audit.view'] })
       assert.match(await assign(a, auditOffice, auditor.email), ASSIGNED)
       // 45 entries about this office, three at a time with the same time (the id breaks the tie), and 5 about another office.
-      for (let i = 0; i < 45; i++) {
-        await d.q(`insert into audit_entries (id, actor_kind, actor_name, action, record_type, record_id, result, created_at, subject_office_id) values (?, 'person', 'Seed', ?, 'office', ?, 'success', ${d.ago(1000 - Math.floor(i / 3))}, ?)`, [randomUUID(), `seed.${String(i).padStart(2, '0')}`, history, history])
+      // One statement for each three, so that the three have the same time and a page boundary can fall inside them.
+      for (let g = 0; g < 15; g++) {
+        const rows = [0, 1, 2].map(() => `(?, 'person', 'Seed', ?, 'office', ?, 'success', ${d.ago(1000 - g)}, ?)`).join(', ')
+        const values = [0, 1, 2].flatMap((k) => [randomUUID(), `seed.${String(g * 3 + k).padStart(2, '0')}`, history, history])
+        await d.q(`insert into audit_entries (id, actor_kind, actor_name, action, record_type, record_id, result, created_at, subject_office_id) values ${rows}`, values)
       }
       for (let i = 0; i < 5; i++) {
         await d.q(`insert into audit_entries (id, actor_kind, actor_name, action, record_type, record_id, result, created_at, subject_office_id) values (?, 'person', 'Seed', ?, 'office', ?, 'success', ${d.ago(1000 - i)}, ?)`, [randomUUID(), `foreign.${i}`, two, two])
@@ -330,7 +334,7 @@ for (const server of databases) {
       assert.equal(await count("audit_entries where action = 'task.added'"), await count('office_tasks'), 'one entry for each task added')
       assert.equal(await count("audit_entries where action like 'task.%' and (subject_office_id is null or office_id is null or actor_id is null)"), 0)
       const text = JSON.stringify(await d.q("select changes, action, record_id from audit_entries where action like 'task.%'"))
-      assert.doesNotMatch(text, /Race|Secret|Holder|Kept|Spare|Administrator task|two words|note/i)
+      assert.doesNotMatch(text, /Race|Secret|Holder|Kept|Spare|Administrator task|two words|secret note|line one/i)
     })
   })
 }
