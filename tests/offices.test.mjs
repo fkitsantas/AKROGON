@@ -81,7 +81,8 @@ for (const server of databases) {
       assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /already exists, so nothing was added/)
       assert.equal(await count('offices'), 6)
       const granted = (await d.q('select distinct permission from office_permissions')).map((r) => r.permission).sort()
-      assert.deepEqual(granted, ['offices.view', 'settings.view', 'tasks.manage'])
+      assert.deepEqual(granted, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']) // transfers.manage only for the Master
+      assert.deepEqual((await d.q("select o.name from office_permissions p join offices o on o.id = p.office_id where p.permission = 'transfers.manage'")).map((r) => r.name), ['Worshipful Master'])
       assert.equal(await count("audit_entries where action = 'office.defaults.added'"), 1, 'the second press changed nothing and recorded nothing')
     })
 

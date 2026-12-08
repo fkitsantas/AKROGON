@@ -47,6 +47,19 @@ export const changedByOther = (error: unknown) => {
   return error instanceof UniqueConstraintViolationException || errno === 1020 || code === 'ER_CHECKREAD' || code === '40001'
 }
 
+// Runs one whole operation again, as a new transaction with a new snapshot, when another session got in the way: a refused write
+// (changedByOther) or a deadlock (MySQL and MariaDB errno 1213, PostgreSQL 40P01). Three attempts; then BUSY and nothing was done. `work` must
+// be the whole transaction, never a part of one, and must not catch these errors itself.
+export const deadlocked = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1213 || code === 'ER_LOCK_DEADLOCK' || code === '40P01' }
+export async function retrying<T>(work: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try { return await work() } catch (error) {
+      if (!changedByOther(error) && !deadlocked(error)) throw error
+      if (attempt >= attempts) throw Object.assign(new Error('BUSY'), { code: 'BUSY' })
+    }
+  }
+}
+
 export async function query<T = Record<string, unknown>>(sql: string): Promise<T[]> {
   return (await entityManager()).getConnection().execute(sql)
 }

@@ -99,3 +99,9 @@ Generated from a template per office, for example for the Secretary: open tasks 
 ## Workspace
 
 Each office has a page showing its tasks, records, mailbox and handover history, built from its enabled modules. Phase 2 ships tasks and history, which is enough to prove that records survive a transfer.
+
+## Known limits of the engine
+
+- The Worshipful Master is found by the name of the office. A lodge that renames it gets the Administrator's approval instead (tested), which is safe but not what the lodge asked for. A marker on the office would be better; it is an open decision.
+- Replacing the holder's approval is only for an active holder of the Administrator office. One person never gives a replacement and another approval of the same handover; if that is all that is left, the handover is cancelled and an Administrator changes the seat directly in the offices screen (the history records that).
+- Completion has no check of the maintenance state of its own: maintenance closes the site and stops the tick, and an open completion either commits whole before a restore drops the tables or fails whole.

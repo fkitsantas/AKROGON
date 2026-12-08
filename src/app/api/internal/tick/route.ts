@@ -7,9 +7,10 @@ import { pilotHandlers } from '../../../../modules/pilot/jobs'
 import { record } from '../../../../modules/pilot/service'
 import { platformHandlers, runDue } from '../../../../platform/jobs'
 import { scheduledUpdate } from '../../../../platform/updates'
+import { transferHandlers, transfersDue } from '../../../../modules/transfers/jobs'
 
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
-const handlers = { ...platformHandlers, ...pilotHandlers } // a fixed map: nothing is registered at run time
+const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers } // a fixed map: nothing is registered at run time
 
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()
@@ -19,6 +20,8 @@ export async function POST(request: Request) {
   const jobs = await (async () => {
     const em = await entityManager()
     await em.transactional((tx) => enqueue(tx, { kind: 'jobs.cleanup', key: `jobs.cleanup:${new Date().toISOString().slice(0, 10)}` }))
+    // Handovers: only when a cheap look finds something to do (an invitation to mark expired, a handover whose date has come), one job a minute at most.
+    if (await transfersDue().catch(() => false)) await em.transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
     return runDue(handlers, BUDGET_MS)
   })().catch((error) => String(error.code ?? 'FAILED'))
   const update = await scheduledUpdate().catch((error) => String(error.code ?? 'FAILED')) // a failed update must not stop other work

@@ -15,6 +15,7 @@ export const PERMISSIONS = [
   'offices.view', // the offices, their holders and their history
   'offices.manage', // create, edit, reorder and archive offices; set their permissions; assign people
   'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
+  'transfers.manage', // start, send, resend, cancel and complete handovers of offices, and Installations of them
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
@@ -35,6 +36,7 @@ export const LABELS: Record<Permission, string> = {
   'offices.view': 'See the offices and who holds them',
   'offices.manage': 'Create and change offices, their permissions and who holds them',
   'tasks.manage': 'See and change the tasks of the office',
+  'transfers.manage': 'Start, send, cancel and complete handovers of offices',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -48,7 +50,7 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
 // The starting set, added by a button and never by a migration. Only permissions that are enforced today; the rest of the table in
 // authentication-and-permissions.md is planned. The Administrator is not here: the first Administrator's action makes it.
 export const DEFAULT_OFFICES: readonly { name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }[] = [
-  { name: 'Worshipful Master', description: 'Presides over the lodge.', seats: 1, holder: ['offices.view', 'settings.view', 'tasks.manage'], deputy: [] },
+  { name: 'Worshipful Master', description: 'Presides over the lodge.', seats: 1, holder: ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'], deputy: [] },
   { name: 'Secretary', description: 'Keeps the lodge’s records and correspondence.', seats: 1, holder: ['settings.view', 'tasks.manage'], deputy: [] },
   { name: 'Treasurer', description: 'Keeps the lodge’s accounts.', seats: 1, holder: ['tasks.manage'], deputy: [] },
   { name: 'Almoner', description: 'Looks after the welfare of members and their families.', seats: 1, holder: ['tasks.manage'], deputy: [] },

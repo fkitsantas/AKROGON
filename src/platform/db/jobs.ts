@@ -2,6 +2,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import { config } from '../config'
+import { entityManager } from '../db'
 
 // Adds a job inside the caller's transaction: it exists only if that transaction commits. The same key twice leaves one job
 // and returns its id. Raw SQL because "insert, or do nothing if the key exists" differs between the database families, and a
@@ -22,4 +23,10 @@ export async function enqueue(em: EntityManager, job: { kind: string; key: strin
   // A locking read sees the other transaction's committed row even when this one reads from an older snapshot.
   const [row] = await run('select id from jobs where idempotency_key = ? for update', [job.key])
   return { id: String(row?.id), created: row?.id === id }
+}
+
+// What the page may say about a job: its state and nothing else (no payload, no error text). null when there is no such job.
+export async function jobStateByKey(key: string): Promise<'queued' | 'running' | 'done' | 'failed' | 'uncertain' | null> {
+  const [row] = await (await entityManager()).getConnection().execute('select status from jobs where idempotency_key = ?', [key]) as { status: string }[]
+  return (row?.status as 'queued' | 'running' | 'done' | 'failed' | 'uncertain' | undefined) ?? null
 }
