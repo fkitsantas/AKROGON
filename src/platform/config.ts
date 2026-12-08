@@ -1,5 +1,5 @@
 import 'server-only'
-import { chmodSync, readFileSync } from 'node:fs'
+import { chmodSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { hostPattern } from './hosts'
 
@@ -22,16 +22,19 @@ export function parseSecret(file: string): unknown {
 }
 export const shared = () => process.env.AKROGON_SHARED ?? path.join(home(), 'shared')
 
-let cached: Config | undefined
+// Read again when the file changes (its size, time or inode), so that a setting saved by the wizard is picked up by every process
+// without a restart. A write is always a rename or a link, which changes the inode even when the clock is coarse.
+let cached: { value: Config; stamp: string } | undefined
 export function config(): Config {
-  if (cached) return cached
   const file = path.join(shared(), 'config.json')
-  // before anything can fail: File Manager usually extracts files as world-readable
-  try { chmodSync(file, 0o600) } catch (error) {
+  let stamp: string
+  try { const s = statSync(file); stamp = `${s.ino}:${s.size}:${s.mtimeMs}` } catch (error) {
     // Next turns a thrown "no such file" into a 404, so say what is wrong and fail as any other damage does. A copy with no keys either is setup mode (src/proxy.ts).
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${file} is missing, but the installation has keys. It is not set up again over them: restore the file from your copy`)
     throw error
   }
+  if (cached?.stamp === stamp) return cached.value
+  chmodSync(file, 0o600) // before anything can fail: File Manager usually extracts files as world-readable
   const value = parseSecret(file) as Config
   for (const key of ['pilotSecret', 'tickSecret'] as const) {
     if (!/^[0-9a-f]{64}$/.test(value[key])) throw new Error(`${key} must be the output of: openssl rand -hex 32`)
@@ -45,5 +48,6 @@ export function config(): Config {
   const { channel = 'stable', url = 'https://' } = value.updates ?? {}
   if (!['stable', 'preview', 'off'].includes(channel)) throw new Error('updates.channel must be stable, preview or off')
   if (!/^(https:\/\/|http:\/\/127\.0\.0\.1:\d+$)/.test(url)) throw new Error('updates.url must start with https://')
-  return (cached = value)
+  cached = { value, stamp }
+  return value
 }

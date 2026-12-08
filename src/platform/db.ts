@@ -5,8 +5,8 @@ import { migrations } from '../migrations'
 import { UniqueConstraintViolationException } from '@mikro-orm/core'
 import type { EntityManager, MikroORM } from '@mikro-orm/mysql'
 
-async function open(): Promise<MikroORM> {
-  const { server, url } = config().database
+// Also used by the setup wizard to try a database that config.json does not name yet (src/platform/db/probe.ts).
+export async function openOrm(server: 'mariadb' | 'mysql' | 'postgres', url: string): Promise<MikroORM> {
   const postgres = server === 'postgres'
   const driver = postgres ? await import('@mikro-orm/postgresql') : server === 'mariadb' ? await import('@mikro-orm/mariadb') : await import('@mikro-orm/mysql')
   return (driver.MikroORM as unknown as typeof MikroORM).init({
@@ -26,6 +26,10 @@ async function open(): Promise<MikroORM> {
 // Each copy needs its own ORM, because an ORM only recognises its own copy of the classes. Do not share it on
 // globalThis. The pool is small for that reason: 2 x 3 connections per process.
 let shared: Promise<MikroORM> | undefined
+async function open(): Promise<MikroORM> {
+  const { server, url } = config().database
+  return openOrm(server, url)
+}
 // A failed connection is not kept, so a corrected config works without a restart.
 export const orm = () => (shared ??= open().catch((error) => { shared = undefined; throw error }))
 export const entityManager = async () => (await orm()).em.fork() as EntityManager

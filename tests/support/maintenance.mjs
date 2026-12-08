@@ -40,7 +40,7 @@ export class Browser {
   }
   async get(app, url, headers = {}) { return app.request('GET', url, { ...headers, ...this.header(url) }) }
   async post(app, url, body, headers = {}) {
-    const response = await app.request('POST', url, { origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=x', ...headers, ...this.header(url) }, body)
+    const response = await app.request('POST', url, { origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=akrogon-boundary', ...headers, ...this.header(url) }, body)
     this.remember(response.headers)
     return response
   }
@@ -59,6 +59,6 @@ export class Browser {
     if (!form) throw new Error(`no form with the button ${button}`)
     const unescape = (s) => s.replaceAll('&quot;', '"').replaceAll('&amp;', '&')
     const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
-    return [...hidden, ...Object.entries(fields)].map(([name, value]) => `--x\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--x--\r\n'
+    return [...hidden.filter(([name]) => !(name in fields)), ...Object.entries(fields)].map(([name, value]) => `--akrogon-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--akrogon-boundary--\r\n'
   }
 }

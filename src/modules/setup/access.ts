@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { readSetupCode } from '../../platform/setup'
 import { same } from '../pilot/access'
-import { stage, type Stage } from './service'
+import { stage, type Stage } from './stage'
 
 // Who may use the setup screens: whoever read the setup code from shared/setup-code.txt. The cookie is signed with the code itself, so
 // it dies when the code file is deleted, and nothing else (no pilot secret, no key) can make one. Path=/setup, so a browser sends it to

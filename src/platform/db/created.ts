@@ -1,15 +1,16 @@
 import 'server-only'
 import { config } from '../config'
 import { migrations } from '../../migrations'
+import type { MikroORM } from '@mikro-orm/mysql'
 import { orm, pendingMigrations, query, type Run } from '../db'
 
 // Which tables each migration creates, read from the migration itself (the names it passes to `create table`). The migration gets no
 // driver, on purpose: up() is only read here, and must never be able to run SQL.
 // A migration that wants the database tells nothing: its tables are neither skipped nor checked. A test keeps such migrations out.
-export async function tablesCreatedBy(): Promise<Map<string, string[]>> {
-  const db = await orm()
+export async function tablesCreatedBy(tried?: { db: MikroORM; postgres: boolean }): Promise<Map<string, string[]>> {
+  const db = tried?.db ?? await orm()
   const makes = new Map<string, string[]>()
-  for (const Migration of migrations[config().database.server === 'postgres' ? 'postgres' : 'mysql']) {
+  for (const Migration of migrations[(tried?.postgres ?? config().database.server === 'postgres') ? 'postgres' : 'mysql']) {
     try {
       const migration = new Migration({} as never, db.config)
       await migration.up()
@@ -30,9 +31,10 @@ export async function clashingTables(run: Run): Promise<string[]> {
 }
 
 // Akrogon's tables that exist now, whatever the migrations table says. Reads only, and never makes the migrations table, so a page
-// that nobody has signed in to may call it.
-export async function existingTables(): Promise<string[]> {
-  const wanted = new Set([...(await tablesCreatedBy()).values()].flat())
-  const rows = await query(`select table_name as name from information_schema.tables where table_schema = ${config().database.server === 'postgres' ? 'current_schema()' : 'database()'}`)
-  return rows.map((row) => String(row.name ?? row.TABLE_NAME)).filter((name) => wanted.has(name))
+// that nobody has signed in to may call it. `tried`: a database the wizard is about to save, which config.json does not name yet.
+export async function existingTables(tried?: { db: MikroORM; postgres: boolean }): Promise<string[]> {
+  const wanted = new Set([...(await tablesCreatedBy(tried)).values()].flat())
+  const sql = `select table_name as name from information_schema.tables where table_schema = ${(tried?.postgres ?? config().database.server === 'postgres') ? 'current_schema()' : 'database()'}`
+  const rows = tried ? await tried.db.em.getConnection().execute(sql) : await query(sql)
+  return rows.map((row) => String((row as Record<string, unknown>).name ?? (row as Record<string, unknown>).TABLE_NAME)).filter((name) => wanted.has(name))
 }

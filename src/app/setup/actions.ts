@@ -1,11 +1,12 @@
 'use server'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { COOKIE, SESSION_SECONDS, startSetupSession } from '../../modules/setup/access'
-import { isOpen, stage } from '../../modules/setup/service'
+import { createTables, saveDatabase, type Answer } from '../../modules/setup/service'
+import { isOpen, stage } from '../../modules/setup/stage'
 import { ensureSetupCode } from '../../platform/setup'
 
-// No redirect() here (docs/security-model.md): the answer says it is done, and the page navigates. Never put a code in an answer.
-export type Result = { error?: string; done?: boolean; next?: string }
+// No redirect() here (docs/security-model.md): the answer says it is done, and the page navigates. Never put a code or a password in an answer.
+export type Result = Answer
 
 // Entering the code is how a person gets the cookie, so this is the one action that cannot ask for it first. It still checks the closed rule.
 export async function enterSetupCode(_: Result, form: FormData): Promise<Result> {
@@ -15,4 +16,13 @@ export async function enterSetupCode(_: Result, form: FormData): Promise<Result>
   if (!value) return { error: 'That code is not right. Open the file setup-code.txt in the shared folder again and copy the whole line.' }
   ;(await cookies()).set(COOKIE, value, { httpOnly: true, secure: true, sameSite: 'strict', path: '/setup', maxAge: SESSION_SECONDS })
   return { done: true }
+}
+
+// Every other action asks the service, and the service asks for the code and the stage itself.
+export async function saveDatabaseStep(_: Result, form: FormData): Promise<Result> {
+  const h = await headers()
+  return saveDatabase(form, h.get('host'), h.get('x-forwarded-host'))
+}
+export async function createTablesStep(): Promise<Result> {
+  return createTables()
 }
