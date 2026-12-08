@@ -1,35 +1,63 @@
 import 'server-only'
 import { exclusive } from './db'
-import { clear, family, knownSchema, liveSchema, load, rebuild, releaseMigrations, type Schema } from './db/restore'
+import { applied, dropOwn, family, knownSchema, liveSchema, load, maxPacket, rebuild, releaseMigrations, resetMigrations, type Schema } from './db/restore'
 import { MAX_LINE, verifyBackup } from './verify-backup'
 
 // Puts a backup file (docs/deployment-strategy.md, "Backup and recovery") into the database, replacing what is there.
 //
-// restoreBackup(file, { deadline?, onProgress? }) resolves with what was restored once ALL the data is committed and the lock is released.
-// A caller that must know sooner gets onProgress({ phase: 'loaded' }), sent just after the commit, while the lock is still held.
-// It is only the engine: the caller makes sure nobody else uses the site (maintenance), pins the file, and records what it did.
+// restoreBackup(file, { deadline?, lockWaitSeconds?, onProgress? }) resolves with what was restored once ALL the data is committed and the
+// lock is released. A caller that must know sooner gets onProgress({ phase: 'loaded' }), sent just after the commit, while the lock is
+// still held. It is only the engine: the caller makes sure nobody else uses the site (maintenance), pins the file, and records what it did.
 //
-// Order, and what is true after each failure (every error has a `code`; `detail` may carry the database's own error code, never its text):
+// CONDITION: call it from the newest release that has touched this database (for an update that failed, the NEW release, before the
+// pointer goes back). It drops the tables its own models name. A table that a newer release made and this one does not know would stay,
+// and the next update would fail with "table exists". The migrations table is checked for names this release lacks (NEWER_DATABASE),
+// which catches a migration that finished, but not the tables of one that failed before it was recorded.
+//
+// Order, and what is true after each failure (every error has a `code`; `detail` may carry the database's own error code, never its text).
 // Every error also has `changed`: false means the database was not touched, true means the first drop was started.
 //   1. The whole file is read and checked before the database is touched, outside the lock: hash, structure, counts, database family,
-//      migrations, tables and columns. Codes: BAD_BACKUP, TOO_SLOW (the only step `deadline` applies to), CROSS_FAMILY, NEWER_BACKUP,
-//      UNKNOWN_SCHEMA. Then the lock is taken: BUSY. After any of these nothing has changed.
+//      migrations, tables and columns, and that no row is too big for the server's max_allowed_packet. Codes: BAD_BACKUP, TOO_SLOW
+//      (the only step `deadline` applies to), CROSS_FAMILY, NEWER_BACKUP, UNKNOWN_SCHEMA, ROW_TOO_LARGE. Then the lock is taken: BUSY.
+//      Then NEWER_DATABASE. After any of these nothing has changed.
 //   2. Akrogon's own tables are dropped, the schema of the backup's migrations is built again, and its names are checked against the
-//      file (SCHEMA_MISMATCH). From the first drop on, a failure leaves the database empty or partly built, and the site must stay
-//      closed. Running restoreBackup again with the same file is always the way out, and gives the same result as an uninterrupted run.
-//   3. The data goes in as one transaction, so after FAILED the tables are empty, never half full. Unfinished jobs come back `uncertain`.
+//      file (SCHEMA_MISMATCH). If another connection holds a table so that the drop cannot get it within lockWaitSeconds (default 30),
+//      the code is LOCKED and, because the drop is all or nothing, `changed` is false. From the first drop on, any other failure leaves
+//      the database empty or partly built, and the site must stay closed. Running restoreBackup again with the same file is always
+//      the way out, and gives the same result as an uninterrupted run. The lock is proved still held after the drop, after the rebuild,
+//      after every batch and before the commit; if it is lost the code is FAILED.
+//   3. The file is read a second time, and must be the same file (its sha256 is compared; else BAD_BACKUP). The data goes in as one
+//      transaction, so after FAILED the tables are empty, never half full. Unfinished jobs come back `uncertain`.
 //   4. A backup of an older release restores that release's schema. The caller then runs the remaining migrations (`pending`).
 // The lock is held from step 2 to the end, which is as long as the drop, the migrations and the load take. Others get BUSY meanwhile.
 export type Progress = { phase: 'checked' | 'dropping' | 'dropped' | 'rebuilt' | 'loading' | 'loaded'; table?: string; rows?: number }
 export type Restored = { version: string; createdAt: string; migrations: string[]; pending: string[]; rows: Record<string, number> }
 
-const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'BUSY', 'SCHEMA_MISMATCH', 'FAILED'])
+const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'ROW_TOO_LARGE', 'BUSY', 'NEWER_DATABASE', 'LOCKED', 'SCHEMA_MISMATCH', 'FAILED'])
 const failure = (code: string) => Object.assign(new Error(code), { code })
 // The file is read line by line, so MAX_LINE and the batch size bound the memory used.
-const BATCH_ROWS = 500, BATCH_CHARS = 4 * 2 ** 20
+const BATCH_ROWS = 500, BATCH_BYTES = 8 * 2 ** 20
+const RESERVED = 64 * 2 ** 10 // of max_allowed_packet: the statement's own text, the column names and a margin
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((name) => b.includes(name))
+
+// The bytes this row takes in an insert statement, at most: the text in UTF-8, one more for each character that is written with a
+// backslash or a doubled quote, and the quotes, comma and null. Binary values are hex digits in the file and in the statement.
+// A loop and not a regular expression: a row may be 16 MB, and a list of matches would be as big as the row.
+function bytes(row: (string | null)[]) {
+  let total = 2
+  for (const value of row) {
+    if (value === null) { total += 6; continue }
+    total += Buffer.byteLength(value) + 4
+    for (let i = 0; i < value.length; i++) {
+      const c = value.charCodeAt(i)
+      if (c === 0 || c === 10 || c === 13 || c === 26 || c === 34 || c === 39 || c === 92) total++
+    }
+  }
+  return total
+}
 
 // Reads the lines of the file and refuses anything this release does not know. Names go no further than this unless they are in `known`.
-function inspect(known: Schema, release: string[], handle: { onTable: (table: string, columns: string[], full: boolean) => void | Promise<void>; onRow: (row: (string | null)[], chars: number) => void | Promise<void> }) {
+function inspect(known: Schema, release: string[], handle: { onTable: (table: string, columns: string[], full: boolean) => void | Promise<void>; onRow: (row: (string | null)[]) => void | Promise<void> }) {
   let columns: string[] | undefined, full = false
   const seen = new Set<string>()
   return async (line: string, index: number) => {
@@ -48,7 +76,7 @@ function inspect(known: Schema, release: string[], handle: { onTable: (table: st
     }
     if (Array.isArray(value)) {
       if (!columns || value.length !== columns.length || value.some((v) => v !== null && typeof v !== 'string')) throw failure('BAD_BACKUP')
-      return handle.onRow(value as (string | null)[], line.length)
+      return handle.onRow(value as (string | null)[])
     }
     const { table, columns: described, ...extra } = (value ?? {}) as { table?: unknown; columns?: unknown }
     if (typeof table !== 'string' || Object.keys(extra).length || !Array.isArray(described) || seen.has(table)) throw failure('BAD_BACKUP')
@@ -62,39 +90,54 @@ function inspect(known: Schema, release: string[], handle: { onTable: (table: st
   }
 }
 
-export async function restoreBackup(file: string, { deadline = Infinity, onProgress }: { deadline?: number; onProgress?: (progress: Progress) => void | Promise<void> } = {}): Promise<Restored> {
+export async function restoreBackup(file: string, { deadline = Infinity, lockWaitSeconds = 30, onProgress }: { deadline?: number; lockWaitSeconds?: number; onProgress?: (progress: Progress) => void | Promise<void> } = {}): Promise<Restored> {
   let changed = false
   try {
     const known = await knownSchema()
     const release = await releaseMigrations()
     const progress = async (p: Progress) => { await onProgress?.(p) }
+    const rowLimit = (await maxPacket()) - RESERVED // Infinity on PostgreSQL
+    const batchLimit = Math.min(BATCH_BYTES, rowLimit)
 
     // Step 1: nothing is written.
     const described: Schema = new Map()
-    const summary = await verifyBackup(file, { maxLine: MAX_LINE, deadline, onLine: inspect(known, release, { onTable: (table, columns) => { described.set(table, columns) }, onRow: () => {} }) })
+    const summary = await verifyBackup(file, {
+      maxLine: MAX_LINE,
+      deadline,
+      onLine: inspect(known, release, {
+        onTable: (table, columns) => { described.set(table, columns) },
+        onRow: (row) => { if (bytes(row) > rowLimit) throw failure('ROW_TOO_LARGE') }, // one row at a time, so the file is never held in memory
+      }),
+    })
     const full = summary.migrations.length === release.length
-    if (full && [...known].some(([table, columns]) => described.get(table)?.join() !== columns.join())) throw failure('UNKNOWN_SCHEMA') // a backup of this release has every table, with every column, in order
+    // A backup of this release has every table with every column. A database upgraded by ALTER TABLE has new columns last, so only the set is compared.
+    if (full && [...known].some(([table, columns]) => !described.has(table) || !sameSet(described.get(table)!, columns))) throw failure('UNKNOWN_SCHEMA')
     await progress({ phase: 'checked' })
 
     await exclusive('BUSY', async (run) => {
+      const alive = async () => { await run('select 1') } // fails if the connection holding the lock was lost: then something else may have run
+      if ((await applied()).some((name) => !release.includes(name))) throw failure('NEWER_DATABASE')
       // Step 2.
       changed = true
       await progress({ phase: 'dropping' })
-      await clear()
+      try { await dropOwn(lockWaitSeconds) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }
+      await resetMigrations(lockWaitSeconds)
+      await alive()
       await progress({ phase: 'dropped' })
       await rebuild(summary.migrations)
+      await alive()
       const live = await liveSchema()
-      if (live.size !== described.size || [...live].some(([table, columns]) => described.get(table)?.join() !== columns.map((c) => c.name).join())) throw failure('SCHEMA_MISMATCH')
+      if (live.size !== described.size || [...live].some(([table, columns]) => !sameSet(described.get(table) ?? [], columns.map((c) => c.name)))) throw failure('SCHEMA_MISMATCH')
       await progress({ phase: 'rebuilt' })
 
       // Step 3: the same checks again while the rows go in, because the file is read a second time.
       await load(live, summary.rows, async (insert) => {
-        let table = '', batch: (string | null)[][] = [], chars = 0, total = 0
+        let table = '', names: string[] = [], batch: (string | null)[][] = [], size = 0, total = 0
         const flush = async () => {
           if (!batch.length) return
-          await insert(table, batch)
+          await insert(table, names, batch)
           total += batch.length
-          batch = []; chars = 0
+          batch = []; size = 0
           await progress({ phase: 'loading', table, rows: total })
         }
         const again = await verifyBackup(file, {
@@ -102,18 +145,21 @@ export async function restoreBackup(file: string, { deadline = Infinity, onProgr
           onLine: inspect(known, release, {
             onTable: async (name, columns) => {
               await flush()
-              if (live.get(name)?.map((c) => c.name).join() !== columns.join()) throw failure('SCHEMA_MISMATCH')
-              table = name; total = 0
+              if (!sameSet(live.get(name)?.map((c) => c.name) ?? [], columns)) throw failure('SCHEMA_MISMATCH')
+              table = name; names = columns; total = 0
             },
-            onRow: async (row, size) => {
-              batch.push(row); chars += size
-              if (batch.length >= BATCH_ROWS || chars >= BATCH_CHARS) await flush()
+            onRow: async (row) => {
+              const n = bytes(row)
+              if (batch.length && size + n > batchLimit) await flush()
+              if (n > rowLimit) throw failure('ROW_TOO_LARGE')
+              batch.push(row); size += n
+              if (batch.length >= BATCH_ROWS || size >= batchLimit) await flush()
             },
           }),
         })
-        if (JSON.stringify(again.rows) !== JSON.stringify(summary.rows)) throw failure('BAD_BACKUP') // the file changed between the readings
+        if (again.sha256 !== summary.sha256) throw failure('BAD_BACKUP') // the file changed between the readings
         await flush() // only now: the hash of the file is checked, so a damaged file loads nothing
-      }, async () => { await run('select 1') }) // fails if the connection holding the lock was lost: then something else may have run
+      }, alive)
       await progress({ phase: 'loaded' })
     })
     return { version: summary.version, createdAt: summary.createdAt, migrations: summary.migrations, pending: release.slice(summary.migrations.length), rows: summary.rows }

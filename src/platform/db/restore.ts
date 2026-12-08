@@ -38,16 +38,61 @@ export async function releaseMigrations(): Promise<string[]> {
   return migrations[family()].map((Migration) => new (Migration as unknown as new (...args: unknown[]) => { name: string })(db.em.getDriver(), db.config).name)
 }
 
-// Removes Akrogon's own tables and nothing else: never a table the models and RETIRED_TABLES do not name. The migrations table stays,
-// emptied: MikroORM remembers that it exists and would not make it again. In one statement, so tables that refer to each other go together.
-export async function clear(): Promise<void> {
+// The migrations this database says it has had: a release that does not know all of them is older than the database, and a restore
+// from it would leave the newer release's tables behind.
+export async function applied(): Promise<string[]> {
   const db = await orm()
   const connection = db.em.getConnection()
   const quote = (name: string) => db.em.getPlatform().quoteIdentifier(name)
+  const table = db.config.get('migrations').tableName as string
+  const [exists] = await connection.execute(`select count(*) as n from information_schema.tables where table_schema = ${postgres() ? 'current_schema()' : 'database()'} and table_name = ?`, [table])
+  if (!Number(exists?.n)) return []
+  return ((await connection.execute(`select ${quote('name')} as name from ${quote(table)}`)) as { name: string }[]).map((row) => row.name)
+}
+
+// How many bytes the server takes in one statement. PostgreSQL's limit (1 GB) is not one a restore can reach.
+export async function maxPacket(): Promise<number> {
+  if (postgres()) return Infinity
+  const [row] = await (await orm()).em.getConnection().execute('select @@max_allowed_packet as n')
+  return Number(row?.n)
+}
+
+// Runs work on one connection that gives up waiting for another connection's lock after `seconds` instead of waiting for ever
+// (a query of someone else, or a migration that is still running, can hold a table). The error is code LOCKED.
+async function patient<T>(seconds: number, work: (run: Run) => Promise<T>): Promise<T> {
+  const db = await orm()
+  const pg = postgres()
+  try {
+    return await db.em.fork().transactional(async (em) => {
+      const run: Run = (sql, params = []) => em.getConnection().execute(sql, params, 'all', em.getTransactionContext())
+      if (pg) { await run(`set local lock_timeout = '${Math.ceil(seconds)}s'`); return work(run) }
+      const [old] = await run('select @@session.lock_wait_timeout as n')
+      await run(`set session lock_wait_timeout = ${Math.ceil(seconds)}`)
+      try { return await work(run) } finally { await run('set session lock_wait_timeout = ?', [old?.n]).catch(() => {}) }
+    })
+  } catch (error) {
+    const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
+    if (errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03') throw failure('LOCKED')
+    throw error
+  }
+}
+
+// Removes Akrogon's own tables and nothing else: never a table the models and RETIRED_TABLES do not name. In one statement, so tables
+// that refer to each other go together, and on both families all or none: if another connection holds one of them, nothing is dropped.
+export async function dropOwn(seconds: number): Promise<void> {
+  const db = await orm()
+  const q = (name: string) => db.em.getPlatform().quoteIdentifier(name)
   const names = [...(await knownSchema()).keys(), ...RETIRED_TABLES]
-  await connection.execute(`drop table if exists ${names.map(quote).join(', ')}${postgres() ? ' cascade' : ''}`)
+  await patient(seconds, (run) => run(`drop table if exists ${names.map(q).join(', ')}${postgres() ? ' cascade' : ''}`))
+}
+
+// The migrations table stays, emptied: MikroORM remembers that it exists and would not make it again. Numbering starts again, so a
+// second restore gives the same rows.
+export async function resetMigrations(seconds: number): Promise<void> {
+  const db = await orm()
   await db.migrator.getPending() // makes the migrations table if it is missing
-  await connection.execute(`truncate table ${quote(db.config.get('migrations').tableName as string)}${postgres() ? ' restart identity' : ''}`) // numbering starts again, so a second restore gives the same rows
+  const table = db.em.getPlatform().quoteIdentifier(db.config.get('migrations').tableName as string)
+  await patient(seconds, (run) => run(`truncate table ${table}${postgres() ? ' restart identity' : ''}`))
 }
 
 // Builds the schema of exactly these migrations, with this release's own code: the migrator writes the migrations table too.
@@ -68,37 +113,38 @@ export async function liveSchema(): Promise<Map<string, Column[]>> {
   return live
 }
 
-export type Insert = (table: string, rows: (string | null)[][]) => Promise<void>
+export type Insert = (table: string, names: string[], rows: (string | null)[][]) => Promise<void>
 
 // Loads all the data in ONE transaction: either all of it is there afterwards or none, also if the process is killed.
-// feed() calls insert() for each batch of rows. Everything is read as text in the backup, and converted back by the column type
-// the database now has: hex to bytes for binary columns, the rest as it is. Times are read as UTC, as they were written.
-// The connection's SQL mode is changed for the load because MikroORM writes values as quoted text, and NO_BACKSLASH_ESCAPES would
-// read every backslash in them as itself. Both settings are put back afterwards, because the connection goes back to a pool.
+// feed() calls insert() for each batch of rows, with the column names of the file, which may be in another order than the database's
+// (a column added by an upgrade is last). Everything is read as text in the backup, and converted back by the column type the
+// database now has: hex to bytes for binary columns, the rest as it is. Times are read as UTC, as they were written.
+// alive() is called after every batch and before the commit: it throws if the lock is gone.
 // shortcut: no foreign keys exist yet. When one is added, load tables parents first (a topological order on PostgreSQL, and
 // foreign_key_checks = 0 on MySQL and MariaDB), and say so in docs/deployment-strategy.md. tests/restore.test.mjs fails until then.
-export async function load(live: Map<string, Column[]>, expected: Record<string, number>, feed: (insert: Insert) => Promise<void>, beforeCommit: () => Promise<void>): Promise<void> {
+export async function load(live: Map<string, Column[]>, expected: Record<string, number>, feed: (insert: Insert) => Promise<void>, alive: () => Promise<void>): Promise<void> {
   const db = await orm()
   const pg = postgres()
   const quote = (name: string) => db.em.getPlatform().quoteIdentifier(name)
   await db.em.fork().transactional(async (em) => {
     const run: Run = (sql, params = []) => em.getConnection().execute(sql, params, 'all', em.getTransactionContext())
-    const saved = pg ? undefined : (await run('select @@session.time_zone as zone, @@session.sql_mode as mode'))[0]
+    const zone = pg ? undefined : (await run('select @@session.time_zone as zone'))[0]?.zone
     try {
       if (pg) for (const setting of ["time zone 'UTC'", "datestyle = 'ISO, YMD'", "intervalstyle = 'iso_8601'", 'extra_float_digits = 1', "bytea_output = 'hex'", "lc_monetary = 'C'"]) await run(`set local ${setting}`)
-      else await run("set time_zone = '+00:00', sql_mode = replace(@@sql_mode, 'NO_BACKSLASH_ESCAPES', '')")
-      await feed(async (table, rows) => {
+      else await run("set time_zone = '+00:00'")
+      await feed(async (table, names, rows) => {
         if (!rows.length) return
         const columns = live.get(table)
-        if (!columns) throw failure('BAD_BACKUP')
-        const binary = columns.map((column) => BINARY.test(column.type))
+        if (!columns || names.some((name) => !columns.some((column) => column.name === name))) throw failure('BAD_BACKUP')
+        const binary = names.map((name) => BINARY.test(columns.find((column) => column.name === name)!.type))
         const params = rows.flatMap((row) => row.map((value, i) => {
           if (value === null || !binary[i]) return value
           if (!/^([0-9a-f]{2})*$/.test(value)) throw failure('BAD_BACKUP')
           return Buffer.from(value, 'hex')
         }))
-        const marks = `(${columns.map(() => '?').join(', ')})`
-        await run(`insert into ${quote(table)} (${columns.map((c) => quote(c.name)).join(', ')}) values ${rows.map(() => marks).join(', ')}`, params)
+        const marks = `(${names.map(() => '?').join(', ')})`
+        await run(`insert into ${quote(table)} (${names.map(quote).join(', ')}) values ${rows.map(() => marks).join(', ')}`, params)
+        await alive()
       })
       // Unfinished jobs may have run, or been half done, after the backup was made: a person decides (docs/architecture.md, Background work).
       if (live.has('jobs')) await run(`update jobs set status = 'uncertain', error = 'RESTORED', lease_token = null, lease_until = null where status in ('queued', 'running')`)
@@ -107,9 +153,9 @@ export async function load(live: Map<string, Column[]>, expected: Record<string,
         const [row] = await run(`select count(*) as n from ${quote(table)}`)
         if (Number(row?.n) !== count) throw failure('FAILED')
       }
-      await beforeCommit()
+      await alive()
     } finally {
-      if (saved) await run("set time_zone = ?, sql_mode = ?", [saved.zone, saved.mode]).catch(() => {})
+      if (zone !== undefined) await run('set time_zone = ?', [zone]).catch(() => {})
     }
   })
 }

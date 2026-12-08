@@ -27,7 +27,7 @@ function check(file, options = {}) {
 }
 
 test('a complete file is accepted and described', () => {
-  assert.deepEqual(JSON.parse(check(write('good.gz', good))), { version: '1.2.3', createdAt: '2026-01-01T00:00:00.000Z', database: 'mysql', migrations: [], rows: { t: 2 } })
+  assert.deepEqual(JSON.parse(check(write('good.gz', good))), { version: '1.2.3', createdAt: '2026-01-01T00:00:00.000Z', database: 'mysql', migrations: [], sha256: hashOf(lines), rows: { t: 2 } })
 })
 
 test('damaged files are refused', () => {

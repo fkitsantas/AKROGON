@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { connect, readBackup, sleep } from './support/backups.mjs'
+import { connect, killBackup, readBackup, sleep } from './support/backups.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -432,19 +432,110 @@ for (const server of databases) {
       assert.equal(keys[0].n.toString(), '0', 'A foreign key exists. Restore must now load parent tables first (and drop in one statement): see the shortcut in src/platform/db/restore.ts')
     })
 
-    // These change the server for everyone, so a developer asks for them, on a server of their own.
-    test('with NO_BACKSLASH_ESCAPES and another time zone set on the server', { skip: !process.env.RESTORE_TEST_GLOBAL || postgres ? 'set RESTORE_TEST_GLOBAL=1 (changes the server\'s global settings)' : false }, async () => {
-      const old = (await admin.query('select @@global.sql_mode as m, @@global.time_zone as z'))[0]
-      const set = async () => { await admin.query("set global sql_mode = concat(@@global.sql_mode, ',NO_BACKSLASH_ESCAPES')"); await admin.query("set global time_zone = '+05:00'") }
+    // This changes the server for everyone, so a developer asks for it, on a server of their own. (NO_BACKSLASH_ESCAPES is tests/quoting.mjs.)
+    // A small max_allowed_packet is tested here as well: it forces the batches to be small, and a row that cannot fit to be refused first.
+    test('with another time zone and a small max_allowed_packet set on the server', { skip: !process.env.RESTORE_TEST_GLOBAL || postgres ? 'set RESTORE_TEST_GLOBAL=1 (changes the server\'s global settings)' : false }, async () => {
+      const old = (await admin.query('select @@global.time_zone as z, @@global.max_allowed_packet as p'))[0]
+      const set = async () => { await admin.query("set global time_zone = '+05:00'"); await admin.query('set global max_allowed_packet = 1048576') }
+      const reset = async () => { await admin.query('set global time_zone = ?', [old.z]); await admin.query('set global max_allowed_packet = ?', [old.p]) }
       try {
         await set()
         assert.equal((await restore(first)).code, 0)
         assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
-        await admin.query('set global sql_mode = ?', [old.m]); await admin.query('set global time_zone = ?', [old.z])
-        await typesRoundTrip({ beforeLoad: set }) // the worker opens its connections after this
-      } finally {
-        await admin.query('set global sql_mode = ?', [old.m]); await admin.query('set global time_zone = ?', [old.z])
-      }
+        // Rows full of characters that are written twice (backslashes) and of 3-byte text: 5 of about 0.5 MB each cannot go in one statement.
+        const many = forge(first, path.join(context.shared, 'packet.gz'), (lines) => {
+          const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"')), names = JSON.parse(lines[i]).columns.map((c) => c.name)
+          const model = JSON.parse(lines[i + 1])
+          const rows = Array.from({ length: 5 }, (_, n) => model.map((v, j) => (names[j] === 'id' ? uuid(700 + n) : names[j] === 'idempotency_key' ? `big-${n}` : names[j] === 'payload' ? JSON.stringify({ x: '\\'.repeat(100_000) + 'Ακρογωνιαίος'.repeat(8000) }) : v)))
+          return [...lines.slice(0, i + 1), ...rows.map((r) => JSON.stringify(r)), ...lines.slice(blockEnd(lines, i))]
+        })
+        const done = await restore(many)
+        assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
+        assert.equal((await query("select count(*) as n from jobs where idempotency_key like 'big-%'"))[0].n.toString(), '5')
+        // One row that cannot fit in a statement at all is refused while the database is still untouched.
+        const huge = forge(first, path.join(context.shared, 'huge.gz'), (lines) => {
+          const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"')), names = JSON.parse(lines[i]).columns.map((c) => c.name)
+          return lines.map((x, j) => (j === i + 1 ? JSON.stringify(JSON.parse(x).map((v, k) => (names[k] === 'payload' ? JSON.stringify({ x: '\\'.repeat(600_000) }) : v))) : x))
+        })
+        const before = await fingerprint()
+        const refused = await restore(huge)
+        assert.deepEqual([refused.error?.code, refused.error?.changed], ['ROW_TOO_LARGE', false])
+        assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(before))
+        await reset()
+        await typesRoundTrip({ beforeLoad: set }) // timestamp(3) under another zone
+      } finally { await reset() }
+      assert.equal((await restore(first)).code, 0)
+    })
+
+    test('a valid backup from a database upgraded by ALTER TABLE, with a column order that differs from the models, restores', async () => {
+      const turned = forge(first, path.join(context.shared, 'turned.gz'), (lines) => {
+        const i = lines.findIndex((x) => x.startsWith('{"table":"pilot_events"')), end = blockEnd(lines, i)
+        const turn = (list) => [...list.slice(1), list[0]]
+        return [...lines.slice(0, i), JSON.stringify({ ...JSON.parse(lines[i]), columns: turn(JSON.parse(lines[i]).columns) }), ...lines.slice(i + 1, end).map((r) => JSON.stringify(turn(JSON.parse(r)))), ...lines.slice(end)]
+      })
+      const done = await restore(turned)
+      assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
+      sameData(await snapshotData(first), await snapshotData(await backup()), { except: ['jobs'] })
+      assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
+    })
+
+    test('another valid backup with the same counts, put in the place of the file between the two readings, loads nothing', async () => {
+      const other = forge(first, path.join(context.shared, 'other.gz'), (lines) => lines.map((x) => (x.includes('Ακρογωνιαίος 🏛') && x[0] === '[' ? x.replace('Ακρογωνιαίος 🏛', 'Άλλο 🏛') : x)))
+      const copy = path.join(context.shared, 'swapped.gz')
+      writeFileSync(copy, readFileSync(first))
+      const done = await run(context, { action: 'restore', file: copy, swap: { phase: 'rebuilt', from: other } })
+      assert.deepEqual([done.error?.code, done.error?.changed], ['BAD_BACKUP', true])
+      assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '0', 'not a single row of either file')
+      assert.equal((await restore(first)).code, 0)
+    })
+
+    for (const [phase, expect] of [['dropping', 'no tables yet'], ['dropped', 'tables, no rows'], ['rebuilt', 'tables, no rows'], ['loading', 'tables, no rows']]) {
+      test(`a restore whose lock is lost after "${phase}" stops at the next proof of the lock`, async () => {
+        const go = path.join(context.shared, `go-${phase}`)
+        const running = worker(context, { action: 'restore', file: first, pauseAt: phase, go })
+        await running.phase(phase)
+        await killBackup(db) // the connection that holds the lock
+        writeFileSync(go, '')
+        const done = await running.finished
+        assert.deepEqual([done.error?.code, done.error?.changed], ['FAILED', true], done.err.slice(0, 300))
+        const next = { dropping: 'dropped', dropped: 'rebuilt', rebuilt: 'loading', loading: 'loaded' }[phase]
+        assert.ok(!done.phases.some((p) => p.phase === next), `it stopped before ${next}`)
+        const tables = await tablesNow()
+        if (expect === 'no tables yet') assert.ok(!tables.includes('pilot_events'), 'it stopped right after the drop, before it built anything')
+        else {
+          assert.ok(tables.includes('pilot_events'))
+          let n
+          for (let i = 0; i < 200; i++) { n = (await query('select (select count(*) from audit_entries) + (select count(*) from pilot_events) + (select count(*) from jobs) as n'))[0].n.toString(); if (n === '0') break; await sleep(50) }
+          assert.equal(n, '0')
+        }
+        assert.equal((await restoreUntilFree(first)).code, 0)
+      })
+    }
+
+    test('a table held by another connection ends in LOCKED, and nothing was dropped', async () => {
+      const holder = await connect({ server: server.server, url: context.url })
+      const before = await fingerprint()
+      try {
+        await holder.query(postgres ? 'begin' : 'start transaction')
+        await holder.query('select count(*) from audit_entries') // a shared lock on the table until the transaction ends
+        const started = Date.now()
+        const done = await run(context, { action: 'restore', file: first, lockWaitSeconds: 2 })
+        assert.deepEqual([done.error?.code, done.error?.changed], ['LOCKED', false], done.err.slice(0, 300))
+        assert.ok(Date.now() - started < 30_000)
+      } finally { await holder.query('rollback'); await holder.end() }
+      assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(before))
+      assert.equal((await restore(first)).code, 0)
+    })
+
+    test('a database that has had a newer release\'s migration is refused, and nothing is dropped', async () => {
+      await query("insert into mikro_orm_migrations (name) values ('Migration29990101000000_future')")
+      try {
+        const before = await fingerprint()
+        const done = await restore(first)
+        assert.deepEqual([done.error?.code, done.error?.changed], ['NEWER_DATABASE', false])
+        assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(before))
+      } finally { await query("delete from mikro_orm_migrations where name = 'Migration29990101000000_future'") }
+      assert.equal((await restore(first)).code, 0)
     })
   })
 }
