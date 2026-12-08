@@ -18,7 +18,10 @@ test('setup mode answers only /setup, the health check and static files, and kee
   const app = await startApp({ bare: true })
   try {
     assert.equal((await app.request('GET', '/api/health')).status, 200)
-    for (const [method, url] of [['GET', '/'], ['GET', '/pilot'], ['GET', '/sign-in'], ['GET', '/maintenance'], ['GET', '/backups'], ['GET', '/settings'], ['GET', '/updates'], ['GET', '/audit'], ['POST', '/api/internal/tick'], ['GET', '/api/pilot/report'], ['GET', '/setupx'], ['GET', '/_next/image']]) {
+    const first = await app.request('GET', '/')
+    assert.equal(first.status, 200)
+    assert.match(first.text, /href="\/setup"/)
+    for (const [method, url] of [['GET', '/pilot'], ['GET', '/sign-in'], ['GET', '/maintenance'], ['GET', '/backups'], ['GET', '/settings'], ['GET', '/updates'], ['GET', '/audit'], ['POST', '/api/internal/tick'], ['GET', '/api/pilot/report'], ['GET', '/setupx'], ['GET', '/_next/image']]) {
       assert.equal((await app.request(method, url)).status, 404, `${method} ${url}`)
     }
     // No address check and no keys here: any Host is answered, and nothing but the code is written.

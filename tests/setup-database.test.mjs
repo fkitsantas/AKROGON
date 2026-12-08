@@ -79,7 +79,7 @@ for (const server of databases) {
         const file = path.join(app.shared, 'config.json')
         assert.equal(statSync(file).mode & 0o777, 0o600)
         const config = configOf(app)
-        assert.deepEqual(config.hosts, ['lodge.test'])
+        assert.deepEqual(config.hosts, ['lodge.test', 'www.lodge.test'])
         assert.ok((server.server === 'postgres' ? ['postgres'] : ['mariadb', 'mysql']).includes(config.database.server), 'the real kind of server is saved')
         assert.match(config.pilotSecret, /^[0-9a-f]{64}$/); assert.match(config.tickSecret, /^[0-9a-f]{64}$/); assert.notEqual(config.pilotSecret, config.tickSecret)
         assert.ok(config.database.url.includes(encodeURIComponent(PASSWORD)), 'the password is encoded')
@@ -196,7 +196,7 @@ for (const server of databases) {
         const loser = answers.find((r) => !r.text.includes('"done":true'))
         assert.equal(loser.status, 200)
         assert.match(loser.text, /Somebody else saved the settings/, 'the other is told, not given an error')
-        assert.deepEqual(configOf(app).hosts, ['lodge.test'])
+        assert.deepEqual(configOf(app).hosts, ['lodge.test', 'www.lodge.test'])
         assert.equal(statSync(path.join(app.shared, 'config.json')).mode & 0o777, 0o600)
         assert.deepEqual(readdirSync(app.shared).filter((f) => f.startsWith('config.json.')), [])
       } finally { await app.stop(); await db.drop() }
@@ -234,7 +234,7 @@ for (const server of databases) {
           await died(app)
           const file = path.join(app.shared, 'config.json')
           assert.equal(existsSync(file), when === 'after')
-          if (when === 'after') assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).hosts, ['lodge.test'], 'whole')
+          if (when === 'after') assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).hosts, ['lodge.test', 'www.lodge.test'], 'whole')
           app = await bare({ base: app.base })
           assert.equal(w.code(), w.code())
           if (when === 'before') {
@@ -579,7 +579,7 @@ for (const server of databases) {
           await died(app)
           if (when === 'before') assert.equal(readFileSync(file, 'utf8'), old)
           else assert.equal(JSON.parse(readFileSync(file, 'utf8')).smtp.host, 'localhost')
-          assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).hosts, ['lodge.test'])
+          assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).hosts, ['lodge.test', 'www.lodge.test'])
           app = await bare({ base: app.base, env })
           assert.equal((await w.page()).status, 200, 'the wizard goes on')
         } finally { await app.stop(); smtp.close(); await db.drop() }

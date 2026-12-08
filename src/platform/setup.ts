@@ -83,6 +83,9 @@ export function ownAddress(host: string | null, forwarded: string | null, proxie
   if (proxied && (/^localhost(:\d+)?$/.test(own) || /^\d+(\.\d+){3}(:\d+)?$/.test(own) || /:\d+$/.test(own))) return null
   return own
 }
+// The same address with and without www: people type both, and an address that is not listed is refused. Both are the owner's own.
+export const withTwin = (address: string) => /^(localhost|\d+(\.\d+){3})?(:\d+)?$/.test(address) || address.includes(':') || !address.includes('.') ? [address]
+  : [address, address.startsWith('www.') ? address.slice(4) : `www.${address}`]
 // True when the visitor is not on this computer: a proxy or tunnel in front names them (a visitor on the same computer names a loopback address or nothing).
 const loopback = (value: string) => /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/.test(value.trim().replace(/^\[|\]$/g, ''))
 export const behindProxy = (h: Headers) => h.has('forwarded') || ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip'].some((name) => { const first = h.get(name)?.split(',')[0]; return first !== undefined && !loopback(first) })

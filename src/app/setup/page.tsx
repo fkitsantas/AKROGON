@@ -92,9 +92,7 @@ async function Administrator({ skipped }: { skipped: boolean }) {
     {person ? <>
       <p>You are signed in as <strong>{person.email}</strong>.</p>
       <p>Nobody holds this office yet. Make this address the Administrator only if it is yours. It is recorded in the history, and setup closes for good when you do. You must have signed in within the last 15 minutes.</p>
-      <AdministratorForm email={person.email} next="/settings">
-        <p />
-      </AdministratorForm>
+      <AdministratorForm email={person.email} next="/settings" />
     </> : <>
       <p>First sign in with your email address. Signing in proves that the address is yours.</p>
       {email ? <><AskForm next={back} /><SignInCodeForm next={back} /></> : <p role="alert">Email is not set up, so no code can be emailed. Use the recovery file below.</p>}
