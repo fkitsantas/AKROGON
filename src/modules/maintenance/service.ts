@@ -34,7 +34,9 @@ export async function backupAgain() {
   await requireMaintenanceAccess()
   const state = settle()
   if (state?.state !== 'prepared') throw Object.assign(new Error('UNFINISHED'), { code: 'UNFINISHED' })
-  change(state.id, { backup: await createBackup(UPDATE_LIMIT_MS) }, ['prepared'])
+  const backup = await createBackup(UPDATE_LIMIT_MS)
+  change(state.id, { backup }, ['prepared'])
+  await record(maintenanceActor, { action: 'backup.created', recordType: 'backup', recordId: backup })
 }
 
 // Only the backups the file names: the page offers no other, and a stranger's name is not looked up.
@@ -42,9 +44,15 @@ export async function downloadPinnedBackup(name: string) {
   await requireMaintenanceAccess()
   const file = pinned().includes(name) ? openBackup(name) : null
   if (!file) return null
-  // Unlike /backups, a failure to write the entry does not stop the download: this page is where a person gets the backup out when the
-  // database may be the thing that is broken, and refusing it would put the records at risk to protect the history.
-  await record(maintenanceActor, { action: 'backup.downloaded', recordType: 'backup', recordId: name }).catch((error) => console.error('The download could not be recorded:', (error as { code?: string }).code ?? (error as Error).name))
+  // Unlike /backups, a failure to write the entry does not stop the download (and neither does a database that does not answer, hence the
+  // limit of 3 seconds): this page is where a person gets the backup out when the database may be the thing that is broken, and refusing it
+  // would put the records at risk to protect the history. Not while a restore is running either: the tables are being replaced, and an
+  // entry written between the drop and the load would make the load's own count of rows fail.
+  if (settle()?.state !== 'restoring') {
+    const written = record(maintenanceActor, { action: 'backup.downloaded', recordType: 'backup', recordId: name })
+    await Promise.race([written, new Promise((resolve) => setTimeout(resolve, 3000))]).catch((error) => console.error('The download could not be recorded:', (error as { code?: string }).code ?? (error as Error).name))
+    written.catch(() => {}) // a late failure is only the same story
+  }
   return file
 }
 

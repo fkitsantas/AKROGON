@@ -99,11 +99,20 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   }
 }
 
+// The entries that the closed site and the update itself add after a backup is made (the backup that is waited on is downloaded, an update
+// is started, another backup is made). They are left out of the count of the history, in the file and in the database, so that they do not
+// stop the migration the backup is for; every other entry, like every other table, must be exactly as many as the backup has.
+export const UPDATE_HISTORY = ['backup.created', 'backup.downloaded', 'update.started']
+
 // Live row counts of the named tables (only ones the ORM knows), to see whether anything was written since a backup was made.
 export async function countRows(run: Run, names: string[]): Promise<Record<string, number>> {
   const db = await orm()
   const known = new Set([...db.getMetadata().getAll().values()].map((meta) => meta.tableName))
   const counts: Record<string, number> = {}
-  for (const name of names) if (known.has(name)) counts[name] = Number((await run(`select count(*) as n from ${db.em.getPlatform().quoteIdentifier(name)}`))[0]?.n)
+  for (const name of names) {
+    if (!known.has(name)) continue
+    const left = name === 'audit_entries' ? ` where action not in (${UPDATE_HISTORY.map((action) => `'${action}'`).join(', ')})` : ''
+    counts[name] = Number((await run(`select count(*) as n from ${db.em.getPlatform().quoteIdentifier(name)}${left}`))[0]?.n)
+  }
   return counts
 }
