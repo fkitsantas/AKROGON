@@ -11,7 +11,7 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp, tickSecret } from './support/app.mjs'
 import { backupsFolder, connect, killBackup, lockHolder, readBackup, sleep, waitForData } from './support/backups.mjs'
-import { Browser, code, codeFile, mode, readState, stateFile } from './support/maintenance.mjs'
+import { Browser, codeFile, mode, readState, stateFile } from './support/maintenance.mjs'
 import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
 
 const failpoint = path.join(import.meta.dirname, 'support/failpoint.cjs')
@@ -435,7 +435,7 @@ describe('maintenance mode', { concurrency: true }, () => { for (const server of
   })
 
   test('an automatic update never installs a release that changes the database', async () => {
-    let { d, app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
+    let { app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
     try {
       rmSync(path.join(app.shared, 'update-check.json')) // the check made just now would answer 'checked recently'
       assert.equal(JSON.parse((await tick(app)).text).update, 'available')
