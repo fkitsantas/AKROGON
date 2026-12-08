@@ -66,7 +66,8 @@ for (const server of databases) {
       assert.match((await person().ask(strange)).text, />Send a new code<\/button>/, 'the answer offers a new code, and another address')
       const wrong = await c.enter('00000000')
       assert.match(wrong.text, /That code did not work/); assert.match(wrong.text, /Check your email/, 'a wrong code stays on the second step')
-      assert.match(wrong.text, /aria-invalid="true"/); assert.match(wrong.text, /aria-describedby="([^"]*-state)"[^]*?id="\1"[^>]*>(<b class="sr">Problem: <\/b>)?That code did not work/, 'with the error at the box, tied to it')
+      assert.match(wrong.text, /aria-invalid="true"/); assert.match(wrong.text, /aria-describedby="[^"]*?([^ "]*-state)"[^]*?id="\1"[^>]*>(<b class="sr">Problem: <\/b>)?That code did not work[^<]*Press Sign in to try again\./, 'with the error at the box, tied to it, and the way on')
+      assert.match(wrong.text, /aria-describedby="([^ "]*-sent) /); assert.match(wrong.text, /It works once, for 10 minutes\./, 'the sentence is tied to the box and says how long a code lives')
     })
 
     test('a code is sent by email, works once in the browser that asked, and starts a session of this browser only', async () => {
