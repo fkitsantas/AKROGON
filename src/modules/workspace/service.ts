@@ -10,7 +10,8 @@ import { refuse, uuid } from '../tasks/schemas'
 
 // The reading side of an office's workspace page (/offices/[id]). Tasks and history belong to the office and stay when the holder changes.
 // Who sees what, worked out from the person's active assignments on every call (a former holder is refused at once):
-//  - the page itself: anyone with an active assignment in THIS office (holder or deputy), and anyone who holds offices.view (the administration page that existed before);
+//  - the page itself: anyone with an active assignment in THIS office (holder or deputy), and anyone who holds offices.view (the administration page that
+//    existed before) or audit.view (who may read every office's history anyway);
 //  - the tasks: tasks.manage through this office (what the seat's set gives: a deputy has them only if the deputy's set says so), see requirePermissionIn;
 //  - the history: the holder of this office, and audit.view (it names the people who held the office, so a deputy does not get it);
 //  - holders' addresses and past handovers' addresses: the holder of this office and offices.manage (and transfers.manage once it exists).
@@ -37,7 +38,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   const held = await holdings(em, person.id)
   const here = held.filter((h) => h.officeId === officeId)
   const everything = new Set<string>(held.flatMap((h) => h.permissions))
-  if (!here.length && !everything.has('offices.view')) throw forbidden() // before anything is looked up: nobody learns which ids exist
+  if (!here.length && !everything.has('offices.view') && !everything.has('audit.view')) throw forbidden() // before anything is looked up: nobody learns which ids exist
   const office = await em.findOne(Office, { id: officeId })
   if (!office) throw refuse('NOT_FOUND')
 
