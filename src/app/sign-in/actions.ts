@@ -1,6 +1,7 @@
 'use server'
 import { cookies } from 'next/headers'
-import { ABSOLUTE_MS, CHALLENGE_COOKIE, SESSION_COOKIE, endSession, isToken } from '../../modules/auth/session'
+import { ABSOLUTE_MS, CHALLENGE_COOKIE, SESSION_COOKIE, endSession, isToken, needsSignInAgain } from '../../modules/auth/session'
+import { KNOWN_COOKIE } from '../../modules/auth/known'
 import { claimRecoveryFile, redeemRecoveryCode } from '../../modules/auth/recovery'
 import { requestCode, verifyCode } from '../../modules/auth/service'
 import { becomeAdministrator } from '../../modules/offices/bootstrap'
@@ -23,7 +24,7 @@ const WRONG = 'That code did not work. Check it, or ask for a new one.'
 
 export const askForCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const jar = await cookies()
-  const result = await requestCode(form.get('email'), jar.get(CHALLENGE_COOKIE)?.value)
+  const result = await requestCode(form.get('email'), jar.get(CHALLENGE_COOKIE)?.value, jar.get(KNOWN_COOKIE)?.value)
   if (!result.ok) return { error: 'Enter one email address, for example name@example.org.' }
   jar.set(CHALLENGE_COOKIE, result.browserToken, { ...secure, maxAge: 600 })
   return { asked: true, message: SAME_ANSWER }
@@ -34,6 +35,7 @@ export const enterCode = async (_: Result, form: FormData): Promise<Result> => f
   const session = await verifyCode(jar.get(CHALLENGE_COOKIE)?.value, form.get('code'))
   if (!session) return { asked: true, error: WRONG }
   jar.set(SESSION_COOKIE, session.token, { ...secure, maxAge: Math.floor(ABSOLUTE_MS / 1000) })
+  jar.set(KNOWN_COOKIE, session.known.value, { ...secure, maxAge: session.known.maxAge }) // set only here, never when a code is asked for: asking must tell nothing about an address
   jar.set(CHALLENGE_COOKIE, '', { ...secure, maxAge: 0 }) // a __Host- cookie can only be changed with the same attributes, Secure included
   return { done: true }
 })
@@ -66,7 +68,7 @@ export async function makeAdministrator(_: Result, form: FormData): Promise<Resu
     return outcome === 'done' ? { done: true } : { error: 'Somebody else became the Administrator first. Nothing was changed.' }
   } catch (error) {
     const code = (error as { code?: string }).code
-    if (code === 'SIGN_IN_AGAIN') return { error: 'Sign out, then sign in again with a new code, and press the button within 15 minutes.' }
+    if (needsSignInAgain(error)) return { error: 'Sign out, then sign in again with a new code, and press the button within 15 minutes.' }
     if ((error as Error).message === 'FORBIDDEN') return { error: 'This is not possible now. If you are setting up Akrogon, open the setup page again and enter the setup code. If you use the pilot pages, enter the pilot secret in this browser first, then try again.' }
     console.error('Sign-in failed:', code ?? (error as Error).name)
     return { error: UNAVAILABLE }
