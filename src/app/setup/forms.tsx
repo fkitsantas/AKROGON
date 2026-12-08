@@ -44,3 +44,18 @@ export function DatabaseForm({ action, address }: { action: Run; address: string
     <p role="status" tabIndex={-1} ref={message}>{result.error}</p>
   </form>
 }
+
+export function EmailForm({ action }: { action: Run }) {
+  const { result, run, busy, message } = useStep(action)
+  const v = result.values ?? {}
+  return <form action={run}>
+    <p><label>Mail server <input name="host" defaultValue={v.host ?? ''} autoComplete="off" required /></label></p>
+    <p><label>Port (465 or 587; leave empty for 587) <input name="port" inputMode="numeric" defaultValue={v.port ?? ''} autoComplete="off" /></label></p>
+    <p><label>User name of the mail account <input name="user" defaultValue={v.user ?? ''} autoComplete="off" maxLength={120} required /></label></p>
+    <p><label>Password of the mail account <input name="password" type="password" autoComplete="off" maxLength={200} required /></label></p>
+    <p><label>Messages come from this address <input name="from" type="email" defaultValue={v.from ?? ''} autoComplete="off" maxLength={120} required /></label></p>
+    <p><label>Send the test message to <input name="to" type="email" defaultValue={v.to ?? ''} autoComplete="email" maxLength={120} required /></label></p>
+    <p><button disabled={busy}>{busy ? 'Sending the test message…' : 'Send a test message and save'}</button></p>
+    <p role="status" tabIndex={-1} ref={message}>{result.error}</p>
+  </form>
+}

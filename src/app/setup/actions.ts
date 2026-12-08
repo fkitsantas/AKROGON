@@ -1,7 +1,7 @@
 'use server'
 import { cookies, headers } from 'next/headers'
 import { COOKIE, SESSION_SECONDS, startSetupSession } from '../../modules/setup/access'
-import { createTables, saveDatabase, type Answer } from '../../modules/setup/service'
+import { createTables, saveDatabase, saveEmail, type Answer } from '../../modules/setup/service'
 import { isOpen, stage } from '../../modules/setup/stage'
 import { ensureSetupCode } from '../../platform/setup'
 
@@ -25,4 +25,7 @@ export async function saveDatabaseStep(_: Result, form: FormData): Promise<Resul
 }
 export async function createTablesStep(): Promise<Result> {
   return createTables()
+}
+export async function saveEmailStep(_: Result, form: FormData): Promise<Result> {
+  return saveEmail(form)
 }

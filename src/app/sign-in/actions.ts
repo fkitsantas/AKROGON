@@ -67,7 +67,7 @@ export async function makeAdministrator(_: Result, form: FormData): Promise<Resu
   } catch (error) {
     const code = (error as { code?: string }).code
     if (code === 'SIGN_IN_AGAIN') return { error: 'Sign out, then sign in again with a new code, and press the button within 15 minutes.' }
-    if ((error as Error).message === 'FORBIDDEN') return { error: 'This is not possible now. Open the pilot page with the pilot secret in this browser, sign in here, then try again.' }
+    if ((error as Error).message === 'FORBIDDEN') return { error: 'This is not possible now. If you are setting up Akrogon, open the setup page again and enter the setup code. If you use the pilot pages, enter the pilot secret in this browser first, then try again.' }
     console.error('Sign-in failed:', code ?? (error as Error).name)
     return { error: UNAVAILABLE }
   }
