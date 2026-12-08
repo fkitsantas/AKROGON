@@ -138,6 +138,9 @@ test('an action of another page, posted to /maintenance while the site is closed
   const updatesPage = (await app.request('GET', '/updates', pilot)).text
   const check = updatesPage.split('<form').find((part) => part.includes('>Check for updates</button>')).match(/\$ACTION_ID_([0-9a-f]+)/)?.[1]
   assert.ok(probe && check, 'the actions were found')
+  // The control: with the site open, the probe (it redirects) answers with its redirect, so the same answer missing below means it did not run.
+  const control = await new Browser().post(app, '/pilot', '[]', { ...pilot, 'next-action': probe, 'content-type': 'text/plain;charset=UTF-8' })
+  assert.ok(control.headers['x-action-redirect'], 'the probe runs on its own page while the site is open')
   mark(app, { state: 'prepared' })
   const admin = new Browser()
   await admin.submit(app, '/maintenance', 'Open', { code })
