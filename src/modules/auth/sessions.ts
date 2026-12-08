@@ -17,15 +17,19 @@ export async function listOwnSessions(): Promise<OwnSession[]> {
   return rows.map((row) => ({ id: row.id, startedAt: row.createdAt, lastUsedAt: row.lastSeenAt, current: row.id === person.sessionId }))
 }
 
+// Nothing changed, so no history entry either: otherwise anyone who can sign in could fill the history by pressing a button.
+const none = () => Object.assign(new Error('NONE'), { code: 'NONE' })
+const unlessNone = (error: unknown) => { if ((error as { code?: string }).code !== 'NONE') throw error }
+
 // The same answer whether or not a row matched. `current` says that it was this browser's own session, so that the action clears the cookie too.
 export async function endOwnSession(id: unknown): Promise<{ current: boolean }> {
   const person = await requirePerson()
   if (typeof id !== 'string' || !UUID.test(id)) return { current: false }
   const entry = { action: 'auth.session.ended', recordType: 'session', recordId: id }
   await audited(personActor(person, null, null), async (em) => {
-    if ((await em.nativeDelete(Session, { id, userId: person.id })) !== 1) throw Object.assign(new Error('NONE'), { code: 'NONE' }) // nothing changed: no entry either
+    if ((await em.nativeDelete(Session, { id, userId: person.id })) !== 1) throw none()
     return { result: null, entry }
-  }).catch((error) => { if ((error as { code?: string }).code !== 'NONE') throw error })
+  }).catch(unlessNone)
   return { current: id === person.sessionId }
 }
 
@@ -33,7 +37,7 @@ export async function endOwnSession(id: unknown): Promise<{ current: boolean }> 
 export async function endOtherSessions(): Promise<void> {
   const person = await requirePerson()
   await audited(personActor(person, null, null), async (em) => {
-    await em.nativeDelete(Session, { userId: person.id, id: { $ne: person.sessionId } })
+    if ((await em.nativeDelete(Session, { userId: person.id, id: { $ne: person.sessionId } })) === 0) throw none()
     return { result: null, entry: { action: 'auth.sessions.others.ended', recordType: 'user', recordId: person.id } }
-  })
+  }).catch(unlessNone)
 }
