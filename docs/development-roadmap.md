@@ -36,12 +36,12 @@ Each step can reach a test site through the updater.
 2. Keys made by Akrogon; the list of web addresses (filled in by a person until the wizard exists) and unknown web addresses refused. **Implemented**, automated tests on the built release, not yet tried on a real host ([#40](https://github.com/fkitsantas/AKROGON/issues/40))
 3. Jobs and the scheduled tick. **Tested** on all five database versions, not yet on a real host ([#41](https://github.com/fkitsantas/AKROGON/issues/41))
 4. Lodge settings and audit history. **Tested** on all five database versions and in a browser, not yet on a real host ([#42](https://github.com/fkitsantas/AKROGON/issues/42))
-5. Maintenance mode, with a backup and migrations during an update. After a migration the launcher must not go back to the old release: the site stays in maintenance and offers the backup. **Implemented**, automated tests on the built release, not yet tried on a real host ([#46](https://github.com/fkitsantas/AKROGON/issues/46))
-6. Restore, also after a failed migration
+5. Maintenance mode, with a backup and migrations during an update. After a migration the launcher must not go back to the old release: the site stays in maintenance and offers the backup. **Tested** on all five database versions, not yet on a real host ([#46](https://github.com/fkitsantas/AKROGON/issues/46))
+6. Restore, also after a failed migration. **Tested** on all five database versions, with processes killed on the way, not yet on a real host and not with a large backup ([#47](https://github.com/fkitsantas/AKROGON/issues/47))
 7. Administrator sign-in, with the smallest part of offices it needs. Decision 7 is needed here
 8. Setup code and wizard
 
-Until step 6, a database change still needs a backup made in the hosting control panel.
+Steps 5 and 6 are in no published version yet. Until a copy runs a version that has them, a database change on it needs a backup made in the hosting control panel.
 
 ### Scope
 

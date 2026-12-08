@@ -112,7 +112,7 @@ cPanel cron calls `POST /api/internal/tick` with a secret header read from a `06
 
 ## Installation
 
-1. Create the domain, HTTPS certificate, empty database and database user in cPanel. **This is the one database step done outside Akrogon.**
+1. Create the domain, HTTPS certificate, empty database and database user in cPanel. **This is the one database step done outside Akrogon.** Give Akrogon a database of its own: it refuses to set itself up where another program already has a table with a name it needs.
 2. Upload and extract the zip with File Manager.
 3. Create the Node.js app with `app.js` as its startup file.
 4. Open the site. It starts in setup mode and asks for a **setup code** that Akrogon wrote to `shared/`, readable in File Manager. Without it, a stranger could claim a fresh installation.
@@ -173,7 +173,7 @@ Going back to the previous release by a pointer change is safe only while no mig
 
 cPanel users can create a full backup but [cannot restore one themselves](https://docs.cpanel.net/cpanel/files/backup-wizard/), so Akrogon has its own.
 
-**Status.** Making and downloading a database backup (the `/backups` page, [#36](https://github.com/fkitsantas/AKROGON/issues/36)) is *Tested* on every supported database version. The backup before an update, with the longer limit and the pin below, is *Implemented* (see Upgrades). The restore engine (`src/platform/restore.ts`, [#47](https://github.com/fkitsantas/AKROGON/issues/47)) is *Implemented* and passes its tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (CI also runs MariaDB 11.8); the guided restore of a failed update, and the way out of a failed first installation, use it from `/maintenance` (*Implemented*; GitHub has not yet run its tests, and no real host has tried it). The restore of a chosen backup from the Backups page is *Implemented* in the same way. *Planned*: uploaded files, scheduled backups.
+**Status.** Making and downloading a database backup (the `/backups` page, [#36](https://github.com/fkitsantas/AKROGON/issues/36)) is *Tested* on every supported database version. So is the backup before an update, with the longer limit and the pin below (see Upgrades). The restore engine (`src/platform/restore.ts`, [#47](https://github.com/fkitsantas/AKROGON/issues/47)) is *Tested* on the same versions, and so are its three uses: the guided restore of a failed update and the way out of a failed first installation, both from `/maintenance`, and the restore of a chosen backup from the Backups page. No real host has tried a restore, and none of about 100 MB or more has been timed. *Planned*: uploaded files, scheduled backups.
 
 - **Contents:** every table as newline-delimited JSON, uploaded files, and a manifest with version and checksums. It needs no `mysqldump`.
 - **File:** `shared/backups/akrogon-<UTC time>-<version>.ndjson.gz`, folder 0700, file 0600. Gzip of: a header line (`format` 1, version, database family `mysql` or `postgres`, applied migrations, time); for each table a line with its name and columns (name and database type), then one line per row; a trailer with row counts and the sha256 of every line before it. A file without a valid trailer is not a backup. The checksum finds damage, not deliberate changes: whoever can change the file can change the checksum. The checker (`src/platform/verify-backup.ts`) refuses lines over 16 MB (the most a restore sends to the server in one piece), so a damaged or uploaded file cannot exhaust memory.

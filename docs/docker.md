@@ -69,7 +69,7 @@ Stopping takes up to two minutes if a job or backup is running: Docker waits for
 
 ## Backups
 
-Do these regularly, and keep the files on another computer or a USB stick that is not left plugged in. **Akrogon cannot yet restore a backup by itself**, so a backup now is a safety copy that a developer can restore, not a button.
+Do these regularly, and keep the files on another computer or a USB stick that is not left plugged in. Akrogon's own backups can be restored from its Backups page. That has not been tried in the Docker package yet, so keep the copies below as well.
 
 Start with a **new, empty folder** for this backup, with a different name each time, so that nothing is copied into an older copy. In the terminal:
 
