@@ -42,7 +42,7 @@ export const shellView = cache(async (): Promise<ShellView> => {
     const person = await currentPerson().catch(() => null)
     if (person) {
       const held = await officesHeld(person.id)
-      return { lodge: await lodgeName(), person: { email: person.email, offices: held.map((h) => h.office) }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
+      return { lodge: await lodgeName(), person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }
   } catch (error) { console.error('The menu could not be built:', (error as { code?: string }).code ?? (error as Error).name) }

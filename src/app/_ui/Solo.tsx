@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Toasts } from './Toasts'
 
 // A page without the members' menu: sign-in, maintenance, the start page and the host checks. The same look, one column, the name of Akrogon
 // above it. It reads nothing about a person, so a stranger learns nothing from it. `title` is the tab's title; the page gives its own h1.
@@ -12,6 +13,7 @@ export function Solo({ title, wide, narrow, children }: { title: string; wide?: 
         <div id="said" role="status" aria-live="polite" aria-atomic="true" className="sr" />
         <div id="alerted" role="alert" className="sr" />
         {children}
+        <Toasts />
       </main>
     </div>
   </>

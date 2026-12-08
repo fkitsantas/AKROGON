@@ -34,8 +34,8 @@ test('a busy button stays focusable (aria-disabled, never disabled) and says wha
 
 test('the window is the native dialog, with a Close button, a link for browsers without script, and no close on a tap outside', () => {
   const text = part('Dialog.tsx')
-  assert.match(text, /<dialog /); assert.match(text, /showModal\(\)/); assert.match(text, /href=\{`\?dialog=\$\{id\}`\}/)
-  assert.match(text, />Close<\/button>/); assert.match(text, /aria-labelledby/); assert.match(text, /data-first/)
+  assert.match(text, /<dialog /); assert.match(text, /showModal\(\)/); assert.match(text, /href=\{href \?\? `\?dialog=\$\{id\}`\}/)
+  assert.match(text, />Close<\/button>/); assert.match(text, /searchParams\.delete\('dialog'\)/); assert.match(text, /aria-labelledby/); assert.match(text, /data-first/)
   assert.doesNotMatch(text, /e\.target === e\.currentTarget/, 'a tap outside does nothing')
   assert.match(css, /dialog\.dlg\[open\]\{animation:/); assert.match(css, /body:has\(dialog\[open\]\)\{overflow:hidden\}/)
 })
@@ -44,7 +44,7 @@ test('a message stays at least 10 seconds, is held by hover, focus and a hidden 
   const text = part('Toasts.tsx')
   const life = Number(text.match(/LIFE_MS = ([\d_]+)/)[1].replaceAll('_', ''))
   assert.ok(life >= 10_000, 'WCAG 2.2.1')
-  for (const needle of ['onMouseEnter', 'onFocus', 'document.hidden', 'visibilitychange', '>Dismiss<', 'item.undo', 'slice(-2)', 'say(input.text)']) assert.ok(text.includes(needle), needle)
+  for (const needle of ['onPointerEnter', 'pointerType', 'useCallback', 'onFocus', 'document.hidden', 'visibilitychange', '>Dismiss<', 'item.undo', 'slice(-2)', 'say(input.text)']) assert.ok(text.includes(needle), needle)
   assert.match(part('toast.ts'), /CustomEvent/)
   const say = part('say.ts')
   assert.match(say, /'alerted' : 'said'/); assert.match(say, /textContent = ''/)
@@ -78,7 +78,7 @@ test('the filter is a real GET form with a visible button, says a count and neve
 
 test('following a job asks a status address, only while the tab is visible, stops when done, never reloads, and says the restart is normal', () => {
   const text = part('StatusPoll.tsx')
-  for (const needle of ["document.visibilityState === 'visible'", 'nextDelay(', 'next.done || next.failed', 'The site is restarting. This is normal. Keep this page open.', '<progress', 'aria-labelledby="poll-t"']) assert.ok(text.includes(needle), needle)
+  for (const needle of ["document.visibilityState === 'visible'", 'nextDelay(', 'next.done || next.failed', 'The site is restarting. This is normal. Keep this page open.', '<progress', 'aria-labelledby={title}', 'AbortSignal.timeout(8000)']) assert.ok(text.includes(needle), needle)
   assert.doesNotMatch(text, /location\.reload|router\.refresh/)
   const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname]
   const done = spawnSync(process.execPath, [...flags, new URL('support/parts-worker.mjs', import.meta.url).pathname], { env: { PATH: process.env.PATH }, encoding: 'utf8' })

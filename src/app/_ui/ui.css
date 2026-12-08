@@ -199,6 +199,7 @@ button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 .tickmark{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;margin-right:.6rem;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:1rem;font-weight:700;vertical-align:middle}
 @media (prefers-reduced-motion:no-preference){@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}.tickmark{animation:pop .25s ease-out}}
 
+[hidden]{display:none!important}
 /* Shared parts (docs/ui-parts.md). Motion lives only under no-preference; the default is still. */
 dialog.dlg{border:0;padding:1.25rem;background:var(--glass-solid);color:var(--ink);border-radius:1.5rem;max-height:100dvh;overflow:auto;width:min(32rem,calc(100% - 1.5rem));box-shadow:0 0 0 1px var(--line),0 24px 64px -16px var(--lift)}
 dialog.dlg::backdrop{background:#02163199}

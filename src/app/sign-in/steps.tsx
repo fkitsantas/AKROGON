@@ -44,17 +44,19 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
   const [round, setRound] = useState(0) // a new round restarts the countdown
   const [note, setNote] = useState<string>()
   const [auto, setAuto] = useState(false)
+  const [email, setEmail] = useState(more.email ?? ask.email) // the address of the answer that came last
   // The step and the line follow the newest answer. Worked out while rendering, from the answers that changed, rather than in an effect.
   const [seen, setSeen] = useState({ ask, more, again, entered })
   if (seen.ask !== ask || seen.more !== more || seen.again !== again || seen.entered !== entered) {
     setSeen({ ask, more, again, entered })
+    if (more !== seen.more && more.email) setEmail(more.email)
+    else if (ask !== seen.ask && ask.email) setEmail(ask.email)
     if (again !== seen.again) { setStep(1); setWay('back') }
     else if ((ask !== seen.ask && ask.asked) || (more !== seen.more && more.asked)) { setStep(2); setWay('fwd'); setRound(round + 1); setShown(more !== seen.more ? 'resent' : 'hint') }
     else if (ask !== seen.ask && ask.error) setStep(1)
     else if (entered !== seen.entered && entered.error) setShown('error')
     else if (more !== seen.more && more.error) setShown('unavailable')
   }
-  const email = more.email ?? ask.email
   const id = useId()
   const emailBox = useRef<HTMLInputElement>(null)
   const codeBox = useRef<HTMLInputElement>(null)
@@ -73,7 +75,7 @@ export function SignInSteps({ next, hasChallenge, h1, recovery }: { next?: strin
   useEffect(() => { // a wrong code stays in the box, selected, so one digit can be corrected
     const box = codeBox.current
     if (!entered.error || !box) return
-    const put = () => { box.value = lastSent.current; box.focus(); box.select() }
+    const put = () => { if (box.value && box.value !== lastSent.current) return; box.value = lastSent.current; box.focus(); box.select() } // not over what has been typed since
     put(); const frame = requestAnimationFrame(put)
     box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake')
     return () => cancelAnimationFrame(frame)
