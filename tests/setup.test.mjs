@@ -29,6 +29,7 @@ test('setup mode answers only /setup, the health check and static files, and kee
     const page = await app.request('GET', '/setup', { host: 'anything.example' })
     assert.equal(page.status, 200)
     assert.match(page.text, /Setup code/)
+    assert.deepEqual(page.text.match(/<title>[^<]*<\/title>/g), ['<title>Enter the setup code - Set up Akrogon</title>'], 'one title, the screen\'s own')
     assert.deepEqual(readdirSync(app.shared).filter((f) => f !== 'config.example.json').sort(), ['setup-code.txt'])
     const code = codeOf(app)
     assert.match(code, /^[0-9a-f]{32}\n$/)
