@@ -154,7 +154,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       const page = (await b.get(app, '/maintenance')).text
       assert.match(page, /A database change did not finish/)
       assert.match(page, new RegExp(jobs))
-      assert.match(page, /comes in the next step/)
+      assert.match(page, /Restore the backup/)
       assert.doesNotMatch(page, /Apply the database changes/)
       const download = await b.download(app, `/maintenance/backup/${marker.backup}`)
       assert.equal(download.status, 200)

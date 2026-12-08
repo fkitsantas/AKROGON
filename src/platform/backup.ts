@@ -8,7 +8,7 @@ import { createGzip } from 'node:zlib'
 import { shared } from './config'
 import { exclusive, snapshot } from './db'
 import { dumpTables } from './db/dump'
-import { readMaintenance } from './maintenance'
+import { pinned } from './maintenance'
 import { verifyBackup } from './verify-backup'
 
 // The format (docs/deployment-strategy.md, "Backup and recovery"): gzip of newline-delimited JSON. A header line, then per table a
@@ -81,7 +81,7 @@ export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
     }
   })
   // The backup an update or a failed migration waits on is pinned, so it is never the one that goes.
-  const pinned = readMaintenance()?.backup
-  for (const old of files().filter((file) => file !== pinned).slice(KEEP)) rmSync(path.join(folder(), old), { force: true }) // only now that the new one is checked
+  const keep = pinned()
+  for (const old of files().filter((file) => !keep.includes(file)).slice(KEEP)) rmSync(path.join(folder(), old), { force: true }) // only now that the new one is checked
   return name
 }

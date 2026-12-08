@@ -2,7 +2,7 @@
 import { cookies } from 'next/headers'
 import { refresh } from 'next/cache'
 import { COOKIE, SESSION_SECONDS, startSession } from '../../modules/maintenance/access'
-import { applyChanges, backupAgain, cancelUpdate } from '../../modules/maintenance/service'
+import { applyChanges, backupAgain, cancelUpdate, restoreFresh, restorePinned, startAgain } from '../../modules/maintenance/service'
 import { explain } from './messages'
 
 export type Result = { error?: string }
@@ -31,3 +31,6 @@ async function attempt(work: () => Promise<unknown>): Promise<Result> {
 export async function apply(): Promise<Result> { return attempt(applyChanges) }
 export async function newBackup(): Promise<Result> { return attempt(backupAgain) }
 export async function cancel(): Promise<Result> { return attempt(cancelUpdate) }
+export async function restore(): Promise<Result> { return attempt(restorePinned) }
+export async function startOverAction(): Promise<Result> { return attempt(startAgain) }
+export async function restoreFreshAction(): Promise<Result> { return attempt(restoreFresh) }

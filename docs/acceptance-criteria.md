@@ -38,7 +38,7 @@
 - Setup cannot start without the setup code, or run twice.
 - Each failed system check names the problem and the fix.
 - Two simultaneous migration runs: one works, the other waits or stops cleanly.
-- A migration made to fail on MariaDB leaves the site in maintenance mode, and the guided restore recovers it. *Maintenance mode*: tested on MariaDB, MySQL and PostgreSQL, with a failed migration and with killed processes. *Guided restore*: planned (step 6).
+- A migration made to fail on MariaDB leaves the site in maintenance mode, and the guided restore recovers it. *Maintenance mode*: tested on MariaDB, MySQL and PostgreSQL, with a failed migration and with killed processes. *Guided restore*: *Implemented* from the `/maintenance` page, with killed processes at every point of the restore and a failed first installation, on a local MariaDB 11.4 so far; GitHub has not yet run the full matrix.
 - A change to models without a migration fails CI.
 - A request with an unknown host is refused and never appears in a link. *Implemented*: refused on a page, a route handler, a Server Action and a static file; nothing links to the host yet.
 - The Docker package installs on a clean computer from the guide alone, on x86-64 and Arm, and is reachable on the lodge's domain through the tunnel with no open router ports. *Partially implemented*: `npm run test:docker` builds and runs it on Arm, runs the pilot checks, an update and going back; GitHub runs it on x86-64. No person has followed the guide on a clean computer, and the tunnel has never been run.
