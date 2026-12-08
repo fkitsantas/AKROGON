@@ -48,3 +48,23 @@ export async function endSession(token: string | undefined) {
   if (!isToken(token)) return
   await (await entityManager()).nativeDelete(Session, { tokenHash: sha256(token) })
 }
+
+// The one rule for a sensitive action (docs/authentication-and-permissions.md, Sensitive actions): the person must have entered a code in the last
+// 15 minutes. A service calls it itself, after its permission check, and a page turns the answer (needsSignInAgain) into "sign in again".
+// Passing the person is for a caller that has them already; without one it looks the person up.
+export const FRESH_MS = 15 * 60_000
+export const SIGN_IN_AGAIN = 'SIGN_IN_AGAIN'
+export const needsSignInAgain = (error: unknown) => (error as { code?: string } | null)?.code === SIGN_IN_AGAIN
+export async function requireRecentCode(person?: Person | null): Promise<Person> {
+  const who = person === undefined ? await currentPerson() : person
+  if (!who) throw new Error('FORBIDDEN')
+  if (Date.now() - who.signedInAt.getTime() > FRESH_MS) throw Object.assign(new Error(SIGN_IN_AGAIN), { code: SIGN_IN_AGAIN })
+  return who
+}
+
+// The guard of the person's own pages and actions (their sessions): a valid session and nothing more. It gives no access to the lodge's records.
+export async function requirePerson(): Promise<Person> {
+  const person = await currentPerson()
+  if (!person) throw new Error('FORBIDDEN')
+  return person
+}
