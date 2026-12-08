@@ -22,7 +22,7 @@
 | C10 | Private documents cannot be fetched without permission, even with the exact address | 6 | End to end |
 | C11 | Every transfer step is in the audit history | 2 | DB |
 | C12 | Migrations work from empty and from the previous release with data | 1 | DB, in CI |
-| C13 | The wizard completes on a supported cPanel host | 1 | Host |
+| C13 | The wizard completes on a supported cPanel host | 1 | Host. *Implemented*, not *Tested*: it has not run on a real cPanel or LiteSpeed host |
 | C14 | A backup restores into an empty installation with matching records and files | 1 | DB and Host |
 | C15 | Overlapping ticks run a scheduled action once | 1 and 7 | DB, two runners |
 | C16 | No public page, block, feed or form can return a private record | 3 | Import rule and end to end with marked private data |
@@ -35,7 +35,7 @@
 ## Phase 1
 
 - The release zip has no native files and no secrets, and runs from a moved folder.
-- Setup cannot start without the setup code, or run twice.
+- Setup cannot start without the setup code, or run twice. *Implemented* ([#60](https://github.com/fkitsantas/AKROGON/issues/60)): automated tests on the built release and on a real database, with processes killed between writes; not run on a real host.
 - Each failed system check names the problem and the fix.
 - Two simultaneous migration runs: one works, the other waits or stops cleanly.
 - A migration made to fail on MariaDB leaves the site in maintenance mode, and the guided restore recovers it. *Maintenance mode*: tested on MariaDB, MySQL and PostgreSQL, with a failed migration and with killed processes. *Guided restore*: *Tested* from the `/maintenance` page on all five database versions, with processes killed at several points of the restore and a failed first installation. Not yet on a real host.

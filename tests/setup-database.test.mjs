@@ -409,6 +409,27 @@ for (const server of databases) {
       } finally { await app.stop(); smtp.close(); await db.drop() }
     })
 
+    test('email: setup closing while the test message is on its way saves nothing', async () => {
+      const db = await limited(server)
+      const smtp = await smtpServer()
+      const app = await bare({ env: { NODE_EXTRA_CA_CERTS: smtp.certificate } })
+      try {
+        const w = await untilAdministrator(app, db)
+        const file = path.join(app.shared, 'config.json')
+        const before = readFileSync(file, 'utf8')
+        const body = await w.b.form(app, '/setup', 'Send a test message and save', { host: 'localhost', port: String(smtp.port), user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', to: 'me@example.org' })
+        smtp.hold()
+        const pending = w.b.post(app, '/setup', body)
+        for (let i = 0; i < 100 && !smtp.messages.length; i++) await sleep(100)
+        assert.equal(smtp.messages.length, 1, 'the message reached the mail server, which has not answered')
+        await makeAdministrator(db.d, 'someone@example.org') // the first Administrator, made in another tab
+        smtp.release()
+        const answer = await pending
+        assert.ok(answer.status >= 400 || !answer.text.includes('"done":true'))
+        assert.equal(readFileSync(file, 'utf8'), before, 'config.json is unchanged')
+      } finally { smtp.release(); await app.stop(); smtp.close(); await db.drop() }
+    })
+
     test('email: a certificate the host does not trust is refused with a plain message', async () => {
       const db = await limited(server)
       const smtp = await smtpServer()

@@ -16,6 +16,8 @@ export function certificate() {
 export async function smtpServer({ user = 'mailer', password = 'secret-word' } = {}) {
   const pem = certificate()
   const messages = []
+  // hold(): the next message is taken but not answered until release() (a slow mail server).
+  let holding = false; const held = []
   const server = net.createServer((raw) => {
     let socket = raw, buffer = '', data = null, auth = null, from = '', to = []
     const send = (line) => socket.write(line + '\r\n')
@@ -26,7 +28,7 @@ export async function smtpServer({ user = 'mailer', password = 'secret-word' } =
           const end = buffer.indexOf('\r\n.\r\n')
           if (end < 0) return
           messages.push({ from, to, body: buffer.slice(0, end), secure: upgraded() })
-          buffer = buffer.slice(end + 5); data = null; send('250 queued'); continue
+          buffer = buffer.slice(end + 5); data = null; if (holding) held.push(() => send('250 queued')); else send('250 queued'); continue
         }
         const eol = buffer.indexOf('\r\n')
         if (eol < 0) return
@@ -56,6 +58,7 @@ export async function smtpServer({ user = 'mailer', password = 'secret-word' } =
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   return {
+    hold: () => { holding = true }, release: () => { holding = false; held.splice(0).forEach((f) => f()) },
     port: server.address().port, host: 'localhost', user, password, certificate: pem.file, messages,
     // The newest 8-digit code sent to an address.
     codeFor: (address) => [...messages].reverse().find((m) => m.to.includes(address))?.body.match(/code is (\d{8})/)?.[1],

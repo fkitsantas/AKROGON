@@ -50,6 +50,8 @@ You need an account with **Setup Node.js App** offering Node 22.17 or later, a s
    ```
    PILOT_SECRET=... TICK_SECRET=... npm run pilot:check -- https://your-subdomain
    ```
+   A copy with no `shared/config.json` is in setup mode and has no pilot secret yet: the check stops, failing "setup is finished", and says to finish the wizard at `/setup` first. The secret is then in `shared/config.json`.
+
    Once the site has an Administrator, the pilot secret no longer applies database changes. The check then does not press that button when nothing is waiting (it prints `INFO migrations apply`), and when changes are waiting it fails and tells you to apply them as the Administrator. The other checks need only the pilot secret.
 
 ## Record for each host

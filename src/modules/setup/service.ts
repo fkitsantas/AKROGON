@@ -31,6 +31,7 @@ export async function saveDatabase(form: FormData, host: string | null, forwarde
   const probe = await probeDatabase(built.server, built.url)
   if (!probe.ok) return { error: WHY[probe.reason], values: { ...shown, dbname: shown.name } }
   // Written once, whole, and never over a file that is there: of two people at once, one wins.
+  await requireSetup(['config']) // the connection test may have been slow: ask again just before the write
   const written = writeFirstConfig({
     pilotSecret: randomBytes(32).toString('hex'), tickSecret: randomBytes(32).toString('hex'), hosts: [address], database: { server: probe.flavour, url: built.url },
   })
@@ -80,11 +81,19 @@ export async function saveEmail(form: FormData): Promise<Answer> {
   if (!from) return bad('The address the messages come from must be one plain email address.')
   if (!to) return bad('The address the test message goes to must be one plain email address.')
   const smtp = { host: shown.host.toLowerCase(), port, user: shown.user, password, from }
-  try { await sendWith(smtp, to, 'Akrogon test message', 'This is a test from Akrogon. If you can read it, Akrogon can send email, and sign-in codes will reach you.\n') } catch (error) {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    const limit = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('slow'), { code: 'ETIMEDOUT' })), 45_000) })
+    await Promise.race([sendWith(smtp, to, 'Akrogon test message', 'This is a test from Akrogon. If you can read it, Akrogon can send email, and sign-in codes will reach you.\n'), limit])
+  } catch (error) {
+    clearTimeout(timer)
     const code = mailReason(error)
     console.error('The test message failed:', MAIL_WHY[code] ? code : (error as Error).name)
     return bad(`${MAIL_WHY[code] ?? 'The test message could not be sent. Check each detail again.'} Nothing was saved.`)
   }
+  clearTimeout(timer)
+  // The wait above may have been long: setup may have closed meanwhile (the Administrator was made in another tab). Ask again, with nothing slow before the write.
+  await requireSetup(['administrator'])
   changeConfig((raw) => { raw.smtp = { ...smtp, testRecipient: to } })
   return { done: true }
 }

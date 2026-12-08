@@ -4,7 +4,7 @@
 
 This route needs no hosting plan. A computer that stays switched on runs Akrogon and its database. You look after that computer, the updates and the backups. If the computer is lost and you have no backup, the lodge's records are lost.
 
-**Akrogon cannot yet be used by a lodge on any route.** The setup wizard and the sign-in are later steps. What this package does today is run the same program as the cPanel route and keep it, its database and its updates safe, so that nothing has to be done again when those steps arrive. You will open the pilot pages, not the lodge's pages.
+**Akrogon cannot yet be used by a lodge on any route.** The setup wizard (step 4 below) and the sign-in are built, but the lodge's own pages are not. The wizard has run only in automated tests, never on a real computer or a browser with a screen reader. What this package does today is run the same program as the cPanel route and keep it, its database and its updates safe.
 
 ## What you need
 
@@ -39,7 +39,17 @@ The secrets are made on your computer, inside Docker's storage, and are never in
 
 Open <http://localhost:8080/pilot>.
 
-## 4. Sign in to the pilot pages
+## 4. Set up Akrogon
+
+This package writes its own settings (the web address, the database and the secrets) before it starts, so the wizard begins at **Make the tables**. Open <http://localhost:8080/setup>. It asks for a setup code. Show it with:
+
+```
+docker compose exec app cat /akrogon/shared/setup-code.txt
+```
+
+Paste the line into the page, make the tables, set up email (you may skip it), then sign in and press the button that makes you the Administrator. The code is deleted and setup closes for good. Email is probably not set up on your own computer, so use the recovery file to sign in, as in step 5. To start again on purpose, remove the Akrogon tables in the database (`docker compose exec db` has the database tool), then open `/setup`.
+
+## 5. Sign in to the pilot pages
 
 The pilot pages ask for a code. Show it with:
 
@@ -49,7 +59,7 @@ docker compose exec app node -p "require('/akrogon/shared/config.json').pilotSec
 
 Copy it into the page. Treat it like a password.
 
-**Signing in as the Administrator.** The pilot secret opens the Updates, Backups and Settings pages only until somebody is the Administrator. To become one, open <http://localhost:8080/sign-in>. Email is probably not set up on your own computer, so use the recovery file instead: make the file `recover` in the shared folder with your email address as its only line
+**Signing in as the Administrator, if you did not do it in the wizard.** The pilot secret opens the Updates, Backups and Settings pages only until somebody is the Administrator. To become one, open <http://localhost:8080/sign-in>. Email is probably not set up on your own computer, so use the recovery file instead: make the file `recover` in the shared folder with your email address as its only line
 
 ```
 docker compose exec app sh -c 'echo you@example.org > /akrogon/shared/recover'
