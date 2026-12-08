@@ -1,30 +1,53 @@
-import { config } from '../../platform/config'
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dateTimeIn } from '../../platform/zone'
+import { emailIsSetUp } from '../../platform/readiness'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
 import { getSettings } from '../../modules/lodge/service'
-import { Cron } from './cron'
+import { Members } from '../_ui/Members'
+import { Notice, PageHeading, SignedOut, Sheet } from '../_ui/parts'
+import { JumpList } from './JumpList'
+import { Cron, lastTick, schedule } from './cron'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Lodge settings' }
-const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
+const TITLE = 'Lodge settings'
+
+const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'Money and dates' }, { id: 'time-h', label: 'Language and time' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
 
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
   const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!settings) return <main><h1>Lodge settings</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
-  return <main>
-    <h1>Lodge settings</h1>
-    <p>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</p>
-    <section aria-labelledby="remaining">
-      <h2 id="remaining">Finish setting up</h2>
-      <ol>
-        <li>The lodge&rsquo;s details: fill in the form below.</li>
-        <li>{config().smtp ? 'Email is set up.' : <strong>Email is not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.</strong>}</li>
-        <li>Scheduled work: follow &ldquo;Scheduled work&rdquo; below.</li>
-      </ol>
-    </section>
-    <section aria-labelledby="cron"><h2 id="cron">Scheduled work</h2><Cron /></section>
+  if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const last = await lastTick()
+  const zone = await lodgeZone()
+  const time = (value: string) => dateTimeIn(value, zone)
+  const email = emailIsSetUp()
+  // Short and in plain words, never a wizard: this page is where the lodge keeps these things, not a step that has to be finished.
+  const open = [
+    settings.updatedAt === null && <a key="d" href="#lodge-h">the lodge&rsquo;s details</a>,
+    !email && <a key="e" href="#email">email</a>,
+    schedule(last) !== 'running' && <a key="s" href="#cron">scheduled work</a>,
+  ].filter(Boolean)
+  return <Members title={TITLE} current="/settings">
+    <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</>} />
+    {open.length > 0 && <Notice label="Still to do:">{open.map((item, i) => <span key={i}>{i > 0 && (i === open.length - 1 ? ' and ' : ', ')}{item}</span>)}.</Notice>}
+    <div className="sidelayout">
+    <JumpList items={JUMPS} />
+    <div>
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
-    <p><a href="/pilot">Pilot</a> · <a href="/backups">Backups</a> · <a href="/audit">History</a></p>
-  </main>
+    <Sheet title="Email" id="email">
+      <p className="quiet">Akrogon emails each person a code to sign them in.</p>
+      <p className="se-status"><span className={email ? 'state ok' : 'state warn'}><span aria-hidden="true">{email ? '✓' : '!'} </span>{email ? 'OK' : 'To do'}.</span> {email
+        ? 'Akrogon can send sign-in codes. The test is further down.'
+        : 'Email is not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.'}</p>
+      {email || <details className="how"><summary>How to add email now</summary><p>Setup is closed, and Settings cannot add a mail account yet. Whoever looks after the hosting account adds an <code>smtp</code> block to the file <code>shared/config.json</code>, as in <code>launcher/config.example.json</code>, then Akrogon uses it.</p></details>}
+    </Sheet>
+    <Cron last={last} />
+    <Sheet title="Check that it works" id="checks">
+      <p className="quiet">Send a test email and see whether the scheduled call is arriving. It opens in a new tab, so nothing you have typed above is lost.</p>
+      <div className="acts"><a className="btn plain" href="/settings/checks" target="_blank" rel="noopener">Test email and scheduled work (opens in a new tab)</a></div>
+    </Sheet>
+    </div>
+    </div>
+  </Members>
 }

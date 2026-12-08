@@ -1,28 +1,61 @@
-import { recentEntries } from '../../modules/audit/service'
+import { KINDS } from '../../modules/audit/kinds'
+import { historyPage, type HistoryFilter } from '../../modules/audit/service'
+import { Members } from '../_ui/Members'
+import { Empty, Field, PageHeading, SignedOut } from '../_ui/parts'
+import { clockIn, dayKey, heading, longDay } from '../../platform/zone'
+import { changeLine, sentence } from './words'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'History' }
-const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }) + ' UTC'
-const show = (value: unknown) => (value === null || value === '' ? 'nothing' : String(value))
+const TITLE = 'History'
+const PAGE = 30
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? ''
+// Days and times are the lodge's own (its time zone setting), also across the change of the clocks.
+function dayName(day: string, zone: string): string {
+  const long = longDay(day), when = heading(`${day}T12:00:00Z`, new Date(), zone)
+  return when === 'Today' || when === 'Yesterday' ? `${when}, ${long}` : long
+}
 
-export default async function Audit() {
-  const entries = await recentEntries().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!entries) return <main><h1>History</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
-  return <main>
-    <h1>History</h1>
-    <p>The newest {entries.length === 100 ? '100 ' : ''}changes, with the newest first. Entries are only ever added. Someone with direct access to the database could alter them.</p>
-    {entries.length === 0 ? <p>Nothing has been recorded yet.</p> : <table>
-      <caption>Recorded changes</caption>
-      <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Result</th></tr></thead>
-      <tbody>{entries.map((e) => <tr key={e.id}>
-        <td>{time(e.at)}</td>
-        <td>{e.actor}{e.office ? `, ${e.office}` : ''}</td>
-        <td>{e.action} on {e.recordType} {e.recordId}
-          {e.changes && Object.keys(e.changes).length > 0 && <ul>{Object.entries(e.changes).map(([name, { from, to }]) => <li key={name}>{`${name}: ${show(from)} to ${show(to)}`}</li>)}</ul>}
-        </td>
-        <td>{e.result}</td>
-      </tr>)}</tbody>
-    </table>}
-    <p><a href="/pilot">Pilot</a> · <a href="/settings">Settings</a></p>
-  </main>
+// The history, newest first, narrowed on the server (the history is long). It is one list for every width. Each entry is a sentence; the code, the record and the
+// result are in a fold for whoever helps with a problem.
+export default async function Audit({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = await searchParams
+  const filter: HistoryFilter = { person: first(query.person), office: first(query.office), kind: first(query.kind), from: first(query.from), to: first(query.to), cursor: first(query.cursor) }
+  const page = await historyPage(filter, PAGE).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
+  if (!page) return <Members title={TITLE} current="/audit"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const narrowed = !!(filter.person || filter.office || filter.kind || filter.from || filter.to)
+  const more = new URLSearchParams(Object.entries({ person: filter.person, office: filter.office, kind: filter.kind, from: filter.from, to: filter.to, cursor: page.next }).filter((pair): pair is [string, string] => !!pair[1]))
+  const days = [...new Set(page.entries.map((e) => dayKey(e.at, page.zone)))]
+  return <Members title={TITLE} current="/audit">
+    <PageHeading title={TITLE} lead="What was changed in the lodge's records, by whom and when, newest first." />
+    <section className="sheet" aria-labelledby="narrow">
+      <h2 id="narrow">Find a change</h2>
+      <form method="get" action="/audit" className="ho-find">
+        <Field label="Person"><input type="text" name="person" defaultValue={filter.person} maxLength={120} autoComplete="off" /></Field>
+        <Field label="Office"><input type="text" name="office" defaultValue={filter.office} maxLength={120} autoComplete="off" /></Field>
+        <Field label="Kind of change"><select name="kind" defaultValue={filter.kind}><option value="">Every kind</option>{Object.entries(KINDS).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}</select></Field>
+        <Field label="From the day"><input type="date" name="from" defaultValue={filter.from} /></Field>
+        <Field label="To the day"><input type="date" name="to" defaultValue={filter.to} /></Field>
+        <div className="acts"><button>Show the list</button>{narrowed && <a href="/audit">Clear the filters</a>}</div>
+      </form>
+    </section>
+    <p role="status" className="quiet">{page.entries.length === 0 ? (narrowed ? 'No change matches. Clear the filters.' : '') : `${page.entries.length} ${page.entries.length === 1 ? 'change' : 'changes'} shown${page.next ? ', and older ones follow' : ''}.`}</p>
+    {page.entries.length === 0 ? <Empty>{narrowed ? <><strong>No change matches.</strong> Try fewer filters, or <a href="/audit">clear them</a>.</> : <><strong>Nothing has been recorded yet.</strong> Each change to the lodge&rsquo;s records, and each backup or update, is written here as it happens.</>}</Empty> : days.map((day, d) => <section className="sheet" key={day} aria-labelledby={`day-${d}`}>
+      <h2 id={`day-${d}`}>{dayName(day, page.zone)}</h2>
+      <ul className="rows">{page.entries.filter((e) => dayKey(e.at, page.zone) === day).map((e) => {
+        const said = sentence({ ...e, office: e.office ?? null, changes: e.changes ?? null })
+        return <li key={e.id} className="ho-entry">
+          <b>{said.text}</b>
+          <span className="quiet">{`${clockIn(e.at, page.zone)}${e.office ? `, as ${e.office}` : ''}${e.result === 'success' ? '' : `, result: ${e.result}`}`}</span>
+          {e.changes && Object.keys(e.changes).length > 0 && <ul>{Object.entries(e.changes).map(([name, change]) => <li key={name}>{changeLine(name, change)}</li>)}</ul>}
+          <details className="how quiet"><summary>Technical detail</summary>
+            <p>{`Recorded as ${e.action}, on ${e.recordType} ${e.recordId}. Done by ${e.actor}${e.office ? `, ${e.office}` : ''}.`}</p>
+          </details>
+        </li>
+      })}</ul>
+    </section>)}
+    {page.next && <p><a className="btn plain" href={`/audit?${more}`}>Show older changes</a></p>}
+    <details className="how sheet"><summary>How far can this list be trusted?</summary>
+      <p>Entries are only added, never changed here. Someone who can open the database directly could still change them.</p>
+    </details>
+  </Members>
 }

@@ -1,3 +1,4 @@
+import { startOfDay } from '../../platform/zone'
 // The rules of a handover that need no database: the states, the policy copied onto each transfer, and what makes a transfer ready.
 // Nothing here reads or writes anything, so it is tested on its own (tests/transfers-units.test.mjs).
 
@@ -64,10 +65,11 @@ export const text = (value: unknown, max: number, required: boolean): string | n
   if (!clean && required) throw refuse('BAD_INPUT')
   return clean || null
 }
-// A planned date: an ISO date or date-time (the form's date field gives 2027-03-12, read as that day in UTC), or empty for none.
-export const when = (value: unknown): Date | null => {
+// A planned date: an ISO date or date-time, or empty for none. A plain day (the form's date field gives 2027-03-12) begins at midnight in the LODGE's zone,
+// so a lodge in Athens or London handing over "on the 12th" does so when its own 12th starts, also on the day the clocks change.
+export const when = (value: unknown, zone = 'UTC'): Date | null => {
   if (value === undefined || value === null || value === '') return null
-  const date = value instanceof Date ? value : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(value) ? new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value) : null
+  const date = value instanceof Date ? value : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(value) ? (value.length === 10 ? startOfDay(value, zone) : new Date(value)) : null
   if (!date || Number.isNaN(date.getTime()) || date.getFullYear() < 2000 || date.getFullYear() > 2200) throw refuse('BAD_INPUT')
   return date
 }

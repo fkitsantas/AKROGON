@@ -313,7 +313,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.deepEqual(await contents(d), before)
 
       const response = await restoreForm(app, chosen, { confirm: ' restore ' })
-      assert.doesNotMatch(response.text, /That did not work|The site is closed/)
+      assert.doesNotMatch(response.text, /That did not work|The site is closed\.[^<]*<a href="\/maintenance"/)
       assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'the site is open again')
       assert.ok(!(await hasLater(d)), 'the data is the chosen backup')
       const now = readdirSync(backupsFolder(app))
@@ -515,7 +515,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       const response = await restoreForm(app, oldest(app))
       assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'the marker did not wait for a stale heartbeat')
       assert.deepEqual(cookieOf(response), [])
-      assert.doesNotMatch(response.text, /The site is closed/)
+      assert.doesNotMatch(response.text, /The site is closed\.[^<]*<a href="\/maintenance"/, 'the state (the link to the maintenance page), not the explanation in the restore window, which always says the site closes while it works')
       assert.deepEqual(await contents(d), before)
       assert.equal((await app.request('GET', '/')).status, 200)
     } finally { await app.stop() }

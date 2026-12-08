@@ -54,8 +54,10 @@ export function browser(app, { pilotHeader = false } = {}) {
     get: async (url, extra) => absorb(await app.request('GET', url, headers(extra))),
     // Finds the form that contains `needle`, and sends it with the hidden fields Next puts in it, plus `fields`.
     // `from`: another browser whose page holds the form, for a person who is not shown it (their request is the one that is judged).
-    async submit(url, needle, fields = {}, { origin = 'http://lodge.test', extra = {}, refusal = false, from } = {}) {
-      const html = (await (from ?? self).get(url)).text
+    async submit(url, needle, fields = {}, { origin = 'http://lodge.test', extra = {}, refusal = false, from, shown, bare } = {}) {
+      // `bare`: the page is fetched without the challenge, as for a person who has not asked yet (the first step has the address box).
+      // `shown`: the page is fetched as it is for a browser that holds a challenge, because only then does it show the code box (the post itself is sent as this browser is)
+      const html = (await (from ?? self).get(url, shown && !jar.has(CHALLENGE) ? { cookie: [...jar, [CHALLENGE, 'a'.repeat(64)]].map(([k, v]) => `${k}=${v}`).join('; ') } : bare ? { cookie: [...jar].filter(([k]) => k !== CHALLENGE).map(([k, v]) => `${k}=${v}`).join('; ') } : undefined)).text
       const form = html.split('<form').find((part) => part.includes(needle))
       if (!form) throw new Error(`no form with ${needle} on ${url}: ${html.slice(0, 300)}`)
       const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
@@ -64,8 +66,8 @@ export function browser(app, { pilotHeader = false } = {}) {
       if (response.status >= 500 && !refusal) throw new Error(`${response.status} for ${needle}: ${app.log().slice(-2500)}`)
       return response
     },
-    ask: (email) => self.submit('/sign-in', 'Send me a code', { email }),
-    enter: (code) => self.submit('/sign-in', 'Code from the email', { code }),
+    ask: (email) => self.submit('/sign-in', 'Send me a code', { email }, { bare: true }),
+    enter: (code) => self.submit('/sign-in', 'Your eight-digit code', { code }, { shown: true }),
     async signIn(smtp, email) {
       await self.ask(email)
       const code = smtp.codeFor(email)

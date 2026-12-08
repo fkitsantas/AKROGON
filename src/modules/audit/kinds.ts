@@ -1,0 +1,10 @@
+// The kinds of change the history can be narrowed to: a fixed list of action prefixes, so no word typed on the page ever becomes part of a query.
+export const KINDS = {
+  settings: { label: 'Settings', prefixes: ['lodge.settings.'] },
+  offices: { label: 'Offices and handovers', prefixes: ['office.', 'transfer.', 'handover.'] },
+  tasks: { label: 'Tasks', prefixes: ['task.'] },
+  backups: { label: 'Backups and updates', prefixes: ['backup.', 'update.', 'database.'] },
+  signin: { label: 'Sign-in and sessions', prefixes: ['auth.'] },
+} as const
+export type Kind = keyof typeof KINDS
+export const isKind = (value: unknown): value is Kind => typeof value === 'string' && Object.hasOwn(KINDS, value)

@@ -111,3 +111,7 @@ Each office has a page showing its tasks, records, mailbox and handover history,
 - The Worshipful Master is found by the name of the office. A lodge that renames it gets the Administrator's approval instead (tested), which is safe but not what the lodge asked for. A marker on the office would be better; it is an open decision.
 - Replacing the holder's approval is only for an active holder of the Administrator office. One person never gives a replacement and another approval of the same handover; if that is all that is left, the handover is cancelled and an Administrator changes the seat directly in the offices screen (the history records that).
 - Completion has no check of the maintenance state of its own: maintenance closes the site and stops the tick, and an open completion either commits whole before a restore drops the tables or fails whole.
+- Ticking an item of the checklist needs a session but not a sign-in from the last 15 minutes, because it moves no access.
+- A person with `transfers.manage` sees the present holders of every office on the form that starts a handover, because choosing one needs it.
+- A draft handover exists only for people who manage handovers: the holder, the approvers and the office's other people see it once it is sent. A planned day that has passed in the lodge's time zone is refused by the engine.
+- The number of sends and the state of the mail of an invitation are shown to people who manage handovers; the others are told only that and when the new holder was invited.

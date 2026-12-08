@@ -1,3 +1,7 @@
+export const PHASES: Record<string, string> = {
+  checked: 'The backup was checked. Nothing has been removed yet.', dropping: 'Removing the current tables.', dropped: 'The current tables are removed.',
+  rebuilt: 'The tables are built again.', loading: 'Putting the records back.', loaded: 'The records are back. Finishing.',
+}
 const messages: Record<string, string> = {
   BUSY: 'Something is already being done. Please wait a few minutes and reload this page.',
   MIGRATION_IN_PROGRESS: 'Another run holds the database. Please wait a few minutes and reload this page.',

@@ -1,30 +1,23 @@
 'use server'
 import { cookies } from 'next/headers'
+import { answering, type Answer } from '../_ui/answer'
 import { endOtherSessions, endOwnSession } from '../../modules/auth/sessions'
 import { SESSION_COOKIE, requirePerson } from '../../modules/auth/session'
 
-// No redirect() here (it can leak the session cookie on shared hosts): the answer says it is done, and the form shows the page again.
-// Both act on the signed-in person's own sessions only, and the service decides that itself.
-export type Result = { error?: string; message?: string; done?: boolean }
-const FAILED = 'This did not work. If you are signed out, sign in again and try again.'
-const fail = (error: unknown): Result => {
-  if ((error as Error)?.message !== 'FORBIDDEN') console.error('Ending sessions failed:', (error as { code?: string })?.code ?? (error as Error)?.name)
-  return { error: FAILED }
-}
+// No redirect() here (it can leak the session cookie on shared hosts): the answer says what happened, and the page is drawn again, so the list is as it is now.
+// Both act on the signed-in person's own sessions only, and the service decides that itself. One action for the page's forms: `what` says which.
+export type Result = Answer
+const MESSAGES = { FORBIDDEN: 'This did not work. If you are signed out, sign in again and try again.' }
 
-export async function endSessionAction(_: Result, form: FormData): Promise<Result> {
-  try {
-    await requirePerson()
-    const { current } = await endOwnSession(form.get('id'))
-    if (current) (await cookies()).set(SESSION_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
-    return { done: true, message: 'That session has ended.' }
-  } catch (error) { return fail(error) }
-}
-
-export async function endOthersAction(): Promise<Result> {
-  try {
-    await requirePerson()
+export async function endAction(_: Result, form: FormData): Promise<Result> {
+  return answering('Ending sessions', MESSAGES, async () => {
+  await requirePerson()
+  if (form.get('what') === 'others') {
     await endOtherSessions()
-    return { done: true, message: 'Every other session has ended.' }
-  } catch (error) { return fail(error) }
+    return { ok: 'Signed out of every other browser. You are still signed in here.' }
+  }
+  const { current } = await endOwnSession(form.get('id'))
+  if (current) (await cookies()).set(SESSION_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
+  return { ok: 'Signed out of that browser. It can no longer use your account.' }
+  })
 }

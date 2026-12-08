@@ -22,9 +22,15 @@ test('visitors get a plain 503 page without scripts, assets or details, and the 
     assert.equal(response.headers['retry-after'], '120')
     assert.equal(response.headers['cache-control'], 'no-store')
     assert.match(response.headers['content-type'], /^text\/html/)
-    assert.doesNotMatch(response.text, /<script|<link|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
+    assert.doesNotMatch(response.text, /<script|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
+    // The only file the page names is the stylesheet, from the static folder that stays open while the site is closed.
+    assert.deepEqual(response.text.match(/<link[^>]*>/g)?.map((l) => l.replace(/[\w.-]+\.css/, 'NAME.css')), ['<link rel="stylesheet" href="/_next/static/chunks/NAME.css">'], url)
     assert.match(response.text, /<html lang="en-GB">[^]*<h1>Back soon<\/h1>/)
   }
+  const sheet = (await app.request('GET', '/')).text.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1]
+  const served = await app.request('GET', sheet)
+  assert.equal(served.status, 200, 'the stylesheet is served while the site is closed')
+  assert.match(served.headers['content-type'], /text\/css/)
   const health = await app.request('GET', '/api/health')
   assert.equal(health.status, 200)
   assert.equal(JSON.parse(health.text).ok, true)
@@ -178,4 +184,21 @@ test('every migration only collects its SQL with addSql', () => {
   const files = ['mysql', 'postgres'].flatMap((family) => readdirSync(path.join(root, family)).filter((name) => name.endsWith('.ts')).map((name) => path.join(root, family, name)))
   assert.ok(files.length >= 6)
   for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), /\bexecute\(|getEntityManager|\.driver\b/, file)
+})
+
+test('the status address follows a run for the person with the code, says only a phase and a count, and tells everyone else "look again"', async () => {
+  const status = (who, at) => who.get(app, `/maintenance/status?at=${at}`).then((r) => JSON.parse(r.text))
+  mark(app, { state: 'migrating', completed: ['M1', 'M2'], migration: 'Migration1_secretname' })
+  const admin = new Browser(), stranger = new Browser()
+  await admin.submit(app, '/maintenance', 'Open', { code })
+  assert.deepEqual(await status(stranger, 'migrating'), { done: true, phase: 'Moving on to the next step…' }, 'a stranger learns nothing, not even that a run is going')
+  const running = await status(admin, 'migrating')
+  assert.deepEqual(running, { phase: 'Applying the database changes. 2 finished.' })
+  assert.doesNotMatch(JSON.stringify(running), /Migration1_secretname|M1/)
+  assert.equal((await status(admin, 'preparing')).done, true, 'the page was drawn in another state: it should be drawn again')
+  assert.equal((await status(admin, 'nonsense')).done, true)
+  mark(app, { state: 'migrating', heartbeat: old() })
+  assert.equal((await status(admin, 'migrating')).done, true, 'a stopped run is no longer followed')
+  clear(app)
+  assert.equal((await status(admin, 'migrating')).done, true, 'maintenance ended')
 })

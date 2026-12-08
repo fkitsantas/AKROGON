@@ -5,6 +5,7 @@ import type { Entry } from '../audit/service'
 import { Office, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { forbidden, requirePermission } from '../offices/guard'
 import { completeTransfers, sendNow, type Done } from './complete'
+import { lodgeZone } from '../lodge/zone'
 import { notReady, refuse, text, uuid, when } from './policy'
 import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, nameOf, officeOfTransfer, startTransfer, type StartInput } from './service'
 
@@ -15,7 +16,7 @@ const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 
 export async function createInstallation(input: { name: unknown; effectiveAt?: unknown }): Promise<{ id: string }> {
   const who = await manager()
-  const name = text(input.name, 120, true)!, effectiveAt = when(input.effectiveAt)
+  const name = text(input.name, 120, true)!, effectiveAt = when(input.effectiveAt, await lodgeZone())
   return change(who.actor, async (em) => {
     await mayNow(em, who.person.id, 'transfers.manage')
     const group = em.create(TransferGroup, { name, effectiveAt, status: 'open', createdBy: who.actor.id })

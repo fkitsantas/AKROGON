@@ -39,10 +39,41 @@ for (const server of databases) {
       assert.equal(await count('mikro_orm_migrations', "name like '%sign_in'"), 1)
     })
 
+    test('sign-in is one step at a time: the address first, then the code, the same for a known and an unknown address, and a reload keeps the step', async () => {
+      const known = unique(), strange = unique(), b = person(), c = person()
+      await person().signIn(smtp, known); await clearChallenges() // a user with this address exists now, with no office
+      const first = (await b.get('/sign-in')).text
+      assert.match(first, /Send me a code/)
+      assert.doesNotMatch(first, /Your eight-digit code/, 'no code box on the first step')
+      assert.doesNotMatch(first, /Check your email/)
+      const step = async (browser, email) => {
+        const asked = (await browser.ask(email)).text
+        assert.match(asked, /Check your email/); assert.match(asked, /Your eight-digit code/); assert.match(asked, /If <strong>.*?<\/strong> can be used, a code is on its way\./)
+        assert.doesNotMatch(asked, /name="email"[^>]*type="email"|type="email"[^>]*name="email"/, 'the address box is gone')
+        const reloaded = (await browser.get('/sign-in')).text
+        assert.match(reloaded, /Check your email/, 'a reload keeps the second step'); assert.doesNotMatch(reloaded, /Send me a code/)
+        assert.ok(!reloaded.includes(encodeURIComponent(email)) && !(browser.headers().cookie ?? '').includes(encodeURIComponent(email)), 'the address is in no URL and no cookie')
+        const strip = (html) => html.replaceAll(email, 'ADDRESS').replace(/\$ACTION_ID_[0-9a-f]+/g, '').replace(/name="email" value="[^"]*"/g, '')
+        return strip(asked)
+      }
+      const one = await step(b, known), two = await step(c, strange)
+      if (one !== two) { let i = 0; while (one[i] === two[i]) i++; assert.fail(`differs at ${i}: ${one.slice(i - 80, i + 120)} || ${two.slice(i - 80, i + 120)}`) }
+      assert.equal(one, two, 'the second step reads the same for an address that is known and one that is not')
+      const back = await b.submit('/sign-in', 'Change address')
+      assert.match(back.text, /Send me a code/); assert.doesNotMatch(back.text, /Your eight-digit code/)
+      assert.equal(b.cookie(CHALLENGE), undefined, 'the challenge is gone')
+      assert.match((await b.get('/sign-in')).text, /Send me a code/, 'and a reload shows the first step')
+      assert.match((await person().ask(strange)).text, />Send a new code<\/button>/, 'the answer offers a new code, and another address')
+      const wrong = await c.enter('00000000')
+      assert.match(wrong.text, /That code did not work/); assert.match(wrong.text, /Check your email/, 'a wrong code stays on the second step')
+      assert.match(wrong.text, /aria-invalid="true"/); assert.match(wrong.text, /aria-describedby="[^"]*?([^ "]*-state)"[^]*?id="\1"[^>]*>(<b class="sr">Problem: <\/b>)?That code did not work[^<]*Press Sign in to try again\./, 'with the error at the box, tied to it, and the way on')
+      assert.match(wrong.text, /aria-describedby="([^ "]*-sent) /); assert.match(wrong.text, /It works once, for 10 minutes\./, 'the sentence is tied to the box and says how long a code lives')
+    })
+
     test('a code is sent by email, works once in the browser that asked, and starts a session of this browser only', async () => {
       const email = unique(), b = person()
       const asked = await b.ask(email)
-      assert.match(asked.text, /a code has been sent/)
+      assert.match(asked.text, /a code is on its way/)
       assert.ok(b.cookie(CHALLENGE), 'the browser has the other half')
       assert.equal(smtp.sentTo(email), 1)
       assert.ok(smtp.messages.every((m) => m.secure), 'only over TLS')
@@ -139,7 +170,7 @@ for (const server of databases) {
       const make = person(); await make.signIn(smtp, known) // a user now exists
       await d.q(`update sign_in_challenges set created_at = ${d.ago(120)}`)
       const [one, two, three] = [await a.ask(known), await b.ask(strange), await c.ask(known) /* within 60 seconds of the first: not sent */]
-      const strip = (r) => r.text.replace(/\$ACTION_[A-Z_]*[0-9a-f:]*/g, '')
+      const strip = (r) => r.text.replaceAll(known, 'ADDRESS').replaceAll(strange, 'ADDRESS').replace(/\$ACTION_[A-Z_]*[0-9a-f:]*/g, '')
       assert.equal(strip(one), strip(two)); assert.equal(strip(one), strip(three))
       assert.equal(one.status, two.status)
       assert.equal(smtp.sentTo(strange), 1)
@@ -150,7 +181,7 @@ for (const server of databases) {
       const sent = smtp.messages.length
       for (const bad of ['', 'nobody', 'a@b', 'a b@example.org', 'a@example.org\r\nBcc: x@example.org', 'a@example.org,b@example.org', '"a"@example.org', 'a@@example.org', `${'a'.repeat(130)}@example.org`, 'a@exa mple.org', '.a@example.org', 'a..b@example.org', 'a%b@example.org', 'a!b@example.org', 'a|b@example.org', 'a/b@example.org', 'a?b@example.org', 'a$b@example.org', 'a{b@example.org', 'a}b@example.org', 'a`b@example.org', 'a*b@example.org', 'a#b@example.org', 'a^b@example.org', 'a~b@example.org']) {
         const r = await person().ask(bad)
-        assert.match(r.text, /Enter one email address/, JSON.stringify(bad))
+        assert.match(r.text, /does not look like an email address/, JSON.stringify(bad))
       }
       assert.equal(smtp.messages.length, sent)
       assert.equal(await count('sign_in_challenges'), 0)
@@ -329,8 +360,8 @@ for (const server of databases) {
         try {
           const b = browser(site, { pilotHeader: true })
           const answers = [
-            ['ask', await b.submit('/sign-in', 'Send me a code', { email: 'someone@example.org' })],
-            ['code', await (() => { b.set(CHALLENGE, 'a'.repeat(64)); return b.submit('/sign-in', 'Code from the email', { code: '12345678' }) })()],
+            ['ask', await b.submit('/sign-in', 'Send me a code', { email: 'someone@example.org' }, { bare: true })],
+            ['code', await (() => { b.set(CHALLENGE, 'a'.repeat(64)); return b.submit('/sign-in', 'Your eight-digit code', { code: '12345678' }) })()],
           ]
           writeFileSync(path.join(site.shared, 'recover-code'), `${CODE_FILE}\nsomeone@example.org\n`, { mode: 0o600 })
           answers.push(['recovery', await b.submit('/sign-in', 'Use the recovery code', { code: CODE_FILE })])

@@ -5,13 +5,13 @@ import { KNOWN_COOKIE } from '../../modules/auth/known'
 import { claimRecoveryFile, redeemRecoveryCode } from '../../modules/auth/recovery'
 import { requestCode, verifyCode } from '../../modules/auth/service'
 import { becomeAdministrator } from '../../modules/offices/bootstrap'
+import { BAD_ADDRESS, WRONG } from './words'
 
 // No redirect() here (it can leak the session cookie on shared hosts): the answer says it is done, and the page navigates.
 // Never close over a secret in these functions, and never put a code in an answer.
-export type Result = { error?: string; message?: string; done?: boolean; asked?: boolean }
+export type Result = { error?: string; message?: string; done?: boolean; asked?: boolean; email?: string }
 
 const secure = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' } as const
-const SAME_ANSWER = 'If that address can be used, a code has been sent to it. Enter the code below. It works once, for 10 minutes, in this browser.'
 const UNAVAILABLE = 'Sign-in does not work at the moment. If Akrogon was just installed or updated, its database changes must be applied first.'
 // One answer for everybody when the database cannot answer or the sign-in tables are not there yet; only the error code is logged.
 const failsSoftly = async (work: () => Promise<Result>): Promise<Result> => {
@@ -20,15 +20,21 @@ const failsSoftly = async (work: () => Promise<Result>): Promise<Result> => {
     return { error: UNAVAILABLE }
   }
 }
-const WRONG = 'That code did not work. Check it, or ask for a new one.'
 
 export const askForCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const jar = await cookies()
   const result = await requestCode(form.get('email'), jar.get(CHALLENGE_COOKIE)?.value, jar.get(KNOWN_COOKIE)?.value)
-  if (!result.ok) return { error: 'Enter one email address, for example name@example.org.' }
+  if (!result.ok) return { error: BAD_ADDRESS, email: String(form.get('email') ?? '').slice(0, 120) }
   jar.set(CHALLENGE_COOKIE, result.browserToken, { ...secure, maxAge: 600 })
-  return { asked: true, message: SAME_ANSWER }
+  return { asked: true, email: String(form.get('email') ?? '').trim().slice(0, 120) } // what the person typed, handed back to their own page: never stored, never in a URL or cookie
 })
+
+// Back to the first step: the challenge cookie goes, so a reload shows the first step again. The same answer for everybody.
+export async function anotherAddress(): Promise<Result> {
+  const jar = await cookies()
+  jar.set(CHALLENGE_COOKIE, '', { ...secure, maxAge: 0 })
+  return { done: true }
+}
 
 export const enterCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const jar = await cookies()

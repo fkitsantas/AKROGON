@@ -40,6 +40,15 @@ for (const server of databases) {
       assignments: await w.count('office_assignments'), transfers: await w.count('office_transfers'), audit: await w.count('audit_entries'), notices: await w.count('notices'), jobs: await w.count('jobs'),
     })
 
+    test('a draft that is cancelled was never shown to the holder or the new person, so it tells them nothing; a sent one is told to them', async () => {
+      const office = await w.office(`Draft ${++n}`)
+      const P = await w.holder(office), N = await w.person()
+      const draft = (await w.ok(A.session, 'startTransfer', { officeId: office, email: N.email })).id
+      assert.equal(await w.ok(A.session, 'cancelTransfer', draft), 'cancelled')
+      assert.equal(await w.count("notices where kind = 'transfer.cancelled' and record_id = ? and user_id = ?", [draft, P.userId]), 0, 'the present holder is told nothing of a draft')
+      assert.equal(await w.count('notices where record_id = ? and user_id <> ?', [draft, A.userId]), 0, 'and nobody else')
+    })
+
     test('the whole road: start, send, approve, invitation by email, accept, complete: each step writes its own history, and nothing leaks', async () => {
       const office = await w.office(`Road ${++n}`)
       const P = await w.holder(office), N = await w.person()
