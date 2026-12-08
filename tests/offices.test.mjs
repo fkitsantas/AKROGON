@@ -144,7 +144,7 @@ for (const server of databases) {
     test('nobody grants or removes a permission, or a seat, that they do not hold themselves', async () => {
       const a = people.get(A), clerkOffice = (await send(a, '/offices', 'Add the office', { name: 'Clerk', seats: '1' }), await officeId('Clerk'))
       const treasurer = await officeId('Treasurer'), secretary = await officeId('Secretary')
-      assert.match(await send(a, `/offices/${clerkOffice}`, 'Save the holder permissions', { capacity: 'holder', permission: ['offices.view', 'offices.manage', 'settings.view'] }), /saved/)
+      assert.match(await send(a, `/offices/${clerkOffice}`, 'Save the holder permissions', { capacity: 'holder', permission: ['offices.view', 'offices.manage', 'settings.view', 'tasks.manage'] }), /saved/) // tasks.manage: every office of the starting set has it
       const clerk = await person()
       assert.match(await assign(a, clerkOffice, clerk.email), ASSIGNED)
       const page = plain((await clerk.b.get(`/offices/${treasurer}`)).text)
