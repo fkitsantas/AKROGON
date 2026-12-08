@@ -1,23 +1,13 @@
 'use server'
-import { refresh } from 'next/cache'
+import { answering, type Answer } from '../_ui/answer'
 import { addDefaultOffices, archiveOffice, assignPerson, createOffice, editOffice, endAssignment, moveOffice, setPermissions, setSeats } from '../../modules/offices/service'
-import { explain, known } from './messages'
+import { MESSAGES } from './messages'
 
 // Each action only passes the form on: the service checks the permission itself, so hiding a button decides nothing.
 // No redirect() (it can leak the session cookie on shared hosts): the answer says what happened, and a link in it says where to go.
-export type Result = { ok?: string; error?: string; id?: string }
+export type Result = Answer
 
-async function run(work: () => Promise<Result>): Promise<Result> {
-  try {
-    const result = await work()
-    refresh()
-    return result
-  } catch (error) {
-    const code = (error as { code?: string }).code ?? (error as Error).message // FORBIDDEN has no code; the message is only looked up, never shown or logged
-    if (!known(code)) console.error('Offices failed:', (error as { code?: string }).code ?? (error as Error).name)
-    return { error: explain(code) }
-  }
-}
+const run = (work: () => Promise<Result>) => answering('Offices', MESSAGES, work)
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
 const said = (result: string, saved: string): Result => ({ ok: result === 'unchanged' ? 'Nothing was different, so nothing was changed.' : saved })
 

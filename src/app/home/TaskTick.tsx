@@ -2,7 +2,8 @@
 import { useState } from 'react'
 import { say } from '../_ui/say'
 import { toast } from '../_ui/toast'
-import { completeAction, readAction, reopenAction, type Answer } from './actions'
+import type { Answer } from '../_ui/answer'
+import { completeAction, readAction, reopenAction } from './actions'
 
 // Without JavaScript this is a plain form that posts to the server action. With it, the press is answered where the person is looking: a message with
 // Undo (a task) that stays until it is used or dismissed. The way back is also on the page ("Done recently" has Reopen), so the message is never the only one.

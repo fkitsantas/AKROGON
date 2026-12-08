@@ -7,7 +7,9 @@ import { useEffect, useRef, type ReactNode } from 'react'
 // it must not throw work away. Focus goes to the element marked data-first (the first box), else to "Close". For a pure confirmation mark Cancel data-first.
 // `href` is the opener's address for browsers without script: give the page's own address with its other parameters and dialog=ID.
 // `done`: set it true when what the window was for has succeeded (the action's state) and it closes, with the focus on the opener.
-export function Dialog({ id, title, opener, open, href, done, children }: { id: string; title: string; opener: string; open?: boolean; href?: string; done?: boolean; children: ReactNode }) {
+// `primary`: the opener is the page's main button ("Update to 0.7"), drawn as one, else as a plain button. Inside, an ActionForm with `closes` closes the window
+// when its action succeeds and the focus goes back to the opener.
+export function Dialog({ id, title, opener, open, href, done, primary, children }: { id: string; title: string; opener: string; open?: boolean; href?: string; done?: boolean; primary?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const from = useRef<HTMLAnchorElement>(null)
   const show = () => {
@@ -25,7 +27,7 @@ export function Dialog({ id, title, opener, open, href, done, children }: { id: 
   useEffect(() => { if (open) show() }, [open])
   useEffect(() => { if (done) ref.current?.close() }, [done])
   return <>
-    <a ref={from} className="btn plain" href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{opener}</a>
+    <a ref={from} className={primary ? 'btn' : 'btn plain'} href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{opener}</a>
     <dialog ref={ref} id={id} className="dlg" aria-labelledby={`${id}-t`} open={open} onClose={forget}>
       <div className="top"><h2 id={`${id}-t`}>{title}</h2><form method="dialog"><button className="plain">Close</button></form></div>
       {children}

@@ -1,5 +1,5 @@
 'use server'
-import { refresh } from 'next/cache'
+import { answering } from '../../_ui/answer'
 import { addTask, completeTask, editTask, reopenTask } from '../../../modules/tasks/service'
 import type { Result } from '../actions'
 
@@ -16,18 +16,7 @@ const MESSAGES: Record<string, string> = {
 
 // `typed`: what the person wrote, said back after CHANGED because the form is emptied when the answer arrives and the new version of the task is
 // drawn: nothing they typed is lost without their noticing.
-async function run(work: () => Promise<Result>, typed?: () => string): Promise<Result> {
-  try {
-    const result = await work()
-    refresh()
-    return result
-  } catch (error) {
-    const code = (error as { code?: string }).code ?? (error as Error).message
-    if (!(code in MESSAGES)) console.error('Tasks failed:', (error as { code?: string }).code ?? (error as Error).name)
-    if (code === 'CHANGED') refresh() // the list and the version in each form are drawn again from what is there now
-    return { error: (MESSAGES[code] ?? 'That could not be done. Nothing was changed. Please try again.') + (code === 'CHANGED' && typed ? ` What you wrote was: ${typed()}` : '') }
-  }
-}
+const run = (work: () => Promise<Result>, typed?: () => string) => answering('Tasks', MESSAGES, work, (code) => (code === 'CHANGED' && typed ? ` What you wrote was: ${typed()}` : ''))
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
 
 export async function addTaskAction(_: Result, form: FormData): Promise<Result> {
