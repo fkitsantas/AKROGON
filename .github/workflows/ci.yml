@@ -132,7 +132,7 @@ jobs:
   maintenance:
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -165,11 +165,16 @@ jobs:
       - run: tar -xzf dist.tar.gz
       # Run directly, under timeout: node --test holds a file's output back until it ends, so a hang would show nothing. Run this way, every subtest is printed as it finishes.
       - run: timeout 600 node tests/maintenance-database.test.mjs
-      - run: timeout 600 node tests/recovery-database.test.mjs
-      - run: timeout 600 node tests/setup-database.test.mjs
-      - run: timeout 600 node tests/sign-in-recovery.test.mjs # slow: it has a runner of its own per server
-      - run: timeout 600 node tests/offices.test.mjs
-      - run: timeout 600 node tests/history-database.test.mjs
+      - if: ${{ !cancelled() }} # one failing file does not hide the others
+        run: timeout 600 node tests/recovery-database.test.mjs
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/setup-database.test.mjs
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/sign-in-recovery.test.mjs # slow: it has a runner of its own per server
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/offices.test.mjs
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/history-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:
