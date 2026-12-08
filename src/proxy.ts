@@ -5,6 +5,8 @@ import { keys } from './platform/keys'
 import { settle, stillOpen, visitorPage } from './platform/maintenance'
 import { setupMode } from './platform/setup'
 
+// The first thing a person sees on a new copy. Nothing from the request is in it.
+const begin = () => new NextResponse('<!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Akrogon is not set up yet</title><body style="font:1rem/1.5 system-ui;max-width:40rem;margin:2rem auto;padding:0 1rem"><main><h1>This website is not set up yet</h1><p>If you look after it, <a href="/setup">set up Akrogon</a>.</p></main></body></html>', { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
 const notFound = () => new NextResponse('Not found.\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } })
 // What a new copy, with no settings, answers: the setup pages, the health check and static files. The pages decide for themselves who may use them.
 const setupOpen = (pathname: string) => pathname === '/setup' || pathname.startsWith('/setup/') || pathname === '/api/health' || pathname.startsWith('/_next/static/')
@@ -14,7 +16,7 @@ const setupOpen = (pathname: string) => pathname === '/setup' || pathname.starts
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   // Setup mode: no settings, so no web addresses to compare with and no keys to make. Everything else is not there. maintenance.json still counts.
-  if (setupMode()) return !setupOpen(pathname) ? notFound() : settle() && !stillOpen(pathname) ? visitorPage() : NextResponse.next()
+  if (setupMode()) return pathname === '/' ? begin() : !setupOpen(pathname) ? notFound() : settle() && !stillOpen(pathname) ? visitorPage() : NextResponse.next()
   const { hosts } = config()
   keys() // before the refusal, so that the launcher's check of a new version (Host: localhost) fails if the keys cannot be made or read
   const forwarded = request.headers.get('x-forwarded-host')

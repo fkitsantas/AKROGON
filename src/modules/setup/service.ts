@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { probeDatabase, type Probe } from '../../platform/db/probe'
 import { sendWith } from '../../platform/mail'
 import { applyDatabaseChanges } from '../../platform/migration'
-import { changeConfig, databaseUrl, ownAddress, writeFirstConfig } from '../../platform/setup'
+import { changeConfig, databaseUrl, ownAddress, withTwin, writeFirstConfig } from '../../platform/setup'
 import { normaliseEmail } from '../auth/service'
 import { requireSetup, setupCookieValid } from './access'
 
@@ -42,7 +42,7 @@ export async function saveDatabase(form: FormData, host: string | null, forwarde
   // Written once, whole, and never over a file that is there: of two people at once, one wins.
   if (!(await stillAtConfig())) return MOVED // the connection test may have been slow: ask again just before the write
   const written = writeFirstConfig({
-    pilotSecret: randomBytes(32).toString('hex'), tickSecret: randomBytes(32).toString('hex'), hosts: [address], database: { server: probe.flavour, url: built.url },
+    pilotSecret: randomBytes(32).toString('hex'), tickSecret: randomBytes(32).toString('hex'), hosts: withTwin(address), database: { server: probe.flavour, url: built.url },
   })
   return written === 'exists' ? MOVED : { done: true }
 }

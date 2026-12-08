@@ -43,7 +43,7 @@ export function SignOutForm() {
   const { run, busy } = useForm(signOut)
   return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}><button aria-disabled={busy || undefined}>Sign out</button></form>
 }
-export function AdministratorForm({ email, children, next }: { email: string; children: ReactNode; next?: string }) {
+export function AdministratorForm({ email, children, next }: { email: string; children?: ReactNode; next?: string }) {
   const { result, run, busy, message } = useForm(makeAdministrator, next)
   return <form action={run} onSubmit={(e) => { if (busy) e.preventDefault() }}>
     {children}

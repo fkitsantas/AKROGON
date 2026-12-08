@@ -30,6 +30,7 @@ export function config(): Config {
   const file = path.join(shared(), 'config.json')
   let stamp: string
   try { const s = statSync(file); stamp = `${s.ino}:${s.size}:${s.mtimeMs}` } catch (error) {
+    if (cached) return cached.value // some ways of replacing a file remove it for a moment
     // Next turns a thrown "no such file" into a 404, so say what is wrong and fail as any other damage does. A copy with no keys either is setup mode (src/proxy.ts).
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${file} is missing. A new installation has no keys either and opens the setup page; if this one has been set up before, restore the file from your copy`)
     throw error
