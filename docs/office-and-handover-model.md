@@ -1,6 +1,8 @@
 # Offices and handover
 
-**Status: planned for Phase 2.** This is the core of Akrogon: an office outlives the person holding it.
+**Status: planned for Phase 2, apart from the smallest part that Phase 1 needs, which is *Implemented* ([#56](https://github.com/fkitsantas/AKROGON/issues/56)).** This is the core of Akrogon: an office outlives the person holding it.
+
+**Built in Phase 1:** the tables `offices` (id, name, created_at) and `office_assignments` (office, user, started_at, ended_at, active_marker), the one-active-holder unique key on (office, active_marker) and the check constraint below, and one office, the Administrator, whose id is fixed in code and is created by the first Administrator's action (never by a migration, because a restore rebuilds the tables with the migrations and then loads the rows). Its permissions are in code, so there is no `office_permissions` table yet, and no seats, capacity, deputies, archiving or transfers. The columns are plain uuids with indexes and no database foreign keys. Everything else on this page is Phase 2.
 
 ## Principles
 

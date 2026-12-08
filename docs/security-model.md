@@ -1,6 +1,6 @@
 # Security model
 
-**Status: planned.** A full threat-model review happens again before any production release.
+**Status: planned, with the sign-in and guard parts *Implemented* in Phase 1 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)).** A full threat-model review happens again before any production release.
 
 ## What is protected
 
@@ -15,7 +15,12 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 | Stranger uses, or ends, maintenance mode | Visitors get a fixed page with no details. Every maintenance function needs the maintenance code, 128 random bits in `shared/maintenance-code.txt` (0600, never shown or logged, removed when maintenance ends), so there is nothing to count or lock. The session cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/maintenance`, signed with the code itself (a new code ends old sessions). The backup is downloaded from under `/maintenance`, so the cookie's path covers it. Whoever can read `shared/` already controls the account |
 | Stranger or a second press restores, or a restore is started by something automatic | Restoring needs the maintenance code, and the service function checks it itself (the page hiding a button is not authorisation). The marker is claimed under the database lock, so two presses cannot both start. Nothing but a person pressing a button starts or repeats a restore: not a visitor, a tick, a restart, the launcher or `settle()`. A restore deletes data, so the page says what is lost first, and the marker records `changed` before the first drop. Logs and pages carry the engine's code only, never database text or rows |
 | Stranger claims a new installation | Setup code readable only in the hosting account; setup routes close permanently afterwards |
-| Guessing or racing a login code | Keyed hash, 5 attempts, 10 minutes, consumed by one conditional update, limits in the database |
+| Guessing or racing a login code | Keyed hash (the login key, never the pilot or tick secret), 5 attempts, 10 minutes, each attempt taken and the code consumed by one conditional update, so parallel requests cannot get more. The code is found by the browser cookie's hash, so nobody else can spend its attempts. Limits (*provisional*): 60 seconds between sends and 5 an hour per address, 30 an hour for the installation, kept in the database and taken in turns on one row, so they hold under parallel requests on every database |
+| A stranger locks the Administrator out by asking for codes | The installation limit does not apply to an address that holds an office. A stranger can still use up that address's own 5 codes an hour: the Administrator then uses the recovery file |
+| Email is down, or the Administrator is locked out | The recovery file (`shared/recover`, then `shared/recover-code`): a code made by Akrogon into the shared folder, 120 random bits, `0600`, exclusive create, no link followed, 15 minutes, once, audited, not bound to a browser. Its secrecy is access to the shared folder, which already means full control. It gives nobody an office (*provisional*, roadmap decision a) |
+| The pilot secret is used instead of signing in | It opens the host checks always, and the rest (backups, updates, settings, history, database changes) only while no Administrator exists, with the sign-in migration pending or a successful query finding none. If the database cannot answer, or the query fails (a renamed table, say), it opens nothing: an error is never read as "nobody holds the office". **A restore of a backup made before the first Administrator makes it open again. That is intended**: otherwise a restore could lock everybody out for good. The pilot jobs route takes only the pilot's own job kinds |
+| A session survives a restore | A restore deletes every session and sign-in code in the same transaction as the data, after the row counts are checked. A session revoked after the backup was made does not come back. The person who restored is signed out too, and the page says so |
+| A stranger makes someone else the first Administrator | The button names the address it promotes, needs a session from a code entered in the last 15 minutes and pilot access in the same browser, is a Server Action (Next's Origin check applies), and the office and assignment are one transaction that only one of two simultaneous presses can win |
 | Former officer keeps access | Permissions read from active assignments on every request; sessions revoked on transfer |
 | Former officer still knows the mailbox password | Handover cannot be marked complete until it is changed or the risk is accepted by name |
 | Missing check on one endpoint | Checks live in services; a test calls every service and route without permission and expects refusal |
@@ -43,6 +48,10 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 - **Loss:** saved mailbox passwords are re-entered; nothing else is lost. Setup asks the Administrator to store a copy of the key away from the server.
 - A full cPanel backup contains both database and key, so it must be protected like the live site.
 
+## Timing
+
+Known and unknown addresses get the same page and the same sending, so nothing in the answer tells them apart. What remains: a code that is sent waits for the mail server (a second or so), and one that is held back by a limit does not, so a request answered at once tells the asker that no code was sent for it. That says nothing about whether the address is known, since a stranger's address is limited in the same way. A look-up of the address is always done, whether it is known or not.
+
 ## Audit history
 
 Append-only through the application: who, acting in which office, what, which record, when, and the result. It records names as they were at the time. It never contains codes, passwords, message bodies or welfare detail. Someone with direct database access could alter it, and the documentation says so.
@@ -51,7 +60,7 @@ How it works (`src/modules/audit`):
 
 - A module changes data only through `audited(actor, work)`. The work returns what it did and a description of it, and the entry is written in the same transaction, so a failed entry undoes the change. Lint stops any other module importing the transaction helper. It cannot stop a module that writes through the plain entity manager, so reviewers must look for that.
 - Only successes are recorded. A refused or failed change rolls back, so it leaves no entry. Recording refusals needs a second, separate write and is not built yet.
-- Until offices exist the actor is the pilot administrator, with the person and office columns empty. Sign-in fills them for new rows and old rows stay as they are.
+- The actor comes only from the guard (`src/modules/offices/guard.ts`): the person and the office they act in at that moment, or, while pilot access passes because no Administrator exists, the pilot administrator with the person and office columns empty. Old rows stay as they are. Making a backup, installing an update and applying database changes are not audited yet: they change files and the schema, not records.
 - **Values are opt-in.** A module records old and new values only by passing the list of fields that are safe to keep to `changed()`. Lodge settings are on the list. Anything not named is never read, so a new sensitive field is left out until someone decides otherwise. Codes, passwords, message bodies and welfare detail never go on a list.
 
 ## Logging

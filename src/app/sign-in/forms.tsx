@@ -34,7 +34,7 @@ export function RecoveryButton() {
 export function RecoveryCodeForm() {
   const { result, run, busy, message } = useForm(enterRecoveryCode)
   return <form action={run}>
-    <p><label>Recovery code <input name="code" autoComplete="one-time-code" maxLength={40} required /></label> <button disabled={busy}>Sign in</button></p>
+    <p><label>Recovery code <input name="code" autoComplete="one-time-code" maxLength={40} required /></label> <button disabled={busy}>Use the recovery code</button></p>
     <Status result={result} message={message} />
   </form>
 }

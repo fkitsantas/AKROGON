@@ -5,12 +5,19 @@ import { createHash, generateKeyPairSync, sign } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
-import { after, before, test } from 'node:test'
+import { after, before, test as nodeTest } from 'node:test'
 import { secret, startApp, tickSecret } from './support/app.mjs'
+import { connect } from './support/backups.mjs'
+import { ownDatabase } from './support/sign-in.mjs'
+
+// The pilot secret opens the Updates page only when the database can say that nobody is Administrator, so these tests need a database
+// (see tests/database.test.mjs): each run makes one of its own on the first server.
+const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
+const test = (name, fn) => nodeTest(name, databases.length ? {} : { skip: 'TEST_DATABASES is not set' }, fn)
 
 const { version: current } = JSON.parse(readFileSync(path.join(import.meta.dirname, '../package.json'), 'utf8'))
 const next = '99.0.0'
-const database = { server: 'mariadb', url: 'mysql://nobody:nothing@127.0.0.1:1/none' }
+let database, own
 const ours = generateKeyPairSync('ed25519'), theirs = generateKeyPairSync('ed25519')
 const work = mkdtempSync('/tmp/akrogon-updates-')
 const hang = path.join(work, 'hang.cjs')
@@ -60,6 +67,7 @@ async function submit(app, button, extra = {}, headers = { 'x-akrogon-pilot': se
 }
 
 before(async () => {
+  if (databases.length) { own = await ownDatabase(databases[0], 'updates'); database = own.database }
   writeFileSync(hang, "require('node:http').Server.prototype.listen = function () { setInterval(() => {}, 1000) }")
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
   url = `http://127.0.0.1:${site.address().port}`
@@ -68,7 +76,7 @@ before(async () => {
   errors = makeZip('errors', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = 500; r.end() }).listen(1)"))
   hollow = makeZip('hollow', next, (release) => rmSync(path.join(release, 'server.js')))
 })
-after(() => { site.close(); rmSync(work, { recursive: true, force: true }) })
+after(async () => { site.close(); rmSync(work, { recursive: true, force: true }); await own?.drop() })
 
 test('an Administrator checks, updates and gets the new version', async () => {
   publish(good)
@@ -258,14 +266,16 @@ test('a deploy slot installs automatically, and goes back to the slot after repe
 test('a release that changes the database is not installed by the scheduled task, nor when the database cannot be backed up', async () => {
   publish(good, { migrations: ['Migration20990101000000_new'] })
   const app = await start({ updates: { automatic: true } })
+  const holder = await connect(database) // holds the lock a backup needs, so none can be made
   try {
+    await (database.server === 'postgres' ? holder.query('select pg_advisory_lock(4711001)') : holder.query("select get_lock(left(concat('akrogon:', database()), 64), 0)"))
     await tick(app)
     assert.equal(state(app), null)
-    assert.match((await submit(app, 'Update now')).text, /could not be installed/) // this database cannot be reached, so there can be no backup
+    assert.match((await submit(app, 'Update now')).text, /could not be installed/) // another run holds the lock, so there can be no backup
     assert.equal(state(app), null)
     assert.ok(!existsSync(path.join(app.shared, 'maintenance.json')), 'a refused update leaves no maintenance behind')
     assert.deepEqual(readdirSync(path.join(app.home, 'releases')), [current])
-  } finally { await app.stop() }
+  } finally { await holder.end(); await app.stop() }
 })
 
 test('altered, unsigned, older and unsuitable releases are refused', async () => {

@@ -74,6 +74,10 @@ MariaDB and MySQL commit each schema statement as it runs, so a failed migration
 3. A failure keeps the site in maintenance mode, names the failed migration and offers the backup. The migrations run one at a time and the maintenance file names the current one. A migration that was started and not finished is never run again, by anything, even if the process was killed (*Implemented*, tested on every supported version). The page restores the pinned backup and returns to the previous release, or, for a first installation, removes Akrogon's own tables (*Tested*, not yet on a real host; see [deployment-strategy.md](deployment-strategy.md#upgrades)).
 4. Destructive changes wait one release: add, move the data, remove later.
 
+### Tables of the sign-in step, and no foreign keys
+
+`users`, `sign_in_challenges`, `sessions`, `sign_in_gate`, `offices` and `office_assignments` ([#56](https://github.com/fkitsantas/AKROGON/issues/56)). Their columns that name another table are plain uuid columns with an index, and there are **no database foreign keys**: a restore (`src/platform/db/restore.ts`) loads the tables in one transaction with no load order, and a foreign key would need one (parents first, or `foreign_key_checks = 0`). The application keeps the links right. When foreign keys are added, change the loader and its test first. A restore also deletes every row of `sessions` and `sign_in_challenges`, after the row counts of the backup are checked. `sign_in_gate` holds one row, made when first needed, that every request for a code updates first, so that the hourly limits are counted one request at a time. `offices` holds its one row (the Administrator, a fixed id) from the first Administrator's action, never from a migration.
+
 ## Portability rules
 
 1. Ids are UUIDs generated in the app.
