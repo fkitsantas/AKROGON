@@ -159,6 +159,7 @@ for (const server of databases) {
         await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, currency, financial_year_start_month, financial_year_start_day, timezone, date_format, language, updated_at) values (1, 1, 'Test', '1', 'J', 'GBP', 4, 1, 'Europe/London', 'dd/mm/yyyy', 'en-GB', ${d.ago(0)})`)
         const q = (name) => (d.postgres ? `"${name}"` : `\`${name}\``)
         for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices']) await d.q(`drop table ${q(table)}${d.postgres ? ' cascade' : ''}`)
+        await d.q('alter table audit_entries drop column subject_office_id') // the offices migration is taken out too, so its column goes with it
         await d.q(`delete from mikro_orm_migrations where name like '%_sign_in' or name like '%_offices'`)
         assert.notEqual((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403, 'the migration is pending: the pilot secret can still work')
         const before = JSON.stringify(await d.q('select * from pilot_events order by id'))

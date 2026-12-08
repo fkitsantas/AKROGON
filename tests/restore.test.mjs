@@ -92,7 +92,19 @@ function withoutNewest(lines) {
     const i = out.findIndex((x) => x.startsWith(`{"table":"${table}"`))
     if (i >= 0) out = [...out.slice(0, i), ...out.slice(blockEnd(out, i))]
   }
+  // The tables that older releases had gain columns in the newest migrations: an older backup has none of them.
+  for (const [table, names] of Object.entries(NEWEST_COLUMNS)) {
+    const i = out.findIndex((x) => x.startsWith(`{"table":"${table}"`))
+    if (i < 0) continue
+    const head = JSON.parse(out[i]), keep = head.columns.map((c) => !names.includes(c.name)), end = blockEnd(out, i)
+    out = [...out.slice(0, i), JSON.stringify({ ...head, columns: head.columns.filter((_, k) => keep[k]) }), ...out.slice(i + 1, end).map((r) => JSON.stringify(JSON.parse(r).filter((_, k) => keep[k]))), ...out.slice(end)]
+  }
   return out
+}
+const NEWEST_COLUMNS = {
+  offices: ['description', 'responsibilities', 'seats', 'sort_order', 'archived_at'],
+  office_assignments: ['capacity', 'seat', 'transfer_id'],
+  audit_entries: ['subject_office_id'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -242,6 +254,7 @@ for (const server of databases) {
         const rows = await query(`select id, used_at, ${postgres ? "expires_at <= now()" : 'expires_at <= utc_timestamp(3)'} as expired from invitations where id in (?, ?) order by id`, ids)
         assert.equal(rows.length, 2, 'the rows are kept')
         assert.ok(rows.every((r) => r.used_at === null && (r.expired === true || Number(r.expired) === 1)), 'neither can be used again')
+        rmSync(file, { force: true }) // the backups are pruned to the newest three: leave the later tests their own
       } finally {
         await query('delete from invitations where id in (?, ?)', ids)
         assert.equal((await restore(first)).code, 0)
