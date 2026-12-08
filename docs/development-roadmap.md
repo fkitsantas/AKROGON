@@ -2,7 +2,17 @@
 
 **Current phase: 1, foundation.** The owner started it on 7 December 2026, after one real cPanel host passed the automatic checks. The remaining pilot checks continue alongside, and a real LiteSpeed host must be tested before the setup wizard. No phase has an estimate; the scope of one is confirmed when the previous one ends.
 
-**Faster work (8 December 2026).** The owner asked for faster work, so coding of Phase 2 has started while the Phase 1 checks on a real host go on. The rule stays: **no Phase 3 code starts before the first working milestone (end of Phase 2) passes on a real host.** The owner approved two exceptions on the same day: the throwaway experiments with the theme sandbox ([#69](https://github.com/fkitsantas/AKROGON/issues/69)) and with WordPress block themes ([#70](https://github.com/fkitsantas/AKROGON/issues/70)).
+**Faster work (8 December 2026).** The owner asked for faster work, so coding of Phase 2 has started while the Phase 1 checks on a real host go on. The rule stays: **no code of a later phase starts before the first working milestone (end of Phase 2) passes on a real host.** The owner approved two exceptions on the same day: the throwaway experiments with the theme sandbox ([#69](https://github.com/fkitsantas/AKROGON/issues/69)) and with WordPress block themes ([#70](https://github.com/fkitsantas/AKROGON/issues/70)).
+
+**Order after Phase 2 (owner's decision, 8 December 2026).** The Secretary's work comes before the public website. The phases keep their numbers, because other documents use them:
+
+1. Phase 4: members, then meetings and the summons.
+2. Phase 5: mailboxes, with the Assistant Secretary's drafts that the Secretary approves.
+3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted.
+4. Phase 3: the public website, its CMS and themes.
+5. The rest of Phase 6, then Phases 7 to 9.
+
+What each office gets is planned in [office-sections-plan.md](research/office-sections-plan.md), and the shared mailbox in [mailbox-approval-design.md](research/mailbox-approval-design.md) ([#86](https://github.com/fkitsantas/AKROGON/issues/86)).
 
 **Guides for lodges:** [install on cPanel](guides/install-cpanel.md), [update and backup](guides/update-and-backup.md), [sign-in help](guides/sign-in-help.md) ([#65](https://github.com/fkitsantas/AKROGON/issues/65)); the Docker route has [its own guide](docker.md).
 
@@ -72,7 +82,7 @@ Codes, sessions, limits, invitations; offices, permissions, assignments, deputie
 
 ### First working milestone (end of Phase 2)
 
-On a real cPanel host, a lodge can install Akrogon, complete setup, create its Administrator, set its identity and domain, create an office, assign and invite an officer, have them verify and sign in without a password, reach the right workspace, transfer the office, and confirm that the former holder has lost access while the records remain. **Nothing in Phase 3 starts before this passes on the host.**
+On a real cPanel host, a lodge can install Akrogon, complete setup, create its Administrator, set its identity and domain, create an office, assign and invite an officer, have them verify and sign in without a password, reach the right workspace, transfer the office, and confirm that the former holder has lost access while the records remain. **No later phase starts before this passes on the host.**
 
 ## Phase 3 — Website and themes
 
@@ -116,6 +126,7 @@ Threat-model review, external security review, performance on a 1 GB account, re
 | Backup, restore and upgrade start in Phase 1 | Migrations on MariaDB and MySQL depend on them |
 | Minimum sign-in moves to Phase 1 | The wizard creates the Administrator |
 | Statement import comes before the bank link | No provider confirmed yet that accepts small lodges directly |
+| The Secretary's work (Phases 4 and 5, and clearance) comes before the website (Phase 3) | The owner wants a useful Secretary first. The public website arrives later |
 | Clearance test reworded | UGLE Rule 175 does not allow arrears to block a certificate |
 | Themes use editable templates instead of React, and WordPress support is an importer | Prebuilt releases cannot compile components, and Node cannot run PHP |
 | Public pages are sandboxed in the browser | The owner chose one address for everything, so theme scripts must be kept away from signed-in sessions another way |
