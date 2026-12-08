@@ -84,6 +84,16 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
+// The tables of the newest migration (sign-in), as a backup of the release before it has none of them.
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']
+function withoutNewest(lines) {
+  let out = lines
+  for (const table of NEWEST_TABLES) {
+    const i = out.findIndex((x) => x.startsWith(`{"table":"${table}"`))
+    if (i >= 0) out = [...out.slice(0, i), ...out.slice(blockEnd(out, i))]
+  }
+  return out
+}
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const headerOf = (lines) => JSON.parse(lines[0])
@@ -311,22 +321,22 @@ for (const server of databases) {
 
     test('an older backup restores that release\'s schema, and the remaining migrations then apply', async () => {
       const older = forge(first, path.join(context.shared, 'older.gz'), (lines) => {
-        return withHeader(withoutJobs(lines), { migrations: headerOf(lines).migrations.slice(0, -1) })
+        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -1) })
       })
       const done = await restore(older)
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
       assert.deepEqual(done.result.pending, [migrationNames.at(-1)])
-      assert.ok(!(await tablesNow()).includes('jobs'))
+      assert.ok(!(await tablesNow()).includes('users') && (await tablesNow()).includes('jobs'))
       assert.deepEqual(await must(context, { action: 'pending' }), [migrationNames.at(-1)])
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
       assert.deepEqual(await must(context, { action: 'migrate' }), [migrationNames.at(-1)])
-      assert.ok((await tablesNow()).includes('jobs'))
+      assert.ok((await tablesNow()).includes('users'))
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
     })
 
     test('a file that passes the check but does not fit the rebuilt schema says the database was changed, and a restore of a good file repairs it', async () => {
-      const odd = forge(first, path.join(context.shared, 'odd.gz'), (lines) => withHeader(lines, { migrations: headerOf(lines).migrations.slice(0, -1) })) // still has the jobs table
+      const odd = forge(first, path.join(context.shared, 'odd.gz'), (lines) => withHeader(lines, { migrations: headerOf(lines).migrations.slice(0, -1) })) // still has the sign-in tables
       const done = await restore(odd)
       assert.deepEqual([done.error?.code, done.error?.changed], ['SCHEMA_MISMATCH', true])
       assert.ok(!(await tablesNow()).includes('pilot_events') || (await query('select count(*) as n from pilot_events'))[0].n.toString() === '0', 'nothing was loaded')

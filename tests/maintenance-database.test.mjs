@@ -19,7 +19,7 @@ const loader = path.join(import.meta.dirname, 'support/host-loader.cjs')
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('maintenance database tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 const migrationNames = readdirSync('src/migrations/mysql').filter((f) => /^Migration.*\.ts$/.test(f)).map((f) => f.slice(0, -3)).sort()
-const [jobs, settingsAudit] = [migrationNames.at(-1), migrationNames.at(-2)] // the two newest, which the tests take back out
+const [jobs, settingsAudit] = ['_jobs', '_lodge_settings_audit'].map((end) => migrationNames.find((n) => n.endsWith(end))) // the two the tests take back out
 const site = updateSite()
 const aged = (state) => ({ ...state, heartbeat: new Date(Date.now() - 120_000).toISOString() }) // what a stopped process leaves: nobody has beaten for two minutes
 before(() => site.open())
