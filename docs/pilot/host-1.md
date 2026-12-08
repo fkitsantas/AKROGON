@@ -21,7 +21,8 @@ Tested on 7 December 2026 with version 0.0.6, deployed over FTPS and then update
 | Restore of a chosen backup, very small database | Pass in 2.5 seconds, closed for about 2. A row added after the backup was gone. Refused without the confirmation word |
 | Settings, history, updates and backups without signing in | Refused |
 | Deploy of `2f85e0c` with the setup wizard (8 December 2026) | Pass. `/setup` asks for the setup code, because nobody is Administrator there yet. The earlier steps of the wizard do not apply: the site already has settings and tables |
-| Sign-in, recovery file, first Administrator | Not tested yet |
+| Last steps of the setup wizard, by the owner (8 December 2026): setup code, email settings with a test message, emailed sign-in code, first Administrator | Pass. Setup closed by itself afterwards, and the pilot secret no longer opens the settings. The owner's first try of the setup code was slow and then refused; the cause of the refusal is not known ([#62](https://github.com/fkitsantas/AKROGON/issues/62)) |
+| Recovery file | Not tested yet |
 | Going back to an earlier version | Not tested |
 | Waking after an hour idle | Not tested |
 | Processes over a day | Not tested |

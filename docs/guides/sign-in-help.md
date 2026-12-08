@@ -1,6 +1,6 @@
 # Sign-in help
 
-**Status: *Tested* on all five database versions ([#56](https://github.com/fkitsantas/AKROGON/issues/56), [#60](https://github.com/fkitsantas/AKROGON/issues/60)), but not on a real host, not with real email, and in no published version; the limits below are *provisional* and the owner has not yet confirmed them.**
+**Status: *Tested* on all five database versions ([#56](https://github.com/fkitsantas/AKROGON/issues/56), [#60](https://github.com/fkitsantas/AKROGON/issues/60)), and an emailed code worked on one real host, but the recovery file was not tried there, and these screens are in no published version; the limits below are *provisional* and the owner has not yet confirmed them.**
 
 There are no passwords in Akrogon. You enter your email address, and Akrogon sends a code to it. This guide is for what to do when that does not work. To install, see [Install on cPanel](install-cpanel.md).
 
