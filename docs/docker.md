@@ -35,7 +35,7 @@ docker compose up -d --build
 
 The first time it builds the program from the zip, which takes a few minutes. It checks the zip against the `.sha256` file and stops with a message if they differ. It then makes the secrets (the database passwords and the keys the program uses to talk to itself), starts the database, the program and a small scheduler, and waits until the program answers.
 
-The secrets are made on your computer, inside Docker's storage, and are never in the `docker` folder, in the image or in a log. You will not need to type them, except the one in step 4.
+The secrets are made on your computer, inside Docker's storage, and are never in the `docker` folder, in the image or in a log. You will not need to type them, except the setup code (step 4) and the pilot secret (step 5).
 
 Open <http://localhost:8080/pilot>.
 
@@ -101,7 +101,7 @@ Start with a **new, empty folder** for this backup, with a different name each t
 mkdir backup-1
 ```
 
-1. **The records.** Open <http://localhost:8080/backups> (signed in as in step 4), make a backup and download it. Move the downloaded file into `backup-1`.
+1. **The records.** Open <http://localhost:8080/backups> (signed in as in step 5), make a backup and download it. Move the downloaded file into `backup-1`.
 2. **The settings and keys.** Without the keys, passwords saved in Akrogon cannot be read after a restore:
    ```
    docker compose cp app:/akrogon/shared ./backup-1/shared

@@ -61,15 +61,16 @@ function Address({ address }: { address: string | null }) {
   </main>
 }
 
-const RECOVERY = <>
+const RECOVERY = (back: string) => <>
   <p>If email does not work, the person who looks after the hosting account can sign in without it. In the File Manager, open the folder <code>shared</code> and make a file called <code>recover</code>. Put the email address that should sign in on its first line, and nothing else. Then press the button. Akrogon removes that file and makes a file called <code>recover-code</code> in the same folder. Enter the code in it below. It works once, for 15 minutes.</p>
-  <RecoveryButton next="/setup" />
-  <RecoveryCodeForm next="/setup" />
+  <RecoveryButton next={back} />
+  <RecoveryCodeForm next={back} />
 </>
 
 async function Administrator({ skipped }: { skipped: boolean }) {
   const person = await currentPerson().catch(() => null)
   const email = !!config().smtp
+  const back = skipped ? '/setup?email=skip' : '/setup' // a skipped email step must not come back after signing in
   if (!email && !skipped) {
     return <main>
       <Heading n={5} title="email" />
@@ -88,8 +89,8 @@ async function Administrator({ skipped }: { skipped: boolean }) {
       </AdministratorForm>
     </> : <>
       <p>Sign in with your email address. Signing in proves that the address is yours.</p>
-      {email ? <><AskForm next="/setup" /><CodeForm next="/setup" /></> : <p role="alert">Email is not set up, so no code can be emailed. Use the recovery file below.</p>}
-      {RECOVERY}
+      {email ? <><AskForm next={back} /><CodeForm next={back} /></> : <p role="alert">Email is not set up, so no code can be emailed. Use the recovery file below.</p>}
+      {RECOVERY(back)}
     </>}
   </main>
 }
