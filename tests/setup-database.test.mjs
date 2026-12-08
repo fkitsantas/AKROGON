@@ -35,7 +35,7 @@ async function limited(server) {
   return {
     d, name, user, host: root.hostname, port: root.port,
     form: { server: server.server === 'postgres' ? 'postgres' : 'mysql', host: root.hostname, port: root.port, dbname: name, user, password: PASSWORD },
-    async drop() { await d.drop(); await admin.query(server.server === 'postgres' ? `drop user if exists ${user}` : "drop user if exists ?@'%'", [user]); await admin.end() },
+    async drop() { await d.drop(); await (server.server === 'postgres' ? admin.query(`drop user if exists ${user}`) : admin.query("drop user if exists ?@'%'", [user])); await admin.end() },
   }
 }
 
@@ -406,6 +406,7 @@ for (const server of databases) {
         const w = await untilAdministrator(app, db)
         await recoverOnSetup(app, w.b, 'first@example.org')
         assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
+        await db.d.q(`update office_assignments set active_marker = null, ended_at = ${db.d.ago(0)}`) // an ended term still counts
         rmSync(path.join(app.shared, 'setup-done'))
         assert.equal((await app.request('GET', '/setup')).status, 404)
         assert.ok(existsSync(path.join(app.shared, 'setup-done')), 'written again')

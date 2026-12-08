@@ -12,7 +12,6 @@ import { createTablesStep, enterSetupCode, saveDatabaseStep, saveEmailStep } fro
 import { CodeForm, DatabaseForm, EmailForm, SetupForm } from './forms'
 
 export const dynamic = 'force-dynamic'
-export const metadata = { title: 'Set up Akrogon' }
 const STEPS = 6
 
 // Each screen has its own title (the tab, and what a screen reader says first) and an h1 that names it.

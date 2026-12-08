@@ -33,25 +33,34 @@ function reasonOf(error: unknown): Exclude<Probe, { ok: true }>['reason'] {
 
 const TIMEOUT = Symbol('timeout')
 export async function probeDatabase(server: 'mysql' | 'postgres', url: string, milliseconds = 8000): Promise<Probe> {
+  let timer: NodeJS.Timeout | undefined
+  // One time limit for everything: some drivers (PostgreSQL) connect only at the first query, which a silent server never answers.
+  const timeout = new Promise<typeof TIMEOUT>((resolve) => { timer = setTimeout(() => resolve(TIMEOUT), milliseconds) })
   const attempt = openOrm(server, url)
   attempt.catch(() => {}) // whoever loses the race below must not leave an unhandled rejection
-  let timer: NodeJS.Timeout | undefined
+  const work = (async (): Promise<Probe> => {
+    const db = await attempt
+    const postgres = server === 'postgres'
+    const [row] = (await db.em.getConnection().execute('select version() as v')) as { v: string }[]
+    const text = String(row?.v ?? '')
+    const flavour: Flavour = postgres ? 'postgres' : /mariadb/i.test(text) ? 'mariadb' : 'mysql'
+    const version = (postgres ? /PostgreSQL (\d+(?:\.\d+)?)/.exec(text)?.[1] : /^(\d+\.\d+(?:\.\d+)?)/.exec(text)?.[1]) ?? ''
+    if (!version) return { ok: false, reason: 'failed' }
+    if (!atLeast(version, MINIMUM[flavour])) return { ok: false, reason: 'old', flavour, version }
+    if ((await existingTables({ db, postgres })).length) return { ok: false, reason: 'taken', flavour, version }
+    return { ok: true, flavour, version }
+  })()
+  work.catch(() => {})
   try {
-    const db = await Promise.race([attempt, new Promise<typeof TIMEOUT>((resolve) => { timer = setTimeout(() => resolve(TIMEOUT), milliseconds) })])
-    if (db === TIMEOUT) { attempt.then((late) => late.close(true)).catch(() => {}); return { ok: false, reason: 'slow' } }
-    try {
-      const postgres = server === 'postgres'
-      const [row] = (await db.em.getConnection().execute('select version() as v')) as { v: string }[]
-      const text = String(row?.v ?? '')
-      const flavour: Flavour = postgres ? 'postgres' : /mariadb/i.test(text) ? 'mariadb' : 'mysql'
-      const version = (postgres ? /PostgreSQL (\d+(?:\.\d+)?)/.exec(text)?.[1] : /^(\d+\.\d+(?:\.\d+)?)/.exec(text)?.[1]) ?? ''
-      if (!version) return { ok: false, reason: 'failed' }
-      if (!atLeast(version, MINIMUM[flavour])) return { ok: false, reason: 'old', flavour, version }
-      if ((await existingTables({ db, postgres })).length) return { ok: false, reason: 'taken', flavour, version }
-      return { ok: true, flavour, version }
-    } finally { await db.close(true).catch(() => {}) }
+    const result = await Promise.race([work, timeout])
+    if (result === TIMEOUT) return { ok: false, reason: 'slow' }
+    return result
   } catch (error) {
     console.error('Trying the database failed:', (error as { code?: string }).code ?? (error as Error).name) // a code, never the message
     return { ok: false, reason: reasonOf(error) }
-  } finally { clearTimeout(timer) }
+  } finally {
+    clearTimeout(timer)
+    // The connection is closed whoever won: a late one is closed as soon as it opens.
+    void attempt.then((db) => db.close(true)).catch(() => {})
+  }
 }
