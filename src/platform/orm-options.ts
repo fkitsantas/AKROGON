@@ -5,11 +5,15 @@ import { PilotEvent } from '../modules/pilot/entities.ts'
 import { AuditEntry } from '../modules/audit/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { LodgeSettings } from '../modules/lodge/entities.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
+import { User, SignInChallenge, Session, SignInGate } from '../modules/auth/entities.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
+import { Office, OfficeAssignment } from '../modules/offices/entities.ts'
 import { Job } from './db/job.ts'
 
 // Shared by the app and the migration generator, so both always see the same models.
 export const ormOptions = (postgres: boolean) => ({
-  entities: [PilotEvent, AuditEntry, LodgeSettings, Job],
+  entities: [PilotEvent, AuditEntry, LodgeSettings, Job, User, SignInChallenge, Session, SignInGate, Office, OfficeAssignment],
   extensions: [Migrator],
   ensureDatabase: false,
   forceUtcTimezone: true,

@@ -1,7 +1,7 @@
 'use server'
 import { cookies } from 'next/headers'
 import { refresh } from 'next/cache'
-import { COOKIE, SESSION_SECONDS, sessionForPilot } from '../../modules/maintenance/access'
+import { COOKIE, SESSION_SECONDS } from '../../modules/maintenance/access'
 import { makeBackup, restoreBackup } from '../../modules/pilot/backups'
 import { readMaintenance } from '../../platform/maintenance'
 import { explain as explainRestore } from '../maintenance/messages'
@@ -37,7 +37,7 @@ export async function restoreNow(_: RestoreResult, form: FormData): Promise<Rest
     const attempt = (error as { attempt?: string }).attempt
     const closed = !!attempt && readMaintenance()?.id === attempt // only this call's own marker: the site is closed because of what this person started
     if (closed) { // only if this call's own restore is what closed the site: then the maintenance page is where the result is
-      const session = await sessionForPilot(attempt)
+      const session = (error as { maintenanceSession?: string | null }).maintenanceSession
       if (session) (await cookies()).set(COOKIE, session, { httpOnly: true, secure: true, sameSite: 'strict', path: '/maintenance', maxAge: SESSION_SECONDS })
     }
     refresh()

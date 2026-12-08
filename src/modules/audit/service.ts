@@ -2,13 +2,11 @@ import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
 // oxlint-disable-next-line no-restricted-imports -- the one module allowed to open a transaction
 import { entityManager, transaction } from '../../platform/db'
-import { requireAccess } from '../pilot/access'
+import { requirePermission } from '../offices/guard'
 import { AuditEntry } from './entities'
 
-// Until sign-in and offices exist (steps 7 onwards) the only person is the pilot administrator, and no office is held.
-// Step 7 replaces this with the real person and office, taken when the action is done.
+// Made only by the guard (src/modules/offices/guard.ts), from the person and the office they act in, at the moment they act.
 export type Actor = { kind: string; id: string | null; name: string; officeId: string | null; officeName: string | null }
-export const pilotActor: Actor = { kind: 'pilot-administrator', id: null, name: 'Pilot administrator', officeId: null, officeName: null }
 
 export type Entry = { action: string; recordType: string; recordId: string; changes?: Record<string, { from: unknown; to: unknown }> }
 
@@ -34,7 +32,7 @@ export function changed(before: Record<string, unknown> | null, after: Record<st
 }
 
 export async function recentEntries(limit = 100) {
-  await requireAccess()
+  await requirePermission('audit.view')
   const rows = await (await entityManager()).find(AuditEntry, {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit })
   return rows.map((r) => ({
     id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action,

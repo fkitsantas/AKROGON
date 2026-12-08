@@ -5,6 +5,7 @@ import { connect } from 'node:net'
 import path from 'node:path'
 import { config, home, shared } from '../../platform/config'
 import { entityManager, pendingMigrations, query } from '../../platform/db'
+import { sendMail } from '../../platform/mail'
 import { PilotEvent } from './entities'
 
 // Distinguishes processes, so idle stops, restarts and extra processes show up in the event list.
@@ -30,15 +31,8 @@ export function restart() {
 }
 
 export async function sendTestEmail() {
-  const { smtp } = config()
-  if (!smtp) throw new Error('SMTP_NOT_CONFIGURED')
-  const { createTransport } = await import('nodemailer')
-  const started = Date.now()
-  await createTransport({
-    host: smtp.host, port: smtp.port, secure: smtp.port === 465, requireTLS: true,
-    auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
-  }).sendMail({ from: smtp.from, to: smtp.testRecipient, subject: 'Akrogon pilot', text: 'This host can send email from Akrogon.' })
-  return { milliseconds: Date.now() - started }
+  if (!config().smtp) throw new Error('SMTP_NOT_CONFIGURED')
+  return sendMail(config().smtp!.testRecipient, 'Akrogon pilot', 'This host can send email from Akrogon.')
 }
 
 const reachable = (host: string, port: number) => new Promise<string>((resolve) => {
