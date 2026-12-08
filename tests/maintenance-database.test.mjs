@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSyn
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp, tickSecret } from './support/app.mjs'
-import { backupsFolder, connect, killBackup, lockHolder, readBackup, sleep, waitForData } from './support/backups.mjs'
+import { backupAction, backupsFolder, connect, killBackup, lockHolder, readBackup, sleep, waitForData } from './support/backups.mjs'
 import { Browser, codeFile, mode, readState, stateFile } from './support/maintenance.mjs'
 import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
 
@@ -442,6 +442,71 @@ describe('maintenance mode', { concurrency: true }, () => { for (const server of
       assert.equal(updateJson(app), null)
       assert.ok(!existsSync(stateFile(app)))
       assert.deepEqual(readdirSync(path.join(app.home, 'releases')).filter((name) => name !== '.incoming'), [current])
+    } finally { await app.stop() }
+  })
+
+  test('cancel and apply exclude each other: a cancel pressed while apply checks the backup is refused, and nothing is left half done', async () => {
+    let { d, app } = await oldCopy()
+    try {
+      let b
+      ;({ app, b } = await updated(d, app))
+      const apply1 = await b.form(app, '/maintenance', 'Apply the database changes')
+      const cancel = await b.form(app, '/maintenance', `Go back to version ${current}`)
+      const running = b.post(app, '/maintenance', apply1)
+      await wait(async () => (await lockHolder(d.db)) !== undefined, 'apply to hold the lock') // it holds it while it checks the backup, and then sleeps a second
+      assert.equal(readState(app).state, 'prepared')
+      const refused = await b.post(app, '/maintenance', cancel)
+      assert.match(refused.text, /Another run holds the database/)
+      await running
+      assert.equal(pointer(app), next, 'the pointer did not move')
+      assert.ok((await tables(d)).includes('jobs'), 'the migration ran')
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'and ended maintenance, which a cancel must not have done for it')
+      assert.equal(updateJson(app).state, 'done')
+    } finally { await app.stop() }
+  })
+
+  test('a process that was marked failed while it was frozen starts no further migration and does not reopen the site', async () => {
+    const firstIsSlow = site.makeZip('slowfirst', next, (release) => patchRelease(release, postgres
+      ? [['\'create table "audit_entries" (', '\'select pg_sleep(12)\'),this.addSql(\'create table "audit_entries" (']]
+      : [['"create table `audit_entries` (', '"select sleep(12)"),this.addSql("create table `audit_entries` (']]))
+    let { d, app } = await oldCopy({ pending: 2, zip: firstIsSlow })
+    try {
+      let b
+      ;({ app, b } = await updated(d, app))
+      const running = b.submit(app, '/maintenance', 'Apply the database changes').catch(() => null)
+      await wait(() => readState(app)?.state === 'migrating' && readState(app).migration === settingsAudit, 'the first migration')
+      ageHeartbeat(app) // as if the process had been frozen for two minutes
+      assert.equal((await app.request('GET', '/')).status, 503)
+      assert.deepEqual([readState(app).state, readState(app).failure], ['failed', 'STOPPED'])
+      await running // it wakes up: the first migration ends, and it must go no further
+      assert.ok(!(await tables(d)).includes('jobs'), 'the second migration never started')
+      assert.equal(readState(app).state, 'failed')
+      assert.equal((await app.request('GET', '/')).status, 503, 'the site stays closed')
+      assert.ok(existsSync(codeFile(app)))
+    } finally { await app.stop() }
+  })
+
+  test('a backup is refused when a table is missing that no pending migration creates, and when an applied migration made a table the models no longer name', async () => {
+    const d = await newDatabase()
+    let app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      const files = () => readdirSync(backupsFolder(app)).length
+      await takeOut(d, 2) // two migrations pending: their tables are legitimately missing
+      assert.match((await backupAction(app)).text, /"made":"akrogon-/)
+      const made = files()
+      await d.db.query(`drop table if exists jobs`) // ... but jobs belongs to an applied migration: lost by accident, or dropped by a later migration
+      await d.db.query(`insert into mikro_orm_migrations (name, executed_at) values (${postgres ? '$1' : '?'}, ${postgres ? 'now()' : 'now()'})`, [jobs])
+      assert.match((await backupAction(app)).text, /not set up/)
+      assert.equal(files(), made, 'no backup was written')
+      // The models call the table something else now, and the database still holds the one an applied migration made.
+      await app.stop({ keep: true })
+      await d.db.query(postgres ? 'create table jobs (id uuid primary key)' : 'create table jobs (id varchar(36) primary key)')
+      patchRelease(path.join(app.home, 'releases', current), [['tableName:"jobs"', 'tableName:"jobs_x"']])
+      app = await start(d, { base: app.base })
+      assert.match((await backupAction(app)).text, /no longer names/)
+      assert.match(app.log(), /Backup failed: UNKNOWN_TABLE/)
+      assert.equal(files(), made)
     } finally { await app.stop() }
   })
 }) })

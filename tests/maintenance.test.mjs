@@ -1,6 +1,7 @@
 // Maintenance mode without a database: the state is a file, so none of this needs one. Needs a release in dist/.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { secret, startApp, tickSecret } from './support/app.mjs'
 import { Browser, backupName, clear, code, codeFile, exists, fakeBackup, mark, mode, readState, stateFile } from './support/maintenance.mjs'
@@ -127,4 +128,43 @@ test('the failed page names the change, offers the backup and says what to do un
   assert.equal(mode(codeFile(app)), 0o600)
   assert.doesNotMatch(app.log(), new RegExp(code))
   clear(app)
+})
+
+test('an action of another page, posted to /maintenance while the site is closed, does not run', async () => {
+  clear(app)
+  rmSync(path.join(app.shared, 'update-check.json'), { force: true }) // an earlier tick may have written it
+  const pilotPage = (await app.request('GET', '/pilot', pilot)).text
+  const probe = pilotPage.match(/data-check="4"[^]*?\$ACTION_ID_([0-9a-f]+)/)?.[1]
+  const updatesPage = (await app.request('GET', '/updates', pilot)).text
+  const check = updatesPage.split('<form').find((part) => part.includes('>Check for updates</button>')).match(/\$ACTION_ID_([0-9a-f]+)/)?.[1]
+  assert.ok(probe && check, 'the actions were found')
+  mark(app, { state: 'prepared' })
+  const admin = new Browser()
+  await admin.submit(app, '/maintenance', 'Open', { code })
+  for (const [id, body] of [[probe, '[]'], [check, '[]']]) {
+    for (const who of [new Browser(), admin]) { // the second has the maintenance session, and both carry the pilot's own secret
+      const response = await who.post(app, '/maintenance', body, { ...pilot, 'next-action': id, 'content-type': 'text/plain;charset=UTF-8' })
+      assert.equal(response.headers['x-action-redirect'], undefined, `action ${id} did not run`)
+      assert.ok(!exists(path.join(app.shared, 'update-check.json')), `action ${id} did not run`)
+    }
+  }
+  clear(app)
+})
+
+test('going back is refused while the database cannot be reached and the attempt is alive, and allowed once nobody has beaten it for 90 seconds', async () => {
+  const pointerFile = path.join(app.home, 'current.txt')
+  writeFileSync(pointerFile, '0.0.7')
+  try {
+    mark(app, { state: 'prepared', from: '0.0.6', to: '0.0.7' })
+    const admin = new Browser()
+    await admin.submit(app, '/maintenance', 'Open', { code })
+    const goBack = await admin.form(app, '/maintenance', 'Go back to version 0.0.6')
+    assert.match((await admin.post(app, '/maintenance', goBack)).text, /database cannot be reached/)
+    assert.equal(readFileSync(pointerFile, 'utf8'), '0.0.7')
+    assert.ok(exists(stateFile(app)))
+    mark(app, { state: 'prepared', from: '0.0.6', to: '0.0.7', heartbeat: new Date(Date.now() - 120_000).toISOString() })
+    await admin.post(app, '/maintenance', goBack)
+    assert.equal(readFileSync(pointerFile, 'utf8'), '0.0.6')
+    assert.ok(!exists(stateFile(app)) && !exists(codeFile(app)))
+  } finally { rmSync(pointerFile, { force: true }); clear(app) }
 })

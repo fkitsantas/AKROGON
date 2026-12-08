@@ -71,22 +71,27 @@ export function enter(from: string | null, to: string, applied: string[]): Maint
   }
   return state
 }
-// Changes the attempt `id` owns. Another process that took over, or the file's removal, ends the caller's work.
-export function change(id: string, changes: Partial<Maintenance>): Maintenance {
+// Changes the attempt `id` owns, and only while it is in one of the states `expect` names: a write made from an outdated view (this process
+// was frozen, or another one cancelled or settled the attempt) is refused with LOST. There is no compare-and-swap on a file, so this narrows
+// the window and the database lock (cancel, apply) closes it. Another process that took over, or the file's removal, ends the caller's work.
+export function change(id: string, changes: Partial<Maintenance>, expect: MaintenanceState[]): Maintenance {
   const now = readMaintenance()
-  if (!now || now.id !== id) throw fail('LOST')
+  if (!now || now.id !== id || !expect.includes(now.state)) throw fail('LOST')
   const next = { ...now, ...changes, heartbeat: stamp() }
   put(stateFile(), JSON.stringify(next))
   return next
 }
-export function leave(id: string) {
-  if (readMaintenance()?.id !== id) return
+// False when the attempt is not (or no longer) in a state `expect` names: nothing is removed then.
+export function leave(id: string, expect: MaintenanceState[]): boolean {
+  const now = readMaintenance()
+  if (now?.id !== id || !expect.includes(now.state)) return false
   rmSync(stateFile(), { force: true })
   rmSync(codeFile(), { force: true }) // the code works only while the file it belongs to exists
+  return true
 }
 // Keeps the heartbeat fresh while long work runs in this process. If the process dies, it goes stale and settle() decides.
 export function beat(id: string, extra: () => void = () => {}): () => void {
-  const timer = setInterval(() => { try { change(id, {}); extra() } catch { /* a stale heartbeat is how the others find out */ } }, BEAT_MS)
+  const timer = setInterval(() => { try { change(id, {}, ['preparing', 'prepared', 'migrating']); extra() } catch { /* a stale heartbeat is how the others find out */ } }, BEAT_MS)
   timer.unref()
   return () => clearInterval(timer)
 }
@@ -101,9 +106,12 @@ export function settle(): Maintenance | null {
   const m = inMaintenance() ? readMaintenance() : null // the common case, every request, is one cheap check
   if (!m || m.id === '' || !stale(m)) return m
   try {
+    // A process that was frozen for a while (a stopped container, a swapped-out host) beats again at once: look once more just before writing.
+    const again = readMaintenance()
+    if (again?.id !== m.id || again.state !== m.state || !stale(again)) return again
     const pointer = existsSync(pointerFile()) ? readFileSync(pointerFile(), 'utf8').trim() : null
-    if (m.state === 'preparing' || (m.state === 'prepared' && pointer === m.from)) { leave(m.id); return null }
-    if (m.state === 'migrating') return change(m.id, { state: 'failed', failure: 'STOPPED' })
+    if (m.state === 'preparing' || (m.state === 'prepared' && pointer === m.from)) return leave(m.id, [m.state]) ? null : readMaintenance()
+    if (m.state === 'migrating') return change(m.id, { state: 'failed', failure: 'STOPPED' }, ['migrating'])
   } catch { /* another process settled it first, or the disk is full: the next request tries again */ }
   return readMaintenance()
 }

@@ -1,7 +1,8 @@
 import 'server-only'
 import { config } from '../config'
 import type { EntityMetadata } from '@mikro-orm/core'
-import { orm, pendingMigrations, type Run } from '../db'
+import { migrations } from '../../migrations'
+import { appliedMigrations, orm, pendingMigrations, type Run } from '../db'
 
 // How a value is stored in a backup: every value is read from the database as text, never as a JavaScript number or Date,
 // so nothing is rounded or moved to local time.
@@ -33,7 +34,24 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   for (const meta of db.getMetadata().getAll().values()) if (meta.tableName && !meta.embeddable && !meta.virtual && !byTable.has(meta.tableName)) byTable.set(meta.tableName, meta)
   const tables = [...byTable.values()].sort((a, b) => a.tableName.localeCompare(b.tableName))
 
-  const tolerateMissing = (await pendingMigrations()).length > 0
+  // Which tables each migration creates, read from the migration itself. A missing table is skipped only if a pending migration creates it
+  // (a copy about to be updated), and a table that an applied migration created must be one the models name: otherwise a rename or a drop
+  // in a later release, or a table lost by accident, would drop its records from the backup without a word. Foreign tables (other software
+  // in the same database) are never looked at.
+  const pending = new Set(await pendingMigrations()), applied = new Set(await appliedMigrations())
+  const makes = new Map<string, string[]>()
+  for (const Migration of migrations[postgres ? 'postgres' : 'mysql']) {
+    try {
+      const migration = new Migration(db.em.getDriver() as never, db.config)
+      await migration.up()
+      makes.set(migration.name ?? Migration.name, migration.getQueries().flatMap((sql) => typeof sql === 'string' ? [...sql.matchAll(/create table (?:if not exists )?[`"]?(\w+)[`"]?/gi)].map((m) => m[1]!) : []))
+    } catch { /* a migration that needs the database to say what it makes tells nothing: its tables are neither skipped nor checked */ }
+  }
+  const madeBy = (names: Set<string>) => new Set([...makes].filter(([name]) => names.has(name)).flatMap(([, made]) => made))
+  const mayBeMissing = madeBy(pending), appliedMade = madeBy(applied)
+  const present = new Set((await run(`select table_name as name from information_schema.tables where table_schema = ${postgres ? 'current_schema()' : 'database()'}`)).map((row) => String(row.name ?? row.TABLE_NAME)))
+  const unknown = [...appliedMade].filter((name) => present.has(name) && !byTable.has(name))
+  if (unknown.length) throw failure('UNKNOWN_TABLE')
   const zone = postgres ? undefined : (await run('select @@session.time_zone as zone'))[0]?.zone
   if (postgres) for (const setting of ["time zone 'UTC'", "datestyle = 'ISO, YMD'", "intervalstyle = 'iso_8601'", 'extra_float_digits = 1', "bytea_output = 'hex'", "lc_monetary = 'C'"]) await run(`set local ${setting}`)
   else await run("set time_zone = '+00:00'")
@@ -51,7 +69,7 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
         [table],
       )) as Column[]
       // A table that a pending migration creates does not exist yet, so a copy that is about to be updated can still be backed up.
-      if (!columns.length) { if (tolerateMissing) continue; throw failure('NOT_INSTALLED') }
+      if (!columns.length) { if (mayBeMissing.has(table)) continue; throw failure('NOT_INSTALLED') }
       const keys = meta.primaryKeys.flatMap((key) => (meta.properties[key]?.fieldNames ?? []) as string[])
       const keyAt = keys.map((key) => columns.findIndex((column) => column.name === key))
       if (!keys.length || keyAt.includes(-1) || keyAt.some((i) => BINARY.test(columns[i]!.type))) throw failure('UNSUPPORTED_KEY')

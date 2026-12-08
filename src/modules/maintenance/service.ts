@@ -27,7 +27,7 @@ export async function backupAgain() {
   await requireMaintenanceAccess()
   const state = settle()
   if (state?.state !== 'prepared') throw Object.assign(new Error('UNFINISHED'), { code: 'UNFINISHED' })
-  change(state.id, { backup: await createBackup(UPDATE_LIMIT_MS) })
+  change(state.id, { backup: await createBackup(UPDATE_LIMIT_MS) }, ['prepared'])
 }
 
 // Only the backup the file names: the page offers no other, and a stranger's name is not looked up.
@@ -40,5 +40,5 @@ export async function downloadPinnedBackup(name: string) {
 // Only before a migration has begun, when nothing in the database has changed: the previous release is put back.
 export async function cancelUpdate() {
   await requireMaintenanceAccess()
-  cancel()
+  await cancel()
 }
