@@ -303,3 +303,11 @@ button.of-tick.working::before{background:var(--accent);box-shadow:none}button.o
 @media (prefers-reduced-motion:no-preference){button.of-tick.working::after{animation:none}.of-row,.of-tabs a{transition:background-color var(--t-fast) var(--ease)}button.of-tick::before,button.of-tick::after{transition:background-color var(--t-fast),opacity var(--t-fast)}}
 @media (forced-colors:active){.of-badge,.of-chips li,.of-tabs ul,.of-seat{border:1px solid}.of-tabs a[aria-current]{outline:2px solid;text-decoration:underline}button.of-tick::before{border:2px solid ButtonText}}
 /* == end offices == */
+
+/* == care == */
+.ca-big{font-size:1.5rem;line-height:1.3;margin:0 0 .25rem}.ca-notes{white-space:pre-line}
+.ca-act{display:grid;gap:.75rem;max-width:34rem;margin-top:.75rem}.ca-ok{display:flex;gap:.75rem;align-items:flex-start}.ca-ok input{flex:none;width:1.5rem;height:1.5rem}
+.ca-todo{padding-left:1.25rem}.ca-todo li{margin-bottom:1rem}.ca-back{margin-top:2.5rem}
+.ca-top{display:flex;flex-wrap:wrap;gap:1rem 2rem;align-items:center;justify-content:space-between}.ca-top h2,.ca-top p{margin:0}
+.ca-acts{display:flex;flex-wrap:wrap;gap:.5rem}.ca-lost{padding-left:1.25rem}
+/* == end care == */
