@@ -3,6 +3,7 @@ import { config } from '../config'
 import type { EntityMetadata } from '@mikro-orm/core'
 import { migrations } from '../../migrations'
 import { appliedMigrations, orm, pendingMigrations, type Run } from '../db'
+import { RETIRED_TABLES } from './restore'
 
 // How a value is stored in a backup: every value is read from the database as text, never as a JavaScript number or Date,
 // so nothing is rounded or moved to local time.
@@ -50,7 +51,7 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   const madeBy = (names: Set<string>) => new Set([...makes].filter(([name]) => names.has(name)).flatMap(([, made]) => made))
   const mayBeMissing = madeBy(pending), appliedMade = madeBy(applied)
   const present = new Set((await run(`select table_name as name from information_schema.tables where table_schema = ${postgres ? 'current_schema()' : 'database()'}`)).map((row) => String(row.name ?? row.TABLE_NAME)))
-  const unknown = [...appliedMade].filter((name) => present.has(name) && !byTable.has(name))
+  const unknown = [...appliedMade].filter((name) => present.has(name) && !byTable.has(name) && !RETIRED_TABLES.includes(name)) // a retired table is one restore knows to drop
   if (unknown.length) throw failure('UNKNOWN_TABLE')
   const zone = postgres ? undefined : (await run('select @@session.time_zone as zone'))[0]?.zone
   if (postgres) for (const setting of ["time zone 'UTC'", "datestyle = 'ISO, YMD'", "intervalstyle = 'iso_8601'", 'extra_float_digits = 1', "bytea_output = 'hex'", "lc_monetary = 'C'"]) await run(`set local ${setting}`)
