@@ -12,6 +12,7 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 
 | Threat | Control |
 |---|---|
+| Stranger uses, or ends, maintenance mode | Visitors get a fixed page with no details. Every maintenance function needs the maintenance code, 128 random bits in `shared/maintenance-code.txt` (0600, never shown or logged, removed when maintenance ends), so there is nothing to count or lock. The session cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/maintenance`, signed with the code itself (a new code ends old sessions). The backup is downloaded from under `/maintenance`, so the cookie's path covers it. Whoever can read `shared/` already controls the account |
 | Stranger claims a new installation | Setup code readable only in the hosting account; setup routes close permanently afterwards |
 | Guessing or racing a login code | Keyed hash, 5 attempts, 10 minutes, consumed by one conditional update, limits in the database |
 | Former officer keeps access | Permissions read from active assignments on every request; sessions revoked on transfer |

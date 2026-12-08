@@ -13,7 +13,7 @@ export async function maintenanceView() {
   if (!state) return null
   const backup = state.backup ? listBackups().find((file) => file.name === state.backup) ?? null : null
   // The database may be what is broken: the page works without it.
-  const pending = await pendingMigrations().catch(() => null)
+  const pending = await Promise.race([pendingMigrations().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))])
   return { state, backup, pending, version: currentVersion() }
 }
 
