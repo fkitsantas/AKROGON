@@ -232,8 +232,9 @@ for (const database of databases) {
         await insert(last, 'bk-marker') // sorts after every other row, so a reader without a snapshot would find it
         const second = await backupAction(app)
         assert.match(second.text, /already being made/)
-        // A pending migration waits for the lock the backup holds: it neither runs during the backup nor appears in it. The button waits (it does
-        // not fail), so the effect is what is checked.
+        // A pending migration neither runs during the backup nor appears in it. The button waits about two seconds and tries the lock once, so
+        // if the backup takes longer the migration is refused and nothing runs: that is right, so the effect is what is checked, and the button is
+        // pressed again after both requests have ended.
         const jobsTable = `select 1 as n from information_schema.tables where table_name = 'jobs' and table_schema = ${db.postgres ? 'current_schema()' : 'database()'}`
         let first
         let migrating
@@ -249,6 +250,7 @@ for (const database of databases) {
         assert.equal(row(tables.pilot_events, last), undefined, 'the row written during the backup is absent')
         assert.equal(tables.pilot_events.rows.length, total)
         assert.ok(!tables.jobs, 'the table the migration made is not in the backup')
+        await app.act(1) // harmless if the first press already ran it
         assert.equal((await db.query(jobsTable)).length, 1, 'the migration ran once the backup was done')
         assert.ok(hashMatches)
         // A lock held from outside: the same kind of migration is refused, and applies nothing.
