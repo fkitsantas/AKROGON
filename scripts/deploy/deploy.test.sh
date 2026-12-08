@@ -21,10 +21,18 @@ trap cleanup EXIT
 docker network create "$net" >/dev/null
 # A wide passive-port range: the image's default is 11 ports, and the test's rapid (and 8-way
 # parallel) transfers could run out of them on a busy CI runner, stalling a data connection.
-docker run -d --name "$ftp" --network "$net" -e USERS="deploy|deploypass" -e ADDRESS="$ftp" \
-  -e MIN_PORT=21000 -e MAX_PORT=21999 delfer/alpine-ftp-server >/dev/null
+# The image's start script runs vsftpd in the background, then records "the last vsftpd pid" for
+# its supervisor; sometimes that is the wrong process and the container quits seconds after
+# starting, with no client involved (issue 39). A command after the image name makes the script
+# create the user and then run that command instead, so vsftpd runs in the foreground as the
+# container's own process. The -o options after the config file win over it (and background=YES).
+docker run -d --name "$ftp" --network "$net" -e USERS="deploy|deploypass" delfer/alpine-ftp-server \
+  vsftpd /etc/vsftpd/vsftpd.conf -obackground=NO -opasv_min_port=21000 -opasv_max_port=21999 \
+  -opasv_address="$ftp" >/dev/null
 # Wait until the FTP server really accepts connections (a fixed sleep raced slow CI runners).
 for _ in $(seq 1 30); do docker exec "$ftp" sh -c "nc -z 127.0.0.1 21" 2>/dev/null && break; sleep 1; done
+# A dead server must fail now with its reason, not after the 150 s limit.
+[ "$(docker inspect -f '{{.State.Running}}' "$ftp")" = true ] || { echo "FTP server container is not running" >&2; exit 1; }
 
 # Each attempt is time-boxed (a normal run takes ~10 s; 10 s timeouts x 4 retries on a bad
 # connection): a stall must fail fast, not eat CI minutes.
