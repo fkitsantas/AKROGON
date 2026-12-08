@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
+import { tmpFolder } from './support/tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const { version: current } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -19,7 +19,7 @@ const skip = !has('compose', 'version') || !has('info') ? 'Docker with Compose i
 const id = randomBytes(3).toString('hex')
 const project = `akrogon-docker-${id}`
 const image = `akrogon-docker-${id}`
-const work = mkdtempSync(path.join(tmpdir(), 'akrogon-docker-'))
+const work = tmpFolder('akrogon-docker-')
 const context = path.join(work, 'docker')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const port = await new Promise((resolve) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)) }) })

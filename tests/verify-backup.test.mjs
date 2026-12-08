@@ -2,14 +2,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { gzipSync } from 'node:zlib'
+import { tmpFolder } from './support/tmp.mjs'
 
 const source = path.resolve(import.meta.dirname, '../src/platform/verify-backup.ts')
-const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-verify-'))
+const dir = tmpFolder('akrogon-verify-')
 after(() => rmSync(dir, { recursive: true, force: true }))
 
 const lines = ['{"format":1,"version":"1.2.3","database":"mysql","migrations":[],"createdAt":"2026-01-01T00:00:00.000Z"}', '{"table":"t","columns":[{"name":"id","type":"int"}]}', '["1"]', '["2"]']

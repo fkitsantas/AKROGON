@@ -4,12 +4,12 @@
 // Times are written in SQL, never as JavaScript dates: the computer's time zone must not matter (the workers run in Asia/Kolkata on purpose).
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { secret, tickSecret } from './app.mjs'
 import { sleep } from './backups.mjs'
 import { ADMIN_OFFICE, mailSettings, ownDatabase, smtpServer } from './sign-in.mjs'
+import { tmpFolder } from './tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const flags = ['-r', path.join(root, 'tests/support/die-with-parent.cjs'), '--experimental-strip-types', '--no-warnings', '--import']
@@ -60,7 +60,7 @@ async function migrate(shared) {
 export async function world(server, { mail = true } = {}) {
   const d = await ownDatabase(server, 'transfers')
   const smtp = mail ? await smtpServer() : null
-  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-tr-'))
+  const shared = tmpFolder('akrogon-tr-')
   const config = { pilotSecret: secret, tickSecret, hosts: ['lodge.test'], database: d.database, ...(smtp ? await mailSettings(smtp) : {}) }
   writeFileSync(path.join(shared, 'config.json'), JSON.stringify(config), { mode: 0o600 })
   await migrate(shared)

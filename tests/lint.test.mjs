@@ -2,10 +2,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { tmpFolder } from './support/tmp.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const oxlint = join(root, 'node_modules', '.bin', 'oxlint')
@@ -30,7 +30,7 @@ const bad = {
 
 for (const [name, [file, code, message]] of Object.entries(bad)) {
   test(`rejects ${name}`, () => {
-    const dir = mkdtempSync(join(tmpdir(), 'akrogon-lint-'))
+    const dir = tmpFolder('akrogon-lint-')
     try {
       copyFileSync(join(root, '.oxlintrc.json'), join(dir, '.oxlintrc.json'))
       mkdirSync(dirname(join(dir, file)), { recursive: true })
@@ -45,7 +45,7 @@ for (const [name, [file, code, message]] of Object.entries(bad)) {
 }
 
 test('public site may import the cms module', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'akrogon-lint-'))
+  const dir = tmpFolder('akrogon-lint-')
   try {
     copyFileSync(join(root, '.oxlintrc.json'), join(dir, '.oxlintrc.json'))
     mkdirSync(join(dir, 'src/app/(public)'), { recursive: true })

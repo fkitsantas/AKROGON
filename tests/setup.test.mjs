@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { browser } from './support/sign-in.mjs'
+import { tmpFolder } from './support/tmp.mjs'
 
 const codeOf = (app) => readFileSync(path.join(app.shared, 'setup-code.txt'), 'utf8')
 const withShared = (files) => (home) => {
@@ -49,7 +49,7 @@ test('setup mode answers only /setup, the health check and static files, and kee
 
 // Two Passenger processes can save at the same moment, and a check inside one process cannot see the other: only the file system decides.
 test('the first config.json is never replaced: of many processes at once, one writes it, the others are told it exists, and it is whole', async () => {
-  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-first-'))
+  const shared = tmpFolder('akrogon-first-')
   try {
     const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname, new URL('support/first-config-worker.mjs', import.meta.url).pathname]
     const start = String(Date.now() + 2500)

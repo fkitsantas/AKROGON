@@ -3,11 +3,11 @@
 // easy to break by a later edit. The database tests are in transfers-database.test.mjs and transfers-restore.test.mjs.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { secret, tickSecret } from './support/app.mjs'
+import { tmpFolder } from './support/tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => readFileSync(path.join(root, 'src', file), 'utf8')
@@ -55,7 +55,7 @@ test('every kind of notice that the code writes has words, and every file loads 
 
 // A worker with no database behind it: a signed-out person is refused by the guard before anything is read.
 test('every public function refuses a person who is not signed in, and every module loads', async () => {
-  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-tu-'))
+  const shared = tmpFolder('akrogon-tu-')
   try {
     writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, hosts: ['lodge.test'], database: { server: 'mariadb', url: 'mysql://nobody:none@127.0.0.1:1/none' } }), { mode: 0o600 })
     const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', path.join(root, 'tests/support/transfers-hooks.mjs'), path.join(root, 'tests/support/transfers-worker.mjs')], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared }, cwd: root })

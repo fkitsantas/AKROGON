@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { after, before, test as nodeTest } from 'node:test'
 import { secret, startApp, tickSecret } from './support/app.mjs'
 import { connect } from './support/backups.mjs'
 import { ownDatabase } from './support/sign-in.mjs'
+import { tmpFolder } from './support/tmp.mjs'
 
 // The pilot secret opens the Updates page only when the database can say that nobody is Administrator, so these tests need a database
 // (see tests/database.test.mjs): each run makes one of its own on the first server.
@@ -19,7 +20,7 @@ const { version: current } = JSON.parse(readFileSync(path.join(import.meta.dirna
 const next = '99.0.0'
 let database, own
 const ours = generateKeyPairSync('ed25519'), theirs = generateKeyPairSync('ed25519')
-const work = mkdtempSync('/tmp/akrogon-updates-')
+const work = tmpFolder('akrogon-updates-')
 const hang = path.join(work, 'hang.cjs')
 const loader = path.join(import.meta.dirname, 'support/host-loader.cjs')
 const files = new Map()

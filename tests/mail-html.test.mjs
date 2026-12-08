@@ -1,11 +1,11 @@
 // The HTML part of every email (issue 76): made from the same words as the plain text, escaped, nothing remote, and sent beside the text.
 import assert from 'node:assert/strict'
 import { execFile, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { smtpServer } from './support/smtp.mjs'
+import { tmpFolder } from './support/tmp.mjs'
 
 const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname]
 const worker = new URL('support/mail-worker.mjs', import.meta.url).pathname
@@ -58,7 +58,7 @@ test('no outside resource, script, form or hidden text', () => {
 })
 
 test('a really sent message has the plain text byte for byte and an HTML part', async () => {
-  const smtp = await smtpServer(), dir = mkdtempSync(path.join(tmpdir(), 'akrogon-mail-'))
+  const smtp = await smtpServer(), dir = tmpFolder('akrogon-mail-')
   try {
     const hex = (c) => c.repeat(64)
     writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pilotSecret: hex('a'), tickSecret: hex('b'), hosts, database: { server: 'mariadb', url: 'x' } }), { mode: 0o600 })

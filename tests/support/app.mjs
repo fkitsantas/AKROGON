@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
+import { tmpFolder } from './tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -16,7 +17,7 @@ export const secret = 'a'.repeat(64)
 export const tickSecret = 'b'.repeat(64)
 
 // Runs the built release from a copied folder, so nothing can resolve back into the repository.
-export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare, ready = 200, env = {}, preload = [], bare = false }) {
+export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = tmpFolder('akrogon-'), prepare, ready = 200, env = {}, preload = [], bare = false }) {
   // base is short because socket paths are limited to about 100 characters. Pass one back in to start the same copy again.
   const home = slot ? path.join(base, 'web/current') : base
   const shared = path.join(base, 'shared')

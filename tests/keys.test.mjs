@@ -1,9 +1,10 @@
 // The lodge's keys (src/platform/keys.ts), made by real processes starting together.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { tmpFolder } from './support/tmp.mjs'
 
 const hooks = path.join(import.meta.dirname, 'support/ts-hooks.mjs')
 const worker = path.join(import.meta.dirname, 'support/keys-worker.mjs')
@@ -15,7 +16,7 @@ function start(shared, startAt) {
   const done = new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal, out, err })))
   return { child, done }
 }
-const folder = () => { const dir = mkdtempSync('/tmp/akrogon-keys-'); mkdirSync(path.join(dir, 'shared'), { mode: 0o700 }); return path.join(dir, 'shared') }
+const folder = () => { const dir = tmpFolder('akrogon-keys-'); mkdirSync(path.join(dir, 'shared'), { mode: 0o700 }); return path.join(dir, 'shared') }
 
 test('fifteen processes starting at once, some killed midway, all end with the same keys and nobody sees half a file', async () => {
   for (let round = 0; round < 4; round++) {

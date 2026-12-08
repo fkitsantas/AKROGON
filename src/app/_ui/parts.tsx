@@ -3,12 +3,14 @@ import { Children, cloneElement, Fragment, isValidElement, useId, type ReactNode
 // The shared parts of every page (ui.css). Server components: no state, no logic, no inline styles. Each is one native element or a few,
 // so it works without JavaScript. The offices, handover and notices pages use these and add no look of their own.
 
-// The one h1 of a page, with the short sentence that says what the page is for. `actions` sits at its right, wrapping under it on a phone.
-export function PageHeading({ title, lead, actions }: { title: string; lead?: ReactNode; actions?: ReactNode }) {
-  return <>
+// The title card of a page: the way back (`back`), the one h1, and the short sentence that says what the page is for, in ONE card. `actions` sits at the h1's
+// right, wrapping under it on a phone.
+export function PageHeading({ title, lead, actions, back }: { title: string; lead?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
+  return <div className="hi">
+    {back && <p className="crumb">{back}</p>}
     <div className="top"><h1>{title}</h1>{actions}</div>
     {lead && <p className="lead">{lead}</p>}
-  </>
+  </div>
 }
 
 // A label, its hint and its error, each its own element and each tied to the control: the label by `for`, the hint and the error by
@@ -40,8 +42,9 @@ export const LinkButton = ({ href, plain, children }: { href: string; plain?: bo
 
 // A message with a bold first word. `bad` is for what went wrong and what to do; give it role="alert" only for a result the person is waiting for.
 export type Tone = 'info' | 'ok' | 'warn' | 'bad'
-export function Notice({ tone = 'info', label, role, children }: { tone?: Tone; label: string; role?: 'status' | 'alert'; children: ReactNode }) {
-  return <div className={tone === 'info' ? 'notice' : `notice ${tone}`} role={role}><p><b>{label}</b> {children}</p></div>
+// `action`: a link or button that belongs to the notice, in the same card.
+export function Notice({ tone = 'info', label, role, children, action }: { tone?: Tone; label: string; role?: 'status' | 'alert'; children: ReactNode; action?: ReactNode }) {
+  return <div className={tone === 'info' ? 'notice' : `notice ${tone}`} role={role}><p><b>{label}</b> {children}</p>{action && <div className="acts">{action}</div>}</div>
 }
 
 // A white sheet with a heading, for a list of rows or a short text. `id` lets a section be named by its heading.
