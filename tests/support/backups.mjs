@@ -23,7 +23,7 @@ export async function connect({ server, url }) {
 
 // The lock a running backup or migration holds, and the connection holding it.
 export async function lockHolder(db) {
-  if (db.postgres) return (await db.query('select pid from pg_locks where locktype = $1 and objid = 4711001 and granted', ['advisory']))[0]?.pid
+  if (db.postgres) return (await db.query('select pid from pg_locks where locktype = $1 and objid = 4711001 and granted and database = (select oid from pg_database where datname = current_database())', ['advisory']))[0]?.pid
   return (await db.query("select is_used_lock(left(concat('akrogon:', database()), 64)) as id"))[0].id ?? undefined
 }
 // A backup is under way when its temporary file has data in it. This is observable, unlike a guess at how long it takes.

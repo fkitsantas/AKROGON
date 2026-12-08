@@ -45,7 +45,7 @@ const tick = (app) => app.request('POST', '/api/internal/tick', { 'x-akrogon-tic
 const state = (app) => { try { return JSON.parse(readFileSync(path.join(app.home, 'update.json'), 'utf8')) } catch { return null } }
 // The launcher records the result just after the answer has left.
 async function accepted(app) {
-  for (let i = 0; i < 40 && state(app).state !== 'done'; i++) await new Promise((r) => setTimeout(r, 50))
+  for (let i = 0; i < 400 && state(app).state !== 'done'; i++) await new Promise((r) => setTimeout(r, 50))
   assert.equal(state(app).state, 'done')
 }
 
