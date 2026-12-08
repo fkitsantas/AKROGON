@@ -20,6 +20,7 @@ Tested on 7 December 2026 with version 0.0.6, deployed over FTPS and then update
 | Three waiting database changes | Pass in 4 seconds. Visitors got the "closed" page (503) for about 4 seconds |
 | Restore of a chosen backup, very small database | Pass in 2.5 seconds, closed for about 2. A row added after the backup was gone. Refused without the confirmation word |
 | Settings, history, updates and backups without signing in | Refused |
+| Deploy of `2f85e0c` with the setup wizard (8 December 2026) | Pass. `/setup` asks for the setup code, because nobody is Administrator there yet. The earlier steps of the wizard do not apply: the site already has settings and tables |
 | Sign-in, recovery file, first Administrator | Not tested yet |
 | Going back to an earlier version | Not tested |
 | Waking after an hour idle | Not tested |
