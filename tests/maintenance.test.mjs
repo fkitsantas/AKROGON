@@ -114,7 +114,7 @@ test('a migration whose process stopped becomes failed, and a damaged file keeps
   assert.equal(JSON.parse((await tick()).text).maintenance, true)
 })
 
-test('the failed page names the change, offers the backup and says what to do until restore exists', async () => {
+test('the failed page names the change, offers the backup and the restore, and says what is lost', async () => {
   fakeBackup(app)
   mark(app, { state: 'failed', backup: backupName })
   const admin = new Browser()
@@ -123,8 +123,9 @@ test('the failed page names the change, offers the backup and says what to do un
   assert.match(text, /Migration1_secretname/)
   assert.match(text, new RegExp(`/maintenance/backup/${backupName}`))
   assert.match(text, /data-restore-here/)
-  assert.match(text, /support@akrogon\.org/)
-  assert.doesNotMatch(text, /Apply the database changes|<button/) // no retry, and no restore button yet
+  assert.match(text, /Everything recorded after [^<]* is lost/)
+  assert.match(text, />Restore the backup</)
+  assert.doesNotMatch(text, /Apply the database changes/) // no retry
   assert.equal(mode(codeFile(app)), 0o600)
   assert.doesNotMatch(app.log(), new RegExp(code))
   clear(app)
