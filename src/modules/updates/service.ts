@@ -18,7 +18,7 @@ export async function installNow(version: string) {
   const actor = await requirePermission('updates.manage')
   await installUpdate(version)
   // Said as it is at this moment: the new release has been put in place and the host asked to start it. The launcher may still take it back.
-  await record(actor, { action: 'update.started', recordType: 'release', recordId: version, changes: { version: { from: currentVersion(), to: version } } })
+  await record(actor, { action: 'update.started', recordType: 'release', recordId: version, result: 'started' })
 }
 export async function applyNow(): Promise<string[]> {
   const actor = await requirePermission('database.apply')
