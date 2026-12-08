@@ -274,3 +274,36 @@ html[data-mode=dark] .stage .mswitch,html[data-mode=dark][data-scope=all] .stage
 .mswitch .thumb{background:var(--m-accent)}
 html[data-scope=lodge] .mswitch .thumb{background:var(--c-accent)}
 html[data-scope=chapter] .mswitch .thumb{background:var(--r-accent)}
+
+/* ---- liquid movement (glass.js). The selection is one drop of glass per menu; --l is how far it is lifted, 0 to 1. ---- */
+:root{--spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)}
+.side nav{position:relative}
+[data-liquid]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.side .wide[data-liquid]{touch-action:auto}
+[data-liquid]>ul,.mswitch[data-liquid]>button{position:relative;z-index:1}
+.lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;will-change:transform;transition:opacity .2s}
+.lens[data-none]{opacity:0}
+.lens::before,.lens::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.lens::before{background:var(--fill);opacity:calc(1 - var(--l,0)*2.2)}
+.lens::after{opacity:var(--l,0);background:linear-gradient(160deg,#ffffff40,#ffffff08 45%,#ffffff26);box-shadow:inset 0 0 0 1px #ffffff8c,inset 1.5px 2px 2px -1px #fff,inset -1.5px -2px 2px -1px #ffffffd9,inset 0 -6px 12px -6px #ffffff8c,0 0 0 .5px #0000002e,0 8px 22px -6px #00000059}
+[data-over]>.lens{z-index:2;-webkit-backdrop-filter:var(--bend,blur(0));backdrop-filter:var(--bend,blur(0))}
+.mswitch .thumb{display:none}
+.stage [data-liquid] :is(a,summary)[aria-current],.mswitch[data-liquid] button[aria-pressed=true]{background:none;transition:color .15s}
+.stage [data-liquid][data-away] :is(a,summary)[aria-current],.mswitch[data-liquid][data-away] button[aria-pressed=true]{color:var(--ink)}
+.mswitch{--accent:var(--m-accent)}html[data-scope=lodge] .mswitch{--accent:var(--c-accent)}html[data-scope=chapter] .mswitch{--accent:var(--r-accent)}
+html[data-motion] .stage :is(button,.btn):active{transform:none}
+html[data-motion] .stage :is(button,.btn):not(.link){position:relative}
+html[data-motion] .stage :is(button,.btn):not(.link)::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .45s;background:radial-gradient(circle 5rem at var(--px,50%) var(--py,50%),#ffffff8c,#fff0)}
+html[data-motion] .stage :is(button,.btn)[data-pressed]::after{opacity:1;transition-duration:.1s}
+.stage .plain[data-pressed]::after,.stage .tick[data-pressed]::after{background:radial-gradient(circle 5rem at var(--px,50%) var(--py,50%),color-mix(in srgb,var(--accent) 30%,transparent),transparent)}
+@media (prefers-reduced-motion:no-preference){
+  details.mm::details-content{transition:content-visibility .3s allow-discrete}
+  .mbox{transform-origin:var(--ox,50%) 100%;scale:.35;opacity:0;transition:scale .22s ease-in,opacity .18s}
+  details[open]>.mbox{scale:1;opacity:1;transition:scale .6s var(--spring),opacity .15s}
+  @starting-style{details[open]>.mbox{scale:.35;opacity:0}}
+  .folders{interpolate-size:allow-keywords}
+  .folders details::details-content{height:0;overflow:clip;transition:height .35s var(--ease),content-visibility .35s allow-discrete}
+  .folders details[open]::details-content{height:auto}
+}
+.mbar>ul>li:nth-child(1){--ox:12%}.mbar>ul>li:nth-child(2){--ox:37%}.mbar>ul>li:nth-child(3){--ox:63%}.mbar>ul>li:nth-child(4){--ox:88%}
+@media (forced-colors:active){.lens{display:none}}

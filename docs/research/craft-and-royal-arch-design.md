@@ -15,6 +15,7 @@
   - Light: the page is UGLE Primary Blue `#13325E` for the lodge and Royal Arch Red `#AF2D24` for the chapter, at full strength, never a pale tint. Cards are off-white. Dark: deep shades of the same two.
   - The Brand Book permits the red for the Royal Arch only. A lodge-only installation never shows it, and where the chapter can be on screen, errors and "Overdue" are amber with an icon and a word.
   - Menus are liquid glass in light and dark, made with CSS only. They are solid when the person asks for less transparency or more contrast.
+  - The glass moves like Glisse 1.0 (MIT, credited): the chosen item of a menu is a drop that lifts, bends what is under it, can be dragged and settles with a spring, and a pressed button swells and springs back. No WebGL. With reduced motion, or without script, the same menus and buttons stand still.
   - The floor has black and white tiles on every page.
   - For a member of both, blue and red stay pure up to the centre. How they meet is a choice of the installation: a **soft edge** (default) or a **thin line** of UGLE Gold `#A89968`. A wide blend was tried through purple, white, black and grey-brown, and rejected each time.
 - **Names and order of the offices (owner's decision).** As in the Royal Arch Regulations published by UGLE, 2026 edition.
