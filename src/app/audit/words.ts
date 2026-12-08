@@ -1,7 +1,7 @@
 // What each recorded action says in plain words. No database and no React: tests/audit-words.test.mjs reads this file and checks that every action code
 // the modules write has a sentence here. An action that has none is shown as its code, quietly, never hidden.
 export type Change = { from: unknown; to: unknown }
-export type Said = { actor: string; office: string | null; action: string; recordId: string; changes: Record<string, Change> | null }
+export type Said = { actor: string; office: string | null; action: string; recordId?: string; changes: Record<string, Change> | null }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

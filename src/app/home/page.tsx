@@ -5,13 +5,14 @@ import { officesHeld } from '../../modules/offices/shell'
 import { tasksOf } from '../../modules/tasks/mine'
 import { Members } from '../_ui/Members'
 import { LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../_ui/parts'
+import { lodgeZone } from '../../modules/lodge/zone'
+import { calendarDay, dayIn } from '../../platform/zone'
 import { adminChecks, overdue, type Check } from './checks'
 import { ReadAll, TaskTick } from './TaskTick'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Home'
 const SHOWN = 5
-const day = (value: string) => new Date(value).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' })
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const unreadable = (name: string, detail: string) => <Row key={name} name={name} detail={detail} state="Could not be read" tone="warn" />
 
@@ -20,19 +21,20 @@ const unreadable = (name: string, detail: string) => <Row key={name} name={name}
 export default async function Home() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/home"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const zone = await lodgeZone()
   const held = await officesHeld(person.id).catch(() => null)
   const taskOffices = (held ?? []).filter((h) => h.permissions.includes('tasks.manage')).map((h) => ({ id: h.id, name: h.office }))
   const [mine, notices, checks, mayAudit, mayBackups] = await Promise.all([
     taskOffices.length ? tasksOf(taskOffices) : Promise.resolve({ offices: [], failed: false }),
     noticesFor(50).then((all) => all.filter((n) => !n.read), () => null),
-    adminChecks().catch((): Check[] => []),
+    adminChecks(zone).catch((): Check[] => []),
     allowed('audit.view').catch(() => false),
     allowed('backups.manage').catch(() => false),
   ])
   const open = mine.offices.flatMap((o) => o.open.map((t) => ({ ...t, office: o.name, officeId: o.id })))
     .sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9') || a.createdAt.localeCompare(b.createdAt))
   const done = mine.offices.flatMap((o) => o.done.map((t) => ({ ...t, office: o.name, officeId: o.id }))).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')).slice(0, SHOWN)
-  const late = mine.offices.map((o) => ({ ...o, late: o.open.filter((t) => overdue(t.dueAt)).length })).filter((o) => o.late > 0)
+  const late = mine.offices.map((o) => ({ ...o, late: o.open.filter((t) => overdue(t.dueAt, zone)).length })).filter((o) => o.late > 0)
   const wrong = checks.filter((c) => c.ok === false), blind = checks.filter((c) => c.ok === null)
   const worry = held === null || mine.failed || notices === null || blind.length > 0
   const needs = late.length + wrong.length + (notices?.length ? 1 : 0)
@@ -63,16 +65,16 @@ export default async function Home() {
     </Sheet>}
     {taskOffices.length > 0 && !mine.failed && <Sheet title="Your tasks" id="tasks">
       {open.length === 0 ? <p className="quiet">No open tasks. Well done.</p> : <>
-        <Rows>{open.slice(0, SHOWN).map((t) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${day(t.dueAt)}` : ''}`} state={overdue(t.dueAt) ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>)}</Rows>
+        <Rows>{open.slice(0, SHOWN).map((t) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${calendarDay(t.dueAt)}` : ''}`} state={overdue(t.dueAt, zone) ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>)}</Rows>
         {open.length > SHOWN && <p className="quiet">{`${open.length - SHOWN} more, in the offices below.`}</p>}
       </>}
       <ul className="links">{mine.offices.map((o) => <li key={o.id}><a href={`/offices/${o.id}`}>{`All tasks: ${o.name}`}</a></li>)}</ul>
       {done.length > 0 && <details className="how quiet"><summary>Done recently</summary>
-        <Rows>{done.map((t) => <Row key={t.id} name={t.title} detail={`${t.office}${t.completedAt ? `, done ${day(t.completedAt)}` : ''}`}><TaskTick office={t.officeId} task={t.id} title={t.title} done /></Row>)}</Rows>
+        <Rows>{done.map((t) => <Row key={t.id} name={t.title} detail={`${t.office}${t.completedAt ? `, done ${dayIn(t.completedAt, zone)}` : ''}`}><TaskTick office={t.officeId} task={t.id} title={t.title} done /></Row>)}</Rows>
       </details>}
     </Sheet>}
     {notices && notices.length > 0 && <Sheet title="Notices" id="notices">
-      <Rows>{notices.slice(0, SHOWN).map((n) => <Row key={n.id} name={n.text} detail={day(n.at)} />)}</Rows>
+      <Rows>{notices.slice(0, SHOWN).map((n) => <Row key={n.id} name={n.text} detail={dayIn(n.at, zone)} />)}</Rows>
       {notices.length > SHOWN && <p className="quiet">{`${notices.length - SHOWN} more.`}</p>}
       <ReadAll />
     </Sheet>}

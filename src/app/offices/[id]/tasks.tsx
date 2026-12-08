@@ -2,19 +2,20 @@ import { Dialog } from '../../_ui/Dialog'
 import { Field, Notice } from '../../_ui/parts'
 import type { TaskView } from '../../../modules/tasks/service'
 import { ActionForm, CancelForm } from '../forms'
+import { dayIn } from '../../../platform/zone'
 import { day, daysFrom, plural } from '../words'
 import { addTaskAction, completeTaskAction, editTaskAction, reopenTaskAction } from './actions'
 
 // The tasks of one office: the part the lodge uses every week. Ticking says so in a message with Undo; the way back also stays on the page (Reopen, in Done).
 // Without script every tick, edit and add is a plain form.
-export function Tasks({ officeId, tasks, archived, dialog, here, now }: { officeId: string; tasks: TaskView[]; archived: boolean; dialog?: string; here: (dialog: string) => string; now: Date }) {
+export function Tasks({ officeId, tasks, archived, dialog, here, now, zone }: { officeId: string; tasks: TaskView[]; archived: boolean; dialog?: string; here: (dialog: string) => string; now: Date; zone: string }) {
   const open = tasks.filter((t) => !t.done), done = tasks.filter((t) => t.done)
-  const late = (t: TaskView) => !!t.dueAt && daysFrom(t.dueAt, now) < 0
+  const late = (t: TaskView) => !!t.dueAt && daysFrom(t.dueAt, now, zone) < 0
   const overdue = open.filter(late), rest = open.filter((t) => !late(t))
   const mine = <input type="hidden" name="office" value={officeId} />
   const due = (t: TaskView) => {
     if (!t.dueAt) return null
-    const n = daysFrom(t.dueAt, now)
+    const n = daysFrom(t.dueAt, now, zone)
     return n < 0 ? <span className="state late">Overdue by {plural(-n, 'day')}</span> : <span className="state">{n === 0 ? 'Due today' : `Due ${day(t.dueAt)}`}</span>
   }
   const task = (t: TaskView) => <li key={t.id} className={t.done ? 'of-task of-done' : 'of-task'}>
@@ -25,7 +26,7 @@ export function Tasks({ officeId, tasks, archived, dialog, here, now }: { office
       <strong>{t.title}</strong>
       {t.notes && <span className="quiet of-notes">{t.notes}</span>}
     </span>
-    {t.done ? <span className="state ok">Done{t.completedAt ? ` on ${day(t.completedAt)}` : ''}</span> : due(t)}
+    {t.done ? <span className="state ok">Done{t.completedAt ? ` on ${dayIn(t.completedAt, zone)}` : ''}</span> : due(t)}
     {!archived && <Dialog id={`task-${t.id}`} title="Change this task" opener={`Change ${t.title}`} open={dialog === `task-${t.id}`} href={here(`task-${t.id}`)}>
       <ActionForm action={editTaskAction} label={`Save: ${t.title}`} closes>
         {mine}<input type="hidden" name="task" value={t.id} /><input type="hidden" name="version" value={t.version} />

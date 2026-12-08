@@ -3,7 +3,8 @@ import { Field, Notice } from '../../_ui/parts'
 import type { officeAdmin, Workspace } from '../../../modules/workspace/service'
 import { assignPersonAction, endAssignmentAction } from '../actions'
 import { ActionForm, CancelForm } from '../forms'
-import { day, initials } from '../words'
+import { dayIn } from '../../../platform/zone'
+import { initials } from '../words'
 
 type Admin = NonNullable<Awaited<ReturnType<typeof officeAdmin>>>
 
@@ -13,7 +14,7 @@ const HANDOVER: Record<string, string> = {
 }
 
 // Who holds the office: one card for each seat, the vacant ones too. A manager ends and assigns here, in windows over the page.
-export function People({ view, admin, manage, dialog, here }: { view: Workspace; admin: Admin | null; manage: boolean; dialog?: string; here: (dialog: string) => string }) {
+export function People({ view, admin, manage, dialog, here, zone }: { view: Workspace; admin: Admin | null; manage: boolean; dialog?: string; here: (dialog: string) => string; zone: string }) {
   const { office } = view
   const handover = view.openHandover
   return <section aria-labelledby="of-people" className="of-stack">
@@ -44,28 +45,28 @@ export function People({ view, admin, manage, dialog, here }: { view: Workspace;
       {admin ? <ul className="of-seats">
         {Array.from({ length: office.seats }, (_, i) => i + 1).map((seat) => {
           const a = admin.active.find((x) => x.capacity === 'holder' && x.seat === seat)
-          return a ? <Seat key={a.id} a={a} seats={office.seats} office={office.name} manage={manage} dialog={dialog} here={here} />
+          return a ? <Seat key={a.id} a={a} seats={office.seats} office={office.name} manage={manage} dialog={dialog} here={here} zone={zone} />
             : <li key={`free-${seat}`} className="of-seat of-free"><span className="of-badge of-empty" aria-hidden="true" /><span className="of-who"><b>{office.seats > 1 ? `Seat ${seat} is vacant` : 'Nobody holds this office'}</b><span className="quiet">It is vacant{manage && !office.archived ? '. Use “Assign a person” to fill it' : ''}.</span></span></li>
         })}
-        {admin.active.filter((a) => a.capacity === 'deputy').map((a) => <Seat key={a.id} a={a} seats={office.seats} office={office.name} manage={manage} dialog={dialog} here={here} />)}
+        {admin.active.filter((a) => a.capacity === 'deputy').map((a) => <Seat key={a.id} a={a} seats={office.seats} office={office.name} manage={manage} dialog={dialog} here={here} zone={zone} />)}
       </ul> : view.holders.length === 0 ? <p className="empty">Nobody holds this office: it is vacant.</p> : view.holders[0]?.email != null
-        ? <ul className="of-seats">{view.holders.map((h) => <li key={h.seat} className="of-seat"><span className="of-badge" aria-hidden="true">{initials(h.email ?? '')}</span><span className="of-who"><b>{h.email}</b><span className="quiet">Holder since {day(h.since)}{office.seats > 1 ? `, seat ${h.seat}` : ''}</span></span></li>)}</ul>
+        ? <ul className="of-seats">{view.holders.map((h) => <li key={h.seat} className="of-seat"><span className="of-badge" aria-hidden="true">{initials(h.email ?? '')}</span><span className="of-who"><b>{h.email}</b><span className="quiet">Holder since {dayIn(h.since, zone)}{office.seats > 1 ? `, seat ${h.seat}` : ''}</span></span></li>)}</ul>
         : <p>{view.holders.length === 1 ? 'One person holds it.' : `${view.holders.length} people hold it.`}</p>}
     </div>
     {admin && admin.history.length > 0 && <details className="of-fold sheet"><summary>Who held it before ({admin.history.length})</summary>
-      <ul className="of-before">{admin.history.map((a) => <li key={a.id}>{a.email || 'A former holder'}, {a.capacity === 'holder' ? 'holder' : 'deputy'}{office.seats > 1 ? `, seat ${a.seat}` : ''}: {day(a.from)} to {a.to ? day(a.to) : 'now'}</li>)}</ul>
+      <ul className="of-before">{admin.history.map((a) => <li key={a.id}>{a.email || 'A former holder'}, {a.capacity === 'holder' ? 'holder' : 'deputy'}{office.seats > 1 ? `, seat ${a.seat}` : ''}: {dayIn(a.from, zone)} to {a.to ? dayIn(a.to, zone) : 'now'}</li>)}</ul>
     </details>}
     {view.pastHandovers.length > 0 && <details className="of-fold sheet"><summary>Past handovers ({view.pastHandovers.length})</summary>
-      <ul className="of-before">{view.pastHandovers.map((t) => <li key={t.id}>{day(t.at)}{t.from || t.to ? `: ${t.from ?? 'nobody'} to ${t.to ?? 'nobody'}` : ''}</li>)}</ul>
+      <ul className="of-before">{view.pastHandovers.map((t) => <li key={t.id}>{dayIn(t.at, zone)}{t.from || t.to ? `: ${t.from ?? 'nobody'} to ${t.to ?? 'nobody'}` : ''}</li>)}</ul>
     </details>}
   </section>
 }
 
-function Seat({ a, seats, office, manage, dialog, here }: { a: Admin['active'][number]; seats: number; office: string; manage: boolean; dialog?: string; here: (dialog: string) => string }) {
+function Seat({ a, seats, office, manage, dialog, here, zone }: { a: Admin['active'][number]; seats: number; office: string; manage: boolean; dialog?: string; here: (dialog: string) => string; zone: string }) {
   const id = `end-${a.id}`
   return <li className="of-seat">
     <span className="of-badge" aria-hidden="true">{initials(a.email)}</span>
-    <span className="of-who"><b>{a.email}</b><span className="quiet">{a.capacity === 'holder' ? 'Holder' : 'Deputy'} since {day(a.from)}{seats > 1 ? `, seat ${a.seat}` : ''}</span></span>
+    <span className="of-who"><b>{a.email}</b><span className="quiet">{a.capacity === 'holder' ? 'Holder' : 'Deputy'} since {dayIn(a.from, zone)}{seats > 1 ? `, seat ${a.seat}` : ''}</span></span>
     {manage && <Dialog id={id} title={`End ${a.email} as ${office}?`} opener={`End ${a.email}`} open={dialog === id} href={here(id)}>
       <p>They lose this office’s permissions at once. It stays in the history.</p>
       <ActionForm action={endAssignmentAction} label={`End the assignment of ${a.email}`} tone="danger" closes then={['of-people']}>

@@ -23,37 +23,11 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Tasks', items: ['tasks.manage'] },
 ]
 
-const UTC = 'UTC'
-export const day = (value: string) => new Date(value).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: UTC })
-export const clock = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: UTC }) + ' UTC'
-const midnight = (value: Date | string) => { const d = new Date(value); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) }
-// Whole days from `now` to the day of `value` (negative: in the past).
-export const daysFrom = (value: string, now: Date) => Math.round((midnight(value) - midnight(now)) / 86_400_000)
-export const heading = (value: string, now: Date) => {
-  const n = daysFrom(value, now)
-  return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(Math.abs(n) > 300 ? { year: 'numeric' } : {}), timeZone: UTC })
-}
+// Days are read in the lodge's time zone (platform/zone.ts); a due date is a calendar day and is read as that date.
+export { calendarDay as day, daysUntilCalendarDay as daysFrom } from '../../platform/zone'
 
 export const initials = (email: string) => (email.split('@')[0] ?? '').split(/[._+-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]!.toUpperCase()).join('') || '?'
 
 // "A", "A and B", "A and 2 others".
 export const holderLine = (emails: string[]) => emails.length < 3 ? emails.join(' and ') : `${emails[0]} and ${emails.length - 1} others`
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-
-const SENTENCES: Record<string, string> = {
-  'office.created': 'The office was added', 'office.edited': 'The office was changed', 'office.moved': 'The office was moved in the list', 'office.archived': 'The office was archived',
-  'office.seats.set': 'The number of seats was changed', 'office.permissions.set': 'What the office may do was changed',
-  'office.assignment.started': 'Someone was put in the office', 'office.assignment.ended': 'Someone left the office',
-  'office.defaults.added': 'The usual offices were added', 'office.administrator.first': 'The first Administrator was set',
-  'task.added': 'A task was added', 'task.completed': 'A task was marked done', 'task.reopened': 'A task was opened again', 'task.edited': 'A task was changed',
-}
-// The sentence for an entry. The words come from the table; a kind that is not in it is made readable ("transfer.group.created" becomes "Transfer group created").
-// Who was put in or left completes the two assignment entries. Tasks are never named: the history holds no titles.
-export function sentence(action: string, changes: Record<string, { from: unknown; to: unknown }> | null): string {
-  const base = SENTENCES[action] ?? action.replaceAll(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase())
-  const person = changes?.person
-  if (action === 'office.assignment.started' && typeof person?.to === 'string') return `${person.to} was assigned${changes?.capacity?.to === 'deputy' ? ' as deputy' : ''}`
-  if (action === 'office.assignment.ended' && typeof person?.from === 'string') return `${person.from} left the office`
-  return base
-}
-export const show = (value: unknown) => (value === null || value === '' || value === undefined ? 'nothing' : String(value))

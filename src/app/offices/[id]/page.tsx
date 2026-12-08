@@ -1,6 +1,7 @@
 import { Confirm, Field, Notice, PageHeading, SignedOut } from '../../_ui/parts'
 import { Dialog } from '../../_ui/Dialog'
 import { Members } from '../../_ui/Members'
+import { lodgeZone } from '../../../modules/lodge/zone'
 import { officeAdmin, workspace } from '../../../modules/workspace/service'
 import { archiveOfficeAction, saveOfficeAction } from '../actions'
 import { ActionForm, CancelForm } from '../forms'
@@ -17,6 +18,7 @@ type Params = { history?: string; tab?: string; dialog?: string }
 
 export default async function OfficePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }) {
   const { id } = await params
+  const zone = await lodgeZone()
   const { history: cursor, tab: asked, dialog } = await searchParams
   // The service decides who may see the page: a holder of this office, or someone who may see the offices. Nothing is drawn for anyone it refuses.
   let view: Awaited<ReturnType<typeof workspace>> | null = null, problem: string | null = null
@@ -78,9 +80,9 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
     {office.archived && <Notice tone="warn" label="Archived.">This office is archived, so it cannot be changed or held. Its history is kept.</Notice>}
     {fixed && <Notice label="Fixed.">This is the Administrator office. Its name and the holder’s permissions are fixed, it cannot be archived, and its last holder cannot be ended.</Notice>}
     <nav aria-label="This office" className="of-tabs"><ul>{tabs.map((t) => <li key={t.id}><a href={`/offices/${office.id}?tab=${t.id}`} aria-current={t.id === tab ? 'page' : undefined}>{t.label}</a></li>)}</ul></nav>
-    {tab === 'people' && <People view={view} admin={admin} manage={manage} dialog={dialog} here={here} />}
-    {tab === 'tasks' && view.tasks && <Tasks officeId={office.id} tasks={view.tasks} archived={office.archived} dialog={dialog} here={here} now={new Date()} />}
+    {tab === 'people' && <People view={view} admin={admin} manage={manage} dialog={dialog} here={here} zone={zone} />}
+    {tab === 'tasks' && view.tasks && <Tasks officeId={office.id} tasks={view.tasks} archived={office.archived} dialog={dialog} here={here} now={new Date()} zone={zone} />}
     {tab === 'permissions' && admin && <Permissions admin={admin} manage={manage} officeId={office.id} />}
-    {tab === 'history' && view.history && <History history={view.history} officeId={office.id} cursor={cursor} now={new Date()} />}
+    {tab === 'history' && view.history && <History history={view.history} officeId={office.id} cursor={cursor} now={new Date()} zone={zone} />}
   </div></Members>
 }

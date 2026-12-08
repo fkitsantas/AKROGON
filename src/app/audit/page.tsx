@@ -2,18 +2,17 @@ import { KINDS } from '../../modules/audit/kinds'
 import { historyPage, type HistoryFilter } from '../../modules/audit/service'
 import { Members } from '../_ui/Members'
 import { Empty, Field, PageHeading, SignedOut } from '../_ui/parts'
+import { clockIn, dayKey, heading, longDay } from '../../platform/zone'
 import { changeLine, sentence } from './words'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'History'
 const PAGE = 30
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? ''
-const clock = (value: string) => new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC'
-const dayOf = (value: string) => value.slice(0, 10)
-function dayName(day: string): string {
-  const today = new Date().toISOString().slice(0, 10), yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
-  const long = new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })
-  return day === today ? `Today, ${long}` : day === yesterday ? `Yesterday, ${long}` : long
+// Days and times are the lodge's own (its time zone setting), also across the change of the clocks.
+function dayName(day: string, zone: string): string {
+  const long = longDay(day), when = heading(`${day}T12:00:00Z`, new Date(), zone)
+  return when === 'Today' || when === 'Yesterday' ? `${when}, ${long}` : long
 }
 
 // The history, newest first, narrowed on the server (the history is long). It is one list for every width. Each entry is a sentence; the code, the record and the
@@ -25,7 +24,7 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
   if (!page) return <Members title={TITLE} current="/audit"><PageHeading title={TITLE} /><SignedOut /></Members>
   const narrowed = !!(filter.person || filter.office || filter.kind || filter.from || filter.to)
   const more = new URLSearchParams(Object.entries({ person: filter.person, office: filter.office, kind: filter.kind, from: filter.from, to: filter.to, cursor: page.next }).filter((pair): pair is [string, string] => !!pair[1]))
-  const days = [...new Set(page.entries.map((e) => dayOf(e.at)))]
+  const days = [...new Set(page.entries.map((e) => dayKey(e.at, page.zone)))]
   return <Members title={TITLE} current="/audit">
     <PageHeading title={TITLE} lead="What was changed in the lodge's records, by whom and when, newest first." />
     <section className="sheet" aria-labelledby="narrow">
@@ -41,12 +40,12 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
     </section>
     <p role="status" className="quiet">{page.entries.length === 0 ? (narrowed ? 'No change matches. Clear the filters.' : '') : `${page.entries.length} ${page.entries.length === 1 ? 'change' : 'changes'} shown${page.next ? ', and older ones follow' : ''}.`}</p>
     {page.entries.length === 0 ? <Empty>{narrowed ? <><strong>No change matches.</strong> Try fewer filters, or <a href="/audit">clear them</a>.</> : <><strong>Nothing has been recorded yet.</strong> Each change to the lodge&rsquo;s records, and each backup or update, is written here as it happens.</>}</Empty> : days.map((day, d) => <section className="sheet" key={day} aria-labelledby={`day-${d}`}>
-      <h2 id={`day-${d}`}>{dayName(day)}</h2>
-      <ul className="rows">{page.entries.filter((e) => dayOf(e.at) === day).map((e) => {
+      <h2 id={`day-${d}`}>{dayName(day, page.zone)}</h2>
+      <ul className="rows">{page.entries.filter((e) => dayKey(e.at, page.zone) === day).map((e) => {
         const said = sentence({ ...e, office: e.office ?? null, changes: e.changes ?? null })
         return <li key={e.id} className="ho-entry">
           <b>{said.text}</b>
-          <span className="quiet">{`${clock(e.at)}${e.office ? `, as ${e.office}` : ''}${e.result === 'success' ? '' : `, result: ${e.result}`}`}</span>
+          <span className="quiet">{`${clockIn(e.at, page.zone)}${e.office ? `, as ${e.office}` : ''}${e.result === 'success' ? '' : `, result: ${e.result}`}`}</span>
           {e.changes && Object.keys(e.changes).length > 0 && <ul>{Object.entries(e.changes).map(([name, change]) => <li key={name}>{changeLine(name, change)}</li>)}</ul>}
           <details className="how quiet"><summary>Technical detail</summary>
             <p>{`Recorded as ${e.action}, on ${e.recordType} ${e.recordId}. Done by ${e.actor}${e.office ? `, ${e.office}` : ''}.`}</p>

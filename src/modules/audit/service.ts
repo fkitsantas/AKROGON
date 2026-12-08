@@ -3,7 +3,9 @@ import type { EntityManager, FilterQuery } from '@mikro-orm/core'
 // oxlint-disable-next-line no-restricted-imports -- the one module allowed to open a transaction
 import { entityManager, transaction } from '../../platform/db'
 import { tableExists } from '../../platform/db/restore'
+import { lodgeZone } from '../lodge/zone'
 import { requirePermission } from '../offices/guard'
+import { nextDay, startOfDay } from '../../platform/zone'
 import { AuditEntry } from './entities'
 import { KINDS, isKind } from './kinds'
 
@@ -59,12 +61,6 @@ export async function recentEntries(limit = 100) {
 // Only columns that an older copy also has are read or filtered on (see recentEntries). A page is found by the position of the last row (time, id) of the
 // page before, so an entry arriving meanwhile cannot move a row from one page to the next.
 export type HistoryFilter = { person?: string; office?: string; kind?: string; from?: string; to?: string; cursor?: string }
-const DAY = /^\d{4}-\d{2}-\d{2}$/
-const dayStart = (value: string | undefined): Date | null => {
-  if (!value || !DAY.test(value)) return null
-  const date = new Date(`${value}T00:00:00.000Z`)
-  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value ? null : date
-}
 const contains = (text: string) => ({ $like: `%${text.slice(0, 120).replace(/[\\%_]/g, '\\$&')}%` })
 function position(cursor: string | undefined): { at: Date; id: string } | null {
   try {
@@ -79,14 +75,17 @@ export async function historyPage(filter: HistoryFilter, size = 30) {
   if (filter.person?.trim()) and.push({ actorName: contains(filter.person.trim()) })
   if (filter.office?.trim()) and.push({ officeName: contains(filter.office.trim()) })
   if (isKind(filter.kind)) and.push({ $or: KINDS[filter.kind].prefixes.map((prefix) => ({ action: { $like: `${prefix}%` } })) })
-  const from = dayStart(filter.from), to = dayStart(filter.to)
+  // The days of the filter are days in the lodge's zone: from the start of the first to the start of the day after the last, across the change of the clocks.
+  const zone = await lodgeZone()
+  const from = startOfDay(filter.from, zone), to = filter.to && startOfDay(filter.to, zone) ? startOfDay(nextDay(filter.to), zone) : null
   if (from) and.push({ createdAt: { $gte: from } })
-  if (to) and.push({ createdAt: { $lt: new Date(to.getTime() + 86_400_000) } })
+  if (to) and.push({ createdAt: { $lt: to } })
   const after = position(filter.cursor)
   if (after) and.push({ $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] })
   const rows = await (await entityManager()).find(AuditEntry, and.length ? { $and: and } : {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   const last = rows[size - 1]
   return {
+    zone,
     next: rows.length > size && last ? Buffer.from(JSON.stringify([last.createdAt.getTime(), last.id])).toString('base64url') : null,
     entries: rows.slice(0, size).map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action, recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result })),
   }
