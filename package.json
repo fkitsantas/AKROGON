@@ -16,7 +16,7 @@
     "publish:release": "node scripts/publish-release.mjs",
     "deploy": "bash scripts/deploy/local.sh",
     "pilot:check": "node scripts/pilot-check.mjs",
-    "lint": "oxlint --deny-warnings"
+    "lint": "oxlint --deny-warnings --ignore-pattern .claude"
   },
   "dependencies": {
     "@mikro-orm/core": "7.2.13",
