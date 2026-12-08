@@ -69,8 +69,8 @@ The wizard grows with the product, and every step can be revisited in Settings.
 
 | Phase | Steps |
 |---|---|
-| 1 | System checks, database, Administrator, lodge name and number, jurisdiction, domain, currency, financial year, timezone, date format, language, system email, file storage, cron |
-| 2 | Offices and first assignments |
+| 1 | System checks, database, Administrator (the usual 22 offices of a Craft lodge are added with it, [#85](https://github.com/fkitsantas/AKROGON/issues/85)), lodge name and number, jurisdiction, domain, currency, financial year, timezone, date format, language, system email, file storage, cron |
+| 2 | Offices and first assignments (the offices already exist; a person is assigned to each) |
 | 3 | Branding and theme |
 | 4 | Data import |
 | 5 | Role mailboxes |
