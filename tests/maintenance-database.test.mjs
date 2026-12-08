@@ -146,7 +146,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
         ['database.applied', 'pilot-administrator', 'migration', migrationNames.at(-1)],
         ['update.started', 'pilot-administrator', 'release', next],
         ['backup.downloaded', 'maintenance-code', 'backup', marker.backup],
-        ['database.applied', 'maintenance-code', 'migration', jobs],
+        ['database.applied', 'maintenance-code', 'migration', migrationNames.at(-1)], // the newest of the ones taken out: the entry names the last applied
       ])
       assert.equal(history[3].actor_name, 'Maintenance code')
       assert.deepEqual(history.map((e) => e.result), ['success', 'started', 'success', 'success'], 'an update that has started has not succeeded')
