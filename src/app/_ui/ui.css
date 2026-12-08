@@ -60,10 +60,10 @@ input[type=radio]{width:1.35rem;height:1.35rem;margin:0;accent-color:var(--accen
 fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bottom:.4rem}
 .pick{display:grid;gap:.5rem}.pick label{display:flex;gap:.75rem;align-items:center;min-height:3rem;padding:.6rem 1rem;border-radius:.9rem;background:var(--field);box-shadow:0 0 0 1px var(--line-strong);font-weight:500}
 .pick label:has(:checked){box-shadow:0 0 0 2px var(--accent)}
-.error{display:block;font-weight:600;color:var(--danger)}
+.error{display:block;width:fit-content;max-width:100%;font-weight:600;color:var(--danger);background:var(--sheet);padding:.2rem .6rem;border-radius:.6rem}
 .form{display:grid;gap:1.25rem;max-width:36rem}
 .short{max-width:10rem}
-.say{font-weight:500}.say:empty{position:absolute;width:1px;height:1px;overflow:hidden}.say.ok{color:var(--ok);font-weight:650}.acts>.say{flex:1 1 14rem;min-width:0}
+.say{font-weight:500}.say:empty{position:absolute;width:1px;height:1px;overflow:hidden}.say.ok{color:var(--ok);font-weight:650;background:var(--sheet);padding:.35rem .75rem;border-radius:.75rem;width:fit-content}.acts>.say{flex:1 1 14rem;min-width:0}
 .say.bad{padding:.75rem 1rem;border-radius:1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line),inset .375rem 0 0 var(--danger)}.say.bad b{color:var(--danger)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .sheet form,.main form{display:grid;gap:1rem}.sheet form.inline,.main form.inline{display:block}
@@ -181,7 +181,7 @@ button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 .field{container-type:inline-size}
 .codebox{width:100%;text-align:center;font-size:2rem;font-size:min(2.5rem,13cqi);line-height:1.2;min-height:4.25rem;letter-spacing:.2em;text-indent:.2em;font-variant-numeric:tabular-nums;font-weight:600}
 .codebox::placeholder{color:var(--muted);opacity:1}
-.state{min-height:3.5rem;margin:.75rem 0 0;font-weight:400}.state.quiet{color:var(--muted)}.state.bad{padding:.5rem .75rem}
+.signin .state{min-height:3.5rem;margin:.75rem 0 0;font-weight:400}.signin .state.quiet{color:var(--muted)}.signin .state.bad{padding:.5rem .75rem}
 .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem}
 .row>details{flex:1 1 auto}.row>details[open]{flex-basis:100%}
 .how.quiet{padding:0}.how.quiet>summary{font-weight:600;color:var(--link);text-decoration:underline;text-underline-offset:.2em;min-height:2.75rem}
@@ -195,7 +195,7 @@ button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 .codebox.shake{animation:shake .3s ease-in-out}
 .tick{animation:step-fwd .2s ease-out}
 }
-@media (max-height:34rem){.solo.slim{padding-top:.5rem}.solo.slim>.mark{display:none}.solo.slim .panel{padding:1rem 1.25rem}.signin{gap:.6rem}.signin h1{font-size:1.6rem}.codebox{min-height:3.25rem;font-size:1.6rem}.state{min-height:0;margin-top:.5rem}}
+@media (max-height:34rem){.solo.slim{padding-top:.5rem}.solo.slim>.mark{display:none}.solo.slim .panel{padding:1rem 1.25rem}.signin{gap:.6rem}.signin h1{font-size:1.6rem}.codebox{min-height:3.25rem;font-size:1.6rem}.signin .state{min-height:0;margin-top:.5rem}}
 .tickmark{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;margin-right:.6rem;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:1rem;font-weight:700;vertical-align:middle}
 @media (prefers-reduced-motion:no-preference){@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}.tickmark{animation:pop .25s ease-out}}
 
@@ -203,20 +203,20 @@ button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 .stepnow{display:none}
 @media (max-width:48rem){.stepnow{display:block;margin:.75rem 0 0;font-weight:650}}
 /* Shared parts (docs/ui-parts.md). Motion lives only under no-preference; the default is still. */
-dialog.dlg{border:0;padding:1.25rem;background:var(--glass-solid);color:var(--ink);border-radius:1.5rem;max-height:100dvh;overflow:auto;width:min(32rem,calc(100% - 1.5rem));box-shadow:0 0 0 1px var(--line),0 24px 64px -16px var(--lift)}
+dialog.dlg{border:0;padding:1.25rem;background:var(--glass-solid);color:var(--ink);border-radius:1.5rem;max-height:100dvh;overflow:auto;margin:auto;width:min(32rem,calc(100% - 1.5rem));box-shadow:0 0 0 1px var(--line),0 24px 64px -16px var(--lift)}
 dialog.dlg::backdrop{background:#02163199}
 dialog.dlg .top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}dialog.dlg .top h2{margin:0}
 body:has(dialog:modal){overflow:hidden}
 dialog.dlg:not([open]){display:none}
-.toasts{list-style:none;padding:0;margin:0;position:fixed;z-index:9;right:1rem;bottom:1rem;display:grid;gap:.5rem;max-width:min(26rem,calc(100% - 2rem))}
+.toasts{list-style:none;padding:0;margin:0;position:fixed;z-index:9;right:1rem;bottom:1rem;display:grid;gap:.5rem;max-width:min(32rem,calc(100% - 2rem))}
 .toasts:empty{display:none}
-.toast{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.5rem 1rem;border-radius:1rem;background:var(--glass-solid);color:var(--ink);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -12px var(--lift)}
+.toast>span:first-child{flex:1 1 14rem}.toast .link{padding:.4rem .25rem .4rem .5rem}.toast{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.5rem 1rem;border-radius:1rem;background:var(--glass-solid);color:var(--ink);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -12px var(--lift)}
 .savebar{position:sticky;bottom:1rem;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.6rem 1rem;margin-top:1.5rem;border-radius:1.25rem;background:var(--glass-solid);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -12px var(--lift)}
 .field input,.field select,.field textarea,.field button{scroll-margin-bottom:7rem} /* the bar of unsaved changes must not cover the box that has the focus */
 .savebar p{flex:1 1 12rem;margin:0;font-weight:600}
 .filter{display:grid;gap:.75rem}.filter fieldset{display:flex;flex-wrap:wrap;gap:.5rem;border:0;padding:0;margin:0}.filter legend{font-weight:600;margin-bottom:.35rem}
 .chip{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.3rem 1rem;border-radius:99rem;background:var(--field);box-shadow:inset 0 0 0 1px var(--line-strong);font-weight:500}.chip:has(:checked){box-shadow:inset 0 0 0 2px var(--accent);font-weight:650}
-.chip input{margin:0}
+.chip input{margin:0;accent-color:var(--accent)}
 .poll progress{width:100%;height:.75rem;accent-color:var(--accent)}
 progress{border:1px solid var(--line-strong);border-radius:99rem;background:var(--well)}
 @media (max-width:48rem){.toasts{right:.6rem;left:.6rem;bottom:calc(5.5rem + env(safe-area-inset-bottom));max-width:none}.savebar{bottom:calc(5.5rem + env(safe-area-inset-bottom))}}

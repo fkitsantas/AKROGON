@@ -51,7 +51,7 @@ export default async function Design({ searchParams }: { searchParams: Promise<{
     </Sheet>
     <Sheet title="Filters">
       <FilterBar target="example-rows" label="Search the tasks" noun="tasks" chips={[{ value: 'open', label: 'Open' }, { value: 'done', label: 'Done' }]} q={q} group={group} />
-      <ul id="example-rows" className="rows">{ROWS.map((r) => <li key={r.id} hidden={!matches(r)} data-text={r.text} data-group={r.group}>{r.text}<span className="state">{r.group === 'done' ? 'Done' : 'Open'}</span></li>)}</ul>
+      <ul id="example-rows" className="rows">{ROWS.map((r) => <li key={r.id} hidden={!matches(r)} data-text={r.text} data-group={r.group}>{r.text}<span className="quiet">{r.group === 'done' ? 'Done' : 'Open'}</span></li>)}</ul>
     </Sheet>
     <Sheet title="Following a job">
       <p className="quiet">This example asks /api/health, which has no phases, so it shows the waiting words. A real job answers phase, step, of, done.</p>

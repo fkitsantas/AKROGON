@@ -58,6 +58,9 @@ for (const [name, t] of [['light', light], ['dark', dark]]) {
     check('focus ring (ink)', color('ink'), on, 3)
   }
   for (const token of ['danger', 'ok', 'warn', 'info']) check(`${token} text`, color(token), 'sheet', 4.5)
+  // Straight on the form panel (glass over the darkest tile) danger, ok and warn text is under 4.5 in light (3.98, 3.66, 3.8, measured by this test), so the text that
+  // can stand there, the error under a box and a done message, has a sheet ground of its own (asserted below); the pairs on the sheet and on the solid panel are above.
+  for (const token of ['danger', 'ok', 'warn']) check(`${token} text on the solid panel (reduced transparency)`, color(token), 'solid', 4.5)
   check('ink text in a field', color('ink'), 'field', 4.5)
   check('muted placeholder in a field', color('muted'), 'field', 4.5)
   check('border of a control on a field', color('line-strong'), 'field', 3)
@@ -92,5 +95,6 @@ test('the sign-in card uses those colours and nothing weaker', () => {
   assert.match(rule('button.link[aria-disabled=true]'), /color:var\(--muted\)/, 'a link that must wait is muted, nothing paler')
   assert.match(rule('.tickmark'), /background:var\(--accent\);color:var\(--on-accent\)/, 'the tick is on the accent')
   assert.match(rule('button.link'), /color:var\(--link\)/)
-  assert.match(rule('.state.quiet'), /color:var\(--muted\)/)
+  assert.match(rule('.signin .state.quiet'), /color:var\(--muted\)/)
+  for (const selector of ['.error', '.say.ok']) assert.match(rule(selector), /background:var\(--sheet\)/, `${selector} stands on a sheet, not on the glass`)
 })
