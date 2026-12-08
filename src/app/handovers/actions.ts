@@ -1,7 +1,10 @@
 'use server'
 import { refresh } from 'next/cache'
+import type { Answer } from '../_ui/answer'
 import { needsSignInAgain } from '../../modules/auth/session'
 import { normaliseEmail } from '../../modules/auth/service'
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dayKey } from '../../platform/zone'
 import { acceptHandoverRisk, tickItem } from '../../modules/handover/service'
 import { approve, refuseApproval, replaceHolderApproval } from '../../modules/transfers/approvals'
 import { completeNow } from '../../modules/transfers/complete'
@@ -12,7 +15,7 @@ import { explain, known, SIGN_IN_AGAIN, type Ctx } from './messages'
 // Each action only passes the form on: the service checks the permission itself, so hiding a button decides nothing. No redirect() (it can leak the
 // session cookie on shared hosts): the answer says what happened, and the page that comes back shows the new state. Nothing is closed over.
 // `field` names the box that an error belongs to; `signIn` says the answer is "sign in again", which the form offers as a link back to the same page.
-export type Result = { ok?: string; error?: string; field?: string; id?: string; signIn?: boolean }
+export type Result = Answer
 
 function failure(error: unknown, ctx: Ctx): Result {
   if (needsSignInAgain(error)) return { error: SIGN_IN_AGAIN, signIn: true }
@@ -32,14 +35,13 @@ async function run(work: () => Promise<Result>, ctx: Ctx = 'general'): Promise<R
   }
 }
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
-const shown = (form: FormData) => String(form.get('title') ?? '').slice(0, 120)
 
 export async function startAction(_: Result, form: FormData): Promise<Result> {
   const email = normaliseEmail(field(form, 'email'))
   if (!email) return { error: 'Write one plain email address, such as name@example.org.', field: 'email' }
   const date = String(field(form, 'date') ?? '')
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Write the date as day, month and year, or leave it empty.', field: 'date' }
-  if (date && date < new Date().toISOString().slice(0, 10)) return { error: 'That date has passed. Choose a date from today on, or leave it empty to hand over as soon as everything is approved and accepted.', field: 'date' }
+  if (date && date < dayKey(new Date(), await lodgeZone())) return { error: 'That date has passed. Choose a date from today on, or leave it empty to hand over as soon as everything is approved and accepted.', field: 'date' }
   let id: string
   try {
     id = (await startTransfer({ officeId: field(form, 'office'), seat: field(form, 'seat'), email, effectiveAt: date || undefined })).id
@@ -85,9 +87,9 @@ export async function tickAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => {
     const done = form.get('done') === 'true'
     await tickItem(field(form, 'item'), done, field(form, 'note'))
-    return { ok: `${done ? 'Marked done' : 'Opened again'}: ${shown(form)}` }
+    return { ok: done ? 'Marked done.' : 'Opened again.' } // the title is not said back: it came from the browser
   }, 'note')
 }
 export async function riskAction(_: Result, form: FormData): Promise<Result> {
-  return run(async () => { await acceptHandoverRisk(field(form, 'item'), field(form, 'note')); return { ok: `You accepted the risk of leaving this undone, in your name: ${shown(form)}` } }, 'note')
+  return run(async () => { await acceptHandoverRisk(field(form, 'item'), field(form, 'note')); return { ok: 'You accepted the risk of leaving this undone, in your name.' } }, 'note')
 }

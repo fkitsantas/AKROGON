@@ -22,9 +22,9 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
     {office.responsibilities && <section className="sheet"><h2>What it is responsible for</h2><p className="notes">{office.responsibilities}</p></section>}
     {handover && <div className="of-handover">
       <Notice tone="info" label="A handover is open.">{HANDOVER[handover.status] ?? 'It is in progress'}.{handover.to && <> The new holder will be {handover.to}.</>}</Notice>
-      {/* The link to the handover goes here, when the handover screens are joined to this page. */}
-      <div id="of-handover-link" />
+      {(view.can.addresses || view.can.handovers) && <p><a className="btn plain" id="of-handover-link" href={`/handovers/${handover.id}`}>Open the handover</a></p>}
     </div>}
+    {view.can.handovers && !handover && !office.archived && <p><a className="btn plain" href={`/handovers/new?office=${office.id}`}>Hand over this office</a></p>}
     <div className="sheet">
       <div className="top"><h2 id="of-people" tabIndex={-1}>Who holds it</h2>
         {manage && admin && <Dialog id="assign" title={`Assign a person to ${office.name}`} opener="Assign a person" open={dialog === 'assign'} href={here('assign')}>

@@ -46,11 +46,11 @@ for (const server of databases) {
       }
     })
 
-    test('a person with no office sees Home, Handovers and Your sessions only, and every other page still refuses them', async () => {
+    test('a person with no office sees Home and Your sessions only (Handovers needs a seat), and every other page still refuses them', async () => {
       const email = unique('nobody')
       const b = await signInAs(email)
       const home = (await b.get('/home')).text
-      assert.deepEqual(menu(home), ['/home', '/handovers', '/account/sessions'])
+      assert.deepEqual(menu(home), ['/home', '/account/sessions'])
       assert.match(home, /No office yet/)
       assert.ok(home.includes(`<strong>${email}</strong>`) || home.includes(email))
       for (const url of ['/settings', '/audit', '/backups', '/updates']) assert.match((await b.get(url)).text, /Sign in first/, `${url}: hiding the link is not the refusal`)
@@ -91,7 +91,7 @@ for (const server of databases) {
       // The Administrator's assignment ends: its links go, the other office's name stays, the services refuse.
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, ADMIN_OFFICE])
       const after = (await b.get('/home')).text
-      assert.deepEqual(menu(after), ['/home', '/handovers', '/account/sessions'])
+      assert.deepEqual(menu(after), ['/home', '/account/sessions'])
       assert.match(after, /Membership Officer/)
       assert.doesNotMatch(after, /Administrator/)
       assert.match((await b.get('/settings')).text, /Sign in first/)

@@ -1,7 +1,5 @@
 'use server'
-import { refresh } from 'next/cache'
 import { answering, type Answer } from '../_ui/answer'
-import { markAllRead } from '../../modules/notices/service'
 import { completeTask, reopenTask } from '../../modules/tasks/service'
 
 // What the person does on Home. Each action only passes the form on: the service checks the right itself (tasks.manage in THAT office, or the person's own
@@ -17,6 +15,3 @@ const field = (form: FormData, name: string) => { const value = form.get(name); 
 const change = (work: () => Promise<unknown>, ok: string): Promise<Answer> => answering('Tasks on Home', MESSAGES, async () => { await work(); return { ok } })
 export const completeAction = async (form: FormData): Promise<Answer> => change(() => completeTask(field(form, 'office'), field(form, 'task')), 'The task was marked done.')
 export const reopenAction = async (form: FormData): Promise<Answer> => change(() => reopenTask(field(form, 'office'), field(form, 'task')), 'The task is open again.')
-export async function readAction(): Promise<Answer> {
-  try { await markAllRead(); refresh(); return { ok: 'Marked as read.' } } catch { return { error: 'That could not be done. Please try again.' } }
-}

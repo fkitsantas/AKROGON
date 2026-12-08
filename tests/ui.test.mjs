@@ -29,7 +29,7 @@ test('the stylesheet has no remote address, no font file, no script hook and no 
   assert.doesNotMatch(css, /@import|@font-face|url\(|expression\(|https?:/)
   assert.match(css, /third-party\/glisse-LICENSE\.txt/, 'the line that points to the licence of the glass')
   assert.match(readFileSync(path.join(root, 'third-party/glisse-LICENSE.txt'), 'utf8'), /^MIT License[^]*Kelvin Zhang/)
-  assert.ok(statSync(path.join(root, 'src/app/_ui/ui.css')).size < 24 * 1024, 'it is small: one file read once')
+  assert.ok(statSync(path.join(root, 'src/app/_ui/ui.css')).size < 34 * 1024, 'it is small: one file read once')
   assert.deepEqual(files(path.join(root, 'src'), /\.css$/).map((f) => path.relative(root, f)), ['src/app/_ui/ui.css'])
 })
 

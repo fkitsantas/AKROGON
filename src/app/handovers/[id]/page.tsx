@@ -1,11 +1,13 @@
 import { currentPerson } from '../../../modules/auth/session'
+import { lodgeZone } from '../../../modules/lodge/zone'
+import { dateTimeIn } from '../../../platform/zone'
 import { draftPlan } from '../../../modules/transfers/choices'
 import { transferView } from '../../../modules/transfers/service'
 import { Dialog } from '../../_ui/Dialog'
 import { Members } from '../../_ui/Members'
 import { Stepper } from '../../_ui/Stepper'
 import { Confirm, Field, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../../_ui/parts'
-import { Act } from '../Act'
+import { ActionForm } from '../../_ui/ActionForm'
 import { approveAction, cancelAction, completeAction, continueAction, refuseAction, replaceAction, resendAction, riskAction, sendAction, tickAction } from '../actions'
 import { whoAmI } from '../me'
 import { SignInAgain, stale } from '../SignInAgain'
@@ -37,6 +39,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     console.error('Handovers failed:', code ?? (error as Error).name)
     return gone('Not available now.', 'This handover cannot be read at the moment. Try again in a minute.')
   }
+  const zone = await lodgeZone()
   const me = await whoAmI(person)
   const closed = isClosed(v.status)
   const now = waits(v, me)
@@ -61,7 +64,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
 
     {v.held && me.manage && <Sheet title="Paused" id="held">
       <p>The website was restored from a backup, so what was approved after the backup is lost. Nothing moves until you continue. The people who still have to approve are asked again.</p>
-      <Act action={continueAction} label="Continue the handover" working="Continuing…">{hidden}</Act>
+      <ActionForm action={continueAction} label="Continue the handover" working="Continuing…">{hidden}</ActionForm>
     </Sheet>}
     {needsFresh && <SignInAgain next={here} />}
 
@@ -78,7 +81,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
         <p>{plan.approvers.length === 1 ? 'This person is asked' : 'These people are asked'} to approve first: {plan.approvers.join('; ')}. Nobody is emailed before that.{plan.adminMayJoin && ' You may not hold every permission this seat gives, so an Administrator is asked too.'}</p>
         {!plan.smtp && <Notice tone="warn" label="Email is not set up.">The invitation cannot be sent until the Administrator sets up email in Settings.</Notice>}
       </> : <p>Sending asks the people who must approve. Nobody is emailed before that.</p>}
-      {me.manage && !needsFresh && <Act action={sendAction} label="Send for approval" working="Sending…">{hidden}</Act>}
+      {me.manage && !needsFresh && <ActionForm action={sendAction} label="Send for approval" working="Sending…">{hidden}</ActionForm>}
     </Sheet>}
 
     {v.approvals.length > 0 && <Sheet title="Approvals" id="approvals">
@@ -88,21 +91,21 @@ export default async function HandoverPage({ params, searchParams }: { params: P
           detail={a.decision ? <>{a.replaced ? 'Given for the holder by an Administrator' : a.decision === 'approved' ? 'Approved' : 'Refused'}{a.decidedBy && <> by {a.decidedBy}</>}{a.decidedAt && <> on {day(a.decidedAt)}</>}.{a.reason && <> Reason: {a.reason}</>}</> : a.nobodyToDecide ? 'Nobody holds this office now, so nobody can give this approval. An Administrator can stand in, or the handover can be cancelled.' : undefined}
           state={a.decision ? (a.decision === 'approved' ? 'Approved' : 'Refused') : a.nobodyToDecide ? 'Nobody to decide' : 'Waiting'} tone={a.decision === 'approved' ? 'ok' : a.decision ? 'late' : 'warn'}>
           {decide && !needsFresh && <div className="acts">
-            <Act action={approveAction} label={`Approve the handover of ${v.office.name}`} working="Approving…"><input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} /></Act>
+            <ActionForm action={approveAction} label={`Approve the handover of ${v.office.name}`} working="Approving…"><input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} /></ActionForm>
             <Dialog id={`refuse-${i}`} title="Refuse this handover" opener="Refuse…" open={open(`refuse-${i}`)} href={`${here}?dialog=refuse-${i}`}>
               <p>Refusing ends the handover. {v.outgoingEmail ?? 'The present holder'} keeps the office and nobody is given access. The others will read your reason.</p>
-              <Act action={refuseAction} label="Refuse the handover" working="Refusing…" className="danger" leave>
+              <ActionForm action={refuseAction} label="Refuse the handover" working="Refusing…" tone="danger" closes>
                 <input type="hidden" name="id" value={v.id} /><input type="hidden" name="office" value={a.requiredOfficeId} />
                 <Field label="Why do you refuse?" hint="A few words, at most 200 characters."><textarea className="ha-area" name="reason" rows={3} maxLength={200} required data-first /></Field>
-              </Act>
+              </ActionForm>
             </Dialog>
           </div>}
           {replace && !needsFresh && <Dialog id="replace" title="Give the holder's approval" opener="Give the holder's approval…" open={open('replace')} href={`${here}?dialog=replace`}>
             <p>Use this only if {v.outgoingEmail ?? 'the holder'} cannot act. It is recorded with your name and your reason, and the holder is told at once. You cannot also give another approval of this handover.</p>
-            <Act action={replaceAction} label="Give the holder's approval" working="Recording…" leave>
+            <ActionForm action={replaceAction} label="Give the holder's approval" working="Recording…" closes>
               <input type="hidden" name="id" value={v.id} />
               <Field label="Why can the holder not act?" hint="A few words, at most 200 characters."><textarea className="ha-area" name="reason" rows={3} maxLength={200} required data-first /></Field>
-            </Act>
+            </ActionForm>
           </Dialog>}
         </Row>
       })}</Rows>
@@ -110,13 +113,15 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     </Sheet>}
 
     {v.invitation.sequence > 0 && !closed && <Sheet title="The invitation" id="invitation">
-      <p>{v.invitation.mail ? MAIL[v.invitation.mail] : 'The invitation has not been queued yet.'}</p>
-      <p>{v.displayStatus === 'expired' ? 'The link has expired.' : v.invitation.live ? 'The link works until it is used, replaced or expires.' : 'No link can be used at the moment.'} Sent {v.invitation.sequence} {v.invitation.sequence === 1 ? 'time' : 'times'}; {v.invitation.sendsLeft} more {v.invitation.sendsLeft === 1 ? 'send is' : 'sends are'} possible.</p>
+      {me.manage ? <>
+        <p>{v.invitation.mail ? MAIL[v.invitation.mail] : 'The invitation has not been queued yet.'}</p>
+        <p>{v.displayStatus === 'expired' ? 'The link has expired.' : v.invitation.live ? 'The link works until it is used, replaced or expires.' : 'No link can be used at the moment.'} Sent {v.invitation.sequence} {v.invitation.sequence === 1 ? 'time' : 'times'}; {v.invitation.sendsLeft} more {v.invitation.sendsLeft === 1 ? 'send is' : 'sends are'} possible.</p>
+      </> : <p>{v.invitation.invitedAt ? `The new holder was invited on ${dateTimeIn(v.invitation.invitedAt, zone)}.` : 'The new holder has been invited.'} {v.displayStatus === 'expired' ? 'The link has expired.' : ''}</p>}
       {me.manage && !needsFresh && ['invited', 'expired'].includes(v.status) && !v.held && (v.invitation.sendsLeft === 0
         ? <p><b>The limit of sends has been reached.</b> Cancel this handover and start a new one.</p>
         : <>
           {v.invitation.resendInSeconds > 0 && <p className="quiet">It was sent a moment ago. You can send it again in {v.invitation.resendInSeconds} seconds: reload this page then.</p>}
-          <Act action={resendAction} label="Send the invitation again" working="Sending…" className="plain">{hidden}</Act>
+          <ActionForm action={resendAction} label="Send the invitation again" working="Sending…" tone="plain">{hidden}</ActionForm>
         </>)}
     </Sheet>}
 
@@ -125,12 +130,12 @@ export default async function HandoverPage({ params, searchParams }: { params: P
         ? <><p>It is ready. {v.effectiveAt && Date.parse(v.effectiveAt) > Date.now() ? `It would complete by itself on ${day(v.effectiveAt)}. Completing now ignores that date.` : 'It completes by itself within a few minutes.'}</p>
           {!needsFresh && <Dialog id="complete" title="Complete the handover now" opener="Complete now…" open={open('complete')} href={`${here}?dialog=complete`}>
             <p><b>{v.outgoingEmail ? `${v.outgoingEmail} loses access to ${v.office.name} at once` : `${v.office.name} is vacant now, so nobody loses access`}, and {v.incomingEmail} gains it.</b> The office keeps its records, tasks and history.{v.openRequired > 0 && ` ${v.openRequired} required checklist ${v.openRequired === 1 ? 'item is' : 'items are'} not finished: the checklist never holds this back.`} This cannot be undone here.</p>
-            <Act action={completeAction} label="Complete the handover now" working="Completing…" className="danger" leave>{hidden}</Act>
+            <ActionForm action={completeAction} label="Complete the handover now" working="Completing…" tone="danger" closes>{hidden}</ActionForm>
           </Dialog>}</>
         : <p>It cannot be completed yet. {v.waiting}</p>)}
       {!needsFresh && <Confirm summary="Cancel this handover…">
         <p>The office stays as it was and {v.outgoingEmail ?? 'nobody'} keeps it. The invitation link stops working and the people involved are told. The checklist and the history stay.</p>
-        <Act action={cancelAction} label="Cancel this handover" working="Cancelling…" className="danger">{hidden}</Act>
+        <ActionForm action={cancelAction} label="Cancel this handover" working="Cancelling…" tone="danger">{hidden}</ActionForm>
       </Confirm>}
     </Sheet>}
 
@@ -142,17 +147,17 @@ export default async function HandoverPage({ params, searchParams }: { params: P
           {i.note && <span className="quiet notes">Note: {i.note}</span>}
         </span>
         <span className={i.done ? 'state ok' : i.riskAcceptedBy ? 'state warn' : 'state'}>{i.done ? 'Done' : i.riskAcceptedBy ? 'Risk accepted' : 'Open'}</span>
-        {canTick && <Act action={tickAction} label={i.done ? `Reopen: ${i.title}` : `Mark done: ${i.title}`} className="plain" working="Saving…"
+        {canTick && <ActionForm action={tickAction} label={i.done ? `Reopen: ${i.title}` : `Mark done: ${i.title}`} tone="plain" working="Saving…"
           undo={i.done ? undefined : { label: `Undo: ${i.title}`, action: tickAction, fields: { item: i.id, done: 'false', title: i.title } }}>
           <input type="hidden" name="item" value={i.id} /><input type="hidden" name="title" value={i.title} /><input type="hidden" name="done" value={i.done ? 'false' : 'true'} />
           {!i.done && <details><summary>Add a note</summary><Field label="Note (optional)" hint="At most 500 characters."><textarea className="ha-area" name="note" rows={2} maxLength={500} /></Field></details>}
-        </Act>}
+        </ActionForm>}
         {me.manage && !needsFresh && i.required && !i.done && !i.riskAcceptedBy && <Confirm summary={`Accept the risk: ${i.title}`}>
           <p>You will be recorded by name, {me.email}, as accepting that this is not done. The checklist then counts as finished.</p>
-          <Act action={riskAction} label="Accept the risk in my name" working="Saving…" className="danger">
+          <ActionForm action={riskAction} label="Accept the risk in my name" working="Saving…" tone="danger">
             <input type="hidden" name="item" value={i.id} /><input type="hidden" name="title" value={i.title} />
             <Field label="Why is it left undone?" hint="A note is needed. At most 500 characters."><textarea className="ha-area" name="note" rows={2} maxLength={500} required /></Field>
-          </Act>
+          </ActionForm>
         </Confirm>}
       </li>)}</ul>
     </Sheet>}

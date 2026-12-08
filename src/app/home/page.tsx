@@ -8,7 +8,9 @@ import { LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '..
 import { lodgeZone } from '../../modules/lodge/zone'
 import { calendarDay, dayIn } from '../../platform/zone'
 import { adminChecks, overdue, type Check } from './checks'
-import { ReadAll, TaskTick } from './TaskTick'
+import { ActionForm } from '../_ui/ActionForm'
+import { readAllAction } from '../notices/actions'
+import { TaskTick } from './TaskTick'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Home'
@@ -74,9 +76,9 @@ export default async function Home() {
       </details>}
     </Sheet>}
     {notices && notices.length > 0 && <Sheet title="Notices" id="notices">
-      <Rows>{notices.slice(0, SHOWN).map((n) => <Row key={n.id} name={n.text} detail={dayIn(n.at, zone)} />)}</Rows>
+      <Rows>{notices.slice(0, SHOWN).map((n) => <Row key={n.id} name={n.text} detail={dayIn(n.at, zone)}>{n.recordType === 'office_transfer' && n.recordId && !n.kind.endsWith('.self') && <LinkButton plain href={`/handovers/${n.recordId}`}>Open the handover</LinkButton>}</Row>)}</Rows>
       {notices.length > SHOWN && <p className="quiet">{`${notices.length - SHOWN} more.`}</p>}
-      <ReadAll />
+      <ActionForm action={readAllAction} label="Mark all as read" tone="plain" working="Marking…" />
     </Sheet>}
     {held && held.length > 0 && <section aria-label="Your offices" className="ho-offices">
       {held.map((h, i) => {

@@ -57,11 +57,14 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
     present: holder || everything.has('offices.manage') || everything.has('transfers.manage') || everything.has('offices.view'), // who holds it now
     viewOffices: everything.has('offices.view'),
     manageOffices: everything.has('offices.manage'),
+    handovers: everything.has('transfers.manage'), // display only: the handover screens and the engine check the right themselves
   }
   if (cursor !== undefined && cursor !== null && cursor !== '' && typeof cursor !== 'string') throw refuse('BAD_INPUT')
 
   const assignments = await em.find(OfficeAssignment, { officeId, activeMarker: 1, capacity: 'holder' }, { orderBy: { seat: 'asc' } })
-  const open = await em.findOne(OfficeTransfer, { officeId, status: { $in: ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] } }, { orderBy: { createdAt: 'desc' } })
+  // A draft is not shown to anyone who does not manage handovers: to them it does not exist yet.
+  const openStatuses = everything.has('transfers.manage') ? ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] : ['awaiting_approval', 'invited', 'accepted', 'expired']
+  const open = await em.findOne(OfficeTransfer, { officeId, status: { $in: openStatuses as OfficeTransfer['status'][] } }, { orderBy: { createdAt: 'desc' } })
   const finished = await em.find(OfficeTransfer, { officeId, status: 'completed' }, { orderBy: { completedAt: 'desc', id: 'asc' }, limit: 20 })
 
   // The addresses are looked up only for a viewer who may see them.

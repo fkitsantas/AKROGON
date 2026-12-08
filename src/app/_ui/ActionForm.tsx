@@ -1,4 +1,5 @@
 'use client'
+import { usePathname } from 'next/navigation'
 import { useActionState, useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './answer'
 import { ActionButton } from './ActionButton'
@@ -10,15 +11,17 @@ type Act = (previous: Answer, form: FormData) => Promise<Answer>
 // One form for every action that answers (_ui/answer.ts). It works without JavaScript: the browser posts the form, and the page comes back with the answer in it.
 // - The button is an ActionButton (aria-disabled, never disabled), so the keyboard focus stays where it is while it works.
 // - The message always exists, so it is read when its text arrives; an error takes the focus.
+// - `signIn` in the answer adds a link back to this page, which then offers the sign-in again.
 // - `closes`: the form is in a dialog; on success the dialog closes (the focus goes back to its opener), and a short confirmation says what was done.
 // - `then`: ids, the first that exists gets the focus after success, for a form whose own button goes away or moves with the refresh.
 // - `toastText` and `undo`: say it in a toast instead of beside the button, with Undo (another action and its fields) where the act can be taken back.
 // - `silent`: the answer is not drawn beside the button (the toast says it); the text stays in the page, hidden, as the plain form's answer.
 export function ActionForm({ action, label, working, tone, asleep, id, closes, then, silent, toastText, undo, children }: {
   action: Act; label: string; working?: string; tone?: 'plain' | 'danger' | 'of-tick'; asleep?: boolean; id?: string; closes?: boolean; then?: string[]; silent?: boolean
-  toastText?: string; undo?: { action: Act; fields: Record<string, string> }; children?: ReactNode
+  toastText?: string; undo?: { label?: string; action: Act; fields: Record<string, string> }; children?: ReactNode
 }) {
   const [state, run] = useActionState(action, {} as Answer)
+  const here = usePathname()
   const message = useRef<HTMLParagraphElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const typed = useRef<FormData>(null)
@@ -39,7 +42,7 @@ export function ActionForm({ action, label, working, tone, asleep, id, closes, t
     if (closes || toastText) {
       toast({
         text: toastText ?? state.ok,
-        undo: undo && { label: 'Undo', run: () => {
+        undo: undo && { label: undo.label ?? 'Undo', run: () => {
           const data = new FormData()
           for (const [name, value] of Object.entries(undo.fields)) data.set(name, value)
           void undo.action({}, data).then((back) => { if (back.error) say(back.error, true) })
@@ -51,10 +54,12 @@ export function ActionForm({ action, label, working, tone, asleep, id, closes, t
   const quiet = silent || !!toastText
   return <form ref={form} id={id} action={run} onSubmit={(e) => { if (message.current) message.current.hidden = false; typed.current = new FormData(e.currentTarget) }}>
     {children}
-    <ActionButton className={tone} working={working} asleep={asleep}>{label}</ActionButton>
-    <p ref={message} role="status" tabIndex={-1} className={state.error ? 'say bad' : state.ok && !quiet ? 'say ok' : 'say'}>
-      {state.error ? <><b>Problem:</b> {state.error}</> : state.ok && !quiet ? <>{state.ok}{state.id && <> <a href={`/offices/${state.id}`}>Open it</a></>}</> : null}
-    </p>
+    <div className="acts">
+      <ActionButton className={tone} working={working} asleep={asleep}>{label}</ActionButton>
+      <p ref={message} role="status" tabIndex={-1} aria-live={state.error ? 'off' : undefined} className={state.error ? 'say bad' : state.ok && !quiet ? 'say ok' : 'say'}>
+      {state.error ? <><b>Problem:</b> {state.error}{state.signIn && <> <a href={here}>Sign in again</a></>}</> : state.ok && !quiet ? <>{state.ok}{state.id && <> <a href={`/offices/${state.id}`}>Open it</a></>}</> : null}
+      </p>
+    </div>
     {quiet && state.ok && <span className="sr">{state.ok}</span>}
   </form>
 }

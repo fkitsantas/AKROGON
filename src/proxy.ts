@@ -27,5 +27,12 @@ export function proxy(request: NextRequest) {
   }
   // Only the file decides (no database check here), and only after the host check, so a stranger's address is never answered with details.
   if (settle() && !stillOpen(pathname)) return visitorPage()
-  return NextResponse.next()
+  const response = NextResponse.next()
+  // An invitation link carries a secret in its address: no referrer, no search engine, nothing kept by a cache. The page's own meta tags stay as well.
+  if (pathname.startsWith('/invite/')) {
+    response.headers.set('referrer-policy', 'no-referrer')
+    response.headers.set('x-robots-tag', 'noindex')
+    response.headers.set('cache-control', 'no-store, private')
+  }
+  return response
 }

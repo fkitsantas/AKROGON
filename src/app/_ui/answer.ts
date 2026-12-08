@@ -5,7 +5,7 @@ import { refresh } from 'next/cache'
 // permission itself; here a refusal is only put into words. `messages` maps the codes of that screen to words; a code that is not there is logged (its code only)
 // and gets the generic answer. The page is drawn again from what is there now; after CHANGED too, so the person sees what the other person did.
 // Server only: import it from a server action, never from a client component.
-export type Answer = { ok?: string; error?: string; id?: string }
+export type Answer = { ok?: string; error?: string; id?: string; field?: string; signIn?: boolean } // `field`: the box an error belongs to; `signIn`: the answer is "sign in again"
 export const GENERIC = 'That could not be done. Nothing was changed. Please try again.'
 
 export async function answering(area: string, messages: Record<string, string>, work: () => Promise<Answer>, after?: (code: string) => string): Promise<Answer> {

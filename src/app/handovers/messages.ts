@@ -25,6 +25,7 @@ const MESSAGES: Record<string, string> = {
   NOT_YOUR_INSTALLATION: 'Only the person who made this Installation can add to it.',
   IN_INSTALLATION: 'This handover belongs to an Installation, which has its own date and is completed as a whole.',
   NOTHING_TO_SEND: 'There is nothing to send.',
+  PAST_DATE: 'That date has passed. Choose a date from today on, or leave it empty to hand over as soon as everything is approved and accepted.',
   UNCHANGED: 'Nothing was different, so nothing was changed.',
   SELF_APPROVAL: 'You cannot give this approval: you started the handover, or it is for you, and another person could give it. Ask another holder of the office to approve.',
   SAME_PERSON: 'One person cannot give two approvals of the same handover. Ask another holder to approve, or ask another Administrator to stand in for the holder.',
