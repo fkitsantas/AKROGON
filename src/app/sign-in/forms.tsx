@@ -1,5 +1,6 @@
 'use client'
 import { useActionState, useEffect, useRef, type ReactNode } from 'react'
+import { ASLEEP, useSlow } from '../slow'
 import { askForCode, enterCode, enterRecoveryCode, makeAdministrator, signOut, pressRecoveryButton, type Result } from './actions'
 
 type Run = (state: Result, form: FormData) => Promise<Result>
@@ -11,8 +12,10 @@ function useForm(action: Run, next = '/sign-in') {
   useEffect(() => { if (result.done) window.location.assign(next); else if (result.error) message.current?.focus() }, [result, next])
   return { result, run, busy, message }
 }
-const Status = ({ result, message, busy }: { result: Result; message: React.RefObject<HTMLParagraphElement | null>; busy: boolean }) =>
-  <p role="status" tabIndex={-1} ref={message}>{busy ? 'Working…' : (result.error ?? result.message)}</p>
+function Status({ result, message, busy }: { result: Result; message: React.RefObject<HTMLParagraphElement | null>; busy: boolean }) {
+  const slow = useSlow(busy)
+  return <p role="status" tabIndex={-1} ref={message}>{busy ? <>Working…{slow && ASLEEP}</> : (result.error ?? result.message)}</p>
+}
 
 export function AskForm({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(askForCode, next)

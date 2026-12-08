@@ -15,6 +15,18 @@ const clean = (text: string) => text.toLowerCase().replace(/[^0-9a-f]/g, '')
 const sign = (code: string, expires: string) => createHmac('sha256', code).update(`setup-session:${expires}`).digest('hex')
 export const forbidden = () => new Error('FORBIDDEN')
 
+// The 32 characters in what was entered, or null. Spaces, dashes and line breaks inside the code are ignored, as before. Text copied along
+// with the code (a file name, a label) would add letters to it, so when that does not make exactly 32, a single separate run of 32 is taken.
+// Nothing here says how close an entry was.
+const WHOLE = /^[0-9a-f]{32}$/
+export function findSetupCode(entered: string): string | null {
+  if (entered.length > 500) return null
+  const all = clean(entered)
+  if (WHOLE.test(all)) return all
+  const runs = entered.toLowerCase().match(/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/g)
+  return runs?.length === 1 ? runs[0]! : null
+}
+
 export function startSetupSession(entered: string): string | null {
   const code = readSetupCode()
   if (!code || !same(clean(entered), code)) return null
