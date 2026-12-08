@@ -99,3 +99,14 @@ test('the sign-in card uses those colours and nothing weaker', () => {
   assert.match(rule('.signin .state.quiet'), /color:var\(--muted\)/)
   for (const selector of ['.error', '.say.ok']) assert.match(rule(selector), /background:var\(--sheet\)/, `${selector} stands on a sheet, not on the glass`)
 })
+
+test('the members\' area shows the floor, and no text stands on it', () => {
+  assert.doesNotMatch(css, /has\(\.app\)[^{]*\.floor/, 'the floor is not hidden behind the members\' area')
+  const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.[\]=:>,]/g, '\\$&')}\\{([^}]*)\\}`))?.[1] ?? ''
+  assert.match(rule('.app .side.glass'), /background:var\(--glass-solid\)/, 'the menu and the bottom bar are opaque')
+  assert.match(rule('.main>h1,.main>h2,.main>p,.main>.hi'), /background:var\(--sheet\)/, 'a heading outside a sheet gets one')
+  assert.match(css, /\.main>footer\{[^}]*background:var\(--sheet\)/, 'the footer is on a sheet')
+  assert.match(css, /--sheet:#ffffff;/, 'the light sheet is opaque')
+  assert.match(css, /--sheet:#0c2444;/, 'the dark sheet is opaque')
+  assert.match(css, /forced-colors:active\)\{[^\n]*\.floor,/, 'with forced colours the floor is gone')
+})
