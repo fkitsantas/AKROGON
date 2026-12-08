@@ -1,6 +1,6 @@
 // Maintenance mode without a database: the state is a file, so none of this needs one. Needs a release in dist/.
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { secret, startApp, tickSecret } from './support/app.mjs'
@@ -170,4 +170,12 @@ test('going back is refused while the database cannot be reached and the attempt
     assert.equal(readFileSync(pointerFile, 'utf8'), '0.0.6')
     assert.ok(!exists(stateFile(app)) && !exists(codeFile(app)))
   } finally { rmSync(pointerFile, { force: true }); clear(app) }
+})
+
+// A backup reads what each migration creates by calling its up() without a database (src/platform/db/dump.ts). One that runs SQL itself cannot be read.
+test('every migration only collects its SQL with addSql', () => {
+  const root = path.join(import.meta.dirname, '..', 'src', 'migrations')
+  const files = ['mysql', 'postgres'].flatMap((family) => readdirSync(path.join(root, family)).filter((name) => name.endsWith('.ts')).map((name) => path.join(root, family, name)))
+  assert.ok(files.length >= 6)
+  for (const file of files) assert.doesNotMatch(readFileSync(file, 'utf8'), /\bexecute\(|getEntityManager|\.driver\b/, file)
 })
