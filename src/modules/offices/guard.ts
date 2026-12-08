@@ -2,7 +2,7 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { applied, releaseMigrations, tableExists } from '../../platform/db/restore'
 import type { Actor } from '../audit/service'
-import { currentPerson, type Person } from '../auth/session'
+import { currentPerson, requireRecentCode, type Person } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
 import type { EntityManager, LockMode } from '@mikro-orm/core'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
@@ -126,12 +126,10 @@ export const scheduleActor: Actor = { kind: 'schedule', id: null, name: 'Schedul
 
 // The signed-in person, and nothing else: no office needed. `fresh` also needs a sign-in within the last 15 minutes (SIGN_IN_AGAIN, as for the first Administrator).
 // The pilot secret is never a person. Used for what belongs to the person themself: accepting an invitation, their own notices.
-const FRESH_MS = 15 * 60_000
 export async function requireSession(fresh = false): Promise<Person> {
   const person = await attempt(() => currentPerson())
   if (!person) throw forbidden()
-  if (fresh && Date.now() - person.signedInAt.getTime() > FRESH_MS) throw Object.assign(new Error('SIGN_IN_AGAIN'), { code: 'SIGN_IN_AGAIN' })
-  return person
+  return fresh ? requireRecentCode(person) : person
 }
 
 // The signed-in person holds, right now, an active assignment in this office (holder or deputy). Read from the database on every call, never from the session.
