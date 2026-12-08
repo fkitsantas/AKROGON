@@ -18,7 +18,7 @@ export async function startApp({ database, launcher = true, port = 1, settings =
     if (slot) mkdirSync(shared)
     prepare?.(home)
   }
-  writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, database, ...settings }), { mode: 0o644 })
+  writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, hosts: ['lodge.test'], database, ...settings }), { mode: 0o644 })
   const socketPath = path.join(base, 's')
   rmSync(socketPath, { force: true })
   const entry = launcher ? path.join(home, slot ? 'app.cjs' : 'app.js') : path.join(home, 'releases', version, 'server.js')

@@ -40,7 +40,7 @@
 - Two simultaneous migration runs: one works, the other waits or stops cleanly.
 - A migration made to fail on MariaDB leaves the site in maintenance mode, and the guided restore recovers it.
 - A change to models without a migration fails CI.
-- A request with an unknown host is refused and never appears in a link.
+- A request with an unknown host is refused and never appears in a link. *Implemented*: refused on a page, a route handler, a Server Action and a static file; nothing links to the host yet.
 - The Docker package installs on a clean computer from the guide alone, on x86-64 and Arm, and is reachable on the lodge's domain through the tunnel with no open router ports.
 - A backup from cPanel restores into the Docker package, and the reverse.
 - A job whose runner died is picked up after its lease ends.

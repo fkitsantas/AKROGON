@@ -29,7 +29,7 @@ A rollback changes the code only. It does not undo database migrations.
    FTP_USERNAME=...
    FTP_PASSWORD=...
    ```
-4. **Configuration:** fill in a copy of `launcher/config.example.json` outside the repository, with mode 600, then upload it:
+4. **Configuration:** fill in a copy of `launcher/config.example.json` outside the repository, with mode 600 (`hosts` must include the site's address, or the smoke test after a deploy is refused), then upload it:
    ```
    npm run deploy -- <name> https://site --config ~/.config/<name>/config.json
    ```

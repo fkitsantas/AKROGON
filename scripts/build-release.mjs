@@ -43,7 +43,7 @@ const check = (dir) => {
   const files = readdirSync(dir, { recursive: true, withFileTypes: true })
   const native = files.filter((f) => /\.(node|dylib|dll|so(\.\d+)*)$/.test(f.name) && !f.isDirectory())
   if (native.length) throw new Error('Native files in the release: ' + native.map((f) => f.name).join(', '))
-  const secrets = files.filter((f) => /^\.env/.test(f.name) || f.name === 'config.json' && f.parentPath.endsWith('shared'))
+  const secrets = files.filter((f) => /^\.env/.test(f.name) || ['config.json', 'keys.json'].includes(f.name) && f.parentPath.endsWith('shared'))
   if (secrets.length) throw new Error('Configuration files in the release: ' + secrets.map((f) => f.name).join(', '))
   const links = files.filter((f) => f.isSymbolicLink())
   if (links.length) throw new Error('Symbolic links in the release: ' + links.map((f) => f.name).join(', '))

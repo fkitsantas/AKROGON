@@ -20,7 +20,7 @@ The configuration in `shared/` is never changed. The previous release is kept.
 
 ## Settings
 
-In `shared/config.json`, all optional:
+In `shared/config.json`, all optional (an installed copy updating into a version that needs `hosts` goes back by itself if the list is missing, so add `"hosts": ["your.address"]` first):
 
 ```json
 "updates": { "channel": "stable", "automatic": false }

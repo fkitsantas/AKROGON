@@ -38,7 +38,7 @@ function publish(zip, { channel = 'stable', key = ours.privateKey, serve = zip, 
   files.set('/latest/download/latest.json', JSON.stringify({ signed, signature: sign(null, Buffer.from(signed), key).toString('base64') }))
   files.set(`/download/v${version}/akrogon-${version}.zip`, serve)
 }
-const start = (options = {}) => startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates } } })
+const start = (options = {}) => startApp({ database, prepare: trustOurKey, ...options, settings: { updates: { url, ...options.updates }, ...options.settings } })
 const health = async (app) => JSON.parse((await app.request('GET', '/api/health')).text)
 const page = async (app) => (await app.request('GET', '/updates', { 'x-akrogon-pilot': secret })).text
 const tick = (app) => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })
@@ -115,6 +115,23 @@ test('a version that answers only with errors is replaced by the previous one', 
     assert.ok(existsSync(path.join(app.home, 'tmp/restart.txt')))
     app = await start({ base: app.base })
     assert.equal((await health(app)).version, current)
+  } finally { await app.stop() }
+})
+
+test('a version that finds no list of web addresses in the configuration is replaced by the previous one', async () => {
+  publish(good)
+  let app = await start()
+  try {
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    await app.stop({ keep: true })
+    // An installed copy updating itself into this version: its configuration has no "hosts" yet.
+    await assert.rejects(start({ base: app.base, settings: { hosts: undefined } }), /answered only with errors/)
+    assert.equal(state(app).state, 'failed')
+    assert.ok(existsSync(path.join(app.home, 'tmp/restart.txt')))
+    // Back on the previous version, which asks nothing of the configuration (here it is the same code, so the helper gives it the list again).
+    app = await start({ base: app.base })
+    assert.equal(readFileSync(path.join(app.home, 'current.txt'), 'utf8'), current)
   } finally { await app.stop() }
 })
 

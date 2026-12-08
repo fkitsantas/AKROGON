@@ -35,7 +35,7 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 
 ## Keys
 
-- Separate random keys for login codes and for stored credentials, created at setup in `shared/` (mode 0600).
+- Separate random keys (32 bytes each) for login codes and for stored credentials, in `shared/keys.json` (mode 0600 from the moment it exists), not in `config.json`, which a deploy replaces. Each purpose is a list of `{ id, key }`; the first is used to encrypt or sign. Made by the first request that reaches the app after the address check, once. Written to a private temporary file and linked into place, so no process sees half a file and all processes end with the same keys. A damaged or unreadable file is an error, never a reason to make new keys. The release build refuses a `keys.json` in the zip.
 - Credentials use AES-256-GCM with a fresh 12-byte nonce, a 16-byte tag, a key id, and additional data binding the ciphertext to its table, row and column, so it cannot be moved to another record.
 - **Rotation:** add a new key, re-encrypt in resumable batches, then retire the old one.
 - **Loss:** saved mailbox passwords are re-entered; nothing else is lost. Setup asks the Administrator to store a copy of the key away from the server.

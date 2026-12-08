@@ -1,11 +1,13 @@
 import 'server-only'
 import { chmodSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { hostPattern } from './hosts'
 
 export type DatabaseConfig = { server: 'mariadb' | 'mysql' | 'postgres'; url: string }
 export type Config = {
   pilotSecret: string
   tickSecret: string
+  hosts: string[] // the lodge's web addresses; the first is the main one
   database: DatabaseConfig
   smtp?: { host: string; port: number; user: string; password: string; from: string; testRecipient: string }
   imapHost?: string
@@ -25,6 +27,10 @@ export function config(): Config {
     if (!/^[0-9a-f]{64}$/.test(value[key])) throw new Error(`${key} must be the output of: openssl rand -hex 32`)
   }
   if (value.pilotSecret === value.tickSecret) throw new Error('pilotSecret and tickSecret must be different')
+  const { hosts } = value
+  if (!Array.isArray(hosts) || !hosts.length || hosts.length > 20 || new Set(hosts).size !== hosts.length || !hosts.every((h) => typeof h === 'string' && hostPattern.test(h))) {
+    throw new Error('hosts must list the web addresses of the lodge, in lower case, without https://, for example ["lodge.example.org"]. The first is the main one')
+  }
   if (!['mariadb', 'mysql', 'postgres'].includes(value.database?.server)) throw new Error('database.server is not valid')
   const { channel = 'stable', url = 'https://' } = value.updates ?? {}
   if (!['stable', 'preview', 'off'].includes(channel)) throw new Error('updates.channel must be stable, preview or off')

@@ -58,7 +58,7 @@ test('a pilot cookie stops working when it expires or is altered', async () => {
 
 test('example, weak or repeated secrets are refused, and the config file is still made private', async () => {
   for (const settings of [{ pilotSecret: '' }, { pilotSecret: 'REPLACE with 32 or more random characters' }, { tickSecret: secret }]) {
-    const app = await startApp({ database, settings })
+    const app = await startApp({ database, settings, ready: 500 }) // every request now fails, the health check included
     try {
       const response = await app.request('GET', '/api/pilot/report', { 'x-akrogon-pilot': settings.pilotSecret || secret })
       assert.equal(response.status, 500)

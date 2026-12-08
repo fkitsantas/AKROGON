@@ -85,10 +85,15 @@ Module folders are created when their phase starts, not in advance.
 
 ## Configuration and domains
 
-- **File configuration** (`shared/`, mode 0600): database connection, keys, allowed hostnames, storage path. Written by the wizard.
+- **File configuration** (`shared/config.json`, mode 0600): database connection, web addresses, storage path. A person fills it in until the wizard exists. `deploy.sh config` replaces the file wholesale, so nothing Akrogon makes itself is kept in it.
+- **Keys** (`shared/keys.json`, mode 0600): made by Akrogon, never overwritten. See [security-model.md](security-model.md#keys).
 - **Database settings:** everything else, editable in the interface.
-- The canonical URL comes from configuration. A request whose host is not on the allowed list is refused and is never used to build links. Production, staging and development hosts are listed explicitly.
-- Forwarded headers are trusted only as configured at setup.
+- **`hosts`** in `config.json` is the list of the lodge's web addresses, lower case, without `https://`. The first is the canonical address. The list is never learned from a request. Production, staging and development addresses are listed explicitly.
+- `src/proxy.ts` runs on Node for every request (pages, route handlers, Server Actions, `/_next/static`; it has no matcher). It refuses with `400` and a fixed text, with nothing of what was sent, when `Host`, or `X-Forwarded-Host` if present, is not on the list. A request whose address is not on the list is never used to build links.
+- Matching: letter case is ignored and one trailing dot is dropped. The port is part of the address and a default port is not guessed (list `lodge.example` and `lodge.example:8080` separately). Several values (`a, b`) and a missing `Host` are refused. Node keeps only the first of two `Host` headers. Internationalised names are listed as punycode. Next redirects a trailing slash before the proxy runs, to a path only, so the address is not in it.
+- **A missing or invalid list fails every request with a `500`, the health check included.** That is deliberate: a copy that updates itself into this version without the list goes back to the previous one by itself. An unknown address gets a `4xx` instead, because the launcher's own check of a new version is sent with `Host: localhost` and a `5xx` would undo a healthy update on a quiet site. Do not exempt `/api/health` for outside addresses.
+- What Passenger, LiteSpeed and Cloudflare send in `Host` and `X-Forwarded-Host` is **not recorded** in [pilot/host-1.md](pilot/host-1.md) yet. Both must be on the list, so a host that sets `Host` to an internal name needs a code change.
+- Forwarded headers are otherwise trusted only as configured at setup.
 
 ## Background work
 

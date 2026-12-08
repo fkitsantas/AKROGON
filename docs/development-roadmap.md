@@ -33,7 +33,7 @@ Guide and results: [pilot/README.md](pilot/README.md). A skeleton app and launch
 Each step can reach a test site through the updater.
 
 1. Make and download a database backup. **Tested** ([#36](https://github.com/fkitsantas/AKROGON/issues/36))
-2. Configuration and keys written by Akrogon; unknown web addresses refused
+2. Keys made by Akrogon; the list of web addresses (filled in by a person until the wizard exists) and unknown web addresses refused. **Implemented**, automated tests on the built release, not yet tried on a real host; `Host` and `X-Forwarded-Host` there are unrecorded ([#40](https://github.com/fkitsantas/AKROGON/issues/40))
 3. Jobs and the scheduled tick
 4. Lodge settings and audit history
 5. Maintenance mode, with a backup and migrations during an update. After a migration the launcher must not go back to the old release: the site stays in maintenance and offers the backup
