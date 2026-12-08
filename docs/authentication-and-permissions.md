@@ -1,6 +1,6 @@
 # Authentication and permissions
 
-**Status: the Administrator's part is *Tested* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)); invitations, members, passkeys and the rest are planned for Phase 2.** It has automated tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (MariaDB 11.8 only in CI), and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
+**Status: the Administrator's part is *Tested* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)). Phase 2 so far: your sessions, the recent-code rule and the known browser are *Implemented* (its tests are written for all five databases and are run by GitHub; see below), session lengths a lodge can shorten are *Planned*, and invitations, members and passkeys are *Planned*.** It has automated tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (MariaDB 11.8 only in CI), and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
 
 ## What is built now (Phase 1)
 
@@ -39,7 +39,48 @@ A stranger who knows the Administrator's address can still use up that address's
 
 ## Session lengths as built (*provisional*, decision 7)
 
-12 hours in total and 1 hour idle, for everybody, decided by the server from its own clock and the database. A new token at every sign-in. `last_seen_at` moves at most once a minute. Expired rows are deleted while a sign-in request is handled; there is no job. The sign-out button deletes the row. A restore removes every session and code, in the same transaction as the data.
+12 hours in total and 1 hour idle, for everybody (a lodge will be able to make it stricter: see *Session lengths a lodge can only make stricter*), decided by the server from its own clock and the database. A new token at every sign-in. `last_seen_at` moves at most once a minute. Expired rows are deleted while a sign-in request is handled; there is no job. The sign-out button deletes the row. A restore removes every session and code, in the same transaction as the data.
+
+## Your sessions and sensitive actions (*Implemented*, Phase 2, [#64](https://github.com/fkitsantas/AKROGON/issues/64))
+
+**The page `/account/sessions`** lists the signed-in person's own sessions that are still valid: when each started, when it was last used, and which one is this browser. It works without JavaScript and is a list, not a table, so it fits at 320 px. Akrogon stores no browser, device or address detail with a session, so none is shown; adding any would need a new column and a privacy decision first. The page carries each row's own id (a random UUID) in the button's form, never the token or its hash.
+
+- **End one, or all the others.** Each is a Server Action (no `redirect()`), and its service function takes the person from the session cookie itself and deletes only rows with that person's `user_id`. Another person's id, an unknown id and text that is no id all change nothing, record nothing and give the same answer. Ending this browser's own session also clears its cookie. Each real change and its history entry (`auth.session.ended`, `auth.sessions.others.ended`, no token in either) are one transaction.
+- **Two sessions of one person pressing "end all the other sessions" at once may end each other and leave none.** That fails safe: the person signs in again. It never leaves more than one.
+- **Guard.** `requirePerson()` in `src/modules/auth/session.ts` means "a valid session, and nothing more". It gives no access to the lodge's records, only to the person's own sessions. `tests/guards.test.mjs` counts it as a guard only from that module, and fails if an action in `src/app/account` stops calling it.
+- An Administrator ending *another person's* sessions is not built: it needs `requirePermission()` and the recent-code rule below, and arrives with the users screen.
+
+**The recent-code rule.** `requireRecentCode()` in `src/modules/auth/session.ts` is the one place that says "the person entered a code in the last 15 minutes" (`FRESH_MS`). A session starts only when a code (emailed, or from the recovery file) is entered, so the session's start is the time of the code. It refuses with the error code `SIGN_IN_AGAIN` (a page tells that apart with `needsSignInAgain()` and says "sign in again"), or with `FORBIDDEN` when there is no person. A service function calls it itself, after its permission check; a button that is hidden is not the rule. Actions that must use it, as they are built:
+
+| Action | Phase |
+|---|---|
+| Making the first Administrator (today's button and the wizard's last step) | 1: `src/modules/offices/bootstrap.ts` still holds its own copy of the check, to be replaced by one call |
+| Transfers and handovers of offices, ending an office assignment | 2 |
+| Changing who holds a permission, editing an office's permissions | 2 |
+| Ending another person's sessions (Administrator) | 2 |
+| Changing the session lengths below | 2 |
+| Adding or removing a passkey or any other sign-in method | 2 |
+| Saving, changing or showing mailbox credentials | 5 |
+| Exports of member or finance data, and downloads of a backup | 2 to 5 |
+
+## Known browser (*Implemented*, [#57](https://github.com/fkitsantas/AKROGON/issues/57))
+
+Without this, anybody who knows an address can use up its 5 codes an hour, and its owner cannot get a code by email for up to an hour. A browser that has signed in to the address before may now ask for 3 more codes an hour (*provisional*), up to 8, and the 60 seconds between sends still apply.
+
+- **The proof is a cookie** `__Host-akrogon_known` (`Secure`, `HttpOnly`, `SameSite=Lax`, host-only, 30 days, *provisional*), set only when a code is entered, never when one is asked for. Its value is `expiry.HMAC`, where the HMAC (SHA-256, key: the **first** login key only, domain-separated from the code hashes) covers the address and the expiry. So the address is not in the cookie, the cookie works for that address only, an expiry cannot be extended, and **a new first key ends every cookie** (the older keys stay listed for codes already sent, but not for this cookie). Nothing is stored in the database, so there is no new table.
+- **It never reveals whether an address is known**: every asker gets the same page and the same cookies. The check is made for every address, with the same work whatever the cookie holds, and only raises that address's hourly ceiling inside the same turn on `sign_in_gate` that counts the codes, so the limits stay exact under parallel requests (ten at once give the 6th, 7th and 8th codes one by one and no 9th).
+- **It never skips the code.** It decides only whether a code may be *sent*. Signing in still needs the code that was mailed to that address, in the browser that asked for it. The cookie is not a session and opens no page.
+- **A stolen cookie** can get 3 extra codes an hour for its one address, 60 seconds apart, to the mailbox of that address. It cannot be used for any other address. Its holder can also tell by the response time whether a code was sent (the timing difference in *Timing* in the security model), and so whether the address's 5 are used up; the page itself says the same to everybody.
+- **Limits of this design:** it holds one address per browser (a newer sign-in replaces it, so a person who uses two addresses in one browser is covered for the last only). It does not lift the installation limit of 30 codes an hour: while nobody holds an office, a stranger who uses that up still closes the email route for everybody, and the recovery file is then the way in. Nothing can end one cookie early except a key change; there is no list of cookies to cross out.
+
+## Session lengths a lodge can only make stricter (*Planned*: needs a column)
+
+Today everybody has 12 hours in total and 1 hour idle (above). A lodge must be able to choose less, never more. This cannot be built without a column, and the task forbade one, so it is designed here and left out:
+
+- `lodge_settings.session_hours smallint null` and `lodge_settings.session_idle_minutes smallint null` (null means the default). Bounds when saved: 1 to 12 hours and 5 to 60 minutes. Saved only through the settings service, which needs the permission and `requireRecentCode()`, and records the change in the history.
+- **The code takes `min(default, value)`**, so a damaged, zero, negative or too large value can only make a session as long as today's or shorter than the lowest bound. It is read when a session starts (for `expires_at`) *and* when it is used (idle limit and the absolute limit from `created_at`), so tightening takes effect on sessions already open.
+- A change to a longer value than 12 hours or 1 hour is impossible by construction; the doc and the form say "at most".
+- Migration: a code-first change to `LodgeSettings`, both migration sets, snapshots, and a backup-completeness check (columns of an existing table are covered by it).
 
 ## The plan for Phase 2 (as first written)
 
