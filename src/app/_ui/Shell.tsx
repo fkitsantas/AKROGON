@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Liquid } from './Liquid'
 import { MoreMenu } from './MoreMenu'
 import { Toasts } from './Toasts'
 import { joinNames, type Group, type Link } from '../../modules/offices/menu'
@@ -35,6 +36,7 @@ export function Shell({ view, current, title, children }: { view: ShellView; cur
   return <>
     <title>{`${title} - ${lodge}`}</title>
     <a className="skip" href="#main">Skip to the page</a>
+    <Liquid />
     <div className="app">
       <div className="side glass">
         <p className="lodge">{lodge}</p>

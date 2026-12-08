@@ -26,7 +26,7 @@ const saturate = (c, s) => {
   const [r, g, b] = c
   return [(0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b].map(clamp)
 }
-const gain = (c) => saturate(c, 1.7).map((v) => clamp(v * 1.08))
+const gain = (c, name) => (name === 'dark' ? saturate(c, 1.6) : c) // the glass: light saturate(1), dark saturate(1.6)
 
 function surfaces(t, name) {
   const page = rgba(t.page), strength = Number(t.floor)
@@ -37,7 +37,8 @@ function surfaces(t, name) {
   floors.push(over(highlight, floors[2]))
   return {
     floor: floors,
-    glass: floors.map((f) => over(rgba(t.glass), gain(f))),
+    glass: floors.map((f) => over(rgba(t.glass), gain(f, name))),
+    panel: floors.map((f) => over(rgba(t['glass-panel']), gain(f, name))),
     sheet: floors.map((f) => over(rgba(t.sheet), f)),
     solid: [rgba(t['glass-solid'])],
     field: [rgba(t.field)],
@@ -52,9 +53,11 @@ for (const [name, t] of [['light', light], ['dark', dark]]) {
     const worst = Math.min(...s[on].map((bg) => ratio(over(fg, bg), bg)))
     rows.push({ mode: name, what, on, ratio: Math.round(worst * 100) / 100, needs })
   }
-  for (const on of ['glass', 'sheet', 'solid']) {
-    for (const token of ['ink', 'muted', 'link']) check(`${token} text`, color(token), on, 4.5)
-    check('border of a control (line-strong)', color('line-strong'), on, 3)
+  // The menu and the bar are glass at their weakest stop (the tests take the weakest alpha, light, and the lightest blue, dark). Inside them the muted text and the
+  // strong lines are the full ink (the rule `.side.glass` sets it), so only the ink is measured there.
+  for (const on of ['glass', 'sheet', 'solid', 'panel']) {
+    for (const token of on === 'glass' ? ['ink'] : ['ink', 'muted', 'link']) check(`${token} text`, color(token), on, 4.5)
+    check('border of a control (line-strong)', color(on === 'glass' ? 'ink' : 'line-strong'), on, 3)
     check('focus ring (ink)', color('ink'), on, 3)
   }
   for (const token of ['danger', 'ok', 'warn', 'info']) check(`${token} text`, color(token), 'sheet', 4.5)
@@ -68,13 +71,12 @@ for (const [name, t] of [['light', light], ['dark', dark]]) {
   // The sign-in card: the digits and the placeholder of the code box, the quiet links (and their waiting colour), the countdown, the tick mark.
   check('code box digits (ink on the field)', color('ink'), 'field', 4.5)
   check('code box placeholder (muted on the field)', color('muted'), 'field', 4.5)
-  for (const on of ['glass', 'solid']) {
+  for (const on of ['panel', 'solid']) {
     check('quiet link', color('link'), on, 4.5)
     check('countdown and waiting link (muted)', color('muted'), on, 4.5)
   }
   rows.push({ mode: name, what: 'tick mark (on-accent on accent)', on: 'accent', ratio: Math.round(ratio(rgba(t['on-accent']), rgba(t.accent)) * 100) / 100, needs: 4.5 })
-  // Text straight on the floor is only the h1 and the name of Akrogon, both large and bold (3).
-  check('h1 on the floor', color('ink'), 'floor', 3)
+  // No text stands on the floor: every h1, the name of Akrogon, panels and sheets are opaque (asserted below), and the focus ring has a halo of sheet colour.
   // A button: its label on the accent, at the lightest the shine can make it (white at 18 % over the accent).
   const accent = rgba(t.accent), shine = over([255, 255, 255, 0.18], accent)
   for (const [what, bg] of [['button label on the accent', accent], ['button label on the lit top of the accent', shine]]) rows.push({ mode: name, what, on: 'button', ratio: Math.round(ratio(rgba(t['on-accent']), bg) * 100) / 100, needs: 4.5 })
@@ -102,11 +104,23 @@ test('the sign-in card uses those colours and nothing weaker', () => {
 
 test('the members\' area shows the floor, and no text stands on it', () => {
   assert.doesNotMatch(css, /has\(\.app\)[^{]*\.floor/, 'the floor is not hidden behind the members\' area')
-  const rule = (selector) => css.match(new RegExp(`${selector.replace(/[.[\]=:>,]/g, '\\$&')}\\{([^}]*)\\}`))?.[1] ?? ''
-  assert.match(rule('.app .side.glass'), /background:var\(--glass-solid\)/, 'the menu and the bottom bar are opaque')
-  assert.match(rule('.main>h1,.main>h2,.main>p,.main>.hi'), /background:var\(--sheet\)/, 'a heading outside a sheet gets one')
+  assert.match(css, /\.side\.glass\{background:var\(--menu-bg\);--muted:var\(--ink\);--line-strong:var\(--ink\)\}/, 'the menu is liquid glass with the full ink inside')
+  assert.match(css, /prefers-reduced-transparency:reduce\),\(prefers-contrast:more\)\{\.glass,\.side\.glass,\.panel\.glass\{background:var\(--glass-solid\)/, 'solid glass when asked')
+  for (const solid of ['dialog.dlg', '.toast', '.more-box']) assert.match(css, new RegExp(`${solid.replace('.', '\\.')}[^{]*\\{[^}]*background:var\\(--glass-solid\\)`), `${solid} stays solid`)
+  assert.match(css, /\.main :is\(h1,h2,p,label,legend[^)]*\):not\([^{]*\)\{[^}]*background:var\(--sheet\)/, 'text outside every card gets a sheet: the page is dark blue')
+  assert.match(css, /\.main>\.hi\{[^}]*background:var\(--sheet\)/, 'the title of Home is on a sheet')
   assert.match(css, /\.main>footer\{[^}]*background:var\(--sheet\)/, 'the footer is on a sheet')
-  assert.match(css, /--sheet:#ffffff;/, 'the light sheet is opaque')
-  assert.match(css, /--sheet:#0c2444;/, 'the dark sheet is opaque')
+  assert.match(css, /--sheet:#f2f5f9;/, 'the light sheet is opaque')
+  assert.match(css, /--sheet:#12305a;/, 'the dark sheet is opaque')
   assert.match(css, /forced-colors:active\)\{[^\n]*\.floor,/, 'with forced colours the floor is gone')
+})
+
+test('the floor is black and white, and the focus ring is kept off it by a halo', () => {
+  assert.match(css, /--tile-a:#0b0d12; --tile-b:#fff; --floor:\.86;/, 'light floor tokens')
+  assert.match(css, /--tile-a:#04060a; --tile-b:#c3c8d0; --floor:\.6;/, 'dark floor tokens')
+  assert.match(css, /:focus-visible\{[^}]*box-shadow:0 0 0 3px var\(--sheet\),0 0 0 9px var\(--sheet\)/, 'the ring has a halo')
+  assert.match(css, /--page:#13325e;[^}]*--sheet:#f2f5f9;/, 'light page and cards')
+  assert.match(css, /--page:#071d3c;[^}]*--sheet:#12305a;/, 'dark page and cards')
+  assert.match(css, /--glow:#809cba80;/, 'the glow at the top of the floor')
+  assert.match(css, /\.solo>\.mark\{[^}]*background:var\(--sheet\)/, 'the name of Akrogon above a panel is on a sheet')
 })
