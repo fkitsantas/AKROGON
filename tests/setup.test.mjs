@@ -1,6 +1,6 @@
 // Step 8, part A: a copy with no settings at all starts in setup mode (docs/deployment-strategy.md, "Installation"). No database is needed here.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import http from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -136,6 +136,42 @@ test('dot files left by a hosting panel or macOS, and a copy of the code that a 
     assert.equal((await app.request('GET', '/api/health')).status, 200)
     assert.equal((await app.request('GET', '/setup')).status, 200)
   } finally { await app.stop() }
+})
+
+// The owner pasted text that was not a code and waited for the answer: a code that cannot be one is told so, and a code with text around it is taken.
+test('the code screen says when the text is not a whole code, never echoes it, and finds one code among other text', async () => {
+  const app = await startApp({ bare: true })
+  try {
+    await app.request('GET', '/setup')
+    const code = codeOf(app).trim()
+    const wrongButWhole = code.replace(/^./, code[0] === '0' ? '1' : '0')
+    const answer = async (text) => { const b = browser(app); await b.get('/setup'); const r = await b.submit('/setup', 'Setup code', { code: text }); return { r, signedIn: !!b.cookie('akrogon_setup') } }
+    for (const bad of ['', 'nope', code.slice(0, 31), code + '0', `${code} ${code}`, `${code}\n${wrongButWhole}`, 'p'.repeat(40) + code.slice(0, 20), 'x'.repeat(600)]) {
+      const { r, signedIn } = await answer(bad)
+      assert.equal(signedIn, false, JSON.stringify(bad))
+      assert.match(r.text, /not a whole setup code/, JSON.stringify(bad.slice(0, 40)))
+      assert.match(r.text, /32 characters/)
+      assert.ok(!r.text.includes(bad.slice(0, 12)) || bad.length < 6, 'what was entered is not repeated')
+    }
+    const wrong = await answer(wrongButWhole)
+    assert.equal(wrong.signedIn, false)
+    assert.match(wrong.r.text, /That code is not right/, 'a well-formed but wrong code gets the old message')
+    assert.doesNotMatch(wrong.r.text, /not a whole/)
+    for (const good of [code, code.toUpperCase().replace(/(.{4})/g, '$1-'), `setup-code.txt: ${code}\n`, `Code: ${code}.`, `${code.slice(0, 16)} ${code.slice(16)}`]) assert.equal((await answer(good)).signedIn, true, JSON.stringify(good))
+    assert.ok(!app.log().includes(code))
+  } finally { await app.stop() }
+})
+
+test('the waiting text adds "the website may have been asleep" only after a few seconds, once, and the timer can be cleared', () => {
+  const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname, new URL('support/slow-worker.mjs', import.meta.url).pathname]
+  const done = spawnSync(process.execPath, flags, { env: { PATH: process.env.PATH }, encoding: 'utf8' })
+  assert.equal(done.status, 0, done.stderr)
+  assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT (.*)$/m)[1]), { after3Seconds: true, saysAsleepAndAMinute: true, notAtOnce: true, firesAfterItsTime: true, firesOnce: true, neverAfterCancel: true })
+  // Both forms use it, in the status text that a screen reader reads (role="status"), and nothing else decides when it shows.
+  for (const file of ['app/setup/forms.tsx', 'app/sign-in/forms.tsx']) {
+    const text = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
+    assert.match(text, /useSlow\(/, file); assert.match(text, /\{slow && ASLEEP\}/, file); assert.match(text, /role="status"/, file)
+  }
 })
 
 test('an old half-written copy of the code is swept when the code is made', async () => {
