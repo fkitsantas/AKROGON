@@ -229,7 +229,26 @@ for (const server of databases) {
       afterFirst = await fingerprint()
     })
 
-    test('values survive: null is not empty, JSON null is not SQL null, Greek, emoji, backslashes and milliseconds', async () => {
+    test('an invitation that was unused in the backup and used afterwards is expired by the restore, and its row is kept', async () => {
+      const ids = [uuid(700), uuid(701)], future = `2099-01-01 00:00:00.000${zone}`
+      const insert = (id, n) => query('insert into invitations (id, token_hash, email, purpose, subject_id, expires_at, used_at, created_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [id, `${n}`.repeat(64), 'new@example.org', 'office_transfer', null, future, null, uuid(5), `2026-01-02 03:04:05.678${zone}`])
+      try {
+        for (const [i, id] of ids.entries()) await insert(id, i)
+        const file = await backup()
+        await query('update invitations set used_at = ? where id = ?', [`2026-06-01 00:00:00.000${zone}`, ids[0]]) // used after the backup
+        const done = await restore(file)
+        assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
+        const rows = await query(`select id, used_at, ${postgres ? "expires_at <= now()" : 'expires_at <= utc_timestamp(3)'} as expired from invitations where id in (?, ?) order by id`, ids)
+        assert.equal(rows.length, 2, 'the rows are kept')
+        assert.ok(rows.every((r) => r.used_at === null && (r.expired === true || Number(r.expired) === 1)), 'neither can be used again')
+      } finally {
+        await query('delete from invitations where id in (?, ?)', ids)
+        assert.equal((await restore(first)).code, 0)
+      }
+    })
+
+    test('values survive: null is not empty,JSON null is not SQL null, Greek, emoji, backslashes and milliseconds', async () => {
       const one = await snapshotData(first)
       const events = Object.fromEntries(one.tables.pilot_events.rows.map((r) => [r[0], r]))
       assert.equal(events[uuid(1)][2], '') // an empty string
