@@ -132,6 +132,8 @@ for (const database of databases) {
       assert.ok(hashMatches, 'the trailer hash covers everything before it')
       const events = tables.pilot_events
       assert.equal(trailer.rows.pilot_events, events.rows.length)
+      assert.equal(trailer.rows.jobs, tables.jobs.rows.length)
+      assert.ok(tables.jobs.rows.length > 0, 'the tick left a job, and it is in the backup')
       assert.ok(events.columns.some((c) => c.name === 't_big' && typeof c.type === 'string'))
 
       const a = row(events, uuid(1))
@@ -181,7 +183,9 @@ for (const database of databases) {
     test('a backup holds every table the models create', async () => {
       const [name] = await listed(app)
       const snapshot = JSON.parse(readFileSync(`src/migrations/${db.postgres ? 'postgres' : 'mysql'}/.snapshot.json`, 'utf8'))
-      assert.deepEqual(Object.keys(readBackup(path.join(folder, name)).tables).sort(), snapshot.tables.map((t) => t.name).sort())
+      const tables = Object.keys(readBackup(path.join(folder, name)).tables).sort()
+      assert.deepEqual(tables, snapshot.tables.map((t) => t.name).sort())
+      assert.ok(tables.includes('jobs'), 'the job queue is in the backup')
     })
 
     test('only the newest three are kept', async () => {

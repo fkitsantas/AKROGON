@@ -26,7 +26,7 @@ Reviewed at the end of every phase. **Rating** combines likelihood and harm.
 | R22 | Theme code harms the site or reaches signed-in users | Medium | Browser sandbox on public pages, proven with a hostile theme before scripts are allowed; restricted permission; versions and one-click restore | Phase 3 |
 | R23 | The release signing key is stolen or lost | **High** | Kept off GitHub, offline backup, automatic installation is the lodge's choice | Before the first stable release |
 | R21 | A free service changes its terms, reclaims a server or ends | Medium | Guides dated and rechecked each release; off-site backups; move by backup and restore | Ongoing |
-| R20 | Two schedulers or duplicate email | Low | Leases and unique keys, `uncertain` state | Phase 1 and 7 tests |
+| R20 | Two schedulers or duplicate email | Low | Leases and unique keys, `uncertain` state | Phase 1 tests *Implemented* (jobs table); Phase 7 tests for email |
 
 ## R12: Open Banking
 

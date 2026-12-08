@@ -140,7 +140,7 @@ cPanel users can create a full backup but [cannot restore one themselves](https:
 - **Safety:** written under a temporary name, synced, read back and checked, then renamed. Nothing but earlier backups is left after a failure. The newest three are kept; older ones go only after the new one is checked. The whole backup, checking included, stops after 25 seconds, and is refused when free space is short. It is checked once, when made; the list shows only date, version and size. A download opens the file without following links.
 - **Keys are exported separately.** A backup without its key restores everything except saved mailbox passwords, which are re-entered.
 - **Off-site:** download first; S3-compatible storage later.
-- **Restore:** into an empty installation of the same version, then upgrade.
+- **Restore:** into an empty installation of the same version, then upgrade. Jobs that were unfinished in the backup come back as `uncertain` and wait for a person (see [architecture.md](architecture.md#background-work)).
 
 ## Email limits
 

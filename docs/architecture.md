@@ -99,8 +99,17 @@ Module folders are created when their phase starts, not in advance.
 
 There is no worker. The `jobs` table is the queue.
 
-- A job has a unique idempotency key, run time, attempts, and a **lease** that expires if a runner dies.
-- Each tick claims jobs one at a time by conditional update, within a time budget.
+**Status.** *Implemented*; its tests (two overlapping ticks, a killed runner, a late finisher, retries, enqueue with rollback) pass on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17. MariaDB 11.8 runs in CI. Code: `src/platform/jobs.ts` (runner), `src/platform/db/job.ts` (table), `src/platform/db/jobs.ts` (enqueue).
+
+- A job has a unique idempotency key, run time, attempts, and a **lease** that expires if a runner dies. States: `queued`, `running`, `done`, `failed`, `uncertain`. The payload is small and holds no secret. A failed job stores a short code, never a message.
+- **Enqueue** takes the caller's transaction, so the job exists only if the change that needs it commits. The same key twice leaves one job. **Contract:** if enqueue throws, the caller's whole transaction fails and can be run again from the start; nothing is half done, and enqueue never retries by itself. The case is MariaDB with `innodb_snapshot_isolation=ON` (the default from 11.8): a transaction that has already read something, and then meets a row with the same key that another session committed, fails with error 1020, because its snapshot is stale. Only a new transaction has a fresh one, so the setting is not switched off. Elsewhere the existing job is returned.
+- Each tick claims jobs one at a time by conditional update, within a time budget (20 seconds). Every change a runner makes names the state it last saw (for a claim, the status and attempts, or the lease token), so exactly one runner changes the row and owns the job. No row locks, so it is the same on all three servers.
+- A runner finishes or fails a job only while its lease token is still on the row. A late runner whose job another runner took over is refused, and its result is dropped.
+- A job whose lease ran out belonged to a runner that died. If its kind is marked repeatable it runs again, otherwise it becomes `uncertain`. A kind that is not repeatable and throws also becomes `uncertain`, with the error's code, because it may have had its effect before the error. Kinds are a fixed map the runner imports, never a registry filled at run time. A job whose kind this release does not know is left queued.
+- A failing job is tried again after 1, 2, 4 and 8 minutes, five attempts in all, then `failed`. Other jobs carry on. A handler must finish well within the lease of two minutes: there is no heartbeat.
+- The tick runs jobs first, then the update check. The update check does not read the jobs table, so a broken table cannot stop updates. (The pilot's tick event is still written to the database.)
+- The one job today is `jobs.cleanup`, queued once a day by the tick: it deletes `done` jobs 30 days after they finished. `failed` and `uncertain` jobs stay until a person deals with them.
+- **After a restore** (step 6, not built), every job that was `queued` or `running` in the backup must become `uncertain` with the code `RESTORED`, and nothing runs by itself. The backup is older than the world: a job in it may already have run (an email sent, a document issued) after the backup was made, and running it again would repeat the effect. A person then retries or drops each one. Finished jobs are restored as history.
 - For bulk sending, the progress page also processes batches while it is open. Cron finishes the rest.
 - **Email cannot be guaranteed exactly once.** A message is marked `sending` before SMTP. If the process dies there, it becomes `uncertain` and waits for a person, so a summons is never sent twice automatically.
 - Automation runs have a unique key of rule, record and occurrence, so overlapping ticks cannot repeat one.

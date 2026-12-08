@@ -46,7 +46,7 @@ Sources: [Prisma data sources](https://docs.prisma.io/docs/orm/prisma-schema/ove
 
 One Next.js standalone build, with native files excluded, also ran its bundled migrations on MariaDB 11.4, MySQL 8.4 and PostgreSQL 17. A strict type check of an equivalent model (`typecheck.ts` in the spike folder) accepted the entities and rejected a wrong property type and an unknown filter field.
 
-**Not tested:** Supabase or any pooler, a shared host, Node 22 and 24, column renames, deadlock retry, large tables, and recovery of crashed jobs. PostgreSQL is not called supported until the real migrations and critical workflows pass in CI.
+**Not tested:** Supabase or any pooler, a shared host, Node 22 and 24, column renames, deadlock retry and large tables. Recovery of crashed jobs is tested with the real `jobs` table (see [architecture.md](architecture.md#background-work)). PostgreSQL is not called supported until the real migrations and critical workflows pass in CI.
 
 ## Migration workflow
 
@@ -82,7 +82,7 @@ MariaDB and MySQL commit each schema statement as it runs, so a failed migration
 4. Emails are trimmed, normalised and lower-cased before storage. MySQL/MariaDB tables use `utf8mb4` with `utf8mb4_bin`, not the host's default collation.
 5. "Only one active" rules use a unique key over a nullable marker, because MySQL and MariaDB lack partial indexes.
 6. Check constraints state `is not null` explicitly, because an unknown result passes.
-7. Jobs are claimed with a conditional update, and the runner that changes one row owns the job.
+7. Jobs are claimed with a conditional update that names the state last read, and the runner that changes one row owns the job. Finishing is conditional on the lease token. Enqueueing is "insert, or do nothing if the key exists" (`on conflict do nothing`, or `on duplicate key update id = id`), then a locking read, so it works from an older snapshot.
 8. Transactions use `READ COMMITTED` and lock the parent row first. The installer checks the binary log format on MySQL-family servers, since this level needs row or mixed logging.
 9. Where order matters, flush between steps. Do not rely on the unit of work to order an update before an insert.
 10. Raw SQL lives only in `src/platform/db` and has a test on every supported server.

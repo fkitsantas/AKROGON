@@ -23,7 +23,7 @@ export async function startApp({ database, launcher = true, port = 1, settings =
   rmSync(socketPath, { force: true })
   const entry = launcher ? path.join(home, slot ? 'app.cjs' : 'app.js') : path.join(home, 'releases', version, 'server.js')
   const child = spawn(process.execPath, ['-r', path.join(import.meta.dirname, 'host-loader.cjs'), entry], {
-    cwd: home, env: { ...env, PATH: process.env.PATH, TEST_SOCKET: socketPath, PORT: String(port), HOSTNAME: '127.0.0.1', AKROGON_HOME: home },
+    cwd: home, env: { ...(process.env.TZ && { TZ: process.env.TZ }), ...env, PATH: process.env.PATH, TEST_SOCKET: socketPath, PORT: String(port), HOSTNAME: '127.0.0.1', AKROGON_HOME: home },
   })
   let log = ''
   child.stdout.on('data', (d) => (log += d)); child.stderr.on('data', (d) => (log += d))
