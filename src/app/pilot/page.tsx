@@ -4,6 +4,7 @@ import { report } from '../../modules/pilot/service'
 import { applyMigrations, redirectProbe, restartApp, sendEmail, signIn, writeRow } from './actions'
 
 export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Akrogon pilot' }
 
 const checks = [
   ['1. Apply migrations', applyMigrations], ['2. Write a row', writeRow], ['3. Send test email', sendEmail],
