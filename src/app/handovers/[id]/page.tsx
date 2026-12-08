@@ -98,7 +98,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
       <Rows>{v.approvals.map((a, i) => {
         const replace = mayReplace(v, me, a)
         return <Row key={`${a.requiredOfficeId}-${i}`} name={whoApproves(v, a)}
-          detail={a.decision ? <>{a.replaced ? 'Given for the holder by an Administrator' : a.decision === 'approved' ? 'Approved' : 'Refused'}{a.decidedBy && <> by {a.decidedBy}</>}{a.decidedAt && <> on {day(a.decidedAt)}</>}.{a.reason && <> Reason: {a.reason}</>}</> : a.nobodyToDecide ? 'Nobody holds this office now, so nobody can give this approval. An Administrator can stand in, or the handover can be cancelled.' : undefined}
+          detail={a.decision ? <>{a.replaced ? 'Given for the holder by an Administrator' : a.decision === 'approved' ? 'Approved' : 'Refused'}{a.decidedBy && <> by {a.decidedBy}</>}{a.decidedAt && <> on {day(a.decidedAt, v.zone)}</>}.{a.reason && <> Reason: {a.reason}</>}</> : a.nobodyToDecide ? 'Nobody holds this office now, so nobody can give this approval. An Administrator can stand in, or the handover can be cancelled.' : undefined}
           state={a.decision ? (a.decision === 'approved' ? 'Approved' : 'Refused') : a.nobodyToDecide ? 'Nobody to decide' : 'Waiting'} tone={a.decision === 'approved' ? 'ok' : a.decision ? 'late' : 'warn'}>
           {replace && !needsFresh && <Dialog id="replace" title="Give the holder's approval" opener="Give the holder's approval…" open={open('replace')} href={`${here}?dialog=replace`}>
             <p>Use this only if {v.outgoingEmail ?? 'the holder'} cannot act. It is recorded with your name and your reason, and the holder is told at once. You cannot also give another approval of this handover.</p>
@@ -127,7 +127,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
 
     {!closed && me.manage && <Sheet title="Finish or stop" id="finish">
       {v.status === 'accepted' && (v.waiting === null
-        ? <><p>It is ready. {v.effectiveAt && Date.parse(v.effectiveAt) > Date.now() ? `It would complete by itself on ${day(v.effectiveAt)}. Completing now ignores that date.` : 'It completes by itself within a few minutes.'}</p>
+        ? <><p>It is ready. {v.effectiveAt && Date.parse(v.effectiveAt) > Date.now() ? `It would complete by itself on ${day(v.effectiveAt, v.zone)}. Completing now ignores that date.` : 'It completes by itself within a few minutes.'}</p>
           {!needsFresh && <Dialog id="complete" title="Complete the handover now" opener="Complete now…" open={open('complete')} href={`${here}?dialog=complete`}>
             <p><b>{v.outgoingEmail ? `${v.outgoingEmail} loses access to ${v.office.name} at once` : `${v.office.name} is vacant now, so nobody loses access`}, and {v.incomingEmail} gains it.</b> The office keeps its records, tasks and history.{v.openRequired > 0 && ` ${v.openRequired} required checklist ${v.openRequired === 1 ? 'item is' : 'items are'} not finished: the checklist never holds this back.`} This cannot be undone here.</p>
             <ActionForm action={completeAction} label="Complete the handover now" working="Completing…" tone="danger" closes>{hidden}</ActionForm>
@@ -143,7 +143,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
       <p>{v.handoverFinished ? 'Finished: every required item is done, or its risk was accepted by name.' : `${v.openRequired} required ${v.openRequired === 1 ? 'item is' : 'items are'} still open.`} The checklist never delays the change of access.</p>
       <ul className="rows">{v.items.map((i) => <li key={i.id}>
         <span><b>{i.title}</b>
-          <span className="quiet">{i.required ? 'Required' : 'Optional'}{i.done && i.doneBy ? `. Done by ${i.doneBy}${i.doneAt ? ` on ${day(i.doneAt)}` : ''}` : ''}{i.riskAcceptedBy ? `. Risk accepted by ${i.riskAcceptedBy}` : ''}.</span>
+          <span className="quiet">{i.required ? 'Required' : 'Optional'}{i.done && i.doneBy ? `. Done by ${i.doneBy}${i.doneAt ? ` on ${day(i.doneAt, v.zone)}` : ''}` : ''}{i.riskAcceptedBy ? `. Risk accepted by ${i.riskAcceptedBy}` : ''}.</span>
           {i.note && <span className="quiet notes">Note: {i.note}</span>}
         </span>
         <span className={i.done ? 'state ok' : i.riskAcceptedBy ? 'state warn' : 'state'}>{i.done ? 'Done' : i.riskAcceptedBy ? 'Risk accepted' : 'Open'}</span>
@@ -165,9 +165,9 @@ export default async function HandoverPage({ params, searchParams }: { params: P
       <aside>
     <Sheet title="The handover" id="facts"><dl>
       <div><dt>Office</dt><dd>{v.office.name}{seat}</dd></div>
-      {v.acceptedAt && <div><dt>Accepted</dt><dd>{day(v.acceptedAt)}</dd></div>}
-      <div><dt>When</dt><dd>{v.effectiveAt ? `On ${day(v.effectiveAt)}` : 'As soon as it is approved and accepted'}</dd></div>
-      <div><dt>Started</dt><dd>{dayTime(v.createdAt)}{v.createdBy && <> by {v.createdBy}</>}</dd></div>
+      {v.acceptedAt && <div><dt>Accepted</dt><dd>{day(v.acceptedAt, v.zone)}</dd></div>}
+      <div><dt>When</dt><dd>{v.effectiveAt ? `On ${day(v.effectiveAt, v.zone)}` : 'As soon as it is approved and accepted'}</dd></div>
+      <div><dt>Started</dt><dd>{dayTime(v.createdAt, v.zone)}{v.createdBy && <> by {v.createdBy}</>}</dd></div>
     </dl></Sheet>
       </aside>
     </div>

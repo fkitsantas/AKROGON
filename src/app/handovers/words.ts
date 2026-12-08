@@ -1,3 +1,4 @@
+import { dateTimeIn } from '../../platform/zone'
 import type { transferView } from '../../modules/transfers/service'
 
 // What a handover says about itself, in plain words, and who has to act: worked out from what transferView gives and from what THIS person holds.
@@ -6,8 +7,9 @@ export type View = Awaited<ReturnType<typeof transferView>>
 export type Approval = View['approvals'][number]
 export type Me = { email: string; manage: boolean; holds: ReadonlySet<string>; adminReplace: boolean }
 
-export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' })
-export const dayTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
+// Every day and time is the lodge's (the zone is in the view), the same way as on every other page.
+export const day = (iso: string, zone: string) => new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: zone })
+export const dayTime = (iso: string, zone: string) => dateTimeIn(iso, zone)
 
 export const STEPS = ['Approval', 'Invitation', 'Acceptance', 'Handed over'] as const
 // The step a handover is at (1 based); `all` when it is complete. A handover that ended without finishing has no step.
@@ -27,13 +29,13 @@ export const deciding = (v: View) => DECIDING.includes(v.status) && !v.held
 export const mayDecide = (v: View, me: Me, a: Approval) => deciding(v) && !a.decision && me.holds.has(a.requiredOfficeId) && (!a.holder || v.outgoingEmail === me.email) && me.email !== v.incomingEmail
 export const mayReplace = (v: View, me: Me, a: Approval) => deciding(v) && !a.decision && a.holder && me.adminReplace && me.email !== v.createdBy && me.email !== v.incomingEmail
 
-export const whoApproves = (v: View, a: Approval) => (a.holder ? `${v.outgoingEmail ?? 'The present holder'}, who holds ${v.office.name} now` : `Whoever holds ${a.office}`)
+export const whoApproves = (v: View, a: Approval) => (a.holder ? `The present ${v.office.name}${v.outgoingEmail ? `, ${v.outgoingEmail}` : ''}` : /^an?\s/i.test(a.office) ? a.office : `${/^[aeiou]/i.test(a.office) ? 'An' : 'A'} ${a.office}`)
 
 export type Waits = { line: string; who: string; mine: boolean }
 export function waits(v: View, me: Me): Waits {
   const pending = v.approvals.filter((a) => !a.decision)
   const acts = pending.some((a) => mayDecide(v, me, a) || mayReplace(v, me, a))
-  const names = pending.map((a) => whoApproves(v, a)).join(' and ')
+  const names = pending.map((a) => whoApproves(v, a).replace(/^(The|An|A) /, (m) => m.toLowerCase())).join(' and ')
   const nobody = pending.some((a) => a.nobodyToDecide)
   if (v.held) return { line: 'It is paused because the website was restored from a backup. Nothing moves until someone continues it.', who: 'Someone who manages handovers', mine: me.manage }
   switch (v.status) {
@@ -47,7 +49,7 @@ export function waits(v: View, me: Me): Waits {
         : { line: `Waiting for ${v.incomingEmail} to accept the invitation.`, who: 'The new holder', mine: false }
     case 'accepted':
       if (pending.length) return { line: `Accepted by ${v.incomingEmail}. Still waiting for approval from ${names}.`, who: names, mine: acts }
-      if (v.effectiveAt && Date.parse(v.effectiveAt) > Date.now()) return { line: `Accepted and approved. It completes by itself on ${day(v.effectiveAt)}.`, who: 'Nobody has to do anything', mine: false }
+      if (v.effectiveAt && Date.parse(v.effectiveAt) > Date.now()) return { line: `Accepted and approved. It completes by itself on ${day(v.effectiveAt, v.zone)}.`, who: 'Nobody has to do anything', mine: false }
       return { line: 'Accepted and approved. It completes by itself within a few minutes, or someone who manages handovers can complete it now.', who: 'Someone who manages handovers', mine: me.manage }
     default: return { line: '', who: '', mine: false }
   }
@@ -55,7 +57,7 @@ export function waits(v: View, me: Me): Waits {
 
 // The sentence of a handover that has ended.
 export function outcome(v: View): string {
-  const at = v.completedAt ? ` on ${day(v.completedAt)}` : ''
+  const at = v.completedAt ? ` on ${day(v.completedAt, v.zone)}` : ''
   if (v.status === 'completed') return `The handover is complete${at}. ${v.incomingEmail} now holds the office of ${v.office.name}${v.outgoingEmail ? `, and ${v.outgoingEmail} no longer has access to it` : ''}. What the office recorded stays with the office.`
   if (v.status === 'rejected') return `The handover was refused. ${v.outgoingEmail ?? 'The present holder'} keeps the office, and nobody was given access.`
   if (v.status === 'declined') return `${v.incomingEmail} declined the office. Nobody was given access.`

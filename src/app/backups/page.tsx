@@ -1,3 +1,5 @@
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dateTimeIn } from '../../platform/zone'
 import { allowed } from '../../modules/offices/guard'
 import { backups, lastRestoreResult } from '../../modules/pilot/backups'
 import { Dialog } from '../_ui/Dialog'
@@ -7,11 +9,11 @@ import { BackupForm, RestoreForm } from './backup-form'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Backups'
-const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 
 export default async function Backups({ searchParams }: { searchParams: Promise<{ dialog?: string }> }) {
   if (!(await allowed('backups.manage'))) return <Members title={TITLE} current="/backups"><PageHeading title={TITLE} /><SignedOut>If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</SignedOut></Members>
+  const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const files = await backups() // newest first
   const last = await lastRestoreResult()
   const { dialog } = await searchParams

@@ -1,10 +1,11 @@
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dateTimeIn } from '../../platform/zone'
 import { personMay } from '../../modules/offices/guard'
 import { recentEvents } from '../../modules/pilot/service'
 import { config, shared } from '../../platform/config'
 import { scheduledWorkRunning } from '../../platform/readiness'
 import { Sheet } from '../_ui/parts'
 
-export const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 
 // The time of the last scheduled call, read from the tick's own record: null if none has arrived, undefined if it cannot be read.
 export const lastTick = () => recentEvents().then((events) => events.find((e) => e.kind === 'tick')?.at ?? null, () => undefined)
@@ -24,7 +25,8 @@ export function ago(last: string): string {
 }
 
 // What the state means, in words and a mark, so the colour is never the only sign.
-export function ScheduleStatus({ last }: { last: string | null | undefined }) {
+export function ScheduleStatus({ last, zone }: { last: string | null | undefined; zone: string }) {
+  const time = (value: string) => dateTimeIn(value, zone)
   const s = schedule(last)
   const [mark, word, tone, text] = {
     running: ['✓', 'Running', 'ok', `The last call arrived on ${time(last!)} (${ago(last!)}).`],
@@ -42,7 +44,7 @@ export async function Cron({ last }: { last: string | null | undefined }) {
   const header = `${shared()}/tick-header`
   return <Sheet title="Scheduled work" id="cron">
     <p className="quiet">Some of Akrogon&rsquo;s work (sending queued messages, checking for updates) happens only when something calls it every 15 minutes. Your hosting account has to be told to do that.</p>
-    <ScheduleStatus last={last} />
+    <ScheduleStatus last={last} zone={await lodgeZone()} />
     <details className="how" open={schedule(last) !== 'running'}>
       <summary>How to add the scheduled call in cPanel</summary>
       <p>In cPanel, open <strong>Cron Jobs</strong> and add a job that runs every 15 minutes with this command:</p>

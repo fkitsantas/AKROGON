@@ -1,3 +1,5 @@
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dateTimeIn } from '../../platform/zone'
 import { Solo } from '../_ui/Solo'
 import { StatusPoll } from '../_ui/StatusPoll'
 import { Stepper } from '../_ui/Stepper'
@@ -12,7 +14,6 @@ import { explain, PHASES } from './messages'
 
 export const dynamic = 'force-dynamic'
 
-const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 const STEPS = ['Backup', 'Database changes', 'Done'] as const
 const AT: Record<string, number> = { preparing: 1, prepared: 2, migrating: 2 }
@@ -33,6 +34,7 @@ const Closed = ({ children }: { children?: React.ReactNode }) => <Solo title="Ma
 
 // Nothing here needs the database to be healthy, and a stranger sees nothing but the code box.
 export default async function Maintenance({ searchParams }: { searchParams: Promise<{ hold?: string }> }) {
+  const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const open = <Closed><p><strong>The site is open.</strong> Nothing needs doing here.</p><div className="acts"><LinkButton href="/">Go to Home</LinkButton></div></Closed>
   if (!inMaintenance()) return open
   if (!(await maintenanceAllowed())) return <Closed>

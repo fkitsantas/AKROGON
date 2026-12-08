@@ -1,19 +1,26 @@
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dateTimeIn } from '../../platform/zone'
 import { emailIsSetUp } from '../../platform/readiness'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
 import { getSettings } from '../../modules/lodge/service'
 import { Members } from '../_ui/Members'
 import { Notice, PageHeading, SignedOut, Sheet } from '../_ui/parts'
-import { Cron, lastTick, schedule, time } from './cron'
+import { JumpList } from './JumpList'
+import { Cron, lastTick, schedule } from './cron'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Lodge settings'
+
+const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'Money and dates' }, { id: 'time-h', label: 'Language and time' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
 
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
   const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
   if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
   const last = await lastTick()
+  const zone = await lodgeZone()
+  const time = (value: string) => dateTimeIn(value, zone)
   const email = emailIsSetUp()
   // Short and in plain words, never a wizard: this page is where the lodge keeps these things, not a step that has to be finished.
   const open = [
@@ -25,7 +32,7 @@ export default async function Settings() {
     <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</>} />
     {open.length > 0 && <Notice label="Still to do:">{open.map((item, i) => <span key={i}>{i > 0 && (i === open.length - 1 ? ' and ' : ', ')}{item}</span>)}.</Notice>}
     <div className="sidelayout">
-    <nav aria-label="Parts of this page" className="jump"><ul><li><a href="#lodge-h">The lodge</a></li><li><a href="#money-h">Money and dates</a></li><li><a href="#time-h">Language and time</a></li><li><a href="#email">Email</a></li><li><a href="#cron">Scheduled work</a></li><li><a href="#checks">Check that it works</a></li></ul></nav>
+    <JumpList items={JUMPS} />
     <div>
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} />
     <Sheet title="Email" id="email">

@@ -27,5 +27,13 @@ out.todayInUtcWouldDiffer = z.heading('2026-07-02T08:00:00Z', now, 'UTC') === 'T
 out.clock = /^14:05 (BST|GMT\+1)$/.test(z.clockIn('2026-07-01T13:05:00Z', 'Europe/London'))
 out.dueDay = z.daysUntilCalendarDay('2026-07-02T00:00:00.000Z', now, 'Europe/London') === 0 && z.daysUntilCalendarDay('2026-07-01T00:00:00.000Z', now, 'Europe/London') === -1
 out.zoneFallback = z.validZone('Mars/Base') === 'Europe/London' && z.validZone(undefined) === 'Europe/London' && z.validZone('Europe/Athens') === 'Europe/Athens'
+// The planned date of a handover begins at midnight in the lodge's zone (policy.when), also across the change of the clocks.
+try {
+  const { when } = await import(new URL('../../src/modules/transfers/policy.ts', import.meta.url).href)
+  out.plannedLondon = iso(when('2026-03-29', 'Europe/London')) === '2026-03-29T00:00:00.000Z' && iso(when('2026-03-30', 'Europe/London')) === '2026-03-29T23:00:00.000Z' && iso(when('2026-10-25', 'Europe/London')) === '2026-10-24T23:00:00.000Z'
+  out.plannedAthens = iso(when('2026-03-29', 'Europe/Athens')) === '2026-03-28T22:00:00.000Z'
+  out.plannedDefaultUtc = iso(when('2026-03-30')) === '2026-03-30T00:00:00.000Z' && when('') === null
+  out.plannedInstantKept = iso(when('2026-03-30T10:00:00Z', 'Europe/London')) === '2026-03-30T10:00:00.000Z'
+} catch (e) { out.plannedLoad = String(e).slice(0, 120) }
 console.log('RESULT ' + JSON.stringify(out))
 process.exit(0)

@@ -1,3 +1,4 @@
+import { lodgeZone } from '../../../modules/lodge/zone'
 import { getSettings } from '../../../modules/lodge/service'
 import { config } from '../../../platform/config'
 import { Members } from '../../_ui/Members'
@@ -21,7 +22,7 @@ export default async function Checks() {
         : <p>Email is not set up, so there is nothing to test. Until it is, a person who looks after the hosting account can sign in with the recovery file.</p>}
     </Sheet>
     <Sheet title="Scheduled work" id="schedule">
-      <ScheduleStatus last={last} />
+      <ScheduleStatus last={last} zone={await lodgeZone()} />
       <div className="acts"><a className="btn plain" href={`/settings/checks?checked=${Date.now()}#schedule`}>Check again</a><a href="/settings#cron">How to add it</a></div>
     </Sheet>
   </Members>

@@ -113,7 +113,7 @@ const emailOf = (value: unknown): string => {
 // ---- Start (row 1) ----
 export type StartInput = { officeId: unknown; email: unknown; effectiveAt?: unknown; seat?: unknown; groupId?: unknown }
 export type Validated = { officeId: string; email: string; effectiveAt: Date | null; seat: number; groupId: string | null }
-export const validateStart = (input: StartInput): Validated => ({ officeId: uuid(input.officeId), email: emailOf(input.email), effectiveAt: when(input.effectiveAt), seat: seatOf(input.seat), groupId: input.groupId ? uuid(input.groupId) : null })
+export const validateStart = (input: StartInput, zone: string): Validated => ({ officeId: uuid(input.officeId), email: emailOf(input.email), effectiveAt: when(input.effectiveAt, zone), seat: seatOf(input.seat), groupId: input.groupId ? uuid(input.groupId) : null })
 
 // Inside the transaction. The office is locked first, then the group (when it is for an Installation); nothing is read before.
 export async function insertTransfer(em: EntityManager, who: Manager, v: Validated): Promise<{ result: { id: string }; entry: Entry[] }> {
@@ -149,20 +149,21 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
 }
 export async function startTransfer(input: StartInput): Promise<{ id: string }> {
   const who = await manager()
-  const v = validateStart(input)
+  const v = validateStart(input, await lodgeZone())
   return change(who.actor, (em) => insertTransfer(em, who, v))
 }
 
 // ---- Edit a draft ----
 // The engine decides, not the page: a planned day that has already passed in the lodge's time zone is refused (empty means as soon as everything is done).
 async function notInThePast(effectiveAt: Date | null | undefined): Promise<void> {
-  if (effectiveAt && effectiveAt.toISOString().slice(0, 10) < dayKey(new Date(), await lodgeZone())) throw refuse('PAST_DATE')
+  const zone = await lodgeZone()
+  if (effectiveAt && dayKey(effectiveAt, zone) < dayKey(new Date(), zone)) throw refuse('PAST_DATE')
 }
 export async function editDraft(id: unknown, input: { email?: unknown; effectiveAt?: unknown }): Promise<'saved' | 'unchanged'> {
   const who = await manager()
   const transferId = uuid(id)
   const email = input.email === undefined ? undefined : emailOf(input.email)
-  const effectiveAt = input.effectiveAt === undefined ? undefined : when(input.effectiveAt)
+  const effectiveAt = input.effectiveAt === undefined ? undefined : when(input.effectiveAt, await lodgeZone())
   await notInThePast(effectiveAt)
   try {
     return await change(who.actor, async (em) => {
@@ -301,7 +302,7 @@ export async function transferView(id: unknown) {
   const openRequired = items.filter((i) => i.required && !i.completedAt && !i.acceptedRiskBy).length
   // effectiveAt is the date that will be used: an Installation's member has the Installation's. (No trailing comments in these lines: they swallow the fields after them.)
   return {
-    id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
+    zone: await lodgeZone(), id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
     effectiveAt: iso(group ? group.effectiveAt : t.effectiveAt), createdAt: t.createdAt.toISOString(), createdBy: people.get(t.createdBy) ?? null, acceptedAt: iso(t.acceptedAt), completedAt: iso(t.completedAt),
     approvals: approvals.map((a) => ({ requiredOfficeId: a.requiredOfficeId, office: offices.get(a.requiredOfficeId) ?? '', holder: a.requiredOfficeId === t.officeId && !!t.outgoingAssignmentId, nobodyToDecide: !a.decision && !(holdersByOffice.get(a.requiredOfficeId)?.length), decision: a.decision, decidedBy: a.decidedBy ? (people.get(a.decidedBy) ?? null) : null, decidedAt: iso(a.decidedAt), replaced: a.replaced, reason: a.reason })),
     // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.

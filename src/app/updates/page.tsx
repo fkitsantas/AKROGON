@@ -1,3 +1,5 @@
+import { lodgeZone } from '../../modules/lodge/zone'
+import { dateTimeIn } from '../../platform/zone'
 import { allowed } from '../../modules/offices/guard'
 import { pendingCount, updatesView } from '../../modules/updates/service'
 import { ActionButton } from '../_ui/ActionButton'
@@ -10,10 +12,10 @@ import { UpdateForm } from './update-form'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Updates'
-const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 
 export default async function Updates({ searchParams }: { searchParams: Promise<{ dialog?: string; now?: string }> }) {
   if (!(await allowed('updates.manage'))) return <Members title={TITLE} current="/updates"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const { settings: { channel, automatic }, check, state, running, newer } = await updatesView()
   const { dialog, now } = await searchParams
   const waiting = await allowed('database.apply').then((yes) => yes ? pendingCount() : 0).catch(() => 0)

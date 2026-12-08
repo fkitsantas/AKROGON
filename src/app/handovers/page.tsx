@@ -2,6 +2,7 @@ import { currentPerson } from '../../modules/auth/session'
 import { listTransfers, transferView } from '../../modules/transfers/service'
 import { Members } from '../_ui/Members'
 import { Empty, LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../_ui/parts'
+import { lodgeZone } from '../../modules/lodge/zone'
 import { whoAmI } from './me'
 import { day, stateWord, waits, type View } from './words'
 
@@ -17,6 +18,7 @@ export default async function Handovers() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/handovers"><PageHeading title={TITLE} /><SignedOut /></Members>
   const me = await whoAmI(person)
+  const zone = await lodgeZone()
   let rows: Listed[] | null = null, broken = false
   try { rows = await listTransfers() } catch (error) { if ((error as Error).message !== 'FORBIDDEN') { broken = true; console.error('Handovers failed:', (error as { code?: string }).code ?? (error as Error).name) } }
   const open = (rows ?? []).filter((r) => r.open).slice(0, 60)
@@ -26,7 +28,7 @@ export default async function Handovers() {
   const ended = (rows ?? []).filter((r) => !r.open)
   const row = ({ r, v, w }: (typeof items)[number], yours: boolean) => <Row key={r.id}
     name={<a href={`/handovers/${r.id}`}>{r.office.name}{seatOf(v)}: to {r.incomingEmail}</a>}
-    detail={<>{w?.line ?? 'Open it to see where it stands.'}{r.effectiveAt && <> Planned for {day(r.effectiveAt)}.</>}</>}
+    detail={<>{w?.line ?? 'Open it to see where it stands.'}{r.effectiveAt && <> Planned for {day(r.effectiveAt, zone)}.</>}</>}
     state={yours ? 'Needs you' : v ? stateWord(v) : stateWord({ displayStatus: r.status, held: r.held })} tone={yours ? 'warn' : undefined} />
   return <Members title={TITLE} current="/handovers">
     <PageHeading title={TITLE} lead="An office moves from one person to another during the year. The office keeps its records. Access moves only when the handover is completed." actions={me.manage ? <LinkButton href="/handovers/new">Start a handover</LinkButton> : undefined} />
