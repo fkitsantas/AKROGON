@@ -13,13 +13,13 @@ const AuditEntrySchema = defineEntity({
     actorName: p.string().length(120),
     officeId: p.uuid().nullable(),
     officeName: p.string().length(120).nullable(),
-    subjectOfficeId: p.uuid().nullable().index(), // the office the entry is about, so one office's history can be found
     action: p.string().length(64),
     recordType: p.string().length(64),
     recordId: p.string().length(64),
     changes: p.json<Record<string, { from: unknown; to: unknown }>>().nullable(),
     result: p.string().length(16),
     createdAt: p.datetime().length(3).onCreate(() => new Date()).index(),
+    subjectOfficeId: p.uuid().nullable().index(), // the office the entry is about, so one office's history can be found
   },
 })
 export class AuditEntry extends AuditEntrySchema.class {}

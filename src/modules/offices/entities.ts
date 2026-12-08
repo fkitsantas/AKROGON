@@ -13,12 +13,12 @@ const OfficeSchema = defineEntity({
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
     name: p.string().length(120).unique(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
     description: p.text().nullable(),
     responsibilities: p.text().nullable(),
     seats: p.smallint().default(1), // how many people hold it at once (Stewards); deputies have the same number of seats
     sortOrder: p.integer().default(0),
     archivedAt: p.datetime().length(3).nullable(),
-    createdAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })
 export class Office extends OfficeSchema.class {}
@@ -58,11 +58,11 @@ const OfficeAssignmentSchema = defineEntity({
     id: p.uuid().primary().onCreate(() => randomUUID()),
     officeId: p.uuid(),
     userId: p.uuid(),
-    capacity: p.string().length(16).default('holder'),
-    seat: p.smallint().default(1),
     startedAt: p.datetime().length(3),
     endedAt: p.datetime().length(3).nullable(),
     activeMarker: p.smallint().nullable(),
+    capacity: p.string().length(16).default('holder'),
+    seat: p.smallint().default(1),
     transferId: p.uuid().nullable(), // the handover that made it, once transfers exist
   },
 })
