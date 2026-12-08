@@ -28,6 +28,6 @@ async function attempt(work: () => Promise<unknown>): Promise<Result> {
   refresh()
   return {}
 }
-export async function apply(_: Result): Promise<Result> { return attempt(applyChanges) }
-export async function newBackup(_: Result): Promise<Result> { return attempt(backupAgain) }
-export async function cancel(_: Result): Promise<Result> { return attempt(cancelUpdate) }
+export async function apply(): Promise<Result> { return attempt(applyChanges) }
+export async function newBackup(): Promise<Result> { return attempt(backupAgain) }
+export async function cancel(): Promise<Result> { return attempt(cancelUpdate) }
