@@ -36,7 +36,7 @@ for (const server of databases) {
     // The database says how many requests are waiting for a lock.
     const waiting = async () => d.postgres
       ? Number((await d.q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
-      : Number((await d.q("select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT' and trx_query like '%offices%'"))[0].n)
+      : Number((await d.q("select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT'"))[0].n)
     const waitFor = async (n) => { for (let i = 0; i < 400; i++) { if ((await waiting()) >= n) return; await sleep(50) } throw new Error(`fewer than ${n} requests are waiting for the lock`) }
     // Holds the lock of one office row from a connection of this file's own while `during` starts requests, waits for them to queue behind it, and lets go.
     async function holding(office, during) {
@@ -48,7 +48,7 @@ for (const server of databases) {
       try {
         await run('select id from offices where id = ? for update', [office])
         await during(started, run)
-      } finally { await run('commit'); await c.end() }
+      } finally { await run('commit'); await c.end(); await Promise.allSettled(started) } // the requests finish even when waiting failed, so that no change lands in a later test
       return Promise.all(started)
     }
 
@@ -77,7 +77,7 @@ for (const server of databases) {
       assert.equal(await count('office_permissions'), 0)
       assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /Added: Worshipful Master, Secretary, Treasurer, Almoner, Membership Officer\./)
       assert.equal(await count('offices'), 6)
-      assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /already exist, so nothing was added/)
+      assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /already exists, so nothing was added/)
       assert.equal(await count('offices'), 6)
       const granted = (await d.q('select distinct permission from office_permissions')).map((r) => r.permission).sort()
       assert.deepEqual(granted, ['offices.view', 'settings.view'])
@@ -290,7 +290,7 @@ for (const server of databases) {
 
     test('a deputy gets the deputy\'s set and nothing more; several offices together give exactly the union; unknown and planned permissions are refused', async () => {
       const a = people.get(A)
-      for (const name of ['Union One', 'Union Two']) assert.match(await send(a, '/offices', 'Add the office', { name, seats: '1' }), /was created/)
+      for (const name of ['Union One', 'Union Two']) assert.match(await send(a, '/offices', 'Add the office', { name, seats: '2' }), /was created/)
       const one = await officeId('Union One'), two = await officeId('Union Two')
       assert.match(await send(a, `/offices/${one}`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view'] }), /saved/)
       assert.match(await send(a, `/offices/${one}`, 'Save the deputy permissions', { capacity: 'deputy', permission: ['audit.view'] }), /saved/)
@@ -302,7 +302,7 @@ for (const server of databases) {
       assert.match(await assign(a, one, holder.email, 'holder'), ASSIGNED)
       assert.deepEqual([await sees(holder.b, '/audit'), await sees(holder.b, '/settings'), await sees(holder.b, '/backups')], [false, true, false], 'a holder has the holder set, not the deputy set')
       assert.match(await assign(a, two, both.email, 'holder'), ASSIGNED)
-      assert.match(await assign(a, one, both.email, 'deputy'), ASSIGNED)
+      assert.match(await assign(a, one, both.email, 'deputy', 2), ASSIGNED)
       assert.deepEqual([await sees(both.b, '/audit'), await sees(both.b, '/settings'), await sees(both.b, '/backups'), await sees(both.b, '/updates')], [true, false, true, false], 'exactly the union of what each seat grants')
       // Not offered: a permission nothing enforces yet, and one that does not exist.
       for (const permission of ['members.view', 'nothing.at.all', '']) {

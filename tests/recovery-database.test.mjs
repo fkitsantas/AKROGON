@@ -378,7 +378,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.ok(!existsSync(stateFile(app)))
       assert.ok(!(await tables(d)).includes('jobs'), 'the older schema is back, and the change was not applied silently')
       const page = (await app.request('GET', '/backups', auth)).text.replaceAll('<!-- -->', '')
-      assert.match(page, /2 database changes are waiting/, page.match(/The last restore.*?<\/p>/s)?.[0])
+      assert.match(page, new RegExp(`${[jobs, signIn, offices].length} database changes are waiting`), page.match(/The last restore.*?<\/p>/s)?.[0])
       assert.deepEqual((await app.report()).database.pendingMigrations, [jobs, signIn, offices])
       assert.equal((await app.act(1)).status, 200)
       assert.ok((await tables(d)).includes('jobs'), 'applied only when a person pressed the pilot button')

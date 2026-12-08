@@ -43,7 +43,7 @@ export function changed(before: Record<string, unknown> | null, after: Record<st
 
 export async function recentEntries(limit = 100) {
   await requirePermission('audit.view')
-  const rows = await (await entityManager()).find(AuditEntry, {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit })
+  const rows = await (await entityManager()).find(AuditEntry, {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] }) // not subject_office_id: a copy whose offices change is still waiting has no such column
   return rows.map((r) => ({
     id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action,
     recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result,
