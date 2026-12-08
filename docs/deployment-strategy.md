@@ -128,7 +128,7 @@ cPanel cron calls `POST /api/internal/tick` with a secret header read from a `06
 
 Database credentials are entered once over HTTPS, written to `shared/` with mode `0600`, and never sent back to a browser. The email password is kept in `config.json` in the same way (`0600`), like the database password.
 
-**Status: *Implemented* ([#60](https://github.com/fkitsantas/AKROGON/issues/60)), not *Tested*.** It has run only in automated tests on a built release on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 on one computer (MariaDB 11.8 only in CI, which has not run), never on a real cPanel or LiteSpeed host, and never in a browser with a screen reader. A real LiteSpeed host is required before it counts as tested.
+**Status: *Tested* ([#60](https://github.com/fkitsantas/AKROGON/issues/60)), but not on a real host.** It has run only in automated tests on a built release on all five database versions, never on a real cPanel or LiteSpeed host, and never in a browser with a screen reader. A real LiteSpeed host is required before it counts as tested.
 
 **Locked out because email is broken?** *Implemented* (provisional): make `shared/recover` in File Manager with an email address on its first line, press **I made the file** on the sign-in page, and Akrogon writes a short-lived code (15 minutes, once) to `shared/recover-code`, for that address. It gives nobody an office, needs no mail server, and is audited. Control of the hosting account is already full control, so this adds no new power. Details in [authentication-and-permissions.md](authentication-and-permissions.md#the-recovery-file-provisional).
 

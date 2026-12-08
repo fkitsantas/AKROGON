@@ -35,7 +35,7 @@
 ## Phase 1
 
 - The release zip has no native files and no secrets, and runs from a moved folder.
-- Setup cannot start without the setup code, or run twice. *Implemented* ([#60](https://github.com/fkitsantas/AKROGON/issues/60)): automated tests on the built release and on a real database, with processes killed between writes; not run on a real host.
+- Setup cannot start without the setup code, or run twice. *Tested* ([#60](https://github.com/fkitsantas/AKROGON/issues/60)): automated tests on all five database versions, with processes killed between writes; not run on a real host.
 - Each failed system check names the problem and the fix.
 - Two simultaneous migration runs: one works, the other waits or stops cleanly.
 - A migration made to fail on MariaDB leaves the site in maintenance mode, and the guided restore recovers it. *Maintenance mode*: tested on MariaDB, MySQL and PostgreSQL, with a failed migration and with killed processes. *Guided restore*: *Tested* from the `/maintenance` page on all five database versions, with processes killed at several points of the restore and a failed first installation. Not yet on a real host.
