@@ -123,7 +123,7 @@ for (const server of databases) {
       const old = browser(app); old.set(SESSION, revoked)
       assert.equal(await sees(old), false, 'the revoked session did not come back')
       assert.equal(await sees(a), false, 'the person who restored is signed out too')
-      assert.match(done.text, /Every sign-in ended with the restore/, 'and the page says so')
+      assert.match((await a.get('/backups')).text, /every sign-in ended with it, yours too/, 'and the page says so')
       assert.equal(await count('office_assignments', 'active_marker = 1'), 1, 'the Administrator is back as the backup had it')
       const again = browser(app); await recover(app, again, admin)
       assert.equal(await sees(again), true)

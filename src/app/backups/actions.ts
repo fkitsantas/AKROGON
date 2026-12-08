@@ -27,7 +27,7 @@ export async function restoreNow(_: RestoreResult, form: FormData): Promise<Rest
   const file = String(form.get('file') ?? '')
   try {
     const { fresh } = await restoreBackup(file, String(form.get('confirm') ?? ''))
-    refresh()
+    // No refresh: the restore ended this person's own session, so the page would only turn into a sign-in prompt and lose what the form says.
     return { done: file, fresh }
   } catch (error) {
     if ((error as Error).message === 'FORBIDDEN') throw error
