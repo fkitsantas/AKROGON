@@ -113,6 +113,20 @@ async function seedData(query, postgres) {
       await job(5, 'uncertain', { error: 'SENT', finished_at: at })
     }
 
+// A new empty database on the server, with a folder and config for a worker, and a connection of the test's own.
+async function fresh(server) {
+  const admin = await connect(server)
+  const name = `restore_${randomUUID().replaceAll('-', '').slice(0, 12)}`
+  await admin.query(server.server === 'postgres' ? `create database ${name}` : `create database ${name} character set utf8mb4 collate utf8mb4_bin`)
+  const url = new URL(`/${name}`, server.url).href
+  const db = await connect({ server: server.server, url })
+  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-restore-'))
+  writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: 'a'.repeat(64), tickSecret: 'b'.repeat(64), hosts: ['lodge.test'], database: { server: server.server, url } }))
+  const context = { shared, server: server.server, url }
+  return { context, db, folder: path.join(shared, 'backups'), query: (text, values = []) => { let n = 0; return db.query(server.server === 'postgres' ? text.replace(/\?/g, () => `$${++n}`) : text, values) },
+    async drop() { await db.end(); rmSync(shared, { recursive: true, force: true }); await admin.query(`drop database if exists ${name}`); await admin.end() } }
+}
+
 for (const server of databases) {
   describe(`restore on ${server.server}`, () => {
     const postgres = server.server === 'postgres'
@@ -124,7 +138,7 @@ for (const server of databases) {
     const tablesNow = async () => (await query(`select table_name as n from information_schema.tables where table_schema = ${postgres ? 'current_schema()' : 'database()'} order by 1`)).map((r) => r.n ?? r.N)
     // Everything in the database, as the driver returns it, to see that nothing changed.
     const fingerprint = async () => {
-      const out = { tables: await tablesNow(), rows: {} }
+      const out = { tables: await tablesNow(), rows: {}, indexes: await query(postgres ? 'select indexname as n from pg_indexes where schemaname = current_schema() order by 1' : 'select table_name as t, index_name as n, column_name as c from information_schema.statistics where table_schema = database() order by 1, 2, seq_in_index') }
       // The migrations table also says when each ran, which is the one thing that is different each time.
       for (const t of out.tables) out.rows[t] = await query(`select ${t === 'mikro_orm_migrations' ? 'id, name' : '*'} from ${q(t)} order by 1`)
       return out
@@ -191,6 +205,7 @@ for (const server of databases) {
       assert.equal(done.result.version, '9.9.9')
 
       assert.deepEqual(await columnsOf('pilot_events'), ['id', 'kind', 'process_id', 'detail', 'created_at'], 'the extra column is gone')
+      assert.ok(JSON.stringify((await fingerprint()).indexes).includes('jobs_status_run_at_index'), 'the dropped index is back')
       assert.deepEqual((await query('select note from other_app')).map((r) => r.note), ['not ours'], 'a table that is not Akrogon\'s is left alone')
       const two = await snapshotData(await backup())
       sameData(one, two, { except: ['jobs'] })
@@ -252,16 +267,20 @@ for (const server of databases) {
       }
       const before = await fingerprint()
       const results = await Promise.all(Object.entries(cases).map(async ([label, [file, code]]) => [label, code, await restore(file)]))
-      for (const [label, code, done] of results) assert.equal(done.error?.code, code, `${label}: ${JSON.stringify(done.error)} ${done.err.slice(0, 300)}`)
+      for (const [label, code, done] of results) {
+        assert.equal(done.error?.code, code, `${label}: ${JSON.stringify(done.error)} ${done.err.slice(0, 300)}`)
+        assert.equal(done.error.changed, false, label)
+      }
       const late = await restore(first, { deadline: Date.now() - 1000 })
       assert.equal(late.error?.code, 'TOO_SLOW')
+      assert.equal(late.error.changed, false)
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(before), 'nothing was deleted, changed or added')
     })
 
     test('a restore is refused while a migration or backup holds the lock, and nothing changes', async () => {
       const before = await fingerprint()
       const release = await holdLock(server, name)
-      try { assert.equal((await restore(first)).error?.code, 'BUSY') } finally { await release() }
+      try { const busy = await restore(first); assert.deepEqual([busy.error?.code, busy.error?.changed], ['BUSY', false]) } finally { await release() }
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(before))
     })
 
@@ -278,9 +297,10 @@ for (const server of databases) {
         if (phase === 'rebuilt') assert.ok(tables.includes('jobs') && tables.includes('pilot_events'))
         if (phase === 'loaded') assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3', 'the data was committed')
         if (phase === 'loading') {
+          assert.equal((await running.finished).phases.at(-1).table, 'audit_entries', 'the kill came after the first table was written')
           // The transaction is undone by the database once it sees the connection close: all the data or none of it, never half.
           let n
-          for (let i = 0; i < 200; i++) { n = (await query('select (select count(*) from pilot_events) + (select count(*) from jobs) + (select count(*) from lodge_settings) as n'))[0].n.toString(); if (n === '0') break; await sleep(50) }
+          for (let i = 0; i < 200; i++) { n = (await query('select (select count(*) from audit_entries) + (select count(*) from pilot_events) + (select count(*) from jobs) + (select count(*) from lodge_settings) as n'))[0].n.toString(); if (n === '0') break; await sleep(50) }
           assert.equal(n, '0')
         }
         const done = await restoreUntilFree(first)
@@ -302,6 +322,15 @@ for (const server of databases) {
       assert.deepEqual(await must(context, { action: 'migrate' }), [migrationNames.at(-1)])
       assert.ok((await tablesNow()).includes('jobs'))
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
+      assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
+    })
+
+    test('a file that passes the check but does not fit the rebuilt schema says the database was changed, and a restore of a good file repairs it', async () => {
+      const odd = forge(first, path.join(context.shared, 'odd.gz'), (lines) => withHeader(lines, { migrations: headerOf(lines).migrations.slice(0, -1) })) // still has the jobs table
+      const done = await restore(odd)
+      assert.deepEqual([done.error?.code, done.error?.changed], ['SCHEMA_MISMATCH', true])
+      assert.ok(!(await tablesNow()).includes('pilot_events') || (await query('select count(*) as n from pilot_events'))[0].n.toString() === '0', 'nothing was loaded')
+      assert.equal((await restore(first)).code, 0)
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
     })
 
@@ -331,6 +360,14 @@ for (const server of databases) {
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), String(rows))
       assert.equal((await restore(first)).code, 0)
+    })
+
+    test('the migrator\'s `to` option runs everything for a name it does not know, which is why a restore names every migration instead', async () => {
+      const one = await fresh(server), two = await fresh(server)
+      try {
+        assert.deepEqual(await must(one.context, { action: 'migrate-upto', to: migrationNames[1] }), migrationNames.slice(0, 2))
+        assert.deepEqual(await must(two.context, { action: 'migrate-upto', to: 'Migration29990101000000_nothing' }), migrationNames)
+      } finally { await one.drop(); await two.drop() }
     })
 
     // The release has no table with a float, a decimal, bytes, bits, a point or an interval, but the backup format has all of them. A table
@@ -416,18 +453,6 @@ for (const server of databases) {
 describe('between servers', () => {
   const family = databases.filter((d) => mysqlFamily(d.server))
   const pg = databases.find((d) => d.server === 'postgres')
-  async function fresh(server) {
-    const admin = await connect(server)
-    const name = `restore_${randomUUID().replaceAll('-', '').slice(0, 12)}`
-    await admin.query(server.server === 'postgres' ? `create database ${name}` : `create database ${name} character set utf8mb4 collate utf8mb4_bin`)
-    const url = new URL(`/${name}`, server.url).href
-    const db = await connect({ server: server.server, url })
-    const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-restore-'))
-    writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: 'a'.repeat(64), tickSecret: 'b'.repeat(64), hosts: ['lodge.test'], database: { server: server.server, url } }))
-    const context = { shared, server: server.server, url }
-    return { context, db, folder: path.join(shared, 'backups'), query: (text, values = []) => { let n = 0; return db.query(server.server === 'postgres' ? text.replace(/\?/g, () => `$${++n}`) : text, values) },
-      async drop() { await db.end(); rmSync(shared, { recursive: true, force: true }); await admin.query(`drop database if exists ${name}`); await admin.end() } }
-  }
   const source = async (server) => {
     const s = await fresh(server)
     await must(s.context, { action: 'migrate' })

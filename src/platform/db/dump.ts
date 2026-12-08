@@ -11,7 +11,7 @@ import { orm, type Run } from '../db'
 //   - Binary columns: lower-case hex.
 //   - SQL null is a JSON null. JSON null in a json column is the text "null", an empty string is "".
 //   - Times are UTC: the session is switched to UTC for the snapshot, and set back after.
-// A restore reads the column types from the table line and converts the text back.
+// A restore converts the text back using the column types of the schema it has just rebuilt, not the ones in the file.
 const PAGE = 500
 export const BINARY =/^(binary|varbinary|tinyblob|blob|mediumblob|longblob|bit|bytea|geometry\w*|point|linestring|polygon)$/
 

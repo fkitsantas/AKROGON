@@ -14,8 +14,9 @@ const postgres = () => config().database.server === 'postgres'
 export const family = () => (postgres() ? 'postgres' : 'mysql')
 
 // shortcut: a table that a migration dropped or renamed is not in the models any more, so a restore would leave it behind in a
-// database where it was made. Add its old name here in the same change. tests/restore.test.mjs fails if a migration creates a table
-// that is neither a model nor listed.
+// database where it was made, and a backup that still has it (or a column a migration dropped) is refused as UNKNOWN_SCHEMA, because
+// names are checked against the models. Change both in the same migration: add the old table name here and teach restore.ts the
+// retired names. tests/restore.test.mjs fails if a migration creates a table that is neither a model nor listed.
 export const RETIRED_TABLES: string[] = []
 
 // The tables and columns of this release, from its models. A test compares them with a database made by the migrations.
