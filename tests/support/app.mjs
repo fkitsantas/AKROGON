@@ -16,7 +16,7 @@ export const secret = 'a'.repeat(64)
 export const tickSecret = 'b'.repeat(64)
 
 // Runs the built release from a copied folder, so nothing can resolve back into the repository.
-export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare, ready = 200, env = {}, preload = [] }) {
+export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare, ready = 200, env = {}, preload = [], bare = false }) {
   // base is short because socket paths are limited to about 100 characters. Pass one back in to start the same copy again.
   const home = slot ? path.join(base, 'web/current') : base
   const shared = path.join(base, 'shared')
@@ -25,7 +25,8 @@ export async function startApp({ database, launcher = true, port = 1, settings =
     if (slot) mkdirSync(shared)
     prepare?.(home)
   }
-  writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, hosts: ['lodge.test'], database, ...settings }), { mode: 0o644 })
+  // bare: a copy with no settings at all, as a lodge unpacks it. The launcher makes the shared folder.
+  if (!bare) writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: secret, tickSecret, hosts: ['lodge.test'], database, ...settings }), { mode: 0o644 })
   const socketPath = path.join(base, 's')
   rmSync(socketPath, { force: true })
   const entry = launcher ? path.join(home, slot ? 'app.cjs' : 'app.js') : path.join(home, 'releases', version, 'server.js')
