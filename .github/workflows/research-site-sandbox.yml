@@ -1,0 +1,41 @@
+name: Research site sandbox (issue 69)
+
+# Throwaway experiment: can code in a sandboxed public theme page act as a signed-in officer? See docs/research/site-sandbox/README.md.
+on:
+  push:
+    branches: [research/site-sandbox]
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Playwright goes outside the repository, so package.json is untouched.
+      - run: npm install --prefix "$RUNNER_TEMP/pw" playwright
+      - run: |
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" --version
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium firefox webkit
+      - name: Run the hostile theme against ${{ matrix.browser }}
+        working-directory: docs/research/site-sandbox
+        env:
+          PW_DIR: ${{ runner.temp }}/pw
+        run: node run.mjs ${{ matrix.browser }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: site-sandbox-${{ matrix.browser }}
+          path: docs/research/site-sandbox/results/*.json
+          retention-days: 14
