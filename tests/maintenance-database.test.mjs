@@ -11,7 +11,7 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp, tickSecret } from './support/app.mjs'
 import { backupAction, backupsFolder, connect, killBackup, lockHolder, readBackup, sleep, waitForData } from './support/backups.mjs'
-import { Browser, codeFile, mode, readState, stateFile } from './support/maintenance.mjs'
+import { Browser, codeFile, mark, mode, readState, stateFile } from './support/maintenance.mjs'
 import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
 
 const failpoint = path.join(import.meta.dirname, 'support/failpoint.cjs')
@@ -387,7 +387,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
 
       const running = b.post(app, '/maintenance', again).catch(() => null)
       await wait(() => readState(app)?.state === 'migrating', 'the migration to start')
-      assert.deepEqual([updateJson(app).state, updateJson(app).from], ['done', next], 'going back is made harmless: from is the version itself')
+      await wait(() => updateJson(app)?.state === 'done' && updateJson(app).from === next, 'going back to be made harmless: from is the version itself')
       // A copy of the old launcher that had read the file before wrote it again, long after: `pending`, with the old `from`.
       writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...pending, firstStart: Date.now() - 120_000, starts: 4 }))
       await wait(() => updateJson(app).state === 'done' && updateJson(app).from === next, 'the heartbeat to repair it')
@@ -442,6 +442,21 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.equal(updateJson(app), null)
       assert.ok(!existsSync(stateFile(app)))
       assert.deepEqual(readdirSync(path.join(app.home, 'releases')).filter((name) => name !== '.incoming'), [current])
+    } finally { await app.stop() }
+  })
+
+  test('apply opens the site when nothing is left to apply, and leaves the marker of another process alone', async () => {
+    const d = await newDatabase()
+    const app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      mark(app, { state: 'prepared', from: null, to: current, migration: null, failure: null }) // no pointer and no `from`: a run of this site itself
+      assert.match((await apply(await admin_(app), app)).text, /already being done/)
+      assert.equal(readState(app)?.state, 'prepared', 'the other process still has its marker')
+      mark(app, { state: 'prepared', from: '0.0.5', to: current, migration: null, failure: null }) // an update was switched to
+      await apply(await admin_(app), app)
+      assert.equal(readState(app), null)
+      assert.equal((await app.request('GET', '/')).status, 200)
     } finally { await app.stop() }
   })
 
