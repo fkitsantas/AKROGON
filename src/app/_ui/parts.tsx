@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useId, type ReactNode } from 'react'
+import { Children, cloneElement, Fragment, isValidElement, useId, type ReactNode } from 'react'
 
 // The shared parts of every page (ui.css). Server components: no state, no logic, no inline styles. Each is one native element or a few,
 // so it works without JavaScript. The offices, handover and notices pages use these and add no look of their own.
@@ -18,7 +18,9 @@ export function PageHeading({ title, lead, actions }: { title: string; lead?: Re
 export function Field({ id, label, hint, error, children }: { id?: string; label: ReactNode; hint?: ReactNode; error?: ReactNode; children: ReactNode }) {
   const made = useId()
   const uid = id ?? made
-  const [control, ...rest] = Children.toArray(children)
+  // A fragment around the control and what goes with it (a box and its datalist) is opened: the first element inside is the control.
+  const all = Children.toArray(children)
+  const [control, ...rest] = all.length === 1 && isValidElement<{ children?: ReactNode }>(all[0]) && all[0].type === Fragment ? Children.toArray(all[0].props.children) : all
   const tied = isValidElement<Record<string, unknown>>(control)
     ? cloneElement(control, {
       id: uid,

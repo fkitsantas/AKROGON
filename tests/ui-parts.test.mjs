@@ -88,6 +88,10 @@ test('following a job asks a status address, only while the tab is visible, stop
   assert.deepEqual(Object.entries(JSON.parse(done.stdout.match(/^RESULT (.*)$/m)[1])).filter(([, ok]) => ok !== true), [])
 })
 
+test('Field opens a fragment, so a box with its datalist still gets the label, the error and the ties (the settings page, currency)', () => {
+  assert.match(part('parts.tsx'), /all\[0\]\.type === Fragment/)
+})
+
 test('the examples page is for the Administrator, checks the permission itself in its action, and no part has an inline style', () => {
   assert.match(read('src/app/design/page.tsx'), /personMay\('settings\.edit'\)/)
   assert.match(read('src/app/design/actions.ts'), /requirePermission\('settings\.edit'\)/)
