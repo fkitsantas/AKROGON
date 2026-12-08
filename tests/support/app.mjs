@@ -5,6 +5,13 @@ import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const { version } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+// The id Next gives a Server Action, read from the build's own list, so a test needs no page that shows the form.
+export function actionId(home, file, name) {
+  const manifest = JSON.parse(readFileSync(path.join(home, 'releases', version, '.next/server/server-reference-manifest.json'), 'utf8'))
+  const found = Object.entries(manifest.node).find(([, action]) => action.filename === file && action.exportedName === name)
+  if (!found) throw new Error(`${file} ${name} is not in the build`)
+  return found[0]
+}
 export const secret = 'a'.repeat(64)
 export const tickSecret = 'b'.repeat(64)
 

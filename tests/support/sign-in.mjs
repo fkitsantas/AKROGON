@@ -53,8 +53,9 @@ export function browser(app, { pilotHeader = false } = {}) {
     set: (name, value) => jar.set(name, value),
     get: async (url, extra) => absorb(await app.request('GET', url, headers(extra))),
     // Finds the form that contains `needle`, and sends it with the hidden fields Next puts in it, plus `fields`.
-    async submit(url, needle, fields = {}, { origin = 'http://lodge.test', extra = {}, refusal = false } = {}) {
-      const html = (await self.get(url)).text
+    // `from`: another browser whose page holds the form, for a person who is not shown it (their request is the one that is judged).
+    async submit(url, needle, fields = {}, { origin = 'http://lodge.test', extra = {}, refusal = false, from } = {}) {
+      const html = (await (from ?? self).get(url)).text
       const form = html.split('<form').find((part) => part.includes(needle))
       if (!form) throw new Error(`no form with ${needle} on ${url}: ${html.slice(0, 300)}`)
       const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
