@@ -6,7 +6,10 @@
 
 **Order after Phase 2 (owner's decision, 8 December 2026).** The Secretary's work comes before the public website. The phases keep their numbers, because other documents use them:
 
-1. Phase 4: members, then meetings and the summons.
+1. Phase 4, in this order:
+   - The calendar of the lodge's meetings, with the work to be done at each ([#89](https://github.com/fkitsantas/AKROGON/issues/89)). It needs only offices.
+   - The Master Elect, who arranges next year's officers for the day of the Installation ([#90](https://github.com/fkitsantas/AKROGON/issues/90)).
+   - Members, then the summons and the rest of meetings.
 2. Phase 5: mailboxes, with the Assistant Secretary's drafts that the Secretary approves.
 3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted.
 4. Phase 3: the public website, its CMS and themes.
@@ -71,8 +74,8 @@ The wizard grows with the product, and every step can be revisited in Settings.
 
 | Phase | Steps |
 |---|---|
-| 1 | System checks, database, Administrator, lodge name and number, jurisdiction, domain, currency, financial year, timezone, date format, language, system email, file storage, cron |
-| 2 | Offices and first assignments |
+| 1 | System checks, database, Administrator (the usual 22 offices of a Craft lodge are added with it, [#85](https://github.com/fkitsantas/AKROGON/issues/85)), lodge name and number, jurisdiction, domain, currency, financial year, timezone, date format, language, system email, file storage, cron |
+| 2 | Offices and first assignments (the offices already exist; a person is assigned to each) |
 | 3 | Branding and theme |
 | 4 | Data import |
 | 5 | Role mailboxes |

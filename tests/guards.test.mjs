@@ -12,7 +12,7 @@ import { test } from 'node:test'
 const root = path.resolve(import.meta.dirname, '..')
 // A guard is a call that throws or refuses for a person without permission, and the file that defines it.
 const GUARDS = {
-  requirePermission: 'modules/offices/guard', requirePilot: 'modules/offices/guard', pilotPermitted: 'modules/offices/guard',
+  requirePermission: 'modules/offices/guard', requireHolder: 'modules/offices/guard', requireSession: 'modules/offices/guard', requirePilot: 'modules/offices/guard', pilotPermitted: 'modules/offices/guard',
   requirePermissionIn: 'modules/offices/guard',
   requireMaintenanceAccess: 'modules/maintenance/access', maintenanceAllowed: 'modules/maintenance/access',
   requireSetup: 'modules/setup/access',
@@ -108,6 +108,18 @@ test('the scan finds an action without a guard, one that only mentions a guard i
     writeFileSync(path.join(dir, 'src/app/p/actions.ts'), "import { requirePerson } from '../../modules/auth/session'\nimport { requirePerson as fake } from '../../modules/m/fake'\nexport async function own() {\n  await requirePerson()\n}\nexport async function pretendOwn() {\n  await fake()\n}\nexport async function nothing() {\n  return 1\n}\n")
     writeFileSync(path.join(dir, 'src/app/x/route.ts'), 'export async function POST() {\n  return new Response()\n}\n')
     assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/p/actions.ts: nothing', 'src/app/p/actions.ts: pretendOwn', 'src/app/s/actions.ts: pretend', 'src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('the handover guards are known to the scan: an action behind requireHolder or requireSession passes, and one that imports a lookalike does not', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-guards-'))
+  try {
+    for (const folder of ['src/app/h', 'src/modules/offices', 'src/modules/m']) mkdirSync(path.join(dir, folder), { recursive: true })
+    writeFileSync(path.join(dir, 'src/modules/offices/guard.ts'), "export async function requireHolder(id: string) {\n  throw new Error(id)\n}\nexport async function requireSession() {\n  throw new Error('x')\n}\n")
+    writeFileSync(path.join(dir, 'src/modules/m/fake.ts'), 'export async function requireHolder(id: string) {\n  return id\n}\n')
+    writeFileSync(path.join(dir, 'src/modules/m/service.ts'), "import { requireHolder, requireSession } from '../offices/guard'\nexport async function approve() {\n  await requireHolder('o')\n}\nexport async function mine() {\n  await requireSession()\n}\n")
+    writeFileSync(path.join(dir, 'src/app/h/actions.ts'), "import { approve, mine } from '../../modules/m/service'\nimport { requireHolder } from '../../modules/m/fake'\nexport async function a() {\n  await approve()\n}\nexport async function b() {\n  await mine()\n}\nexport async function c() {\n  await requireHolder('o')\n}\n")
+    assert.deepEqual(unguarded(path.join(dir, 'src')), ['src/app/h/actions.ts: c'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

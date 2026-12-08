@@ -2,7 +2,7 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { applied, releaseMigrations, tableExists } from '../../platform/db/restore'
 import type { Actor } from '../audit/service'
-import { currentPerson } from '../auth/session'
+import { currentPerson, requireRecentCode, type Person } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
 import type { EntityManager, LockMode } from '@mikro-orm/core'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
@@ -116,4 +116,27 @@ export async function requirePermissionIn(permission: Permission, officeId: stri
   })
   if (person) return person
   throw forbidden()
+}
+
+// ---- Added by the handover engine (src/modules/transfers) ----
+
+// The system actor for what the tick does by date (docs/office-and-handover-model.md, "Scheduled transfer"). It holds nothing: the authority was the
+// approvals and the acceptance, which the service checks again inside its transaction.
+export const scheduleActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled handover', officeId: null, officeName: null }
+
+// The signed-in person, and nothing else: no office needed. `fresh` also needs a sign-in within the last 15 minutes (SIGN_IN_AGAIN, as for the first Administrator).
+// The pilot secret is never a person. Used for what belongs to the person themself: accepting an invitation, their own notices.
+export async function requireSession(fresh = false): Promise<Person> {
+  const person = await attempt(() => currentPerson())
+  if (!person) throw forbidden()
+  return fresh ? requireRecentCode(person) : person
+}
+
+// The signed-in person holds, right now, an active assignment in this office (holder or deputy). Read from the database on every call, never from the session.
+export async function requireHolder(officeId: string): Promise<Actor> {
+  const person = await attempt(() => currentPerson())
+  const found = person && (await attempt(async () => (await holdings(await entityManager(), person.id)).find((h) => h.officeId === officeId)))
+  if (!person || !found) throw forbidden()
+  const office = await (await entityManager()).findOne(Office, { id: officeId }, { fields: ['name'] })
+  return personActor(person, officeId, office?.name ?? ADMIN_OFFICE_NAME)
 }

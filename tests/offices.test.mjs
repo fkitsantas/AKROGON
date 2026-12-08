@@ -10,6 +10,7 @@ import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { downgradeOffices } from './support/offices-down.mjs'
 import { connect, sleep } from './support/backups.mjs'
+import { STARTING_SET } from './support/starting-set.mjs'
 import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, pilot, recover } from './support/sign-in.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -73,35 +74,44 @@ for (const server of databases) {
       assert.match(text, new RegExp(A.replace(/[.+]/g, '\\$&')))
     })
 
-    test('the starting set is added by the button, once, with only permissions that something enforces', async () => {
+    test('the starting set is added by the button, once: all 22 in order, with only permissions that something enforces', async () => {
       assert.equal(await count('offices'), 1, 'no migration made any office but the one the Administrator needed')
       assert.equal(await count('office_permissions'), 0)
-      assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /Added: Worshipful Master, Secretary, Treasurer, Almoner, Membership Officer\./)
-      assert.equal(await count('offices'), 6)
+      assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /Added 22 offices: Worshipful Master, Senior Warden, Junior Warden, Immediate Past Master, Chaplain, Treasurer, Secretary, [^]*, Tyler, Royal Arch Representative, Lodge Preceptor\./)
+      assert.equal(await count('offices'), 23)
+      assert.deepEqual((await d.q('select name from offices order by sort_order, name')).map((r) => r.name), ['Administrator', ...STARTING_SET])
+      assert.deepEqual((await d.q("select name, seats from offices where seats <> 1 and id <> ?", [ADMIN_OFFICE])).map((r) => [r.name, Number(r.seats)]), [['Steward', 4]])
       assert.match(await send(people.get(A), '/offices', 'Add the starting set'), /already exists, so nothing was added/)
-      assert.equal(await count('offices'), 6)
+      assert.equal(await count('offices'), 23)
       const granted = (await d.q('select distinct permission from office_permissions')).map((r) => r.permission).sort()
-      assert.deepEqual(granted, ['offices.view', 'settings.view', 'tasks.manage'])
+      assert.deepEqual(granted, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']) // transfers.manage only for the Master
+      assert.deepEqual((await d.q("select o.name from office_permissions p join offices o on o.id = p.office_id where p.permission = 'transfers.manage'")).map((r) => r.name), ['Worshipful Master'])
+      assert.equal(await count('office_permissions'), 26, 'the Master 4, the Secretary 2, every other office 1')
+      assert.equal(await count("office_permissions where permission = 'tasks.manage' and capacity = 'holder'"), 22, 'every office has tasks.manage')
+      assert.equal(await count("office_permissions where capacity = 'deputy'"), 0)
+      assert.deepEqual((await d.q("select p.permission from office_permissions p join offices o on o.id = p.office_id where o.name = 'Assistant Secretary'")).map((r) => r.permission), ['tasks.manage'])
       assert.equal(await count("audit_entries where action = 'office.defaults.added'"), 1, 'the second press changed nothing and recorded nothing')
+      assert.equal(await count("audit_entries where action = 'office.defaults.added' and subject_office_id is null"), 1)
     })
+
 
     test('an office is created, renamed, given seats and reordered, and each change is in the history with the office it is about', async () => {
       const a = people.get(A)
-      assert.match(await send(a, '/offices', 'Add the office', { name: 'Chaplain', seats: '1', description: 'Prayers' }), /The office was created\./)
-      assert.match(await send(a, '/offices', 'Add the office', { name: 'chaplain', seats: '1' }), /already has that name/, 'names differ by more than case')
+      assert.match(await send(a, '/offices', 'Add the office', { name: 'Librarian', seats: '1', description: 'Prayers' }), /The office was created\./)
+      assert.match(await send(a, '/offices', 'Add the office', { name: 'librarian', seats: '1' }), /already has that name/, 'names differ by more than case')
       assert.match(await send(a, '/offices', 'Add the office', { name: '   ', seats: '1' }), /check what you entered/)
       assert.match(await send(a, '/offices', 'Add the office', { name: 'Stewards', seats: '0' }), /check what you entered/)
       assert.match(await send(a, '/offices', 'Add the office', { name: 'Stewards', seats: '2' }), /The office was created\./)
-      const chaplain = await officeId('Chaplain')
-      assert.match(await send(a, `/offices/${chaplain}`, 'Save', { name: 'Chaplain', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /The office was saved\./)
-      assert.match(await send(a, `/offices/${chaplain}`, 'Save', { name: 'Chaplain', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /Nothing was different/)
+      const librarian = await officeId('Librarian')
+      assert.match(await send(a, `/offices/${librarian}`, 'Save', { name: 'Librarian', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /The office was saved\./)
+      assert.match(await send(a, `/offices/${librarian}`, 'Save', { name: 'Librarian', description: 'Prayers and readings', responsibilities: 'Opens the lodge' }), /Nothing was different/)
       const before = (await d.q('select name from offices where archived_at is null order by sort_order, name')).map((r) => r.name)
       assert.match(await send(a, '/offices', `Move ${before.at(-1)} up`), /The office was moved\./)
       const after_ = (await d.q('select name from offices where archived_at is null order by sort_order, name')).map((r) => r.name)
       assert.deepEqual(after_, [...before.slice(0, -2), before.at(-1), before.at(-2)])
-      assert.ok(await count('audit_entries where action = ? and subject_office_id = ?', ['office.edited', chaplain]) === 1)
-      assert.match(await send(a, `/offices/${chaplain}`, 'Save the seats', { seats: '3' }), /seats was saved/)
-      assert.equal((await d.q('select seats from offices where id = ?', [chaplain]))[0].seats, 3)
+      assert.ok(await count('audit_entries where action = ? and subject_office_id = ?', ['office.edited', librarian]) === 1)
+      assert.match(await send(a, `/offices/${librarian}`, 'Save the seats', { seats: '3' }), /seats was saved/)
+      assert.equal((await d.q('select seats from offices where id = ?', [librarian]))[0].seats, 3)
     })
 
     test('a person is assigned by email to a seat, only once, and only to a seat that exists and is free', async () => {
@@ -175,30 +185,30 @@ for (const server of databases) {
     })
 
     test('an office with a holder is not archived; an archived one keeps its history and cannot be changed', async () => {
-      const a = people.get(A), chaplain = await officeId('Chaplain')
-      const c = unique('chaplain')
-      assert.match(await assign(a, chaplain, c), ASSIGNED)
-      assert.match(await send(a, `/offices/${chaplain}`, 'Archive this office'), /Someone still holds/)
-      assert.match(await send(a, `/offices/${chaplain}`, `End the assignment of ${c}`), ENDED)
-      assert.match(await send(a, `/offices/${chaplain}`, 'Archive this office'), /was archived/)
-      assert.equal(await count('office_assignments where office_id = ?', [chaplain]), 1, 'the assignment is still there')
-      assert.match(plain((await a.get(`/offices/${chaplain}`)).text), /archived/)
-      assert.ok(!(await a.get(`/offices/${chaplain}`)).text.includes('>Assign</button>'), 'no form on an archived office')
+      const a = people.get(A), librarian = await officeId('Librarian')
+      const c = unique('librarian')
+      assert.match(await assign(a, librarian, c), ASSIGNED)
+      assert.match(await send(a, `/offices/${librarian}`, 'Archive this office'), /Someone still holds/)
+      assert.match(await send(a, `/offices/${librarian}`, `End the assignment of ${c}`), ENDED)
+      assert.match(await send(a, `/offices/${librarian}`, 'Archive this office'), /was archived/)
+      assert.equal(await count('office_assignments where office_id = ?', [librarian]), 1, 'the assignment is still there')
+      assert.match(plain((await a.get(`/offices/${librarian}`)).text), /archived/)
+      assert.ok(!(await a.get(`/offices/${librarian}`)).text.includes('>Assign</button>'), 'no form on an archived office')
       // A form of another office, posted with the archived office's id: the service refuses on its own.
       const secretary = await officeId('Secretary'), forged = unique('forged')
-      assert.match(await send(a, `/offices/${secretary}`, 'Assign', { id: chaplain, email: forged, capacity: 'holder', seat: 1 }), /archived/)
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { id: chaplain, capacity: 'holder', permission: ['settings.view'] }), /archived/)
-      assert.match(await send(a, `/offices/${secretary}`, 'Save', { id: chaplain, name: 'Chaplain', description: 'changed', responsibilities: '' }), /archived/)
-      assert.match(await send(a, `/offices/${secretary}`, 'Save the seats', { id: chaplain, seats: '2' }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Assign', { id: librarian, email: forged, capacity: 'holder', seat: 1 }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save the holder permissions', { id: librarian, capacity: 'holder', permission: ['settings.view'] }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save', { id: librarian, name: 'Librarian', description: 'changed', responsibilities: '' }), /archived/)
+      assert.match(await send(a, `/offices/${secretary}`, 'Save the seats', { id: librarian, seats: '2' }), /archived/)
       assert.equal(await count('users where email = ?', [forged]), 0)
-      assert.equal(await count('office_assignments where office_id = ?', [chaplain]), 1)
-      assert.equal(await count('office_permissions where office_id = ?', [chaplain]), 0)
+      assert.equal(await count('office_assignments where office_id = ?', [librarian]), 1)
+      assert.equal(await count('office_permissions where office_id = ?', [librarian]), 0)
     })
 
     test('every change is in the history, and a refused one leaves nothing behind', async () => {
       const before = await count('audit_entries')
       const a = people.get(A)
-      assert.match(await send(a, '/offices', 'Add the office', { name: 'Chaplain', seats: '1' }), /already has that name/)
+      assert.match(await send(a, '/offices', 'Add the office', { name: 'Librarian', seats: '1' }), /already has that name/)
       assert.equal(await count('audit_entries'), before)
       const actions = (await d.q("select distinct action from audit_entries where action like 'office.%'")).map((r) => r.action)
       for (const action of ['office.created', 'office.edited', 'office.moved', 'office.seats.set', 'office.permissions.set', 'office.assignment.started', 'office.assignment.ended', 'office.archived', 'office.defaults.added']) assert.ok(actions.includes(action), action)
@@ -268,7 +278,7 @@ for (const server of databases) {
       assert.equal(answers.filter((t) => ASSIGNED.test(t) || /seats was saved/.test(t)).length, 1, answers.map((t) => t.slice(-200)).join(' | '))
     })
 
-    test('"Chaplain" and "chaplain" created at once, or an office renamed to a name being created: exactly one wins', async () => {
+    test('"Librarian" and "librarian" created at once, or an office renamed to a name being created: exactly one wins', async () => {
       const a = people.get(A), b = people.get(B)
       const answers = await holding(ADMIN_OFFICE, async (started) => {
         started.push(send(a, '/offices', 'Add the office', { name: 'Marshal', seats: '1' }), send(b, '/offices', 'Add the office', { name: 'marshal', seats: '1' }))
