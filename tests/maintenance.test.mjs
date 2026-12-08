@@ -19,7 +19,7 @@ test('visitors get a plain 503 page without scripts, assets or details, and the 
   for (const [method, url] of [['GET', '/'], ['GET', '/pilot'], ['GET', '/updates'], ['GET', '/backups'], ['GET', '/settings'], ['GET', '/audit'], ['GET', `/api/backups/${backupName}`], ['GET', '/api/pilot/report'], ['POST', '/updates'], ['GET', '/_next/image?url=x&w=64&q=75']]) {
     const response = await app.request(method, url, pilot) // even the pilot's secret is no way in
     assert.equal(response.status, 503, url)
-    assert.equal(response.headers['retry-after'], '120')
+    assert.equal(response.headers['retry-after'], '3600', 'an update that stopped asks for a long wait')
     assert.equal(response.headers['cache-control'], 'no-store')
     assert.match(response.headers['content-type'], /^text\/html/)
     assert.doesNotMatch(response.text, /<script|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)

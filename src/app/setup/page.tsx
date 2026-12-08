@@ -1,3 +1,4 @@
+import { Solo } from '../_ui/Solo'
 import { ADD_USUAL_OFFICES, emailIsSetUp } from '../../platform/readiness'
 import { cookies, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
@@ -145,14 +146,14 @@ async function Finished() {
   ])
   const todo = todoFrom(saved, last, offices)
   const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? `${ADD_USUAL_OFFICES}.` : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
-  return <Frame all>
-    <Heading title="Setup is finished" />
-    <Notice tone="ok" label="Done:" role="status">Akrogon is set up and you are its Administrator. Nobody can open the setup again.</Notice>
+  return <Solo title="Setup is finished" narrow>
+    <h1>Setup is finished</h1>
+    <p>Akrogon is set up and you are its Administrator. Nobody can open the setup again.</p>
     {finished(todo)
       ? <p>Everything is in place. Go to Home to start.</p>
       : <><p>{first && <><strong>Do this first:</strong> {first} </>}The rest can wait: each thing below has a button that takes you to it.</p><Remaining todo={todo} /></>}
     <div className="acts"><LinkButton href="/home">Go to Home</LinkButton><a href="/settings">Open the settings</a></div>
-  </Frame>
+  </Solo>
 }
 
 export default async function Setup({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

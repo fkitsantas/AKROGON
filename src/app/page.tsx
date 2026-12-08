@@ -1,3 +1,4 @@
+import { currentPerson } from '../modules/auth/session'
 import { lodgeName } from '../modules/lodge/identity'
 import { pilotPermitted } from '../modules/offices/guard'
 import { Solo } from './_ui/Solo'
@@ -10,9 +11,10 @@ export const dynamic = 'force-dynamic'
 export default async function Start() {
   const name = (await lodgeName()) ?? 'Akrogon'
   const checks = await pilotPermitted().catch(() => false)
+  const person = await currentPerson().catch(() => null)
   return <Solo title={name}>
     <h1>{name}</h1>
-    <p>Sign in to the lodge&rsquo;s members&rsquo; area.</p>
-    <div className="acts"><LinkButton href="/sign-in">Sign in</LinkButton>{checks && <a href="/pilot">Open the hosting checks</a>}</div>
+    <p>{person ? `You are signed in as ${person.email}.` : 'Sign in to the lodge’s members’ area.'}</p>
+    <div className="acts">{person ? <LinkButton href="/home">Go to Home</LinkButton> : <LinkButton href="/sign-in">Sign in</LinkButton>}{checks && <a href="/pilot">Open the hosting checks</a>}</div>
   </Solo>
 }

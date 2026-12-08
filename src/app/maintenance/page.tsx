@@ -6,7 +6,7 @@ import { Stepper } from '../_ui/Stepper'
 import { LinkButton } from '../_ui/parts'
 import { maintenanceAllowed } from '../../modules/maintenance/access'
 import { maintenanceView } from '../../modules/maintenance/service'
-import { inMaintenance, stale } from '../../platform/maintenance'
+import { inMaintenance, readMaintenance, stale } from '../../platform/maintenance'
 import { canStartOver } from '../../platform/recovery'
 import { apply, cancel, newBackup, restore, restoreFreshAction, signIn, startOverAction } from './actions'
 import { ActionForm, SignInForm } from './forms'
@@ -30,15 +30,17 @@ function Follow({ at, label, hold }: { at: string; label: string; hold: boolean 
   </>
 }
 
-const Closed = ({ children }: { children?: React.ReactNode }) => <Solo title="Maintenance"><h1>Maintenance</h1>{children}</Solo>
+const Closed = ({ children, title = 'Maintenance' }: { children?: React.ReactNode; title?: string }) => <Solo title="Maintenance"><h1>{title}</h1>{children}</Solo>
+// The headline says where things stand, not only where the person is.
+const HEAD: Record<string, string> = { preparing: 'Updating: making a backup', prepared: 'Updating: ready for the database changes', migrating: 'Updating: applying the database changes', failed: 'The update stopped and needs the Administrator', restoring: 'Restoring the records' }
 
 // Nothing here needs the database to be healthy, and a stranger sees nothing but the code box.
 export default async function Maintenance({ searchParams }: { searchParams: Promise<{ hold?: string }> }) {
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
-  const open = <Closed><p><strong>The site is open.</strong> Nothing needs doing here.</p><div className="acts"><LinkButton href="/">Go to Home</LinkButton></div></Closed>
+  const open = <Closed title="The site is open again"><p>Nothing needs doing here.</p><div className="acts"><LinkButton href="/">Go to Home</LinkButton></div></Closed>
   if (!inMaintenance()) return open
   if (!(await maintenanceAllowed())) return <Closed>
-    <p>This site is closed for a short time while it is updated. If you look after it, enter the maintenance code to carry on.</p>
+    <p>{readMaintenance()?.state === 'failed' ? 'This site is closed because an update stopped. It stays closed until the person who looks after it has put it right.' : 'This site is closed for a short time while it is updated.'} If you look after it, enter the maintenance code to carry on.</p>
     <SignInForm action={signIn} />
     <details className="how quiet"><summary>Where is the code?</summary>
       <p>It is in the file <code>shared/maintenance-code.txt</code> on the hosting account. Open the File Manager in your hosting control panel to read it.</p>
@@ -50,24 +52,20 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
   const { state: m, backup, fresh, chosen, pending } = view
   const r = m.restore
   const running = m.state === 'restoring' && !!r?.active && !stale(m) // a live run: the page follows it
-  const download = (file: { name: string; at: string; bytes: number } | null, what: string) => file && <p>The backup {what} was made on {time(file.at)} ({size(file.bytes)}). <a className="btn plain" href={`/maintenance/backup/${file.name}`}>Download it</a> <span className="quiet">Keep it as safe as the records themselves.</span></p>
+  const download = (file: { name: string; at: string; bytes: number } | null, what: string) => file && <div className="ca-dl"><p>The backup {what} was made on {time(file.at)} ({size(file.bytes)}). Keep it as safe as the records themselves.</p><a className="btn plain" href={`/maintenance/backup/${file.name}`}>Download the backup</a></div>
   const alive = !stale(m) // the status address answers by the same rule, so a page that is drawn following never loops
   const stopped = <p role="alert"><strong>Nothing has moved for two minutes.</strong> The work may have been stopped. <a href="/maintenance">Reload this page</a> to see where things stand.</p>
   const support = (what: string) => <details className="how quiet"><summary>Details for support</summary><p>{what}</p></details>
   return <Solo title="Maintenance">
-    <h1>Maintenance</h1>
+    <h1>{HEAD[m.state] ?? 'Maintenance'}</h1>
     <p className="quiet">Running Akrogon <strong>{view.version}</strong>. Visitors see a page asking them to come back later.</p>
     {AT[m.state] && <Stepper names={STEPS} at={AT[m.state]} label="Steps of this update" />}
     {m.state === 'preparing' && <>
-      <h2>Making a backup</h2>
       <p>Akrogon is making a checked copy of all the records before it changes anything. This can take a few minutes. <strong>Nothing has been changed yet</strong>, and it is safe to leave this page.</p>
       {alive ? <Follow at="preparing" label="Making a checked backup" hold={hold} /> : stopped}
-      <p className="quiet">If nothing moves for a few minutes, the work was stopped: reload this page, and try the update again.</p>
     </>}
     {m.state === 'prepared' && <>
-      <h2>Ready to apply the database changes</h2>
-      {backup ? <p>A backup was made and checked on {time(backup.at)} ({size(backup.bytes)}). <a className="btn plain" href={`/maintenance/backup/${backup.name}`}>Download it</a> <span className="quiet">Keep it safe, as you would the records themselves.</span></p>
-        : <p>The database was empty, so there is nothing to back up.</p>}
+      {backup ? download(backup, 'made and checked before this update') : <p>The database was empty, so there is nothing to back up.</p>}
       <p>{pending === null ? 'The database could not be reached just now.' : `${pending.length} database change${pending.length === 1 ? '' : 's'} waiting.`} How long it takes depends on how many there are and how big the records are. The site opens again by itself when they are done. If one fails, this page says so and offers the backup.</p>
       <ActionForm action={apply} label="Apply the database changes" busyLabel="Applying…" />
       {backup && <>
@@ -81,14 +79,12 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
       </details>}
     </>}
     {m.state === 'migrating' && <>
-      <h2>Applying the database changes</h2>
       <p>You may leave this page and come back. Please do not restart the site. If nothing moves for two minutes, the work was stopped, and this page will say so.</p>
       {alive ? <Follow at="migrating" label="Applying the database changes" hold={hold} /> : stopped}
       {support(`Working on ${m.migration}. ${m.completed.length} finished.`)}
     </>}
     {m.state === 'failed' && <>
-      <h2 role="alert">The update stopped part-way</h2>
-      <p>A database change did not finish. The database may be partly changed, so <strong>Akrogon will not try that change again by itself</strong>: that could damage the records further.</p>
+      <p role="alert">A database change did not finish. The database may be partly changed, so <strong>Akrogon will not try that change again by itself</strong>: that could damage the records further.</p>
       {backup ? <p><strong>Your records are safe in the backup made before this update</strong>, on {time(backup.at)}.</p>
         : <p>No backup was made, because the database was empty before this update.</p>}
       <section aria-labelledby="restore" data-restore-here>
@@ -106,8 +102,7 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
       </section>
       {support(`The change that stopped: ${m.migration ?? 'unknown'}${m.failure ? `, with the code ${m.failure}` : ''}.`)}
     </>}
-    {m.state === 'restoring' && <section aria-labelledby="restoring">
-      <h2 id="restoring">Restoring</h2>
+    {m.state === 'restoring' && <section aria-label="Restoring">
       {running ? <>
         <p>Visitors cannot use the site until it has finished. You can leave this page and come back to it.</p>
         <noscript><p>{r?.kind === 'reset' ? 'Removing the tables.' : 'Putting the backup back.'} {PHASES[r?.phase ?? ''] ?? 'Starting.'}</p></noscript>

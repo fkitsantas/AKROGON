@@ -8,7 +8,7 @@ import { normaliseEmail } from '../auth/service'
 import { requireSetup, setupCookieValid } from './access'
 
 // What a person is told. Plain words, what to do next, never the driver's text and never a password.
-export type Answer = { done?: boolean; error?: string; field?: string; link?: { href: string; text: string }; next?: string; values?: Record<string, string> }
+export type Answer = { done?: boolean; sent?: string; error?: string; field?: string; link?: { href: string; text: string }; next?: string; values?: Record<string, string> }
 const WHY: Record<Extract<Probe, { ok: false }>['reason'], string> = {
   password: 'The database refused this user name or password. In cPanel, open MySQL Databases and check both. Make sure the user has been added to the database with all privileges. Then type the password again.',
   database: 'There is no database with that name. In cPanel, open MySQL Databases: the full name usually begins with your account name and an underscore.',
@@ -105,5 +105,5 @@ export async function saveEmail(form: FormData): Promise<Answer> {
   // The wait above may have been long: setup may have closed meanwhile (the Administrator was made in another tab). Ask again, with nothing slow before the write.
   await requireSetup(['administrator'])
   changeConfig((raw) => { raw.smtp = { ...smtp, testRecipient: to } })
-  return { done: true }
+  return { done: true, sent: to } // the address is the person's own, typed a moment ago: the page says where the test went
 }

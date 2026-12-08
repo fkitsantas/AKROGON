@@ -45,7 +45,7 @@ function Group({ id, title, why, children }: { id: string; title: string; why: s
   </section>
 }
 
-export function SettingsForm({ initial, lists }: { initial: State; lists: Lists }) {
+export function SettingsForm({ initial, lists, readOnly }: { initial: State; lists: Lists; readOnly?: boolean }) {
   const [state, action] = useActionState<State, FormData>(save, initial)
   const { values, errors = {} } = state
   // What the browser found while the person typed; it wins over the server's answer, until the next answer comes.
@@ -75,6 +75,7 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   // The key makes the browser start the fields again from what the server sent back, so a reset after the action cannot empty them.
   return <>
     <form className="form se-form" id="settings-form" key={key} action={action} noValidate>
+      <fieldset className="plain-set" disabled={readOnly}>
       <input type="hidden" name="version" value={state.version} />
       {failed && <p ref={message} tabIndex={-1} role="alert" className="say bad">{state.message}</p>}
       {failed && bad.length > 0 && <ul className="se-fix">{bad.map((n) => <li key={n}><a href={`#${n}`}>{labels[n]}</a></li>)}</ul>}
@@ -99,10 +100,11 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
       {state.current && <section className="sheet" aria-labelledby="se-now"><h2 id="se-now">What is saved now</h2><dl>
         {(Object.keys(labels) as Name[]).map((name) => <div key={name}><dt>{labels[name]}</dt><dd>{state.current![name]}</dd></div>)}
       </dl></section>}
-      <div className="acts"><ActionButton working="Saving…">Save the settings</ActionButton>
+      </fieldset>
+      {readOnly ? <p className="quiet">You can see these settings. Only a person who may change them can save a change.</p> : <div className="acts"><ActionButton working="Saving…">Save the settings</ActionButton>
         <p ref={done} tabIndex={-1} role="status" className={state.saved ? 'say ok' : 'say'}>{state.saved && state.message}{state.saved && <> <a href="/audit">See it in the history</a></>}</p>
-      </div>
+      </div>}
     </form>
-    <SaveBar key={key} form="settings-form" what="the settings" />
+    {!readOnly && <SaveBar key={key} form="settings-form" what="the settings" />}
   </>
 }

@@ -21,24 +21,33 @@ function useStep(action: Run, working: string, own = false) {
   const id = useId()
   const slow = useSlow(busy)
   const [long, setLong] = useState(false)
+  const typed = useRef<FormData>(null) // what was typed, kept here only: the server never sends a password or a code back
+  const sent = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (!busy) return
     const stop = startSlowTimer(() => setLong(true), LONG_MS)
     return () => { stop(); setLong(false) }
   }, [busy])
   useEffect(() => {
-    if (result.done) window.location.assign(where(result.next))
-    else if (result.error && !own) message.current?.focus()
+    if (result.done) { // after a test email the page stays long enough to be read: it says where the email went
+      const wait = setTimeout(() => window.location.assign(where(result.next)), result.sent ? 4000 : 0)
+      return () => clearTimeout(wait)
+    }
+    if (result.error) {
+      const put = () => { const saved = typed.current; if (saved) for (const el of sent.current?.elements ?? []) if (el instanceof HTMLInputElement && el.name && !el.value && !['hidden', 'checkbox', 'radio', 'file'].includes(el.type)) { const v = saved.get(el.name); if (typeof v === 'string') el.value = v } }
+      put(); requestAnimationFrame(put) // React empties the boxes when the action ends
+      if (!own) message.current?.focus()
+    }
   }, [result, own])
   const field = (name: string) => result.error && !own && (!result.field || result.field === name)
     ? { 'aria-describedby': id, 'aria-invalid': result.field === name ? true : undefined } : {}
-  const submit = (event: FormEvent) => { if (busy) event.preventDefault() }
+  const submit = (event: FormEvent) => { if (busy) return event.preventDefault(); sent.current = event.currentTarget as HTMLFormElement; typed.current = new FormData(sent.current) }
   const button = { 'aria-disabled': busy || undefined }
   const status = <p id={id} role="status" tabIndex={-1} ref={message} className={result.error && !busy && !own ? 'say bad' : 'say'}>
     {busy ? <>{working}{slow && ASLEEP}{long && WAITING}</> : <>
       {result.error && !own && <b>Problem: </b>}{!own && result.error}
       {result.link && <> <a href={result.link.href}>{result.link.text}</a>.</>}
-      {result.done && <>Done. Opening the next step… <a href={where(result.next)}>Continue</a></>}
+      {result.done && <>{result.sent && <><strong>The test email was sent to {result.sent}.</strong> Open it to check that it arrived. </>}Done. Opening the next step… <a href={where(result.next)}>Continue</a></>}
     </>}
   </p>
   return { result, run, field, submit, button, status, busy }
@@ -116,8 +125,8 @@ export function DatabaseForm({ action, address }: { action: Run; address: string
     <details className="how sheet" open={v.server === 'postgres' || (!!result.error && ['host', 'port', undefined].includes(result.field)) || undefined}>
       <summary>Server and port (most hosts need no change)</summary>
       <div className="two">
-        <Field label="Database server"><input name="host" defaultValue={v.host ?? 'localhost'} autoComplete="off" required {...field('host')} /></Field>
-        <Field label="Port" hint="Leave empty for the usual"><input name="port" inputMode="numeric" defaultValue={v.port ?? ''} autoComplete="off" {...field('port')} /></Field>
+        <Field label="Database server" hint="Usually localhost"><input name="host" defaultValue={v.host ?? 'localhost'} autoComplete="off" required {...field('host')} /></Field>
+        <Field label="Port" hint="Usually empty"><input name="port" inputMode="numeric" defaultValue={v.port ?? ''} autoComplete="off" {...field('port')} /></Field>
       </div>
     </details>
     <div className="acts"><button {...button}>Check the database and save</button></div>
@@ -147,7 +156,7 @@ export function EmailForm({ action }: { action: Run }) {
     <details className="how sheet" open={!!result.error || !!v.host || undefined}>
       <summary>Server, port and sender (filled in from the address)</summary>
       <div className="two">
-        <Field label="Outgoing mail server"><input name="host" defaultValue={v.host ?? ''} autoComplete="off" {...field('host')} /></Field>
+        <Field label="Outgoing mail server" hint="For example mail.your-lodge.org"><input name="host" defaultValue={v.host ?? ''} autoComplete="off" {...field('host')} /></Field>
         <Field label="Port" hint="465 or 587"><input name="port" inputMode="numeric" placeholder="587" defaultValue={v.port ?? ''} autoComplete="off" {...field('port')} /></Field>
       </div>
       <Field label="Messages come from this address"><input name="from" type="email" defaultValue={v.from ?? ''} autoComplete="off" maxLength={120} {...field('from')} /></Field>
