@@ -1,0 +1,271 @@
+// Restoring from inside the app, with real processes and real databases: needs a built release and TEST_DATABASES (see
+// tests/database.test.mjs). Each test gets a database of its own. The way out of `failed` (docs/deployment-strategy.md, "Upgrades"), with
+// processes killed at every point of the restore, and restoring a chosen backup on a healthy site.
+//
+// The "old release" is the release under test with the newest migration taken back out of the database, as a copy of 0.0.6 would have it;
+// the "new release" is the same build under the version number 99.0.0, with its newest migration made to fail.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { startApp } from './support/app.mjs'
+import { backupsFolder, connect, readBackup, sleep } from './support/backups.mjs'
+import { Browser, codeFile, readState, stateFile } from './support/maintenance.mjs'
+import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
+
+const failpoint = path.join(import.meta.dirname, 'support/failpoint.cjs')
+const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
+if (!databases.length) test('recovery database tests', { skip: 'TEST_DATABASES is not set' }, () => {})
+const migrationNames = readdirSync('src/migrations/mysql').filter((f) => /^Migration.*\.ts$/.test(f)).map((f) => f.slice(0, -3)).sort()
+const jobs = migrationNames.at(-1)
+const site = updateSite()
+const aged = (state) => ({ ...state, heartbeat: new Date(Date.now() - 120_000).toISOString() })
+before(() => site.open())
+after(() => site.close())
+
+describe('restoring', { concurrency: 1 }, () => { for (const server of databases) describe(`restoring on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, { concurrency: 1 }, () => {
+  const postgres = server.server === 'postgres'
+  let admin
+  const fresh = []
+  before(async () => { admin = await connect(server) })
+  after(async () => {
+    for (const d of fresh) { await d.db.end().catch(() => {}); await admin.query(postgres ? `drop database if exists ${d.name} with (force)` : `drop database if exists ${d.name}`).catch(() => {}) }
+    await admin.end()
+  })
+
+  async function newDatabase() {
+    const name = `recov_${randomUUID().replaceAll('-', '').slice(0, 12)}`
+    await admin.query(postgres ? `create database ${name}` : `create database ${name} character set utf8mb4 collate utf8mb4_bin`)
+    const config = { server: server.server, url: new URL(`/${name}`, server.url).href }
+    const d = { name, config, db: await connect(config) }
+    fresh.push(d)
+    return d
+  }
+  const q = (name) => (postgres ? `"${name}"` : `\`${name}\``)
+  const tables = async (d) => (await d.db.query(postgres ? 'select table_name as name from information_schema.tables where table_schema = current_schema()' : 'select table_name as name from information_schema.tables where table_schema = database()')).map((r) => r.name ?? r.TABLE_NAME)
+  // Every row of every table, as text, except the migrations table, whose ids and times a rebuild makes again.
+  async function contents(d) {
+    const result = {}
+    for (const t of (await tables(d)).sort()) {
+      if (t === 'mikro_orm_migrations') { result[t] = (await d.db.query(`select name from ${t} order by name`)).map((r) => r.name); continue }
+      result[t] = (await d.db.query(`select * from ${q(t)}`)).map((r) => JSON.stringify(r)).sort()
+    }
+    return result
+  }
+  const takeOutJobs = async (d) => {
+    await d.db.query(`drop table if exists jobs${postgres ? ' cascade' : ''}`)
+    await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [jobs])
+  }
+  const addRecord = (d, kind) => d.db.query(postgres ? "insert into pilot_events (id, kind, process_id, detail, created_at) values (gen_random_uuid(), $1, 'p', '{}', now())" : "insert into pilot_events (id, kind, process_id, detail, created_at) values (uuid(), ?, 'p', '{}', now(3))", [kind])
+  const kinds = async (d) => (await d.db.query('select kind from pilot_events')).map((r) => r.kind)
+
+  const start = (d, options = {}) => startApp({ database: d.config, prepare: site.trustOurKey, ...options, settings: { ...options.settings, updates: { url: site.url, ...options.settings?.updates } } })
+  const restart = async (d, app, options = {}) => { await app.stop({ keep: true }); return start(d, { ...options, base: app.base }) }
+  const admin_ = async (app) => { const b = new Browser(); await b.submit(app, '/maintenance', 'Open', { code: readFileSync(codeFile(app), 'utf8').trim() }); return b }
+  const ageHeartbeat = (app) => writeFileSync(stateFile(app), JSON.stringify(aged(readState(app))), { mode: 0o600 })
+  const wait = async (check, what) => { for (let i = 0; i < 1200; i++) { const v = await check(); if (v) return v; await sleep(25) } throw new Error('gave up after 30 s waiting for ' + what) }
+  const health = async (app) => JSON.parse((await app.request('GET', '/api/health')).text)
+  const withFailpoint = (spec) => ({ preload: [failpoint], env: { FAILPOINT: JSON.stringify({ file: 'maintenance.json', action: 'kill', ...spec }) } })
+  const dies = async (app, work) => { await work().catch(() => {}); await wait(() => app.exited(), 'the process to die') }
+
+  // The newest migration, made to fail after its first statement (so a MySQL-family server is left half done).
+  const failingPatch = postgres
+    ? [['create index "jobs_status_run_at_index" on "jobs"', 'create index "jobs_status_run_at_index" on "no_such_table"']]
+    : [['alter table `jobs` add index `jobs_status_run_at_index`', 'alter table `no_such_table` add index `jobs_status_run_at_index`']]
+
+  // An installed copy on the old schema with records in it, a new release that fails, and the update pressed and accepted: the state `failed`.
+  async function failedUpdate(options = {}) {
+    const d = await newDatabase()
+    let app = await start(d)
+    assert.equal((await app.act(1)).status, 200)
+    assert.equal((await app.act(2)).status, 200)
+    await takeOutJobs(d)
+    const before = await contents(d)
+    site.publish(site.makeZip('failing', next, (release) => patchRelease(release, failingPatch)), { migrations: ['Migration20990101000000_new'] })
+    await submit(app, 'Check for updates')
+    await submit(app, 'Update now')
+    const marker = readState(app)
+    app = await restart(d, app, options)
+    await accepted(app)
+    let b = await admin_(app)
+    const applyBody = await b.form(app, '/maintenance', 'Apply the database changes')
+    await b.post(app, '/maintenance', applyBody)
+    assert.equal(readState(app).state, 'failed')
+    return { d, app, b, marker, before, applyBody }
+  }
+  // What a restore must leave, whichever way it got there.
+  async function assertRestored({ d, app, marker, before }) {
+    assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'maintenance ended: the marker and the code are gone')
+    assert.equal(pointer(app), current, 'the pointer is back on the old release')
+    assert.deepEqual([updateJson(app).state, updateJson(app).reason, updateJson(app).to], ['failed', 'restored', next], 'the update is failed with its own reason, so it is not installed again')
+    assert.deepEqual(await contents(d), before, 'every table is as the backup has it')
+    const backup = readBackup(path.join(backupsFolder(app), marker.backup))
+    for (const [name, table] of Object.entries(backup.tables)) assert.equal((await d.db.query(`select count(*) as n from ${q(name)}`))[0].n.toString(), String(table.rows.length), name)
+    assert.ok(existsSync(path.join(backupsFolder(app), marker.backup)), 'the backup is kept')
+  }
+  async function oldReleaseRuns(d, app) {
+    app = await restart(d, app)
+    assert.equal((await health(app)).version, current)
+    assert.equal((await app.request('GET', '/')).status, 200)
+    assert.ok(!(await tables(d)).includes('jobs'))
+    assert.equal(updateJson(app).state, 'failed', 'the launcher did not touch it')
+    return app
+  }
+
+  test('a failed update is restored from the page: every table as the backup, the old release running, and nothing recorded after the backup is kept', async () => {
+    const f = await failedUpdate()
+    let { app, b } = f
+    try {
+      await addRecord(f.d, 'after-the-backup')
+      const page = (await b.get(app, '/maintenance')).text
+      assert.match(page, /data-restore-here/)
+      assert.match(page, /Everything recorded after [^<]* is lost/)
+      assert.doesNotMatch(page, /comes in the next step/)
+      assert.ok((await tables(f.d)).includes('jobs') || postgres, 'the failed migration left its half')
+      const done = await b.submit(app, '/maintenance', 'Restore the backup')
+      assert.doesNotMatch(done.text, /did not work/)
+      await assertRestored(f)
+      assert.ok(!(await kinds(f.d)).includes('after-the-backup'))
+      assert.equal(existsSync(path.join(app.home, 'tmp', 'restart.txt')), true)
+      // This process still runs the release that failed, until the host restarts it: it must not run the migration again.
+      await app.act(1)
+      assert.ok(!(await tables(f.d)).includes('jobs'), 'the failed migration was not run again by the old process')
+      app = await oldReleaseRuns(f.d, app)
+    } finally { await app.stop() }
+  })
+
+  // The process dies at a point of the restore; later the person presses "Run it again", and the end state is always the same.
+  for (const [name, spec, state] of [
+    ['when `restoring` is written, before anything is deleted', { match: { state: 'restoring' }, when: 'after' }, { loaded: false }],
+    ['after the tables are dropped', { match: { 'restore.phase': 'dropped' }, when: 'after' }, { loaded: false, changed: true }],
+    ['during the load', { match: { 'restore.phase': 'loading' }, when: 'after' }, { loaded: false, changed: true }],
+    ['after the data is loaded', { match: { 'restore.phase': 'loaded' }, when: 'after' }, { loaded: true, changed: true }],
+    ['after the pointer is moved', { file: 'current.txt', when: 'after' }, { loaded: true, changed: true }],
+    ['before the marker is removed', { file: 'update.json', match: { state: 'failed' }, when: 'after' }, { loaded: true, changed: true }],
+  ]) test(`a restore killed ${name} is offered "Run it again", and ends the same`, async () => {
+    const f = await failedUpdate(withFailpoint(spec))
+    let { app, b } = f
+    try {
+      await addRecord(f.d, 'after-the-backup')
+      await dies(app, () => b.submit(app, '/maintenance', 'Restore the backup'))
+      const killed = readState(f.app)
+      assert.equal(killed.state, 'restoring')
+      assert.equal(killed.restore.loaded, state.loaded)
+      if (state.changed) assert.equal(killed.restore.changed, true)
+      const sentinel = state.loaded ? 'after-the-load' : null
+      if (sentinel) await addRecord(f.d, sentinel) // the load is over: a second run of the engine would remove it
+      app = await start(f.d, { base: app.base })
+      assert.equal((await app.request('GET', '/')).status, 503)
+      b = await admin_(app)
+      // Not offered while the run could still be alive, and nothing starts by itself: not a visitor, a tick, a restart.
+      assert.doesNotMatch((await b.get(app, '/maintenance')).text, /Run it again/)
+      assert.equal((await app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': 'b'.repeat(64) })).status, 200)
+      ageHeartbeat(app)
+      await sleep(300)
+      const stopped = (await b.get(app, '/maintenance')).text
+      assert.match(stopped, /The restore stopped before it finished/)
+      assert.match(stopped, /Run it again/)
+      assert.equal(readState(app).state, 'restoring', 'a stale restore is not settled by a request')
+      if (state.loaded) assert.match(stopped, /only the last steps are left/)
+      const result = await b.submit(app, '/maintenance', 'Run it again')
+      assert.doesNotMatch(result.text, /did not work/)
+      assert.equal((await kinds(f.d)).includes('after-the-backup'), false)
+      if (sentinel) {
+        assert.ok((await kinds(f.d)).includes(sentinel), 'only the finish was repeated: the engine did not run again')
+        await f.d.db.query(`delete from pilot_events where kind = ${postgres ? '$1' : '?'}`, [sentinel])
+      }
+      await assertRestored(f)
+      app = await oldReleaseRuns(f.d, app)
+    } finally { await app.stop() }
+  })
+
+  test('a restore killed while the lock is held by another connection: a later LOCKED does not reopen the site or go back to failed', async () => {
+    const f = await failedUpdate(withFailpoint({ match: { 'restore.phase': 'loading' }, when: 'after' }))
+    let { app, b } = f
+    const other = await connect(f.d.config)
+    try {
+      await dies(app, () => b.submit(app, '/maintenance', 'Restore the backup'))
+      assert.equal(readState(f.app).restore.changed, true)
+      app = await start(f.d, { base: app.base })
+      ageHeartbeat(app)
+      b = await admin_(app)
+      // Tables exist again (rebuilt before the load), so an open transaction on one of them makes the drop wait.
+      await other.query(postgres ? 'begin' : 'start transaction')
+      await other.query('select count(*) from pilot_events')
+      const refused = await b.submit(app, '/maintenance', 'Run it again')
+      assert.match(refused.text, /Something else is using the database/)
+      const m = readState(app)
+      assert.deepEqual([m.state, m.restore.changed, m.restore.active, m.restore.error], ['restoring', true, false, 'LOCKED'])
+      assert.equal((await app.request('GET', '/')).status, 503)
+      assert.match((await b.get(app, '/maintenance')).text, /may be empty or only partly built/)
+      await other.query('rollback')
+      await b.submit(app, '/maintenance', 'Run it again')
+      await assertRestored(f)
+    } finally { await other.end(); await app.stop() }
+  })
+
+  test('two presses at once, and a press with another button, run the restore once', async () => {
+    const f = await failedUpdate()
+    let { app, b } = f
+    try {
+      const body = await b.form(app, '/maintenance', 'Restore the backup')
+      const results = await Promise.all([b.post(app, '/maintenance', body), b.post(app, '/maintenance', body), b.post(app, '/maintenance', f.applyBody)])
+      assert.ok(results.some((r) => /Something is already being done/.test(r.text)), 'a second press is refused')
+      assert.ok(results.some((r) => /cannot be done in the state/.test(r.text)), 'the other button is refused')
+      await wait(() => !existsSync(stateFile(app)), 'the restore to finish')
+      await assertRestored(f)
+    } finally { await app.stop() }
+  })
+
+  test('access is refused without the maintenance code, and nothing is changed', async () => {
+    const f = await failedUpdate()
+    const { app, b } = f
+    try {
+      const body = await b.form(app, '/maintenance', 'Restore the backup')
+      const frozen = readFileSync(stateFile(app), 'utf8')
+      const stranger = new Browser()
+      const response = await stranger.post(app, '/maintenance', body)
+      assert.doesNotMatch(response.text, /Everything recorded after/)
+      assert.equal(readFileSync(stateFile(app), 'utf8'), frozen)
+      assert.ok((await tables(f.d)).includes('pilot_events'))
+      assert.equal(pointer(app), next)
+      const wrong = await stranger.post(app, '/maintenance', body, { cookie: 'akrogon_maintenance=1.deadbeef' })
+      assert.doesNotMatch(wrong.text, /Everything recorded after/)
+      assert.equal(readFileSync(stateFile(app), 'utf8'), frozen)
+    } finally { await app.stop() }
+  })
+
+  test('a failed first installation has no backup: only Akrogon\'s own tables are removed, and only then', async () => {
+    const d = await newDatabase()
+    await d.db.query('create table other_software (id int)')
+    const impatient = (home) => patchRelease(path.join(home, 'releases', current), failingPatch)
+    let app = await start(d, { prepare: impatient })
+    try {
+      await app.act(1)
+      const m = readState(app)
+      assert.deepEqual([m.state, m.backup, m.applied], ['failed', null, []])
+      const b = await admin_(app)
+      const page = (await b.get(app, '/maintenance')).text
+      assert.match(page, /Remove the Akrogon tables and start again/)
+      assert.doesNotMatch(page, />Restore the backup</)
+      assert.ok((await tables(d)).includes('pilot_events'))
+      // Not offered, and refused when forced, when a migration had been applied before.
+      const body = await b.form(app, '/maintenance', "Remove the Akrogon tables and start again")
+      writeFileSync(stateFile(app), JSON.stringify({ ...m, applied: [migrationNames[0]] }), { mode: 0o600 })
+      assert.doesNotMatch((await b.get(app, '/maintenance')).text, /start again/)
+      assert.match((await b.post(app, '/maintenance', body)).text, /only possible for a first installation/)
+      assert.ok((await tables(d)).includes('pilot_events'), 'nothing was removed')
+      writeFileSync(stateFile(app), JSON.stringify({ ...m, backup: 'akrogon-20260101T000000000Z-0.0.6.ndjson.gz' }), { mode: 0o600 })
+      assert.match((await b.post(app, '/maintenance', body)).text, /only possible for a first installation/)
+      assert.ok((await tables(d)).includes('pilot_events'))
+      writeFileSync(stateFile(app), JSON.stringify(m), { mode: 0o600 })
+
+      await b.post(app, '/maintenance', body)
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)))
+      assert.deepEqual((await tables(d)).sort(), ['mikro_orm_migrations', 'other_software'])
+      assert.equal((await d.db.query('select count(*) as n from mikro_orm_migrations'))[0].n.toString(), '0')
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+}) })

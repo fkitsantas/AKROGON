@@ -71,7 +71,7 @@ MariaDB and MySQL commit each schema statement as it runs, so a failed migration
 
 1. Every upgrade takes a verified backup first, in the same attempt (`src/platform/migration.ts` refuses otherwise). *Implemented*.
 2. Migrations are kept small, and data changes are separate from schema changes.
-3. A failure keeps the site in maintenance mode, names the failed migration and offers the backup. The migrations run one at a time and the maintenance file names the current one. A migration that was started and not finished is never run again, by anything, even if the process was killed (*Implemented*, tested on every supported version). The guided restore is *Planned* (step 6).
+3. A failure keeps the site in maintenance mode, names the failed migration and offers the backup. The migrations run one at a time and the maintenance file names the current one. A migration that was started and not finished is never run again, by anything, even if the process was killed (*Implemented*, tested on every supported version). The page restores the pinned backup and returns to the previous release, or, for a first installation, removes Akrogon's own tables (*Implemented*; see [deployment-strategy.md](deployment-strategy.md#upgrades)).
 4. Destructive changes wait one release: add, move the data, remove later.
 
 ## Portability rules

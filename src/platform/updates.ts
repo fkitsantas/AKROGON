@@ -25,7 +25,7 @@ const checkFile = () => path.join(shared(), 'update-check.json')
 
 const failure = (code: string) => Object.assign(new Error(code), { code })
 const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T } catch { return null } }
-function write(file: string, text: string) {
+export function write(file: string, text: string) {
   const temporary = `${file}.${randomUUID()}`
   writeFileSync(temporary, text)
   renameSync(temporary, file)
@@ -45,6 +45,12 @@ export const updateState = () => readJson<State>(stateFile())
 export function pinUpdate(version: string) {
   const state = updateState()
   if (state?.to === version && (state.state !== 'done' || state.from !== version)) write(stateFile(), JSON.stringify({ ...state, state: 'done', from: version }))
+}
+// After a restore that undid an update: `failed` with its own reason, so that the scheduled task never installs the same version again by
+// itself, and a launcher (which acts only on `pending`) leaves it alone. `from` comes from the maintenance marker: pinUpdate() overwrote this file's.
+export function markRestored(m: { from: string | null; to: string; startedAt: string }) {
+  const state = updateState()
+  write(stateFile(), JSON.stringify({ ...(state?.to === m.to ? state : { startedAt: m.startedAt, starts: 0 }), state: 'failed', from: m.from, to: m.to, reason: 'restored' }))
 }
 const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 

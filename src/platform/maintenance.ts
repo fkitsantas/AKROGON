@@ -9,8 +9,9 @@ import { home, shared } from './config'
 //   preparing  an update or migration run has entered maintenance and is making the backup. Nothing is changed yet.
 //   prepared   the backup is made and checked. Waiting for a person to apply the database changes (or to cancel).
 //   migrating  a migration may be running. Never run again by anything: whatever happens next ends in `failed` or in the file's removal.
-//   failed     a migration failed or its process died. Only a restore leaves this state (src/platform/restore.ts, a later step).
-//   restoring  reserved for the restore engine.
+//   failed     a migration failed or its process died. Only a restore (or, for a first installation, starting over) leaves this state.
+//   restoring  src/platform/recovery.ts is putting a backup back (or clearing a first installation). `restore` says how far it got.
+//              Stale means a person may press "Run it again"; nothing else (no visitor, tick, restart or launcher) ever runs it.
 // A process may be killed at any point. Each write is whole or absent (temporary file, fsync, rename, fsync of the folder).
 export type MaintenanceState = 'preparing' | 'prepared' | 'migrating' | 'failed' | 'restoring'
 export type Maintenance = {
@@ -25,7 +26,22 @@ export type Maintenance = {
   failure: string | null // a code, never a message
   startedAt: string
   heartbeat: string
+  // Only while restoring (and after a failed restore returns to `failed`). Never a message, only codes and names of our own files.
+  restore?: Restore
 }
+export type Restore = {
+  kind: 'backup' | 'reset' // `reset`: a first installation has no backup, so Akrogon's own tables are removed
+  run: string // one press; only the press that owns it may write
+  active: boolean // false when the process that ran it has finished or failed: "Run it again" is offered at once
+  changed: boolean // EVER: the first drop was started in any attempt. A later attempt that changed nothing must not make this false
+  loaded: boolean // the data is committed; only the finish may be repeated
+  phase: string | null
+  error: string | null // the engine's code of the last failure
+  chosen: string | null // Part 2: the backup a person picked (also `backup` until the person switches to `fresh`)
+  fresh: string | null // Part 2: the backup of the state before the restore
+}
+// Every backup file the marker names: none of them is ever pruned while the marker exists.
+export const pinned = (m: Maintenance | null = readMaintenance()) => [m?.backup, m?.restore?.chosen, m?.restore?.fresh].filter((name): name is string => !!name)
 
 export const STALE_MS = 90_000
 export const BEAT_MS = 5_000
@@ -91,13 +107,13 @@ export function leave(id: string, expect: MaintenanceState[]): boolean {
 }
 // Keeps the heartbeat fresh while long work runs in this process. If the process dies, it goes stale and settle() decides.
 export function beat(id: string, extra: () => void = () => {}): () => void {
-  const timer = setInterval(() => { try { change(id, {}, ['preparing', 'prepared', 'migrating']); extra() } catch { /* a stale heartbeat is how the others find out */ } }, BEAT_MS)
+  const timer = setInterval(() => { try { change(id, {}, ['preparing', 'prepared', 'migrating', 'restoring']); extra() } catch { /* a stale heartbeat is how the others find out */ } }, BEAT_MS)
   timer.unref()
   return () => clearInterval(timer)
 }
 export const maintenanceCode = () => { try { return readFileSync(codeFile(), 'utf8').trim() } catch { return null } }
 
-const stale = (m: Maintenance) => !(Date.now() - Date.parse(m.heartbeat) < STALE_MS) // also true for an unreadable time
+export const stale = (m: Maintenance) => !(Date.now() - Date.parse(m.heartbeat) < STALE_MS) // also true for an unreadable time
 // What a stopped process leaves behind (no database needed):
 //  - preparing, stale: nothing was changed, so the files go and the update can be tried again.
 //  - prepared, stale, with the pointer still at `from`: the update was never switched to. The same when the launcher went back.

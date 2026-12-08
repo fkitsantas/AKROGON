@@ -1,7 +1,7 @@
 // Loaded with -r into the app's process. At a chosen write of a state file it kills the process with SIGKILL, just before or just after
 // the file is put in place, or it makes the write fail as a full disk does (ENOSPC). Nothing happens unless FAILPOINT is set:
 //   FAILPOINT={"file":"maintenance.json","match":{"state":"migrating"},"when":"before"|"after","action":"kill"|"ENOSPC","skip":0}
-// `match` compares fields of the JSON being written (completedLength compares completed.length). `skip` lets that many matching writes pass.
+// `match` compares fields of the JSON being written (a dotted name such as restore.phase goes inside; completedLength compares completed.length). `skip` lets that many matching writes pass.
 // FULL_BACKUP_DISK=1 makes statfsSync report no free space for the backups folder.
 const fs = require('node:fs')
 const path = require('node:path')
@@ -13,7 +13,7 @@ if (spec) {
     if (!spec.match) return true
     try {
       const value = JSON.parse(text)
-      return Object.entries(spec.match).every(([key, expected]) => (key === 'completedLength' ? value.completed?.length === expected : value[key] === expected))
+      return Object.entries(spec.match).every(([key, expected]) => (key === 'completedLength' ? value.completed?.length === expected : key.split('.').reduce((v, part) => v?.[part], value) === expected))
     } catch { return false }
   }
   const mine = (target) => path.basename(String(target)) === spec.file

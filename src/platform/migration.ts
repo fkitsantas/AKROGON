@@ -31,6 +31,9 @@ export async function applyDatabaseChanges(): Promise<string[]> {
   // The pointer still at `from` means no update was switched to: another process of this site made the marker for its own run, and removes it.
   if (m && pointer() === m.from) throw fail('BUSY')
 
+  // After a restore moved the pointer back, this process still runs the release that failed, until the host restarts it.
+  if (!m && pointer() !== null && pointer() !== version) throw fail('RESTART_NEEDED')
+
   let own = false // this call made the marker, so a refusal before the first migration can take it away again
   if (!m) {
     if (!(await pendingMigrations()).length) return []

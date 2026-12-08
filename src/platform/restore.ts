@@ -33,7 +33,7 @@ import { MAX_LINE, verifyBackup } from './verify-backup'
 export type Progress = { phase: 'checked' | 'dropping' | 'dropped' | 'rebuilt' | 'loading' | 'loaded'; table?: string; rows?: number }
 export type Restored = { version: string; createdAt: string; migrations: string[]; pending: string[]; rows: Record<string, number> }
 
-const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'ROW_TOO_LARGE', 'BUSY', 'NEWER_DATABASE', 'LOCKED', 'SCHEMA_MISMATCH', 'FAILED'])
+export const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'ROW_TOO_LARGE', 'BUSY', 'NEWER_DATABASE', 'LOCKED', 'SCHEMA_MISMATCH', 'FAILED'])
 const failure = (code: string) => Object.assign(new Error(code), { code })
 // The file is read line by line, so MAX_LINE and the batch size bound the memory used.
 const BATCH_ROWS = 500, BATCH_BYTES = 8 * 2 ** 20
@@ -87,6 +87,29 @@ function inspect(known: Schema, release: string[], handle: { onTable: (table: st
     seen.add(table)
     columns = names as string[]
     await handle.onTable(table, columns, full)
+  }
+}
+
+// The way out of a failed first installation, which has no backup to restore: removes Akrogon's own tables and the rows of the migrations
+// table (never another program's table), so that setup can start again. Only the caller can know that no migration was applied before the
+// failed run (src/platform/recovery.ts checks the marker). The same lock, codes and `changed` as restoreBackup; running it again is always safe.
+export async function clearOwn({ lockWaitSeconds = 30, onProgress }: { lockWaitSeconds?: number; onProgress?: (progress: Progress) => void | Promise<void> } = {}): Promise<void> {
+  let changed = false
+  try {
+    const release = await releaseMigrations()
+    await exclusive('BUSY', async (run) => {
+      if ((await applied()).some((name) => !release.includes(name))) throw failure('NEWER_DATABASE')
+      changed = true
+      await onProgress?.({ phase: 'dropping' })
+      try { await dropOwn(lockWaitSeconds) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }
+      await resetMigrations(lockWaitSeconds)
+      await run('select 1') // fails if the lock was lost
+      await onProgress?.({ phase: 'dropped' })
+    })
+  } catch (error) {
+    const { code, errno } = (error ?? {}) as { code?: unknown; errno?: unknown }
+    if (typeof code === 'string' && CODES.has(code)) throw Object.assign(error as Error, { changed })
+    throw Object.assign(failure('FAILED'), { changed, detail: typeof code === 'string' ? code : typeof errno === 'number' ? String(errno) : (error as Error)?.name })
   }
 }
 
