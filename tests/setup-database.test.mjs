@@ -15,6 +15,7 @@ import { browser, makeAdministrator, ownDatabase, recover, smtpServer } from './
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('setup tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 const PASSWORD = "P@ss:w/o%rd#?&=+;x" // every character that a URL treats as something else
+const plain = (html) => html.replaceAll('<!-- -->', '')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // A database of its own, and a user who may use only that one, with a password that needs encoding in a URL.
@@ -47,7 +48,7 @@ function wizard(app) {
     page: (url = '/setup') => b.get(app, url),
     async enter(entered) { await self.page(); return b.submit(app, '/setup', 'Continue', { code: entered ?? code() }) },
     // The page is always the one for this very address, whatever address the form then claims.
-    database: async (form, address = 'lodge.test') => { const page = '/setup?step=database&address=lodge.test'; const r = await b.post(app, page, await b.form(app, page, 'Try the database and save', { address, ...form })); if (r.status >= 500) console.log('APPLOG', app.log().slice(-1200)); return r },
+    database: async (form, address = 'lodge.test') => { const page = '/setup?step=database&address=lodge.test'; const r = await b.post(app, page, await b.form(app, page, 'Try the database and save', { address, ...form })); return r },
     tables: () => b.submit(app, '/setup', 'Make the tables'),
   }
   return self
@@ -112,6 +113,7 @@ for (const server of databases) {
           ['wrong password', { ...base, password: 'not-the-password' }, /refused this user name or password/],
           ['unknown database', { ...base, dbname: 'no_such_database_here' }, server.server === 'postgres' ? /no database with that name/ : /(no database with that name|refused this user name or password)/],
           ['unreachable', { ...base, host: '127.0.0.1', port: '1' }, /could not reach the database server/],
+          ['unreachable by name (two addresses)', { ...base, host: 'localhost', port: '1' }, /could not reach the database server/],
           ['bad port', { ...base, port: '99999' }, /port must be a number/],
           ['bad server name', { ...base, host: 'bad host!' }, /server name is not valid/],
           ['no name', { ...base, dbname: '' }, /name of the database/],
@@ -140,12 +142,17 @@ for (const server of databases) {
       try {
         const w = wizard(app)
         await w.enter()
+        // A failed system check says what to do, and the header the real host sends ("https, https") passes.
+        const insecure = plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'http' })).text)
+        assert.match(insecure, /Secure connection \(HTTPS\): needs attention/)
+        assert.match(insecure, /AutoSSL/)
+        assert.match(plain((await w.b.get(app, '/setup', { host: 'lodge.example.org', 'x-forwarded-proto': 'https, https' })).text), /Secure connection \(HTTPS\): passed/)
         // A different address in the form.
         assert.match((await w.database(db.form, 'evil.example')).text, /must be the one in your browser/)
         // The hosting passes on another address than the one asked for: Origin matches the forwarded one so that Next lets it in, and the check is ours.
-        const body = await w.b.form(app, `/setup?step=database&address=lodge.test`, 'Try the database and save', { address: 'other.example', ...db.form })
+        const body = await w.b.form(app, `/setup?step=database&address=lodge.test`, 'Try the database and save', { address: 'lodge.test', ...db.form })
         const forwarded = await w.b.post(app, '/setup?step=database&address=lodge.test', body, { 'x-forwarded-host': 'other.example', origin: 'http://other.example' })
-        assert.doesNotMatch(forwarded.text, /Somebody else/)
+        assert.match(forwarded.text, /must be the one in your browser/, 'the address in the form is right, the forwarded one is not')
         assert.equal(existsSync(path.join(app.shared, 'config.json')), false, 'a claimed address is never saved')
         // The address step refuses when the forwarded address differs.
         assert.match((await w.b.get(app, '/setup?step=address', { 'x-forwarded-host': 'other.example' })).text, /cannot be sure/)
@@ -186,7 +193,9 @@ for (const server of databases) {
         await a.enter(); await c.enter()
         const answers = await Promise.all([a, c].map((w) => w.database(db.form)))
         assert.equal(answers.filter((r) => r.status === 200 && r.text.includes('"done":true')).length, 1, 'exactly one is done')
-        assert.equal(answers.filter((r) => r.status >= 500 || /Somebody else/.test(r.text)).length, 1, 'the other is turned away')
+        const loser = answers.find((r) => !r.text.includes('"done":true'))
+        assert.equal(loser.status, 200)
+        assert.match(loser.text, /Somebody else saved the settings/, 'the other is told, not given an error')
         assert.deepEqual(configOf(app).hosts, ['lodge.test'])
         assert.equal(statSync(path.join(app.shared, 'config.json')).mode & 0o777, 0o600)
         assert.deepEqual(readdirSync(app.shared).filter((f) => f.startsWith('config.json.')), [])
@@ -280,7 +289,6 @@ for (const server of databases) {
       await b.submit(app, '/setup?email=skip', 'I made the file')
       await b.submit(app, '/setup?email=skip', 'Use the recovery code', { code: readFileSync(path.join(app.shared, 'recover-code'), 'utf8').split('\n')[0] })
     }
-    const plain = (html) => html.replaceAll('<!-- -->', '')
     const press = (email) => `Make <!-- -->${email}<!-- --> the Administrator`
     const rows = async (db, table, where = '1 = 1') => Number((await db.d.q(`select count(*) as n from ${table} where ${where}`))[0].n)
     const ADMIN = 'a3d1c0de-0000-4000-8000-000000000001'
@@ -305,6 +313,7 @@ for (const server of databases) {
 
         // Sign in and become the Administrator, from /setup.
         const email = 'person@example.org'
+        assert.match((await w.page('/setup?email=skip')).text, /next\\*":\\*"\/setup\?email=skip/, 'the sign-in forms come back to the page where email was skipped')
         await recoverOnSetup(app, w.b, email)
         assert.match(plain((await w.page('/setup?email=skip')).text), /Step 6 of 6/)
         const body = await w.b.form(app, '/setup?email=skip', press(email))
@@ -505,7 +514,7 @@ for (const server of databases) {
         const w = wizard(app)
         await w.enter()
         const started = Date.now()
-        const answer = await w.database({ server: 'mysql', host: '127.0.0.1', port: String(silent.address().port), dbname: 'x', user: 'x', password: 'x' })
+        const answer = await w.database({ server: server.server === 'postgres' ? 'postgres' : 'mysql', host: '127.0.0.1', port: String(silent.address().port), dbname: 'x', user: 'x', password: 'x' })
         assert.match(answer.text, /did not answer in time|could not reach|could not use/)
         assert.ok(Date.now() - started < 30_000)
         assert.equal(existsSync(path.join(app.shared, 'config.json')), false)

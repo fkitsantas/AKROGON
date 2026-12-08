@@ -85,7 +85,7 @@ Module folders are created when their phase starts, not in advance.
 
 ## Configuration and domains
 
-- **File configuration** (`shared/config.json`, mode 0600): database connection, web addresses, storage path. A person fills it in until the wizard exists. `deploy.sh config` replaces the file wholesale, so nothing Akrogon makes itself is kept in it.
+- **File configuration** (`shared/config.json`, mode 0600): database connection, web addresses, storage path. The setup wizard writes it (a person fills it in only for a copy set up by hand, or the Docker package, which writes its own). `deploy.sh config` replaces the file wholesale, so nothing Akrogon makes itself is kept in it.
 - **Keys** (`shared/keys.json`, mode 0600): made by Akrogon, never overwritten. See [security-model.md](security-model.md#keys).
 - **Database settings:** everything else, editable in the interface.
 - **`hosts`** in `config.json` is the list of the lodge's web addresses, lower case, without `https://`. The first is the canonical address. The list is never learned from a request. Production, staging and development addresses are listed explicitly.

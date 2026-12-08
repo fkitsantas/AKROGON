@@ -5,7 +5,7 @@ import { sendWith } from '../../platform/mail'
 import { applyDatabaseChanges } from '../../platform/migration'
 import { changeConfig, databaseUrl, ownAddress, writeFirstConfig } from '../../platform/setup'
 import { normaliseEmail } from '../auth/service'
-import { requireSetup } from './access'
+import { requireSetup, setupCookieValid } from './access'
 
 // What a person is told. Plain words, what to do next, never the driver's text and never a password.
 export type Answer = { done?: boolean; error?: string; next?: string; values?: Record<string, string> }
@@ -20,8 +20,16 @@ const WHY: Record<Extract<Probe, { ok: false }>['reason'], string> = {
 }
 
 // Step: the web address and the database. The address is the one this request came to; the database is tried before anything is written.
+const MOVED: Answer = { error: 'Somebody else saved the settings a moment ago. Reload this page to see where setup stands.' }
+// Someone with the code who arrives after another person has saved is told so; anyone without the code is refused.
+async function stillAtConfig(): Promise<boolean> {
+  try { await requireSetup(['config']); return true } catch (error) {
+    if (!(await setupCookieValid())) throw error
+    return false
+  }
+}
 export async function saveDatabase(form: FormData, host: string | null, forwarded: string | null): Promise<Answer> {
-  await requireSetup(['config'])
+  if (!(await stillAtConfig())) return MOVED
   const text = (name: string) => String(form.get(name) ?? '')
   const address = ownAddress(host, forwarded)
   if (!address || text('address').trim().toLowerCase() !== address) return { error: "The web address must be the one in your browser's address bar now. Go back one step and confirm it again." }
@@ -31,11 +39,11 @@ export async function saveDatabase(form: FormData, host: string | null, forwarde
   const probe = await probeDatabase(built.server, built.url)
   if (!probe.ok) return { error: WHY[probe.reason], values: { ...shown, dbname: shown.name } }
   // Written once, whole, and never over a file that is there: of two people at once, one wins.
-  await requireSetup(['config']) // the connection test may have been slow: ask again just before the write
+  if (!(await stillAtConfig())) return MOVED // the connection test may have been slow: ask again just before the write
   const written = writeFirstConfig({
     pilotSecret: randomBytes(32).toString('hex'), tickSecret: randomBytes(32).toString('hex'), hosts: [address], database: { server: probe.flavour, url: built.url },
   })
-  return written === 'exists' ? { error: 'Somebody else saved the settings a moment ago. Reload this page to see where setup stands.' } : { done: true }
+  return written === 'exists' ? MOVED : { done: true }
 }
 
 // Step: the tables. Only while the database has none of Akrogon's, so nothing is ever applied over existing records.

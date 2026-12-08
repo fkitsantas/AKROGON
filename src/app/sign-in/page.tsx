@@ -18,7 +18,7 @@ export default async function SignIn() {
         : <p>Signing in proves that this address is yours. It gives no access: the lodge must give you an office.</p>}
       {canBegin && <AdministratorForm email={person.email}>
         <h2>First Administrator</h2>
-        <p>Nobody holds the office of Administrator yet. Until the setup wizard exists, you can make this address the Administrator, because the pilot secret was entered in this browser. Do it only if this is your own installation. It is recorded in the history. You must have signed in within the last 15 minutes.</p>
+        <p>Nobody holds the office of Administrator yet. If this copy was not set up by the wizard, you can make this address the Administrator, because the pilot secret was entered in this browser. Do it only if this is your own installation. It is recorded in the history. You must have signed in within the last 15 minutes.</p>
       </AdministratorForm>}
       <SignOutForm />
     </main>
