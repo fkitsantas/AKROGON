@@ -4,7 +4,7 @@
 
 ## Direction
 
-Public website themes work like WordPress: the lodge can change the code and the CSS, install themes, and ideally bring themes from WordPress. This covers **the public website only**. The members' area, office workspaces and administration are Akrogon's own interface and are not themeable beyond branding.
+Public website themes work like WordPress: the lodge can change the code and the CSS, install themes, and ideally bring themes from WordPress. This covers **the public website only**. Setup, sign-in, the members' area, office workspaces and administration have one design, Akrogon's own, the same in every installation: no colours, logo or style per lodge (owner's decision, 8 December 2026).
 
 ## Design: editable template themes
 
