@@ -27,9 +27,12 @@ for (const server of databases) {
     const count = async (sql, values = []) => Number((await d.q(`select count(*) as n from ${sql}`, values))[0].n)
     const officeId = async (name) => (await d.q('select id from offices where name = ?', [name]))[0]?.id
     const people = new Map() // email -> browser
+    let staleUsual // the page of /offices from before the usual offices were added: its form can still be pressed
     // A person who is signed in (through the recovery file, which needs no mail server).
     const person = async (email = unique()) => { const b = browser(app); await recover(app, b, email); people.set(email, b); return { email, b } }
-    const send = async (b, url, label, fields = {}, options = {}) => plain((await b.submit(url, `>${label}</button>`, fields, { refusal: true, ...options })).text)
+    // The people of an office are on its People tab (what the assigning and ending buttons are on); everything else is on the page's first tab.
+    const tabbed = (url, label) => (/^(Assign|End the assignment)/.test(label) && !url.includes('?') ? `${url}?tab=people` : url)
+    const send = async (b, url, label, fields = {}, options = {}) => plain((await b.submit(tabbed(url, label), `>${label}</button>`, fields, { refusal: true, ...options })).text)
     const assign = (b, office, email, capacity = 'holder', seat = 1) => send(b, `/offices/${office}`, 'Assign', { email, capacity, seat })
     const endOf = async (email, office) => (await d.q('select a.id from office_assignments a join users u on u.id = a.user_id where u.email = ? and a.office_id = ? and a.active_marker = 1', [email, office]))[0]?.id
     const activeHolders = (office) => count("office_assignments where office_id = ? and capacity = 'holder' and active_marker = 1", [office])
@@ -77,7 +80,7 @@ for (const server of databases) {
     test('the starting set is added by the button, once: all 22 in order, with only permissions that something enforces', async () => {
       assert.equal(await count('offices'), 1, 'no migration made any office but the one the Administrator needed')
       assert.equal(await count('office_permissions'), 0)
-      const stale = await people.get(A).get('/offices') // once everything is there the button is not drawn; a form already on screen can still be pressed
+      const stale = staleUsual = await people.get(A).get('/offices') // once everything is there the button is not drawn; a form already on screen can still be pressed
       assert.match(await send(people.get(A), '/offices', 'Add the usual offices'), /Added 22 offices: Worshipful Master, Senior Warden, Junior Warden, Immediate Past Master, Chaplain, Treasurer, Secretary, [^]*, Tyler, Royal Arch Representative, Lodge Preceptor\./)
       assert.equal(await count('offices'), 23)
       assert.deepEqual((await d.q('select name from offices order by sort_order, name')).map((r) => r.name), ['Administrator', ...STARTING_SET])
@@ -329,7 +332,7 @@ for (const server of databases) {
       const answer = plain((await stranger.b.submit(`/offices/${secretary}`, '>Assign</button>', { email, capacity: 'holder', seat: 1 }, { refusal: true, from: a })).text)
       assert.match(answer, /may not do this/)
       assert.equal(await count('users where email = ?', [email]), 0, 'not even the user was made')
-      assert.match(plain((await stranger.b.submit('/offices', '>Add the starting set</button>', {}, { refusal: true, from: a })).text), /may not do this/)
+      assert.match(plain((await stranger.b.submit('/offices', '>Add the usual offices</button>', {}, { refusal: true, from: { get: async () => staleUsual } })).text), /may not do this/)
     })
   })
 
@@ -357,7 +360,7 @@ const statements = (family) => readFileSync(`src/migrations/${family}/${readdirS
         for (let i = 0; i <= list.length; i++) {
           if (i > 0) await d.q(list[i - 1])
           const where = `after ${i} of ${list.length} statements (${i ? list[i - 1].slice(0, 60) : 'none'})`
-          assert.match((await b.get('/updates')).text, /Database changes are waiting/, `the Administrator is recognised ${where}`)
+          assert.match((await b.get('/updates')).text.replaceAll('<!-- -->', ''), /\d+ database changes? (is|are) waiting/, `the Administrator is recognised ${where}`)
           for (const url of ['/settings', '/audit', '/backups']) assert.match((await stranger.get(url)).text, /Sign in first/, `a person with no office sees nothing ${where}`)
           assert.equal((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403, `the pilot secret opens nothing ${where}`)
         }
@@ -376,7 +379,7 @@ const statements = (family) => readFileSync(`src/migrations/${family}/${readdirS
         const b = browser(app); await recover(app, b, admin)
         // Waiting: the old shape has no capacity column, and the Administrator must still pass the guard.
         const page = (await b.get('/updates')).text
-        assert.match(page, /Database changes are waiting/, 'the Administrator reaches the update page on the old tables')
+        assert.match(page.replaceAll('<!-- -->', ''), /\d+ database changes? (is|are) waiting/, 'the Administrator reaches the update page on the old tables')
         assert.equal((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403, 'the pilot secret is not what lets them in')
         const done = await b.submit('/updates', 'Apply the database changes')
         assert.match(done.text, /done":true/)

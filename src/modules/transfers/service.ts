@@ -230,7 +230,8 @@ export async function cancelLocked(em: EntityManager, t: OfficeTransfer, officeN
   if (!isOpen(t.status)) throw refuse(t.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CLOSED')
   if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: { $in: [...OPEN] } }, { status: 'cancelled', openMarker: null, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
   await expireInvitations(em, t.id)
-  await notify(em, 'transfer.cancelled', [t.createdBy, await outgoingUser(em, t), await incomingUser(em, t)], t, officeName)
+  // A draft was never shown to the holder or the new person, so its cancelling is told to nobody else.
+  await notify(em, 'transfer.cancelled', t.status === 'draft' ? [t.createdBy] : [t.createdBy, await outgoingUser(em, t), await incomingUser(em, t)], t, officeName)
   return entry('transfer.cancelled', t, { status: { from: t.status, to: 'cancelled' } })
 }
 export async function cancelTransfer(id: unknown): Promise<'cancelled'> {

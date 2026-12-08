@@ -622,7 +622,7 @@ for (const server of databases) {
         await d.q('drop table jobs')
         await d.q("delete from mikro_orm_migrations where name like '%\\_jobs'")
         const page = (await admin.get('/updates')).text
-        assert.match(page, /Database changes are waiting/)
+        assert.match(page.replaceAll('<!-- -->', ''), /\d+ database changes? (is|are) waiting/)
         assert.match(plain(page), /1 database change is waiting/)
         assert.doesNotMatch((await other.get('/updates')).text, /waiting/, 'a person without the office is not offered it')
         // Refused when pressed by that person, with the Administrator's own form.
@@ -634,7 +634,7 @@ for (const server of databases) {
         assert.deepEqual((await d.q('select name from mikro_orm_migrations')).map((r) => r.name).sort(), names.sort())
         assert.equal(existsSync(path.join(app.shared, 'maintenance.json')), false)
         assert.ok(readdirSync(path.join(app.shared, 'backups')).length >= 1, 'the backup was made first')
-        assert.doesNotMatch((await admin.get('/updates')).text, /Database changes are waiting/)
+        assert.doesNotMatch((await admin.get('/updates')).text.replaceAll('<!-- -->', ''), /\d+ database changes? (is|are) waiting/)
       } finally { await app.stop(); await d.drop() }
     })
 

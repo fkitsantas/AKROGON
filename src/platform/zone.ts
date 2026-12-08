@@ -40,7 +40,7 @@ const wholeDays = (a: string, b: string) => Math.round((Date.UTC(Number(a.slice(
 /** "14:05 BST": the time of an instant in the zone, with the zone's own short name. */
 export const clockIn = (at: Date | string, zone: string): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone: zone })
 /** "29 March 2026, 14:05 BST" */
-export const dateTimeIn = (at: Date | string, zone: string): string => new Date(at).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: zone })
+export const dateTimeIn = (at: Date | string, zone: string): string => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone: zone })
 /** "29 Mar 2026": the day an instant falls on in the zone. */
 export const dayIn = (at: Date | string, zone: string): string => new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: zone })
 /** "29 Mar 2026": a calendar day kept as midnight UTC (a due date). */

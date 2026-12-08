@@ -91,7 +91,7 @@ for (const server of databases) {
       // The Administrator's assignment ends: its links go, the other office's name stays, the services refuse.
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, ADMIN_OFFICE])
       const after = (await b.get('/home')).text
-      assert.deepEqual(menu(after), ['/home', '/account/sessions'])
+      assert.deepEqual(menu(after), ['/home', '/handovers', '/account/sessions'], 'still holds an office, so Handovers stays')
       assert.match(after, /Membership Officer/)
       assert.doesNotMatch(after, /Administrator/)
       assert.match((await b.get('/settings')).text, /Sign in first/)

@@ -32,6 +32,6 @@ test('Home reads only through services that check, never opens the offices table
   const checks = readFileSync(path.join(root, 'src/app/home/checks.ts'), 'utf8')
   assert.doesNotMatch(checks, /officesHeld|entityManager/)
   const page = readFileSync(path.join(root, 'src/app/home/page.tsx'), 'utf8')
-  assert.doesNotMatch(page, /entityManager|from '\.\.\/\.\.\/platform/, 'no direct reading of the database')
+  assert.doesNotMatch(page, /entityManager|from '\.\.\/\.\.\/platform\/(?!zone|readiness)/, 'no direct reading of the database')
   assert.match(page, /Nothing needs doing/)
 })
