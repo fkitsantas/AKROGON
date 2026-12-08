@@ -35,15 +35,35 @@ export function settingsTests(databases) {
       test('a stranger can neither read nor change anything', async () => {
         const form = await openForm(app)
         await noChange([0, 0], async () => {
-          assert.ok((await submit(app, form, good, { headers: {} })).status >= 400, 'the action checks access itself')
-          assert.ok((await submit(app, form, good, { headers: { 'x-akrogon-pilot': 'wrong' } })).status >= 400)
+          // A session that has ended or a missing permission is an answer, not an error page: what was typed comes back, and nothing is written.
+          for (const headers of [{}, { 'x-akrogon-pilot': 'wrong' }]) {
+            const r = await submit(app, form, good, { headers })
+            assert.equal(r.status, 200)
+            assert.match(r.message, /Nothing was saved\. You may have been signed out/)
+            assert.match(r.text, /Sign in again \(opens in a new tab\)/)
+            assert.match(r.text, /target="_blank"/)
+            assert.ok(r.text.includes(`value="${good.lodgeName}"`), 'what was typed is still in the form')
+            assert.ok(!app.log().includes(good.lodgeName), 'what was typed is not logged')
+          }
           assert.ok((await submit(app, form, good, { origin: 'http://other.test' })).status >= 400, 'a request from another address is refused')
         })
-        for (const page of ['/settings', '/audit']) {
+        for (const page of ['/settings', '/settings/checks', '/audit']) {
           const response = await app.request('GET', page)
           assert.match(response.text, /Sign in first/)
           assert.doesNotMatch(response.text, /<form|<table/)
         }
+      })
+
+      test('the page is in three groups that say what they are for, and the email and scheduled work are in words', async () => {
+        const page = (await app.request('GET', '/settings', auth)).text
+        for (const heading of ['The lodge', 'Money and dates', 'Language and time', 'Email', 'Scheduled work']) assert.match(page, new RegExp(`<h2[^>]*>${heading}</h2>`), heading)
+        assert.doesNotMatch(page, /Finish setting up/, 'settings is never shown as an unfinished step')
+        assert.match(page, /Not seen yet|Running|Stopped\?|Cannot tell/, 'the scheduled work has a state in words')
+        assert.match(page, /id="settings-form"/, 'the bar of unsaved changes has a form to follow')
+        const checks = await app.request('GET', '/settings/checks', auth)
+        assert.equal(checks.status, 200)
+        assert.match(checks.text, /Scheduled work/)
+        assert.match(checks.text, /Email is not set up|Send a test email/)
       })
 
       test('values that make no sense are refused, with the fault on its field and what was typed kept', async () => {
@@ -67,6 +87,7 @@ export function settingsTests(databases) {
             assert.match(r.text, new RegExp(`id="${field}-error"`), `${text} is refused on ${field}`)
             assert.match(r.text, new RegExp(`aria-describedby="${field}-error`), text)
             assert.match(r.message, /Nothing was saved/, text)
+            assert.match(r.text, new RegExp(`href="#${field}"`), `${text}: the summary links to ${field}`)
             if (field !== 'jurisdiction') assert.ok(r.text.includes('value="Μεγάλη Στοά"'), `what was typed is kept, ${text}`)
           }
         })

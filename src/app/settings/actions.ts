@@ -1,26 +1,59 @@
 'use server'
 import { refresh } from 'next/cache'
+import { sendSettingsTestEmail } from '../../modules/lodge/mail-test'
 import { saveSettings } from '../../modules/lodge/service'
 import { validate, type Errors, type Values } from '../../modules/lodge/schemas'
 
-export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values }
+export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values; signedOut?: boolean; at?: number }
 
+// `at` makes every answer a new one, so the form is drawn again even when the answer says the same as the last.
 export async function save(previous: State, form: FormData): Promise<State> {
+  return { ...(await trySave(previous, form)), at: Date.now() }
+}
+
+async function trySave(previous: State, form: FormData): Promise<State> {
   // The service checks access itself.
   const version = Number(form.get('version'))
   const input = Object.fromEntries(form)
   try {
     const result = await saveSettings(input, Number.isInteger(version) && version >= 0 ? version : -1)
-    if (result.status === 'invalid') return { values: result.values, version: previous.version, errors: result.errors, message: 'Nothing was saved. Please correct the fields marked in the form.' }
+    if (result.status === 'invalid') {
+      const n = Object.keys(result.errors).length
+      return { values: result.values, version: previous.version, errors: result.errors, message: `Nothing was saved. ${n === 1 ? '1 box needs' : `${n} boxes need`} attention:` }
+    }
     if (result.status === 'stale') return {
       values: result.values, version: result.current.version, current: result.current.values,
       message: 'Someone else changed these settings after you opened this page, so nothing was saved. What is saved now is shown below. Check your entries, then save again to replace it.',
     }
-    refresh() // the list of what is left to do, above the form, is drawn again
+    refresh() // the notice of what is still to do, above the form, is drawn again
     return { values: result.values, version: result.version, saved: true, message: result.status === 'saved' ? 'The settings were saved.' : 'Nothing was different, so nothing was changed.' }
   } catch (error) {
-    if ((error as Error).message === 'FORBIDDEN') throw error
+    // A session that has ended is refused like a missing permission. The answer keeps what was typed (it never goes in an address, a cookie or the log),
+    // so signing in again in another tab loses nothing.
+    if ((error as Error).message === 'FORBIDDEN') return {
+      values: validate(input).values, version: previous.version, signedOut: true,
+      message: 'Nothing was saved. You may have been signed out, or you may not be allowed to change this. What you typed is still here. Sign in again in a new tab, then come back here and press Save.',
+    }
     console.error('Saving the settings failed:', (error as { code?: string }).code ?? (error as Error).name)
     return { values: validate(input).values, version: previous.version, message: 'The settings could not be saved. Nothing was changed. Please try again.' }
+  }
+}
+
+export type MailAnswer = { text?: string; ok?: boolean }
+const WHY = {
+  login: 'The mail server refused the user name or password it was given. Nothing was sent.',
+  unreachable: 'Akrogon could not reach the mail server. Nothing was sent.',
+  other: 'The mail server did not accept the message. Nothing was sent.',
+}
+// Sends the test message and says in plain words what happened. The answer never holds the mail server's own text.
+export async function testEmail(): Promise<MailAnswer> {
+  try {
+    const result = await sendSettingsTestEmail() // checks the permission itself
+    if (result.status === 'sent') return { ok: true, text: `A test email was sent to ${result.to} (it took ${result.seconds} second${result.seconds === 1 ? '' : 's'}). Open that mailbox now. If it has not arrived in a few minutes, look in the junk folder too.` }
+    if (result.status === 'none') return { text: 'Email is not set up, so there is nothing to test. Until it is, a person who looks after the hosting account can sign in with the recovery file.' }
+    return { text: `${WHY[result.why]} The mail details are kept in a private file on the hosting account, and whoever looks after it can correct them.` }
+  } catch (error) {
+    if ((error as Error).message === 'FORBIDDEN') return { text: 'Nothing was sent. You may have been signed out, or you may not be allowed to do this. Sign in again, then try again.' }
+    throw error
   }
 }
