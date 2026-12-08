@@ -20,6 +20,11 @@ export async function getSettings(): Promise<Saved> {
   return saved(await (await entityManager()).findOne(LodgeSettings, { slot: 1 }))
 }
 
+// For the heading of an email, where nobody has signed in yet: no permission check, only the name, and never an error (a code must still go out).
+export async function lodgeNameForMail(): Promise<string | undefined> {
+  try { return (await (await entityManager()).findOne(LodgeSettings, { slot: 1 }))?.lodgeName || undefined } catch { return undefined }
+}
+
 // The version is the one the person saw when they opened the form. A save made on top of someone else's is refused, never merged.
 export async function saveSettings(input: Record<string, unknown>, version: number): Promise<SaveResult> {
   const actor = await requirePermission('settings.edit')
