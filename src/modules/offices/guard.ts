@@ -4,7 +4,7 @@ import { applied, releaseMigrations, tableExists } from '../../platform/db/resto
 import type { Actor } from '../audit/service'
 import { currentPerson } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
-import type { EntityManager } from '@mikro-orm/core'
+import type { EntityManager, LockMode } from '@mikro-orm/core'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
 
@@ -43,11 +43,12 @@ export async function pilotMayAdminister(): Promise<boolean> {
 // that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after the migration (a failed query
 // ends a PostgreSQL transaction).
 export type Holding = { officeId: string; capacity: Capacity; permissions: Permission[] }
-export async function holdings(em: EntityManager, userId: string): Promise<Holding[]> {
+export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
+  const options = lockMode ? { lockMode, refresh: true } : {}
   let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = []
   try {
-    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'] })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
-    if (seats.length) rows = await em.find(OfficePermission, { officeId: { $in: [...new Set(seats.map((s) => s.officeId))] } })
+    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
+    if (seats.length) rows = await em.find(OfficePermission, { officeId: { $in: [...new Set(seats.map((s) => s.officeId))] } }, options)
   } catch (error) {
     if (await tableExists('office_permissions')) throw error
     seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId'] })).map((a) => ({ officeId: a.officeId, capacity: 'holder' as const }))

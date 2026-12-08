@@ -13,6 +13,13 @@ import { ADMIN_OFFICE_ID, CAPACITIES, DEFAULT_OFFICES, PERMISSIONS, fixedPermiss
 // two people doing the same thing at once are taken one after the other, so exactly one wins, on every server, and the second is told so.
 // A person can give or take away only what they hold themselves: assigning or ending a seat needs every permission that seat grants, and changing a seat's
 // permissions needs each permission that is added or removed. Permissions are looked at again inside the transaction, after the lock.
+// MariaDB and MySQL run these transactions in REPEATABLE READ: the first plain read fixes what the whole transaction sees. So the lock on the office row is
+// the first statement of every transaction (a plain read before it would leave the later checks looking at rows from before the wait), and everything
+// that decides is read after it. What the lock does not protect, the actor's own assignments and permissions in other offices, is read with a shared
+// locking read, which sees the latest committed rows. LOCK ORDER, everywhere: the office row first (a move: every office that is not archived, in id
+// order), then the actor's own assignment and permission rows. No function locks a second office. A deadlock or a refused write (changedByOther) is
+// answered CHANGED, never a failure. Where an office's id has to be looked up from something else (an assignment), it is looked up before the
+// transaction with a manager of its own, and checked again after the lock.
 // Errors are Error objects with a `code` (the screens say what each means): FORBIDDEN, NOT_FOUND, BAD_INPUT, NAME_TAKEN, FIXED, HAS_HOLDERS, SEATS_IN_USE,
 // SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
 const refuse = (code: string) => Object.assign(new Error(code), { code })
@@ -28,7 +35,8 @@ async function officer(permission: Permission): Promise<Officer> {
 
 async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry }>): Promise<T> {
   try { return await audited(actor, work) } catch (error) {
-    if (changedByOther(error)) throw refuse('CHANGED')
+    const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
+    if (changedByOther(error) || errno === 1213 || code === '40P01') throw refuse('CHANGED') // 1213 and 40P01: a deadlock, which the database ended for us
     throw error
   }
 }
@@ -40,7 +48,7 @@ const lock = async (em: EntityManager, id: string) => {
 }
 // After the lock: does the actor still hold offices.manage, and what else do they hold?
 async function heldNow(em: EntityManager, actor: Officer): Promise<Set<Permission>> {
-  const held = new Set((await holdings(em, actor.id)).flatMap((h) => h.permissions))
+  const held = new Set((await holdings(em, actor.id, LockMode.PESSIMISTIC_READ)).flatMap((h) => h.permissions))
   if (!held.has('offices.manage')) throw forbidden()
   return held
 }
@@ -91,7 +99,7 @@ export async function createOffice(input: Record<string, unknown>): Promise<{ id
     if ((await em.find(Office, {}, { fields: ['name'] })).some((o) => sameName(o.name, v.name))) throw refuse('NAME_TAKEN')
     const office = em.create(Office, { ...v, seats, sortOrder: await nextSort(em) })
     await em.flush() // two creators of the same name meet on the name's unique key: one waits, then fails
-    return { result: { id: office.id }, entry: { action: 'office.created', recordType: 'office', recordId: office.id, changes: changed(null, { name: v.name, seats }, ['name', 'seats']) } }
+    return { result: { id: office.id }, entry: { action: 'office.created', recordType: 'office', recordId: office.id, officeId: office.id, changes: changed(null, { name: v.name, seats }, ['name', 'seats']) } }
   })
 }
 
@@ -109,7 +117,7 @@ export async function editOffice(id: unknown, input: Record<string, unknown>): P
     if (!Object.keys(changes).length) throw unchanged()
     Object.assign(office, v)
     await em.flush()
-    return { result: 'saved' as const, entry: { action: 'office.edited', recordType: 'office', recordId: officeId, changes } }
+    return { result: 'saved' as const, entry: { action: 'office.edited', recordType: 'office', recordId: officeId, officeId, changes } }
   }))
   return result
 }
@@ -128,7 +136,7 @@ export async function setSeats(id: unknown, value: unknown): Promise<'saved' | '
     const from = office.seats
     office.seats = seats
     await em.flush()
-    return { result: 'saved' as const, entry: { action: 'office.seats.set', recordType: 'office', recordId: officeId, changes: { seats: { from, to: seats } } } }
+    return { result: 'saved' as const, entry: { action: 'office.seats.set', recordType: 'office', recordId: officeId, officeId, changes: { seats: { from, to: seats } } } }
   }))
 }
 
@@ -149,7 +157,7 @@ export async function moveOffice(id: unknown, direction: unknown): Promise<'save
     ;[ordered[at], ordered[to]] = [ordered[to]!, ordered[at]!]
     ordered.forEach((o, i) => { o.sortOrder = i + 1 })
     await em.flush()
-    return { result: 'saved' as const, entry: { action: 'office.moved', recordType: 'office', recordId: officeId, changes: { position: { from: at + 1, to: to + 1 } } } }
+    return { result: 'saved' as const, entry: { action: 'office.moved', recordType: 'office', recordId: officeId, officeId, changes: { position: { from: at + 1, to: to + 1 } } } }
   }))
 }
 
@@ -191,7 +199,7 @@ export async function setPermissions(id: unknown, capacityValue: unknown, reques
     for (const permission of added) em.create(OfficePermission, { officeId, capacity, permission })
     await em.flush()
     const show = (set: Iterable<Permission>) => [...set].sort().join(', ')
-    return { result: 'saved' as const, entry: { action: 'office.permissions.set', recordType: 'office', recordId: officeId, changes: { [`${capacity}Permissions`]: { from: show(current), to: show(wanted) } } } }
+    return { result: 'saved' as const, entry: { action: 'office.permissions.set', recordType: 'office', recordId: officeId, officeId, changes: { [`${capacity}Permissions`]: { from: show(current), to: show(wanted) } } } }
   }))
 }
 
@@ -216,7 +224,7 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
     await em.flush() // the seat's unique key is the last word: of two at once, one waits and then fails
     return {
       result: { id: assignment.id },
-      entry: { action: 'office.assignment.started', recordType: 'office_assignment', recordId: assignment.id, changes: { person: { from: null, to: email }, capacity: { from: null, to: capacity }, seat: { from: null, to: seat }, office: { from: null, to: office.name } } },
+      entry: { action: 'office.assignment.started', recordType: 'office_assignment', recordId: assignment.id, officeId, changes: { person: { from: null, to: email }, capacity: { from: null, to: capacity }, seat: { from: null, to: seat }, office: { from: null, to: office.name } } },
     }
   })
 }
@@ -225,13 +233,13 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
 export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
   const actor = await officer('offices.manage')
   const id = uuid(assignmentId)
+  const first = await (await entityManager()).findOne(OfficeAssignment, { id }, { fields: ['officeId'] }) // before the transaction, so that the lock is its first statement
+  if (!first) throw refuse('NOT_FOUND')
   return change(actor, async (em) => {
-    const first = await em.findOne(OfficeAssignment, { id }, { fields: ['officeId'] })
-    if (!first) throw refuse('NOT_FOUND')
     const office = await lock(em, first.officeId)
     const held = await heldNow(em, actor)
     const assignment = await em.findOne(OfficeAssignment, { id }, { refresh: true })
-    if (!assignment || assignment.activeMarker !== 1 || assignment.endedAt) throw refuse('CHANGED') // someone else ended it first
+    if (!assignment || assignment.officeId !== office.id || assignment.activeMarker !== 1 || assignment.endedAt) throw refuse('CHANGED') // someone else ended it first
     mustHoldAll(held, await seatPermissions(em, office.id, assignment.capacity as Capacity))
     if (office.id === ADMIN_OFFICE_ID && assignment.capacity === 'holder' && (await em.count(OfficeAssignment, { officeId: office.id, capacity: 'holder', activeMarker: 1 })) < 2) throw refuse('LAST_ADMINISTRATOR')
     assignment.endedAt = new Date()
@@ -239,7 +247,7 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
     await em.flush()
     return {
       result: 'saved' as const,
-      entry: { action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, changes: { office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } },
+      entry: { action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, officeId: office.id, changes: { office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } },
     }
   })
 }
