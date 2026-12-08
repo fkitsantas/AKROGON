@@ -1,12 +1,11 @@
 'use server'
-import { requireAccess } from '../../modules/pilot/access'
 import { saveSettings } from '../../modules/lodge/service'
 import { validate, type Errors, type Values } from '../../modules/lodge/schemas'
 
 export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values }
 
 export async function save(previous: State, form: FormData): Promise<State> {
-  await requireAccess()
+  // The service checks access itself.
   const version = Number(form.get('version'))
   const input = Object.fromEntries(form)
   try {

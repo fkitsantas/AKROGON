@@ -24,6 +24,7 @@ const bad = {
   'modules importing app': ['src/modules/m/a.ts', "import { x } from '../../app/page'\nexport const a = x\n", /must not import/],
   'driver outside platform (app)': ['src/app/a.ts', "import pg from 'pg'\nexport const a = pg\n", /drivers live only/],
   'driver outside platform (module)': ['src/modules/m/a.ts', "import { MikroORM } from '@mikro-orm/postgresql'\nexport const a = MikroORM\n", /drivers live only/],
+  'a module opening its own transaction': ['src/modules/m/a.ts', "import { transaction } from '../../platform/db'\nexport const a = transaction\n", /audited\(\)/],
   'public site importing a private module': ['src/app/(public)/a.ts', "import { x } from '../../modules/finance/service'\nexport const a = x\n", /Public website/],
 }
 

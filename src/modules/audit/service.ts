@@ -1,5 +1,6 @@
 import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
+// oxlint-disable-next-line no-restricted-imports -- the one module allowed to open a transaction
 import { entityManager, transaction } from '../../platform/db'
 import { requireAccess } from '../pilot/access'
 import { AuditEntry } from './entities'
@@ -12,7 +13,8 @@ export const pilotActor: Actor = { kind: 'pilot-administrator', id: null, name: 
 export type Entry = { action: string; recordType: string; recordId: string; changes?: Record<string, { from: unknown; to: unknown }> }
 
 // The only way for a module to change data. The work returns what it did as well as its result, and the entry is written in the
-// same transaction: if either fails, neither happens. A module that wants to change data without an entry has no way to ask for a transaction.
+// same transaction: if either fails, neither happens. Lint stops other modules importing transaction(), so this is the only door.
+// It cannot stop a module that writes with entityManager() and flush(): review has to catch that.
 // Only a success is written: a refused or failed change rolls back, and its entry with it.
 export async function audited<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry }>): Promise<T> {
   return transaction(async (em) => {

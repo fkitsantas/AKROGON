@@ -24,7 +24,7 @@ let shared: Promise<MikroORM> | undefined
 export const orm = () => (shared ??= open().catch((error) => { shared = undefined; throw error }))
 export const entityManager = async () => (await orm()).em.fork() as EntityManager
 
-// How a module changes data: everything inside commits or rolls back together. Reads use entityManager().
+// Everything inside commits or rolls back together. Modules reach it only through audited(): lint forbids importing it elsewhere in src/modules.
 export async function transaction<T>(work: (em: EntityManager) => Promise<T>): Promise<T> {
   return (await orm()).em.fork().transactional((em) => work(em as EntityManager))
 }

@@ -73,7 +73,8 @@
             { "name": "@mikro-orm/postgresql", "message": "Raw database drivers live only in src/platform." }
           ],
           "patterns": [
-            { "group": ["**/app", "**/app/**"], "message": "src/modules must not import src/app." }
+            { "group": ["**/app", "**/app/**"], "message": "src/modules must not import src/app." },
+            { "group": ["**/platform/db"], "importNames": ["transaction"], "message": "Change data through audited() in src/modules/audit, so the change and its audit entry share one transaction." }
           ]
         }]
       }
