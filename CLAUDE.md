@@ -75,6 +75,7 @@ npm run deploy -- <name> https://site    # FTPS, two slots, automatic rollback
 - Use the status words in `docs/acceptance-criteria.md`. Planned is not implemented.
 - Work on `Development` and target it with every change. `main` holds only production-ready work, plus the README, licence and community files that GitHub reads from there. When one of those files changes, update both branches. `main` is protected and changes only through a pull request.
 - Every fix and known gap has a GitHub issue. Open it before fixing, name it in the commit (`Refs #12`), and close it only once the fix is checked, with a comment giving the commit and how it was checked. Commits on `Development` do not close issues by themselves. An unfixed vulnerability goes in a private security advisory instead.
+- Tests run locally, one database server at a time. GitHub's pipelines run only for a pull request into `main` (owner's decision): do not add other triggers or start them by hand.
 - Commit only when asked. Record roadmap changes in `docs/development-roadmap.md`.
 - When a phase ends, a feature ships or a host is tested, update the wiki as its maintenance page describes. `docs/` stays the source of truth.
 

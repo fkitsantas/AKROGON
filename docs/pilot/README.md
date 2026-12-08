@@ -21,7 +21,7 @@ Version 0.0.6, Node 24.21 on Debian (Arm), MariaDB 11.4, 1 GB memory limit, the 
 
 Never rely on `after()` for work that must happen: use the `jobs` table.
 
-The automatic tests run on GitHub for every change (`.github/workflows/ci.yml`).
+The automatic tests run on the developer's computer for every change, and on GitHub only for a pull request into `main` (`.github/workflows/ci.yml`).
 
 A container is not a cPanel account: no CloudLinux limits, no cPanel interface, no HTTPS, and Arm instead of x86-64. Shared hosts usually run LiteSpeed's commercial server, not OpenLiteSpeed. The setups are in [containers/](containers/); each needs the release zip and a `config.json` beside its `Dockerfile`. List in `hosts` the address you type in the browser, for example `localhost:8080`, with the port.
 

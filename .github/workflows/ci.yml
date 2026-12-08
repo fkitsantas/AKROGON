@@ -1,9 +1,9 @@
 name: CI
 
+# Only for a pull request into main (owner's decision, to keep GitHub usage low). Everything else is tested on the developer's computer.
 on:
   pull_request:
-  push:
-    branches: [Development, main]
+    branches: [main]
 
 permissions:
   contents: read
