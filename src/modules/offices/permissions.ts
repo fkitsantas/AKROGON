@@ -48,9 +48,9 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
 // The starting set, added by a button and never by a migration. Only permissions that are enforced today; the rest of the table in
 // authentication-and-permissions.md is planned. The Administrator is not here: the first Administrator's action makes it.
 export const DEFAULT_OFFICES: readonly { name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }[] = [
-  { name: 'Worshipful Master', description: 'Presides over the lodge.', seats: 1, holder: ['offices.view', 'settings.view'], deputy: [] },
-  { name: 'Secretary', description: 'Keeps the lodge’s records and correspondence.', seats: 1, holder: ['settings.view'], deputy: [] },
-  { name: 'Treasurer', description: 'Keeps the lodge’s accounts.', seats: 1, holder: [], deputy: [] },
-  { name: 'Almoner', description: 'Looks after the welfare of members and their families.', seats: 1, holder: [], deputy: [] },
-  { name: 'Membership Officer', description: 'Looks after candidates and enquiries.', seats: 1, holder: [], deputy: [] },
+  { name: 'Worshipful Master', description: 'Presides over the lodge.', seats: 1, holder: ['offices.view', 'settings.view', 'tasks.manage'], deputy: [] },
+  { name: 'Secretary', description: 'Keeps the lodge’s records and correspondence.', seats: 1, holder: ['settings.view', 'tasks.manage'], deputy: [] },
+  { name: 'Treasurer', description: 'Keeps the lodge’s accounts.', seats: 1, holder: ['tasks.manage'], deputy: [] },
+  { name: 'Almoner', description: 'Looks after the welfare of members and their families.', seats: 1, holder: ['tasks.manage'], deputy: [] },
+  { name: 'Membership Officer', description: 'Looks after candidates and enquiries.', seats: 1, holder: ['tasks.manage'], deputy: [] },
 ]

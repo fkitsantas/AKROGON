@@ -14,7 +14,9 @@ const MESSAGES: Record<string, string> = {
   CHANGED: 'Someone else changed this task at the same moment, so nothing was changed. Look at the list as it is now and try again.',
 }
 
-async function run(work: () => Promise<Result>): Promise<Result> {
+// `typed`: what the person wrote, said back after CHANGED because the form is emptied when the answer arrives and the new version of the task is
+// drawn: nothing they typed is lost without their noticing.
+async function run(work: () => Promise<Result>, typed?: () => string): Promise<Result> {
   try {
     const result = await work()
     refresh()
@@ -22,7 +24,8 @@ async function run(work: () => Promise<Result>): Promise<Result> {
   } catch (error) {
     const code = (error as { code?: string }).code ?? (error as Error).message
     if (!(code in MESSAGES)) console.error('Tasks failed:', (error as { code?: string }).code ?? (error as Error).name)
-    return { error: MESSAGES[code] ?? 'That could not be done. Nothing was changed. Please try again.' }
+    if (code === 'CHANGED') refresh() // the list and the version in each form are drawn again from what is there now
+    return { error: (MESSAGES[code] ?? 'That could not be done. Nothing was changed. Please try again.') + (code === 'CHANGED' && typed ? ` What you wrote was: ${typed()}` : '') }
   }
 }
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
@@ -40,5 +43,5 @@ export async function editTaskAction(_: Result, form: FormData): Promise<Result>
   return run(async () => {
     const saved = await editTask(field(form, 'office'), field(form, 'task'), { title: field(form, 'title'), notes: field(form, 'notes'), due: field(form, 'due'), version: field(form, 'version') })
     return { ok: saved === 'unchanged' ? 'Nothing was different, so nothing was changed.' : 'The task was saved.' }
-  })
+  }, () => [field(form, 'title'), field(form, 'notes')].filter((v): v is string => typeof v === 'string' && !!v).map((v) => `“${v.slice(0, 2200)}”`).join(' and notes '))
 }

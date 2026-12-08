@@ -5,6 +5,7 @@ import { User } from '../auth/entities'
 import { currentPerson } from '../auth/session'
 import { Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
 import { forbidden, holdings } from '../offices/guard'
+import { getOffice } from '../offices/service'
 import { listTasks, type TaskView } from '../tasks/service'
 import { refuse, uuid } from '../tasks/schemas'
 
@@ -14,7 +15,11 @@ import { refuse, uuid } from '../tasks/schemas'
 //    existed before) or audit.view (who may read every office's history anyway);
 //  - the tasks: tasks.manage through this office (what the seat's set gives: a deputy has them only if the deputy's set says so), see requirePermissionIn;
 //  - the history: the holder of this office, and audit.view (it names the people who held the office, so a deputy does not get it);
-//  - holders' addresses and past handovers' addresses: the holder of this office and offices.manage (and transfers.manage once it exists).
+//  - the addresses of who holds the office now (and the open handover's new holder): the holder of this office, offices.manage, transfers.manage (checked by
+//    name until it exists) and offices.view, which is labelled as showing who holds the offices;
+//  - the addresses of FORMER holders (past handovers, the list of who held it before): only the holder of this office, offices.manage and transfers.manage.
+//    officeAdmin() takes them out on the server for everybody else.
+//  The history names the people who acted, and an entry of an assignment names the person, so audit.view sees those addresses there, as it does on /audit.
 // Errors: FORBIDDEN, NOT_FOUND, BAD_INPUT (a cursor that is not this office's).
 export const HISTORY_PAGE = 20
 
@@ -23,8 +28,10 @@ const encode = (officeId: string, entry: { createdAt: Date; id: string }) => Buf
 function decode(officeId: string, cursor: string): { at: Date; id: string } {
   try {
     const [office, time, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as [unknown, unknown, unknown]
-    if (office !== officeId || typeof time !== 'number' || !Number.isFinite(time) || typeof id !== 'string') throw new Error()
-    return { at: new Date(time), id: uuid(id) }
+    if (office !== officeId || typeof time !== 'number' || typeof id !== 'string') throw new Error()
+    const at = new Date(time)
+    if (Number.isNaN(at.getTime())) throw new Error() // a time too large for a date
+    return { at, id: uuid(id) }
   } catch { throw refuse('BAD_INPUT') }
 }
 
@@ -46,7 +53,8 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   const can = {
     tasks: here.some((h) => h.permissions.includes('tasks.manage')),
     history: holder || everything.has('audit.view'),
-    addresses: holder || everything.has('offices.manage') || everything.has('transfers.manage'),
+    addresses: holder || everything.has('offices.manage') || everything.has('transfers.manage'), // former holders, past handovers
+    present: holder || everything.has('offices.manage') || everything.has('transfers.manage') || everything.has('offices.view'), // who holds it now
     viewOffices: everything.has('offices.view'),
     manageOffices: everything.has('offices.manage'),
   }
@@ -58,7 +66,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
 
   // The addresses are looked up only for a viewer who may see them.
   const outgoing = finished.length && can.addresses ? await em.find(OfficeAssignment, { id: { $in: finished.map((t) => t.outgoingAssignmentId).filter((v): v is string => !!v) } }) : []
-  const wanted = can.addresses ? [...assignments.map((a) => a.userId), ...outgoing.map((a) => a.userId)] : []
+  const wanted = [...(can.present ? assignments.map((a) => a.userId) : []), ...outgoing.map((a) => a.userId)]
   const emails = new Map((wanted.length ? await em.find(User, { id: { $in: [...new Set(wanted)] } }) : []).map((u) => [u.id, u.email]))
 
   let history: { entries: { id: string; at: string; actor: string; office: string | null; action: string; recordType: string; changes: Record<string, { from: unknown; to: unknown }> | null }[]; next: string | null } | null = null
@@ -76,14 +84,26 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   return {
     office: { id: office.id, name: office.name, description: office.description, responsibilities: office.responsibilities, seats: office.seats, archived: !!office.archivedAt },
     can,
-    holders: assignments.map((a) => ({ seat: a.seat, since: a.startedAt.toISOString(), email: can.addresses ? (emails.get(a.userId) ?? '') : null })),
-    openHandover: open ? { id: open.id, status: open.status, effectiveAt: open.effectiveAt?.toISOString() ?? null, to: can.addresses ? open.incomingEmail : null } : null,
-    tasks: can.tasks ? await listTasks(officeId) : (null as TaskView[] | null),
+    holders: assignments.map((a) => ({ seat: a.seat, since: a.startedAt.toISOString(), email: can.present ? (emails.get(a.userId) ?? '') : null })),
+    openHandover: open ? { id: open.id, status: open.status, effectiveAt: open.effectiveAt?.toISOString() ?? null, to: can.present ? open.incomingEmail : null } : null,
+    tasks: can.tasks ? await listTasks(officeId).catch((error: Error) => { if (error.message === 'FORBIDDEN') return null; throw error }) as TaskView[] | null : null, // a right taken away meanwhile: the page without tasks
     history,
     pastHandovers: finished.map((t) => ({
       id: t.id, at: (t.completedAt ?? t.createdAt).toISOString(),
       from: can.addresses ? (emails.get(outgoing.find((a) => a.id === t.outgoingAssignmentId)?.userId ?? '') ?? null) : null,
       to: can.addresses ? t.incomingEmail : null,
     })),
+  }
+}
+
+// The administration data of the page (permissions, who holds it, who held it before), for somebody who may see the offices: null when a right is gone
+// by now, the normal refusal and not a failure. The addresses of former holders are taken out here unless `former` says the viewer may see them.
+export async function officeAdmin(officeId: string, former: boolean) {
+  try {
+    const data = await getOffice(officeId)
+    return former ? data : { ...data, history: data.history.map((a) => ({ ...a, email: '' })) }
+  } catch (error) {
+    if ((error as Error).message === 'FORBIDDEN') return null
+    throw error
   }
 }
