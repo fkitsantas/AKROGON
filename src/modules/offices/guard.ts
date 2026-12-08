@@ -4,8 +4,9 @@ import { applied, releaseMigrations, tableExists } from '../../platform/db/resto
 import type { Actor } from '../audit/service'
 import { currentPerson } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
-import { Office, OfficeAssignment } from './entities'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, permissionsOf, type Permission } from './permissions'
+import type { EntityManager } from '@mikro-orm/core'
+import { Office, OfficeAssignment, OfficePermission } from './entities'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
 
 // The one guard (docs/authentication-and-permissions.md). Every service function that reads or changes the lodge's records calls
 // requirePermission() itself: hiding a button, or a check in the proxy, is not authorisation. Pages use allowed() to choose what to show.
@@ -36,16 +37,35 @@ export async function pilotMayAdminister(): Promise<boolean> {
   return (await (await entityManager()).count(OfficeAssignment, { officeId: ADMIN_OFFICE_ID, activeMarker: 1 })) === 0
 }
 
+// What a person holds right now, and what each seat grants: the fixed floor (the Administrator's holder) and the rows of office_permissions.
+// Read for every request, so an ended assignment or a changed permission acts at once. Until the offices migration is applied (a restored older
+// backup, an update not yet pressed) the new columns and table are not there: then every assignment is a holder's, and only the floor counts, so
+// that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after the migration (a failed query
+// ends a PostgreSQL transaction).
+export type Holding = { officeId: string; capacity: Capacity; permissions: Permission[] }
+export async function holdings(em: EntityManager, userId: string): Promise<Holding[]> {
+  let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = []
+  try {
+    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'] })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
+    if (seats.length) rows = await em.find(OfficePermission, { officeId: { $in: [...new Set(seats.map((s) => s.officeId))] } })
+  } catch (error) {
+    if (await tableExists('office_permissions')) throw error
+    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId'] })).map((a) => ({ officeId: a.officeId, capacity: 'holder' as const }))
+  }
+  return seats.map(({ officeId, capacity }) => ({
+    officeId, capacity,
+    permissions: [...new Set([...fixedPermissions(officeId, capacity), ...rows.filter((r) => r.officeId === officeId && r.capacity === capacity).map((r) => r.permission).filter(isPermission)])],
+  }))
+}
+
 async function viaSession(permission: Permission): Promise<Actor | null> {
   const person = await currentPerson()
   if (!person) return null
   const em = await entityManager()
-  for (const assignment of await em.find(OfficeAssignment, { userId: person.id, activeMarker: 1 })) {
-    if (!permissionsOf(assignment.officeId).includes(permission)) continue
-    const office = await em.findOne(Office, { id: assignment.officeId })
-    return personActor(person, assignment.officeId, office?.name ?? ADMIN_OFFICE_NAME)
-  }
-  return null
+  const found = (await holdings(em, person.id)).find((h) => h.permissions.includes(permission))
+  if (!found) return null
+  const office = await em.findOne(Office, { id: found.officeId }, { fields: ['name'] })
+  return personActor(person, found.officeId, office?.name ?? ADMIN_OFFICE_NAME)
 }
 
 const attempt = async <T>(work: () => Promise<T>): Promise<T | null> => {
