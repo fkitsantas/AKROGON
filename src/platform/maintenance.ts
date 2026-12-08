@@ -145,14 +145,14 @@ export function settle(): Maintenance | null {
 
 // The visitors' page. Plain HTML, no scripts and no assets, and nothing about the state: strangers learn only that the site is closed for a while.
 export const visitorPage = () => {
-  // An update that stopped is not over in a few minutes: say only that, and ask for a longer wait. Nothing else about the state is told.
-  const stopped = readMaintenance()?.state === 'failed'
+  // A stranger learns one thing in every state, and gets one retry-after: that the site is closed for now and when to come back. The state, and the words for an update
+  // that stopped, are only behind the maintenance code on /maintenance.
   return new Response(`<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark"><title>Back soon</title>${stylesheetLinks()}</head>
 <body><div class="floor" aria-hidden="true"></div><div class="solo"><p class="mark">Akrogon</p><main class="panel glass"><h1>Back soon</h1>
-${stopped ? '<p>This site is closed while a problem is put right. It may stay closed for some time. Please come back later. Nothing you entered has been lost.</p>' : '<p>This site is being updated and is closed for a short time. Please try again in a few minutes. Nothing you entered has been lost.</p>'}
+<p>This site is closed for now while it is being updated or a problem is put right. Please come back later. Nothing you entered has been lost.</p>
 <p>If you look after this site, <a href="/maintenance">open the maintenance page</a>.</p></main></div></body></html>
-`, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': stopped ? '3600' : '120', 'cache-control': 'no-store' } })
+`, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '900', 'cache-control': 'no-store' } })
 }
 
 // The addresses that still work while the site is closed. Each does its own checking. Health asks nothing of the database, so the

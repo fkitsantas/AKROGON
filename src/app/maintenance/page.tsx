@@ -6,7 +6,7 @@ import { Stepper } from '../_ui/Stepper'
 import { LinkButton } from '../_ui/parts'
 import { maintenanceAllowed } from '../../modules/maintenance/access'
 import { maintenanceView } from '../../modules/maintenance/service'
-import { inMaintenance, readMaintenance, stale } from '../../platform/maintenance'
+import { inMaintenance, stale } from '../../platform/maintenance'
 import { canStartOver } from '../../platform/recovery'
 import { apply, cancel, newBackup, restore, restoreFreshAction, signIn, startOverAction } from './actions'
 import { ActionForm, SignInForm } from './forms'
@@ -40,7 +40,7 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
   const open = <Closed title="The site is open again"><p>Nothing needs doing here.</p><div className="acts"><LinkButton href="/">Go to Home</LinkButton></div></Closed>
   if (!inMaintenance()) return open
   if (!(await maintenanceAllowed())) return <Closed>
-    <p>{readMaintenance()?.state === 'failed' ? 'This site is closed because an update stopped. It stays closed until the person who looks after it has put it right.' : 'This site is closed for a short time while it is updated.'} If you look after it, enter the maintenance code to carry on.</p>
+    <p>This site is closed for now while it is being updated or a problem is put right. If you look after it, enter the maintenance code to carry on.</p>
     <SignInForm action={signIn} />
     <details className="how quiet"><summary>Where is the code?</summary>
       <p>It is in the file <code>shared/maintenance-code.txt</code> on the hosting account. Open the File Manager in your hosting control panel to read it.</p>
