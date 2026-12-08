@@ -397,7 +397,7 @@ for (const server of databases) {
       const mark = unique('draftmark')
       const itemId = randomUUID(), groupId = randomUUID()
       await d.q('update office_transfers set group_id = ? where id = ?', [groupId, open])
-      await d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, 1, 1)', [itemId, open, mark])
+      await d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, ?, 1)', [itemId, open, mark, true])
       const entry = (action, type, id, ago) => d.q(`insert into audit_entries (id, actor_kind, actor_name, subject_office_id, action, record_type, record_id, changes, result, created_at) values (?, 'person', ?, ?, ?, ?, ?, ?, 'success', ${d.ago(ago)})`, [randomUUID(), mark, plainOffice, action, type, id, JSON.stringify({ incoming: { from: null, to: mark } })])
       await entry('transfer.created', 'office_transfer', open, 5); await entry('handover.item.done', 'handover_item', itemId, 4); await entry('transfer.group.added', 'transfer_group', groupId, 4)
       const seenBy = async (who) => (await page(who.b ?? who, `/offices/${plainOffice}`)) + (await page(who.b ?? who, `/offices/${plainOffice}?history=${Buffer.from(JSON.stringify([plainOffice, Date.now() + 1000, 'ffffffff-ffff-4fff-8fff-ffffffffffff'])).toString('base64url')}`))
