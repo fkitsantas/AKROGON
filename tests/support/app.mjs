@@ -37,7 +37,8 @@ export async function startApp({ database, launcher = true, port = 1, settings =
   child.stdout.on('data', (d) => (log += d)); child.stderr.on('data', (d) => (log += d))
 
   const request = (method, url, headers = {}, body) => new Promise((resolve, reject) => {
-    const req = http.request({ socketPath, method, path: url, headers: { host: 'lodge.test', ...headers } }, (res) => {
+    // A connection of its own: a kept one may be closed by the app, idle for 5 seconds, at the moment it is used again (EPIPE).
+    const req = http.request({ agent: false, socketPath, method, path: url, headers: { host: 'lodge.test', ...headers } }, (res) => {
       let text = ''; res.setEncoding('utf8').on('data', (d) => (text += d)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
     })
     req.on('error', reject).end(body)

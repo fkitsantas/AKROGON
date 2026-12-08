@@ -46,7 +46,7 @@ export class Browser {
   }
   // Raw bytes, with only the cookies that apply to the address.
   download(app, url) {
-    return new Promise((resolve, reject) => http.get({ socketPath: path.join(app.base, 's'), path: url, headers: { host: 'lodge.test', ...this.header(url) } }, (res) => {
+    return new Promise((resolve, reject) => http.get({ agent: false, socketPath: path.join(app.base, 's'), path: url, headers: { host: 'lodge.test', ...this.header(url) } }, (res) => {
       const chunks = []; res.on('data', (c) => chunks.push(c)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
     }).on('error', reject))
   }

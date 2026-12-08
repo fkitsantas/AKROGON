@@ -62,7 +62,7 @@ export async function backupAction(app, headers = auth, origin = 'http://lodge.t
 }
 // The raw bytes of a download: app.request decodes text, which would damage a gzip file.
 export const download = (app, name) => new Promise((resolve, reject) => {
-  http.get({ socketPath: path.join(app.base, 's'), path: `/api/backups/${name}`, headers: { host: 'lodge.test', ...auth } }, (res) => {
+  http.get({ agent: false, socketPath: path.join(app.base, 's'), path: `/api/backups/${name}`, headers: { host: 'lodge.test', ...auth } }, (res) => {
     const chunks = []; res.on('data', (c) => chunks.push(c)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
   }).on('error', reject)
 })
