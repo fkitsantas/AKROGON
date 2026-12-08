@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en" data-mode="light" data-who="both" data-view="home" data-scope="all" data-dev="computer" data-deg="ea" data-blend="oklch">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fidelity No. 3: design mockup</title>
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="fidelity.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 100-8 4 4 0 000 8M5 20c1-4 4-6 7-6s6 2 7 6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9M15 5v6M9 13v6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="s-sq" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12"/></symbol>
+  <symbol id="s-arch" viewBox="0 0 16 16"><path d="M2.5 14V8a5.5 5.5 0 0111 0v6z"/></symbol>
+</svg>
+
+<!-- ======== the mockup bar: not part of the design ======== -->
+<div class="mockbar" role="region" aria-label="Mockup controls (not part of the design)">
+  <b>Mockup</b>
+  <fieldset><legend>Person</legend>
+    <button type="button" data-set="who:lodge" aria-pressed="false">Lodge member</button>
+    <button type="button" data-set="who:chapter" aria-pressed="false">Chapter member</button>
+    <button type="button" data-set="who:both" aria-pressed="true">Member of both</button></fieldset>
+  <fieldset><legend>Page</legend>
+    <button type="button" data-set="view:home" aria-pressed="true">Home</button>
+    <button type="button" data-set="view:signin" aria-pressed="false">Sign-in</button>
+    <button type="button" data-set="view:files" aria-pressed="false">Files</button></fieldset>
+  <fieldset id="degset" hidden><legend>Degree</legend>
+    <button type="button" data-set="deg:ea" aria-pressed="true">Entered Apprentice</button>
+    <button type="button" data-set="deg:mm" aria-pressed="false">Master Mason</button></fieldset>
+  <fieldset><legend>Colours</legend>
+    <button type="button" data-set="mode:light" aria-pressed="true">Light</button>
+    <button type="button" data-set="mode:dark" aria-pressed="false">Dark</button></fieldset>
+  <fieldset><legend>Device</legend>
+    <button type="button" data-set="dev:computer" aria-pressed="true">Computer</button>
+    <button type="button" data-set="dev:phone" aria-pressed="false">Phone 390</button></fieldset>
+</div>
+
+<div class="devicewrap"><div class="frame"><iframe id="phone" title="Phone preview, 390 pixels wide" src="about:blank"></iframe></div></div>
+
+<div class="stage" id="stage">
+  <div class="floor" aria-hidden="true">
+    <div class="layer l-craft"></div><div class="layer l-ra"></div><div class="layer l-mid"></div>
+    <div class="chess"><i class="cb"></i><i class="cm"></i><i class="cr"></i></div>
+  </div>
+  <a class="skip" href="#main">Skip to the page</a>
+
+  <!-- ================= HOME and FILES: the members' area ================= -->
+  <div class="app" data-v="home files" data-w="lodge chapter both" id="app">
+
+    <!-- lodge member: the menu of today -->
+    <div class="side glass t-craft" data-w="lodge both">
+      <p class="brand">Lodge of Fidelity No. 3</p>
+      <nav class="wide" aria-label="Lodge menu"><ul>
+        <li><a href="#" data-page="home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li class="group"><p>Lodge</p><ul>
+          <li><a href="#" data-page="meetings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Meetings</a></li>
+          <li><a href="#" data-page="files"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+          <li><a href="#" data-page="handovers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li></ul></li>
+        <li class="group"><p>Your offices</p><ul>
+          <li><a href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Secretary</a></li></ul></li>
+        <li class="group"><p>You</p><ul>
+          <li><a href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Your sessions</a></li></ul></li>
+      </ul></nav>
+      <div class="who"><p><b>a.secretary@example.org</b><br><span class="quiet">Secretary</span></p><button type="button" class="plain">Sign out</button></div>
+      <nav class="narrow" aria-label="Lodge menu"><ul class="bar">
+        <li><a href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li><a href="#" data-page="meetings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Meetings</a></li>
+        <li><a href="#" data-page="files"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+        <li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg>More</a></li></ul></nav>
+    </div>
+
+    <!-- chapter member: the same menu in crimson -->
+    <div class="side glass t-ra" data-w="chapter">
+      <p class="brand">Chapter of Fidelity No. 3</p>
+      <nav class="wide" aria-label="Chapter menu"><ul>
+        <li><a href="#" data-page="home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li class="group"><p>Chapter</p><ul>
+          <li><a href="#" data-page="meetings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Convocations</a></li>
+          <li><a href="#" data-page="files"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+          <li><a href="#" data-page="handovers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li></ul></li>
+        <li class="group"><p>Your offices</p><ul>
+          <li><a href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Scribe E.</a></li></ul></li>
+        <li class="group"><p>You</p><ul>
+          <li><a href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Your sessions</a></li></ul></li>
+      </ul></nav>
+      <div class="who"><p><b>e.scribe@example.org</b><br><span class="quiet">Scribe E.</span></p><button type="button" class="plain">Sign out</button></div>
+      <nav class="narrow" aria-label="Chapter menu"><ul class="bar">
+        <li><a href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li><a href="#" data-page="meetings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Convocations</a></li>
+        <li><a href="#" data-page="files"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+        <li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg>More</a></li></ul></nav>
+    </div>
+
+    <div class="mswitch glass" role="group" aria-label="Show lodge, both, or chapter" id="mswitch">
+      <span class="thumb" aria-hidden="true"></span>
+      <button type="button" data-scope="lodge" aria-pressed="false">Lodge</button>
+      <button type="button" data-scope="all" aria-pressed="true">Both</button>
+      <button type="button" data-scope="chapter" aria-pressed="false">Chapter</button>
+    </div>
+    <main class="main" id="main" tabindex="-1">
+      <p class="phone">Fidelity No. 3</p>
+
+      <!-- ---------- HOME, lodge member ---------- -->
+      <div class="stack2" data-v="home" data-w="lodge">
+        <header><h1>Home</h1><p class="sub">You hold Secretary. Tuesday, 8 December 2026.</p></header>
+        <div class="cols">
+          <section class="sheet" aria-labelledby="l-nd"><h2 id="l-nd">Needs doing</h2>
+            <ul class="rows list">
+              <li class="task t-craft"><div class="what"><b>Order the wreaths</b><span class="quiet">Secretary, due 5 Dec 2026</span></div>
+                <div class="acts2"><span class="late"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock"/></svg>Overdue</span><button class="tick" type="button" aria-label="Mark done: Order the wreaths"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></div></li>
+              <li class="task t-craft"><div class="what"><b>Send the summons for January</b><span class="quiet">Secretary, due 22 Dec 2026</span></div>
+                <button class="tick" type="button" aria-label="Mark done: Send the summons for January"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+              <li class="task t-craft"><div class="what"><b>Send the minutes of November to the members</b><span class="quiet">Secretary, due 12 Dec 2026</span></div>
+                <button class="tick" type="button" aria-label="Mark done: Send the minutes"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+              <li class="task t-craft"><div class="what"><b>Book the hall for March</b><span class="quiet">Secretary</span></div>
+                <button class="tick" type="button" aria-label="Mark done: Book the hall for March"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+            </ul></section>
+          <div class="stack">
+            <section class="sheet" aria-labelledby="l-nm"><h2 id="l-nm">Next meeting</h2>
+              <div class="date"><div class="d" aria-hidden="true"><span>DEC</span><b>18</b></div><div><h3>Regular meeting</h3><p class="quiet">Friday 18 December 2026, 7:00 pm<br>Lodge rooms</p></div></div>
+              <p class="quiet">21 members have replied to the summons.</p>
+              <button class="btn plain small" type="button">Open the summons</button></section>
+            <section class="sheet" aria-labelledby="l-ff"><h2 id="l-ff">Files for your degree</h2>
+              <ul class="rows"><li><div><b>Lodge by-laws</b><span class="quiet">Updated 2 Dec 2026</span></div><a class="btn plain small" href="#">Open</a></li>
+              <li><div><b>Questions before the Second Degree</b><span class="quiet">Updated 20 Nov 2026</span></div><a class="btn plain small" href="#">Open</a></li></ul></section>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- HOME, chapter member ---------- -->
+      <div class="stack2" data-v="home" data-w="chapter">
+        <header><h1>Home</h1><p class="sub">You hold Scribe E. Tuesday, 8 December 2026.</p></header>
+        <div class="cols">
+          <section class="sheet" aria-labelledby="c-nd"><h2 id="c-nd">Needs doing</h2>
+            <ul class="rows list">
+              <li class="task t-ra"><div class="what"><b>Send the summons for the January convocation</b><span class="quiet">Scribe E., due 23 Dec 2026</span></div>
+                <button class="tick" type="button" aria-label="Mark done: Send the summons"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+              <li class="task t-ra"><div class="what"><b>Enter the Companions' dues for the year</b><span class="quiet">Scribe E., due 4 Dec 2026</span></div>
+                <div class="acts2"><span class="late"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock"/></svg>Overdue</span><button class="tick" type="button" aria-label="Mark done: Enter the dues"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></div></li>
+              <li class="task t-ra"><div class="what"><b>Prepare the roll for the annual return</b><span class="quiet">Scribe E., due 31 Jan 2027</span></div>
+                <button class="tick" type="button" aria-label="Mark done: Prepare the roll"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+              <li class="task t-ra"><div class="what"><b>Answer a visiting Companion's request</b><span class="quiet">Scribe E.</span></div>
+                <button class="btn plain small" type="button">Open</button></li>
+            </ul></section>
+          <div class="stack">
+            <section class="sheet" aria-labelledby="c-nm"><h2 id="c-nm">Next convocation</h2>
+              <div class="date ra"><div class="d" aria-hidden="true"><span>JAN</span><b>13</b></div><div><h3>Regular convocation</h3><p class="quiet">Wednesday 13 January 2027, 7:30 pm<br>Chapter rooms</p></div></div>
+              <p class="quiet">14 Companions have replied to the summons.</p>
+              <button class="btn plain small" type="button">Open the summons</button></section>
+            <div class="notice bad" role="group" aria-label="Problem"><svg class="warnicon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg><div><b>Problem: two summonses did not arrive</b><p>The addresses of two Companions bounced. Check them before the next summons.</p><p><button class="danger small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>Remove the two addresses</button></p></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---------- HOME, member of both ---------- -->
+      <div class="stack2" data-v="home" data-w="both">
+        <header><h1>Home</h1><p class="sub">You hold Secretary in the lodge and Scribe E. in the chapter. Tuesday, 8 December 2026.</p></header>
+        <div class="two-up">
+          <section class="sheet edge" data-o="lodge" aria-labelledby="b-m1"><h2 id="b-m1" class="sr">Next meeting of the lodge</h2>
+            <div class="date craft t-craft"><div class="d" aria-hidden="true"><span>DEC</span><b>18</b></div><div><span class="tag craft"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg>Lodge</span><h3>Regular meeting</h3><p class="quiet">Friday 18 December 2026, 7:00 pm</p></div></div></section>
+          <section class="sheet edge" data-o="chapter" aria-labelledby="b-m2"><h2 id="b-m2" class="sr">Next convocation of the chapter</h2>
+            <div class="date ra t-ra"><div class="d" aria-hidden="true"><span>JAN</span><b>13</b></div><div><span class="tag ra"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Chapter</span><h3>Regular convocation</h3><p class="quiet">Wednesday 13 January 2027, 7:30 pm</p></div></div></section>
+        </div>
+        <section class="sheet edge" aria-labelledby="b-nd">
+          <div class="top"><h2 id="b-nd">Needs doing</h2>
+            <div class="chips" role="group" aria-label="Show"><button type="button" data-filter="all" aria-pressed="true">All</button><button type="button" data-filter="lodge" aria-pressed="false">Lodge</button><button type="button" data-filter="chapter" aria-pressed="false">Chapter</button></div></div>
+          <ul class="rows list">
+            <li class="task t-craft" data-o="lodge"><div class="what"><span class="tag craft"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg>Lodge</span><b>Order the wreaths</b><span class="quiet">Secretary, due 5 Dec 2026</span></div>
+              <div class="acts2"><span class="late"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock"/></svg>Overdue</span><button class="tick" type="button" aria-label="Mark done: Order the wreaths"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></div></li>
+            <li class="task t-ra" data-o="chapter"><div class="what"><span class="tag ra"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Chapter</span><b>Send the summons for the January convocation</b><span class="quiet">Scribe E., due 23 Dec 2026</span></div>
+              <button class="tick" type="button" aria-label="Mark done: Send the summons for the convocation"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+            <li class="task t-mid" data-o="both"><div class="what"><span class="tag both"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Lodge and chapter</span><b>Book the hall for the joint installation dinner</b><span class="quiet">Secretary and Scribe E., due 15 Jan 2027</span></div>
+              <button class="btn plain small" type="button">Open</button></li>
+            <li class="task t-craft" data-o="lodge"><div class="what"><span class="tag craft"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg>Lodge</span><b>Send the summons for January</b><span class="quiet">Secretary, due 22 Dec 2026</span></div>
+              <button class="tick" type="button" aria-label="Mark done: Send the summons for January"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+            <li class="task t-ra" data-o="chapter"><div class="what"><span class="tag ra"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Chapter</span><b>Enter the Companions' dues for the year</b><span class="quiet">Scribe E., due 4 Dec 2026</span></div>
+              <div class="acts2"><span class="late"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock"/></svg>Overdue</span><button class="tick" type="button" aria-label="Mark done: Enter the dues"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></div></li>
+            <li class="task t-craft" data-o="lodge"><div class="what"><span class="tag craft"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg>Lodge</span><b>Book the hall for March</b><span class="quiet">Secretary</span></div>
+              <button class="tick" type="button" aria-label="Mark done: Book the hall for March"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-check"/></svg></button></li>
+          </ul></section>
+        <section class="stack" aria-label="Notices">
+          <div class="notice owner both t-mid" data-o="both"><p class="note-head"><span class="tag both"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Lodge and chapter</span></p><p><b>The hall is closed on 27 December.</b> Both bodies meet elsewhere that week.</p></div>
+          <div class="notice bad" data-o="chapter" role="group" aria-label="Problem"><svg class="warnicon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg><div><b>Problem: two summonses did not arrive</b><p>The addresses of two Companions bounced. Check them before the next summons.</p><p><span class="tag ra"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Chapter</span></p><p><button class="danger small" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-warn"/></svg>Remove the two addresses</button></p></div></div>
+        </section>
+      </div>
+
+      <!-- ---------- FILES ---------- -->
+      <div class="stack2" data-v="files" data-w="lodge both" data-f="lodge">
+        <header><div class="crumbs"><a href="#" data-page="home">Home</a><span aria-hidden="true">/</span><span>Files</span></div>
+          <h1>Files</h1>
+          <p class="sub" data-deg-only="ea">Files for you as an Entered Apprentice.</p><p class="sub" data-deg-only="mm">Files for you as a Master Mason.</p></header>
+        <ul class="folders t-craft keep" aria-label="Folders">
+          <li><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Lodge by-laws</b><span class="quiet">2 files, updated 2 Dec 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Lodge by-laws (PDF, 14 pages)</span><a href="#">Download</a></li><li><span>Short guide to the by-laws (PDF, 2 pages)</span><a href="#">Download</a></li></ul></details></li>
+          <li><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Questions before the Second Degree</b><span class="quiet">1 file, updated 20 Nov 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Questions before the Second Degree (PDF, 3 pages)</span><a href="#">Download</a></li></ul></details></li>
+          <li data-deg-only="mm"><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Questions before the Third Degree</b><span class="quiet">1 file, updated 20 Nov 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Questions before the Third Degree (PDF, 3 pages)</span><a href="#">Download</a></li></ul></details></li>
+          <li data-deg-only="mm"><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Notes for the Lodge of Instruction</b><span class="quiet">4 files, updated 6 Nov 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Timetable for the winter term (PDF)</span><a href="#">Download</a></li><li><span>Reading list (PDF)</span><a href="#">Download</a></li></ul></details></li>
+          <li><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Summonses and notices</b><span class="quiet">6 files, updated 4 Dec 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Summons for 18 December 2026 (PDF)</span><a href="#">Download</a></li><li><span>Summons for 20 November 2026 (PDF)</span><a href="#">Download</a></li></ul></details></li>
+          <li data-deg-only="mm"><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Minutes</b><span class="quiet">11 files, updated 2 Dec 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Minutes of November 2026 (PDF)</span><a href="#">Download</a></li></ul></details></li>
+          <li data-deg-only="ea"><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Welcome to the lodge</b><span class="quiet">3 files, updated 12 Oct 2026</span></span><span class="chev" aria-hidden="true"></span></summary>
+            <ul class="inside"><li><span>Your first months (PDF, 4 pages)</span><a href="#">Download</a></li><li><span>Who is who in the lodge (PDF)</span><a href="#">Download</a></li></ul></details></li>
+        </ul>
+      </div>
+      <div class="stack2" data-v="files" data-w="chapter" data-f="chapter">
+        <header><div class="crumbs"><a href="#" data-page="home">Home</a><span aria-hidden="true">/</span><span>Files</span></div><h1>Files</h1><p class="sub">Files for the chapter.</p></header>
+        <ul class="folders t-ra keep" aria-label="Folders">
+          <li><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Chapter by-laws</b><span class="quiet">2 files, updated 2 Dec 2026</span></span><span class="chev" aria-hidden="true"></span></summary><ul class="inside"><li><span>Chapter by-laws (PDF, 12 pages)</span><a href="#">Download</a></li></ul></details></li>
+          <li><details><summary><span class="ficon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></span><span class="grow"><b>Summonses and notices</b><span class="quiet">4 files, updated 4 Dec 2026</span></span><span class="chev" aria-hidden="true"></span></summary><ul class="inside"><li><span>Summons for 13 January 2027 (PDF)</span><a href="#">Download</a></li></ul></details></li>
+        </ul>
+      </div>
+
+      <footer class="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
+    </main>
+    <div class="side glass t-ra" data-w="both">
+      <p class="brand">Chapter of Fidelity No. 3</p>
+      <nav class="wide" aria-label="Chapter menu"><ul>
+        <li class="group" style="margin-top:0"><p>Chapter</p><ul>
+          <li><a href="#" data-page="chapter-meetings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Convocations</a></li>
+          <li><a href="#" data-page="chapter-files"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+          <li><a href="#" data-page="handovers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li></ul></li>
+        <li class="group"><p>Your office</p><ul><li><a href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Scribe E.</a></li></ul></li>
+        <li class="group"><p>You</p><ul><li><a href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Your sessions</a></li></ul></li>
+      </ul></nav>
+    </div>
+
+    <!-- phone: a switch at the top and a bar at the foot that follow it -->
+    <nav class="mbar glass blendbar" aria-label="Menu">
+      <ul data-for="lodge" class="t-craft">
+        <li><a href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li><a href="#" data-page="meetings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Meetings</a></li>
+        <li><a href="#" data-page="files"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+        <li><details class="mm"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg>More</summary>
+          <div class="mbox"><span class="brand">Lodge of Fidelity No. 3</span><ul><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Secretary</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Your sessions</a></li></ul></div></details></li>
+      </ul>
+      <ul data-for="chapter" class="t-ra">
+        <li><a href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li><a href="#" data-page="meetings"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Convocations</a></li>
+        <li><a href="#" data-page="files"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li>
+        <li><details class="mm"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg>More</summary>
+          <div class="mbox"><span class="brand">Chapter of Fidelity No. 3</span><ul><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Scribe E.</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Your sessions</a></li></ul></div></details></li>
+      </ul>
+      <ul data-for="all">
+        <li class="lodge-li"><a href="#" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-home"/></svg>Home</a></li>
+        <li class="lodge-li"><details class="mm"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"/></svg>Lodge</summary>
+          <div class="mbox"><span class="brand">Lodge of Fidelity No. 3</span><ul><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Meetings</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Secretary</a></li></ul></div></details></li>
+        <li class="chap-li"><details class="mm"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-sliders"/></svg>Chapter</summary>
+          <div class="mbox"><span class="brand">Chapter of Fidelity No. 3</span><ul><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-cal"/></svg>Convocations</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg>Files</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-swap"/></svg>Handovers</a></li><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-list"/></svg>Scribe E.</a></li></ul></div></details></li>
+        <li class="chap-li"><details class="mm"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>You</summary>
+          <div class="mbox"><span class="brand">b.both@example.org</span><ul><li><a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-user"/></svg>Your sessions</a></li><li><a href="#">Sign out</a></li></ul></div></details></li>
+      </ul>
+    </nav>
+  </div>
+
+
+  <!-- ================= SIGN-IN ================= -->
+  <div class="solo slim signin-card keep" data-v="signin">
+    <p class="mark">Akrogon</p>
+    <div class="panel glass" style="border-radius:2.25rem">
+      <form class="signin" onsubmit="return false">
+        <h1>Sign in</h1>
+        <p class="joinname">Fidelity No. 3: the lodge and the chapter, one sign-in.</p>
+        <div class="tags"><span class="tag craft t-craft"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-sq"/></svg>Lodge of Fidelity No. 3</span><span class="tag ra t-ra"><svg viewBox="0 0 16 16" aria-hidden="true"><use href="#s-arch"/></svg>Chapter of Fidelity No. 3</span></div>
+        <div class="field"><label for="em">Your email address</label><input id="em" type="email" autocomplete="email" inputmode="email"></div>
+        <button type="submit">Send me a code</button>
+        <details class="how quiet"><summary>No email arriving?</summary><div class="stack"><p>Look in the spam folder, then ask the Secretary to check your address.</p></div></details>
+      </form>
+    </div>
+  </div>
+</div>
+<script src="fidelity.js"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Design: lodge, chapter and degrees (#93, #94)
 
-**Status: *Planned*. Proposed on 8 December 2026, not yet approved by the owner ([#93](https://github.com/fkitsantas/AKROGON/issues/93), [#94](https://github.com/fkitsantas/AKROGON/issues/94)).** No code before the Phase 2 milestone passes on a real host.
+**Status: *Planned*. Approved by the owner on 8 December 2026 ([#93](https://github.com/fkitsantas/AKROGON/issues/93), [#94](https://github.com/fkitsantas/AKROGON/issues/94)).** No code before the Phase 2 milestone passes on a real host.
 
 **Corrections after the check. Where the text below differs, these apply:**
 - **Suspension (section 3, question 5).** Regulation 72: a suspension from Craft privileges passed by the Grand Lodge or another competent Craft authority also suspends the equivalent privilege in the Royal Arch, unless that authority declares otherwise. Expulsion by the Grand Lodge also expels from the Royal Arch. So recording such a suspension of a person in both bodies suspends both by default, in one transaction. The officer can leave the chapter out only by noting the authority's declaration. A suspension in the chapter does not touch the lodge.
@@ -9,6 +9,10 @@
 - **Only offices that exist in the Royal Arch (owner's decision, 8 December 2026).** The chapter's starting set is the 17 offices of Regulation 48 and nothing else. It has no Membership Officer: what that office does in the lodge, Scribe E. does in the chapter.
 - **The Administrator (owner's decision, 8 December 2026).** The office is for looking after the website: settings, offices and who holds them, history, backups, updates. It gives no members, degrees, files, meetings, mailboxes or money, now or later. An Administrator who is also a member sees what that membership and degree give, like everybody else. So the fixed set of the Administrator is a written list, and a new permission is not in it unless somebody adds it: today it is every permission. A test checks this.
 - **Who sets the Secretary's own degree (question 3).** The Worshipful Master, and in the chapter the First Principal. Nobody sets their own. This gives both `levels.set`.
+- **The chapter's officers at an Installation (question 2, owner's decision).** The three incoming Principals arrange the other officers together, and each of them can change the list. The Principals and the Treasurer are elected (Regulation 48), so for them the screen records the result. The others are arranged this way only if the chapter has resolved that the Principals appoint them; otherwise their election is recorded too.
+- **Files (question 4, owner's decision).** PDF only at first, 3 MB for a file and 40 MB in total. Measured on the real host before the limits are raised.
+- **The look (owner's decision).** The [mockup](craft-and-royal-arch-mockup/index.html) of 8 December with the chequered floor on every page: blue and white, crimson and white, and from blue to red for a member of both. Cards and menus are solid.
+- **Names and order of the offices (owner's decision).** As in the Royal Arch Regulations published by UGLE, 2026 edition.
 - **Whole-installation permissions (question 1).** They stay grantable, and the screen says that they cover the lodge and the chapter.
 
 Nothing here is built. "Assumption:" marks my own assumptions. "Rule" is the Book of Constitutions, "Reg." the Royal Arch Regulations 2026. I read both from the text files.
