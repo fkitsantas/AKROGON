@@ -1,0 +1,130 @@
+// Maintenance mode without a database: the state is a file, so none of this needs one. Needs a release in dist/.
+import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { after, before, test } from 'node:test'
+import { secret, startApp, tickSecret } from './support/app.mjs'
+import { Browser, backupName, clear, code, codeFile, exists, fakeBackup, mark, mode, readState, stateFile } from './support/maintenance.mjs'
+
+const database = { server: 'mariadb', url: 'mysql://nobody:nothing@127.0.0.1:1/none' } // unreachable on purpose
+let app
+before(async () => { app = await startApp({ database }) })
+after(() => app.stop())
+const pilot = { 'x-akrogon-pilot': secret }
+const tick = () => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })
+const old = () => new Date(Date.now() - 120_000).toISOString()
+
+test('visitors get a plain 503 page without scripts, assets or details, and the health check still answers', async () => {
+  mark(app)
+  for (const [method, url] of [['GET', '/'], ['GET', '/pilot'], ['GET', '/updates'], ['GET', '/backups'], ['GET', '/settings'], ['GET', '/audit'], ['GET', `/api/backups/${backupName}`], ['GET', '/api/pilot/report'], ['POST', '/updates'], ['GET', '/_next/image?url=x&w=64&q=75']]) {
+    const response = await app.request(method, url, pilot) // even the pilot's secret is no way in
+    assert.equal(response.status, 503, url)
+    assert.equal(response.headers['retry-after'], '120')
+    assert.equal(response.headers['cache-control'], 'no-store')
+    assert.match(response.headers['content-type'], /^text\/html/)
+    assert.doesNotMatch(response.text, /<script|<link|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
+    assert.match(response.text, /<html lang="en-GB">[^]*<h1>Back soon<\/h1>/)
+  }
+  const health = await app.request('GET', '/api/health')
+  assert.equal(health.status, 200)
+  assert.equal(JSON.parse(health.text).ok, true)
+  // The address check still comes first: an unknown host is refused as before, not shown the maintenance page.
+  assert.equal((await app.request('GET', '/', { host: 'evil.test' })).status, 400)
+})
+
+test('a tick does nothing in maintenance and does not need the database', async () => {
+  mark(app, { state: 'prepared' })
+  const response = await tick()
+  assert.equal(response.status, 200)
+  assert.deepEqual(JSON.parse(response.text), { ok: true, maintenance: true })
+  assert.equal((await app.request('POST', '/api/internal/tick')).status, 403) // still needs its secret
+  clear(app)
+  assert.doesNotMatch((await tick()).text, /maintenance/) // outside maintenance it goes on to the database, which is unreachable here
+})
+
+test('a stranger sees only the code box, and cannot use an action, download the backup or end the maintenance', async () => {
+  fakeBackup(app)
+  mark(app, { state: 'prepared', backup: backupName, from: '0.0.6', to: '0.0.7' })
+  const admin = new Browser(), stranger = new Browser()
+  const strangerPage = (await stranger.get(app, '/maintenance', pilot)).text
+  assert.match(strangerPage, /Maintenance code/)
+  assert.doesNotMatch(strangerPage, /Apply the database changes|Migration1_secretname|ER_SECRETCODE|akrogon-2026/)
+
+  assert.match((await admin.submit(app, '/maintenance', 'Open', { code: 'wrong' })).text, /not right/)
+  assert.equal(admin.cookies.size, 0)
+  await admin.submit(app, '/maintenance', 'Open', { code: code.toUpperCase().replace(/(.{4})/g, '$1-') }) // as typed in groups
+  const cookie = admin.cookies.get('akrogon_maintenance')
+  assert.ok(cookie, 'the right code gives a session')
+  assert.deepEqual([cookie.path, cookie.attributes.httponly, cookie.attributes.secure, cookie.attributes.samesite], ['/maintenance', true, true, 'strict'])
+  assert.ok(!cookie.value.includes(code), 'the cookie does not contain the code')
+
+  const page = (await admin.get(app, '/maintenance')).text
+  assert.match(page, /Apply the database changes/)
+  const download = await admin.download(app, `/maintenance/backup/${backupName}`) // the cookie's Path must cover the download
+  assert.equal(download.status, 200)
+  assert.equal(download.body.toString(), 'not really gzip')
+  assert.equal(download.headers['content-type'], 'application/gzip')
+
+  // A stranger who knows the addresses and the forms' fields gets nothing.
+  assert.equal((await stranger.download(app, `/maintenance/backup/${backupName}`)).status, 403)
+  assert.equal((await stranger.download(app, '/maintenance/backup/akrogon-20260101T000000000Z-0.0.1.ndjson.gz')).status, 403)
+  assert.equal((await admin.download(app, '/maintenance/backup/akrogon-20260101T000000000Z-0.0.1.ndjson.gz')).status, 404) // only the pinned one
+  assert.equal((await admin.download(app, '/maintenance/backup/..%2f..%2fconfig.json')).status, 404)
+  const before = readFileSync(stateFile(app), 'utf8')
+  const forms = (await admin.get(app, '/maintenance')).text.split('<form').slice(1)
+  for (const form of forms) {
+    const button = form.match(/<button[^>]*>([^<]*)<\/button>/)?.[1]
+    const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [m[1], (m[2] ?? '').replaceAll('&quot;', '"').replaceAll('&amp;', '&')])
+    const body = hidden.map(([name, value]) => `--x\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--x--\r\n'
+    for (const who of [stranger, new Browser()]) {
+      const response = await who.post(app, '/maintenance', body, pilot)
+      assert.doesNotMatch(response.text, /Apply|finished/, button)
+      assert.notEqual(response.status, 0)
+    }
+  }
+  assert.equal(readFileSync(stateFile(app), 'utf8'), before, 'the stranger changed nothing')
+  assert.ok(exists(codeFile(app)))
+  assert.equal(JSON.parse(readFileSync(stateFile(app), 'utf8')).state, 'prepared')
+})
+
+test('a new code ends every earlier session, and the code and the state go when maintenance ends by itself', async () => {
+  mark(app, { state: 'failed' })
+  const admin = new Browser()
+  await admin.submit(app, '/maintenance', 'Open', { code })
+  assert.match((await admin.get(app, '/maintenance')).text, /Migration1_secretname/)
+  writeFileSync(codeFile(app), 'c'.repeat(32) + '\n', { mode: 0o600 })
+  assert.doesNotMatch((await admin.get(app, '/maintenance')).text, /Migration1_secretname/)
+  // Stale `preparing`: nothing was changed, so the next request lets the site back in and removes the files.
+  mark(app, { state: 'preparing', heartbeat: old() })
+  assert.equal((await app.request('GET', '/')).status, 200)
+  assert.ok(!exists(stateFile(app)) && !exists(codeFile(app)))
+  assert.doesNotMatch((await admin.get(app, '/maintenance')).text, /Migration1_secretname/)
+})
+
+test('a migration whose process stopped becomes failed, and a damaged file keeps the site closed', async () => {
+  mark(app, { state: 'migrating', heartbeat: old(), migration: 'Migration2_x' })
+  assert.equal((await app.request('GET', '/')).status, 503)
+  assert.deepEqual([readState(app).state, readState(app).failure, readState(app).migration], ['failed', 'STOPPED', 'Migration2_x'])
+  mark(app, { state: 'migrating' }) // a live heartbeat stays as it is
+  assert.equal((await app.request('GET', '/')).status, 503)
+  assert.equal(readState(app).state, 'migrating')
+  writeFileSync(stateFile(app), '{ not json')
+  for (const url of ['/', '/pilot']) assert.equal((await app.request('GET', url)).status, 503)
+  assert.equal((await tick()).status, 200)
+  assert.equal(JSON.parse((await tick()).text).maintenance, true)
+})
+
+test('the failed page names the change, offers the backup and says what to do until restore exists', async () => {
+  fakeBackup(app)
+  mark(app, { state: 'failed', backup: backupName })
+  const admin = new Browser()
+  await admin.submit(app, '/maintenance', 'Open', { code })
+  const text = (await admin.get(app, '/maintenance')).text
+  assert.match(text, /Migration1_secretname/)
+  assert.match(text, new RegExp(`/maintenance/backup/${backupName}`))
+  assert.match(text, /data-restore-here/)
+  assert.match(text, /support@akrogon\.org/)
+  assert.doesNotMatch(text, /Apply the database changes|<button/) // no retry, and no restore button yet
+  assert.equal(mode(codeFile(app)), 0o600)
+  assert.doesNotMatch(app.log(), new RegExp(code))
+  clear(app)
+})

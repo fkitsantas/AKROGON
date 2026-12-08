@@ -1,0 +1,30 @@
+import 'server-only'
+import { createHmac } from 'node:crypto'
+import { cookies } from 'next/headers'
+import { inMaintenance, maintenanceCode } from '../../platform/maintenance'
+import { same } from '../pilot/access'
+
+// Who may use the maintenance page. Sign-in data may be in the damaged database, so the proof is a code that Akrogon wrote to
+// shared/maintenance-code.txt (mode 0600) when it entered maintenance: whoever can read that folder already controls the hosting
+// account. The code is never shown, logged or sent; it is removed when maintenance ends. It has 128 random bits, so there is no counter
+// or lockout that a stranger could use to keep the Administrator out. The cookie is signed with the code itself, so a new code
+// ends every earlier session, and nothing else (no pilot secret, no key) can make one.
+export const COOKIE = 'akrogon_maintenance'
+export const SESSION_SECONDS = 8 * 3600
+const clean = (text: string) => text.toLowerCase().replace(/[^0-9a-f]/g, '')
+const sign = (code: string, expires: string) => createHmac('sha256', code).update(`maintenance-session:${expires}`).digest('hex')
+
+export function startSession(entered: string): string | null {
+  const code = maintenanceCode()
+  if (!code || !inMaintenance() || !same(clean(entered), code)) return null
+  const expires = String(Date.now() + SESSION_SECONDS * 1000)
+  return `${expires}.${sign(code, expires)}`
+}
+export async function maintenanceAllowed(): Promise<boolean> {
+  const code = maintenanceCode()
+  const [expires = '', signature = ''] = ((await cookies()).get(COOKIE)?.value ?? '').split('.')
+  return !!code && inMaintenance() && same(signature, sign(code, expires)) && Number(expires) > Date.now()
+}
+export async function requireMaintenanceAccess() {
+  if (!(await maintenanceAllowed())) throw new Error('FORBIDDEN')
+}

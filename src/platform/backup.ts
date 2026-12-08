@@ -8,13 +8,15 @@ import { createGzip } from 'node:zlib'
 import { shared } from './config'
 import { exclusive, snapshot } from './db'
 import { dumpTables } from './db/dump'
-import { currentVersion } from './updates'
+import { readMaintenance } from './maintenance'
 import { verifyBackup } from './verify-backup'
 
 // The format (docs/deployment-strategy.md, "Backup and recovery"): gzip of newline-delimited JSON. A header line, then per table a
 // line naming it and its columns followed by one line per row, then a trailer with the row counts and the sha256 of every line before it.
 const KEEP = 3
-const LIMIT_MS = 25_000 // shared hosts stop a request soon after this, and the whole backup, checking included, must fit
+export const LIMIT_MS = 25_000 // shared hosts stop a request soon after this, and the whole backup, checking included, must fit
+export const UPDATE_LIMIT_MS = 10 * 60_000 // an update may take longer: the site is closed, the work is visible on the maintenance page, and a cut-off ends in a state a person can leave
+const version = () => process.env.AKROGON_VERSION ?? '0.0.0'
 const MIN_FREE_BYTES = 50 * 2 ** 20
 const NAME = /^akrogon-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(\d{3})Z-([0-9A-Za-z.+-]+)\.ndjson\.gz$/
 const LEFTOVER = /^\.akrogon-backup-[0-9a-f-]+\.tmp$/
@@ -41,9 +43,12 @@ export function openBackup(name: string) {
   } catch { return null }
 }
 
-export async function createBackup(): Promise<string> {
-  const deadline = Date.now() + LIMIT_MS
-  const name = `akrogon-${new Date().toISOString().replace(/[-:]/g, '').replace('.', '')}-${currentVersion()}.ndjson.gz`
+// The file path of a backup that exists, for checking it again. Null for a name that is not one of ours.
+export const backupPath = (name: string) => NAME.test(name) ? path.join(folder(), name) : null
+
+export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
+  const deadline = Date.now() + limitMs
+  const name = `akrogon-${new Date().toISOString().replace(/[-:]/g, '').replace('.', '')}-${version()}.ndjson.gz`
   mkdirSync(folder(), { recursive: true, mode: 0o700 })
   chmodSync(folder(), 0o700)
   const temporary = path.join(folder(), `.akrogon-backup-${randomUUID()}.tmp`)
@@ -75,6 +80,8 @@ export async function createBackup(): Promise<string> {
       throw code === 'ENOSPC' || code === 'EDQUOT' ? failure('DISK_FULL') : error
     }
   })
-  for (const old of files().slice(KEEP)) rmSync(path.join(folder(), old), { force: true }) // only now that the new one is checked
+  // The backup an update or a failed migration waits on is pinned, so it is never the one that goes.
+  const pinned = readMaintenance()?.backup
+  for (const old of files().filter((file) => file !== pinned).slice(KEEP)) rmSync(path.join(folder(), old), { force: true }) // only now that the new one is checked
   return name
 }

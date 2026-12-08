@@ -14,7 +14,7 @@ export async function updateNow(_: Result, form: FormData): Promise<Result> {
   await requireAccess()
   const version = String(form.get('version') ?? '')
   try {
-    await installUpdate(version, form.get('backedUp') === 'yes')
+    await installUpdate(version)
     return { installing: version }
   } catch (error) {
     const code = (error as { code?: string }).code ?? ''

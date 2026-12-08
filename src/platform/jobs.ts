@@ -2,6 +2,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { entityManager } from './db'
 import { Job } from './db/job'
+import { inMaintenance } from './maintenance'
 
 // Runs the jobs table (docs/architecture.md, "Background work"). Nothing here is kept in memory between ticks: any process may
 // run any job, several at once, and a process may be killed at any moment.
@@ -28,7 +29,7 @@ export async function runDue(handlers: Handlers, budgetMs: number): Promise<Summ
   const deadline = Date.now() + budgetMs
   const summary: Summary = { ran: 0, retried: 0, failed: 0, uncertain: 0, lost: 0 }
   const kinds = Object.keys(handlers)
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && !inMaintenance()) { // a tick that began before maintenance does not start another job
     const claimed = await claim(handlers, kinds, summary)
     if (!claimed) break
     const { job, token } = claimed

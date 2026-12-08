@@ -2,7 +2,10 @@ import 'server-only'
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { UPDATE_LIMIT_MS, createBackup } from './backup'
 import { config, home, shared } from './config'
+import { appliedMigrations } from './db'
+import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { unzip } from './unzip'
 
 // Trust comes from the signature, not from GitHub or the network: the private key is never kept there.
@@ -36,6 +39,14 @@ export const newer = (a: string, b: string) => {
 export const settings = () => ({ channel: 'stable' as const, automatic: false, url: 'https://github.com/fkitsantas/AKROGON/releases', ...config().updates })
 export const lastCheck = () => readJson<Check>(checkFile())
 export const updateState = () => readJson<State>(stateFile())
+// A launcher that is not ours (0.0.6 and every copy deployed before this one) goes back to `from` while the update is `pending`, and it can
+// write `pending` again over `done` if it read the file just before. Once a migration may be running, make going back harmless: `done`,
+// and `from` equal to `to`, so that even a launcher that acts on a stale read writes the pointer it already has. Called again with every heartbeat.
+export function pinUpdate(version: string) {
+  const state = updateState()
+  if (state?.to === version && (state.state !== 'done' || state.from !== version)) write(stateFile(), JSON.stringify({ ...state, state: 'done', from: version }))
+}
+const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 
 // No lodge data is sent: these are plain downloads of public files.
 async function download(url: string, limit: number): Promise<Buffer> {
@@ -101,13 +112,16 @@ function lock(folder: string) {
 }
 
 // Callers check permission first. `version` is the one the person was shown.
-export async function installUpdate(version: string, databaseBackedUp: boolean): Promise<void> {
+// `automatic`: the scheduled task never installs a release that changes the database.
+export async function installUpdate(version: string, { automatic = false } = {}): Promise<void> {
   if (settings().channel === 'off') throw failure('SWITCHED_OFF')
   if (!process.env.AKROGON_RELEASE) throw failure('SWITCHED_OFF') // started without the launcher, which could not go back
+  if (settle()) throw failure('IN_MAINTENANCE') // an unfinished migration, or another update, owns the site
   const incoming = path.join(releases(), '.incoming')
   lock(incoming)
   const pointer = path.join(home(), 'current.txt')
   let undo: (() => void) | undefined
+  let attempt: string | undefined, stopBeat: (() => void) | undefined
   try {
     // Null: no pointer yet, so the first release is running. In a deploy slot that one is beside the launcher.
     const pointed = existsSync(pointer) ? readFileSync(pointer, 'utf8').trim() : null
@@ -118,7 +132,8 @@ export async function installUpdate(version: string, databaseBackedUp: boolean):
     const manifest = await latest()
     if (!manifest || manifest.version !== version) throw failure('CHANGED')
     if (newer(manifest.node, process.versions.node)) throw failure('NODE_TOO_OLD')
-    if (describe(manifest).changesDatabase && !databaseBackedUp) throw failure('BACKUP_FIRST')
+    const changesDatabase = describe(manifest).changesDatabase
+    if (changesDatabase && automatic) throw failure('NEEDS_PERSON')
     const { bavail, bsize } = statfsSync(home())
     if (bavail * bsize < manifest.size * 20) throw failure('DISK_FULL')
 
@@ -128,20 +143,44 @@ export async function installUpdate(version: string, databaseBackedUp: boolean):
     unzip(zip, `akrogon/releases/${version}/`, unpacked)
     if (!existsSync(path.join(unpacked, 'server.js')) || readJson<{ version: string }>(path.join(unpacked, 'package.json'))?.version !== version) throw failure('BAD_DOWNLOAD')
 
+    // A release that changes the database is installed in maintenance, after a checked backup made by this release, whose tables match the
+    // database. The new release applies the changes later, when a person says so.
+    if (changesDatabase) {
+      const applied = await appliedMigrations() // first: an unreachable database leaves no trace
+      attempt = enter(from, version, applied).id
+      stopBeat = beat(attempt)
+      await new Promise((resolve) => setTimeout(resolve, QUIET_MS))
+      if (applied.length) change(attempt, { backup: await createBackup(UPDATE_LIMIT_MS) }) // an empty database has nothing to lose
+    }
     renameSync(unpacked, path.join(releases(), version))
     // The launcher is outside the releases. This version's own copy takes over now, so launcher fixes arrive without an upload.
     for (const name of ['app.js', 'app.cjs']) if (existsSync(path.join(home(), name))) write(path.join(home(), name), readFileSync(path.join(releaseFolder(), 'launcher.js'), 'utf8'))
     const state: State = { state: 'pending', from, to: version, startedAt: new Date().toISOString(), starts: 0 }
     undo = () => { if (pointed) write(pointer, pointed); else rmSync(pointer, { force: true }); rmSync(stateFile(), { force: true }) }
+    if (attempt) change(attempt, { state: 'prepared' }) // before the switch: a prepared file with the pointer still at `from` is cleared by settle()
     write(stateFile(), JSON.stringify(state))
     write(pointer, version)
     mkdirSync(path.join(home(), 'tmp'), { recursive: true })
     writeFileSync(path.join(home(), 'tmp', 'restart.txt'), state.startedAt)
   } catch (error) {
     undo?.()
+    if (attempt) leave(attempt)
     const { code } = error as { code?: string }
     throw code === 'ENOSPC' || code === 'EDQUOT' ? failure('DISK_FULL') : error
-  } finally { rmSync(incoming, { recursive: true, force: true }) }
+  } finally { stopBeat?.(); rmSync(incoming, { recursive: true, force: true }) }
+}
+
+// Puts the previous release back while the site is still `prepared`: no migration has begun, so the database is as the backup has it.
+// Callers check permission first.
+export function cancelUpdate() {
+  const m = settle()
+  if (m?.state !== 'prepared' || m.to === m.from) throw failure('UNFINISHED')
+  const pointer = path.join(home(), 'current.txt'), state = updateState()
+  if (m.from) write(pointer, m.from); else rmSync(pointer, { force: true })
+  if (state) write(stateFile(), JSON.stringify({ ...state, state: 'failed', reason: 'cancelled' }))
+  mkdirSync(path.join(home(), 'tmp'), { recursive: true })
+  writeFileSync(path.join(home(), 'tmp', 'restart.txt'), new Date().toISOString())
+  leave(m.id)
 }
 
 // From the scheduled task: checks once a day and, if the lodge chose it, installs. Never a release that changes
@@ -155,9 +194,9 @@ export async function scheduledUpdate(): Promise<string> {
   if (error) return error
   if (!available) return 'up to date'
   const state = updateState()
-  if (!automatic || available.changesDatabase || (state?.state === 'failed' && state.to === available.version)) return 'available'
+  if (!automatic || available.changesDatabase || readMaintenance() || (state?.state === 'failed' && state.to === available.version)) return 'available'
   try {
-    await installUpdate(available.version, false)
+    await installUpdate(available.version, { automatic: true })
     return 'installing'
   } catch (failed) {
     const code = (failed as { code?: string }).code ?? 'FAILED'

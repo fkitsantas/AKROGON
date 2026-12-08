@@ -1,7 +1,7 @@
 import 'server-only'
 import { config } from '../config'
 import type { EntityMetadata } from '@mikro-orm/core'
-import { orm, type Run } from '../db'
+import { orm, pendingMigrations, type Run } from '../db'
 
 // How a value is stored in a backup: every value is read from the database as text, never as a JavaScript number or Date,
 // so nothing is rounded or moved to local time.
@@ -33,6 +33,7 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   for (const meta of db.getMetadata().getAll().values()) if (meta.tableName && !meta.embeddable && !meta.virtual && !byTable.has(meta.tableName)) byTable.set(meta.tableName, meta)
   const tables = [...byTable.values()].sort((a, b) => a.tableName.localeCompare(b.tableName))
 
+  const tolerateMissing = (await pendingMigrations()).length > 0
   const zone = postgres ? undefined : (await run('select @@session.time_zone as zone'))[0]?.zone
   if (postgres) for (const setting of ["time zone 'UTC'", "datestyle = 'ISO, YMD'", "intervalstyle = 'iso_8601'", 'extra_float_digits = 1', "bytea_output = 'hex'", "lc_monetary = 'C'"]) await run(`set local ${setting}`)
   else await run("set time_zone = '+00:00'")
@@ -49,7 +50,8 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
         `select column_name as name, data_type as type from information_schema.columns where table_schema = ${postgres ? 'current_schema()' : 'database()'} and table_name = ? order by ordinal_position`,
         [table],
       )) as Column[]
-      if (!columns.length) throw failure('NOT_INSTALLED')
+      // A table that a pending migration creates does not exist yet, so a copy that is about to be updated can still be backed up.
+      if (!columns.length) { if (tolerateMissing) continue; throw failure('NOT_INSTALLED') }
       const keys = meta.primaryKeys.flatMap((key) => (meta.properties[key]?.fieldNames ?? []) as string[])
       const keyAt = keys.map((key) => columns.findIndex((column) => column.name === key))
       if (!keys.length || keyAt.includes(-1) || keyAt.some((i) => BINARY.test(columns[i]!.type))) throw failure('UNSUPPORTED_KEY')
@@ -83,4 +85,13 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
   } finally {
     if (!postgres) await run('set time_zone = ?', [zone]).catch(() => {})
   }
+}
+
+// Live row counts of the named tables (only ones the ORM knows), to see whether anything was written since a backup was made.
+export async function countRows(run: Run, names: string[]): Promise<Record<string, number>> {
+  const db = await orm()
+  const known = new Set([...db.getMetadata().getAll().values()].map((meta) => meta.tableName))
+  const counts: Record<string, number> = {}
+  for (const name of names) if (known.has(name)) counts[name] = Number((await run(`select count(*) as n from ${db.em.getPlatform().quoteIdentifier(name)}`))[0]?.n)
+  return counts
 }

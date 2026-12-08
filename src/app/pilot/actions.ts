@@ -4,7 +4,7 @@ import { refresh } from 'next/cache'
 // oxlint-disable-next-line no-restricted-imports -- deliberate probe: proves the launcher stops the redirect cookie leaving the process
 import { redirect } from 'next/navigation'
 import { config } from '../../platform/config'
-import { migrate } from '../../platform/db'
+import { applyDatabaseChanges } from '../../platform/migration'
 import { COOKIE, newCookie, requireAccess, same, SESSION_SECONDS } from '../../modules/pilot/access'
 import { record, restart, sendTestEmail } from '../../modules/pilot/service'
 
@@ -14,7 +14,7 @@ export async function signIn(form: FormData) {
 }
 export async function applyMigrations() {
   await requireAccess()
-  await record('migrate', { applied: await migrate() })
+  await record('migrate', { applied: await applyDatabaseChanges() })
   refresh()
 }
 export async function writeRow() {
