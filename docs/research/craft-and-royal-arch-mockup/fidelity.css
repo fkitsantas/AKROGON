@@ -1,18 +1,18 @@
 /* Fidelity mockup layer. ui.css (today's real CSS, copied unchanged) stays the base; this file adds the red counterpart, the blend and the mockup bar.
-   Palettes are named c- (Craft, today's blue, values copied from ui.css), r- (Royal Arch crimson) and m- (the neutral that sits between). */
+   Palettes are named c- (Craft, today's blue, values copied from ui.css), r- (Royal Arch Red #AF2D24 and its tints, UGLE Brand Book 2025, page 41; the blue is UGLE Primary Blue #13325E and tints of UGLE Light Blue #809CBA, page 38) and m- (the neutral that sits between). */
 html[data-mode=light]{color-scheme:light;
-  --c-page:#d3e1f2;--c-ink:#071a36;--c-muted:#33455f;--c-link:#13325e;--c-accent:#13325e;--c-on-accent:#fff;--c-sheet:#fff;--c-field:#fff;--c-line:#13325e24;--c-line-strong:#4d6280;--c-well:#13325e0f;--c-glass:#f3f8ff8f;--c-glass-solid:#f4f8fd;--c-edge:#13325e40;--c-rim-hi:#fff;--c-rim-lo:#ffffff4d;--c-lift:#02163129;--c-tile-a:#13325e;--c-tile-b:#e5edf7;--c-floor:.62;
-  --r-page:#e4c2c6;--r-ink:#2e0810;--r-muted:#5b333c;--r-link:#7a1329;--r-accent:#7a1329;--r-on-accent:#fff;--r-sheet:#fff;--r-field:#fff;--r-line:#7a132924;--r-line-strong:#855059;--r-well:#7a13290f;--r-glass:#fff4f58f;--r-glass-solid:#fdf4f5;--r-edge:#7a132940;--r-rim-hi:#fff;--r-rim-lo:#ffffff4d;--r-lift:#3a050f29;--r-tile-a:#7a1329;--r-tile-b:#f6e4e7;--r-floor:.62;
-  --m-page:#ebe8f0;--m-ink:#14172b;--m-muted:#42475c;--m-link:#2d2a52;--m-accent:#2d2a52;--m-on-accent:#fff;--m-sheet:#fff;--m-field:#fff;--m-line:#2d2a5224;--m-line-strong:#5b5f75;--m-well:#2d2a520f;--m-glass:#f7f6fa8f;--m-glass-solid:#f7f6fa;--m-edge:#2d2a5240;--m-rim-hi:#fff;--m-rim-lo:#ffffff4d;--m-lift:#1a163229;--m-tile-a:#4a4670;--m-tile-b:#f0eef5;--m-floor:.62;
-  --danger:#af1600;--hi:#ffffffb3;--r-hi:#ffffff80;--m-hi:#ffffffb3;--thumb-ink:#fff}
+  --c-page:#13325e;--c-ink:#071a36;--c-muted:#33455f;--c-link:#13325e;--c-accent:#13325e;--c-on-accent:#fff;--c-sheet:#f2f5f9;--c-field:#fff;--c-line:#13325e24;--c-line-strong:#4d6280;--c-well:#13325e0f;--c-glass:#f3f8ff8f;--c-glass-solid:#f4f8fd;--c-edge:#13325e40;--c-rim-hi:#fff;--c-rim-lo:#ffffff4d;--c-lift:#02163129;--c-tile-a:#13325e;--c-tile-b:#e5edf7;--c-floor:.62;
+  --r-page:#af2d24;--r-ink:#2c0b09;--r-muted:#5c3532;--r-link:#af2d24;--r-accent:#af2d24;--r-on-accent:#fff;--r-sheet:#f9f4f3;--r-field:#fff;--r-line:#af2d2424;--r-line-strong:#8a524d;--r-well:#af2d240f;--r-glass:#fff5f48f;--r-glass-solid:#fdf5f4;--r-edge:#af2d2440;--r-rim-hi:#fff;--r-rim-lo:#ffffff4d;--r-lift:#2c0b0929;--r-tile-a:#af2d24;--r-tile-b:#fae8e6;--r-floor:.62;
+  --m-page:#13325e;--m-ink:#14161b;--m-muted:#43474f;--m-link:#14161b;--m-accent:#1b1e25;--m-on-accent:#fff;--m-sheet:#f5f5f5;--m-field:#fff;--m-line:#14161b24;--m-line-strong:#5c6068;--m-well:#14161b0f;--m-glass:#ffffff99;--m-glass-solid:#f7f7f8;--m-edge:#14161b40;--m-rim-hi:#fff;--m-rim-lo:#ffffff4d;--m-lift:#0a0b0e33;--m-tile-a:#0b0d12;--m-tile-b:#fff;--m-floor:.86;
+  --danger:#af1600;--hi:#809cba80;--r-hi:#ffffff2e;--m-hi:#fff0;--thumb-ink:#fff}
 html[data-mode=dark]{color-scheme:dark;
-  --c-page:#021631;--c-ink:#eaf1fa;--c-muted:#aebfd6;--c-link:#a9c8f0;--c-accent:#bcd4f2;--c-on-accent:#021631;--c-sheet:#0c2444;--c-field:#071b37;--c-line:#e5edf724;--c-line-strong:#98abc6;--c-well:#e5edf714;--c-glass:#1b417385;--c-glass-solid:#0f294e;--c-edge:#00000059;--c-rim-hi:#ffffff80;--c-rim-lo:#ffffff14;--c-lift:#00000073;--c-tile-a:#0f294e;--c-tile-b:#4a6c9c;--c-floor:.55;
-  --r-page:#2b0612;--r-ink:#fcecee;--r-muted:#dcb6be;--r-link:#f4bcc6;--r-accent:#f3c3cb;--r-on-accent:#2b0612;--r-sheet:#3a0d1b;--r-field:#2e0914;--r-line:#fcecee24;--r-line-strong:#cf9aa5;--r-well:#fcecee14;--r-glass:#6a2238a0;--r-glass-solid:#4c1124;--r-edge:#00000059;--r-rim-hi:#ffffff80;--r-rim-lo:#ffffff14;--r-lift:#00000073;--r-tile-a:#4c1124;--r-tile-b:#b0677a;--r-floor:.55;
-  --m-page:#14111f;--m-ink:#eeecf6;--m-muted:#bab7cc;--m-link:#d3cdef;--m-accent:#d6d0f0;--m-on-accent:#14111f;--m-sheet:#1a1830;--m-field:#12101f;--m-line:#eeecf624;--m-line-strong:#9f9bb8;--m-well:#eeecf614;--m-glass:#2c2a4885;--m-glass-solid:#211f3a;--m-edge:#00000059;--m-rim-hi:#ffffff80;--m-rim-lo:#ffffff14;--m-lift:#00000073;--m-tile-a:#211f3a;--m-tile-b:#5f5a86;--m-floor:.55;
-  --danger:#ffab9e;--hi:#2b568f80;--r-hi:#8a2a4a55;--m-hi:#5a487a55;--thumb-ink:#0a0a1c}
+  --c-page:#071d3c;--c-ink:#eaf1fa;--c-muted:#aebfd6;--c-link:#a9c8f0;--c-accent:#bcd4f2;--c-on-accent:#021631;--c-sheet:#12305a;--c-field:#071b37;--c-line:#e5edf724;--c-line-strong:#98abc6;--c-well:#e5edf714;--c-glass:#1b417385;--c-glass-solid:#0f294e;--c-edge:#00000059;--c-rim-hi:#ffffff80;--c-rim-lo:#ffffff14;--c-lift:#00000073;--c-tile-a:#0f294e;--c-tile-b:#4a6c9c;--c-floor:.55;
+  --r-page:#3a0f0c;--r-ink:#fdefed;--r-muted:#e0bab6;--r-link:#ebcbc8;--r-accent:#ebcbc8;--r-on-accent:#2c0b09;--r-sheet:#541712;--r-field:#340e0b;--r-line:#fdefed24;--r-line-strong:#d79691;--r-well:#fdefed14;--r-glass:#832019a0;--r-glass-solid:#691b16;--r-edge:#00000059;--r-rim-hi:#ffffff80;--r-rim-lo:#ffffff14;--r-lift:#00000073;--r-tile-a:#691b16;--r-tile-b:#d79691;--r-floor:.55;
+  --m-page:#071d3c;--m-ink:#f1f2f4;--m-muted:#bdc0c7;--m-link:#f1f2f4;--m-accent:#e6e8ec;--m-on-accent:#0b0d12;--m-sheet:#22262e;--m-field:#0d0f13;--m-line:#f1f2f424;--m-line-strong:#9da1a9;--m-well:#f1f2f414;--m-glass:#1d2026a6;--m-glass-solid:#1d2026;--m-edge:#00000059;--m-rim-hi:#ffffff80;--m-rim-lo:#ffffff14;--m-lift:#00000073;--m-tile-a:#04060a;--m-tile-b:#c3c8d0;--m-floor:.6;
+  --danger:#ffab9e;--hi:#2b568f80;--r-hi:#af2d2459;--m-hi:#fff0;--thumb-ink:#0a0a1c}
 /* The danger tone is today's tomato only for a lodge member. Wherever the red of the chapter can be on screen it is a burnt orange, always with a triangle and a word. */
-html[data-mode=light][data-who=chapter],html[data-mode=light][data-who=both]{--danger:#9a3100}
-html[data-mode=dark][data-who=chapter],html[data-mode=dark][data-who=both]{--danger:#ffb98a}
+html[data-mode=light][data-who=chapter],html[data-mode=light][data-who=both]{--danger:#7a4700}
+html[data-mode=dark][data-who=chapter],html[data-mode=dark][data-who=both]{--danger:#ffc96b}
 
 .t-craft{--page:var(--c-page);--ink:var(--c-ink);--muted:var(--c-muted);--link:var(--c-link);--accent:var(--c-accent);--on-accent:var(--c-on-accent);--sheet:var(--c-sheet);--field:var(--c-field);--line:var(--c-line);--line-strong:var(--c-line-strong);--well:var(--c-well);--glass:var(--c-glass);--glass-solid:var(--c-glass-solid);--edge:var(--c-edge);--rim-hi:var(--c-rim-hi);--rim-lo:var(--c-rim-lo);--lift:var(--c-lift);--tile-a:var(--c-tile-a);--tile-b:var(--c-tile-b);--floor:var(--c-floor);--info:var(--c-accent)}
 .t-ra{--page:var(--r-page);--ink:var(--r-ink);--muted:var(--r-muted);--link:var(--r-link);--accent:var(--r-accent);--on-accent:var(--r-on-accent);--sheet:var(--r-sheet);--field:var(--r-field);--line:var(--r-line);--line-strong:var(--r-line-strong);--well:var(--r-well);--glass:var(--r-glass);--glass-solid:var(--r-glass-solid);--edge:var(--r-edge);--rim-hi:var(--r-rim-hi);--rim-lo:var(--r-rim-lo);--lift:var(--r-lift);--tile-a:var(--r-tile-a);--tile-b:var(--r-tile-b);--floor:var(--r-floor);--info:var(--r-accent)}
@@ -46,8 +46,6 @@ html[data-frame] .stage{min-height:100vh}
 .l-ra{background:radial-gradient(60rem 34rem at 78% -6%,var(--r-hi),transparent 70%),var(--r-page)}
 /* The blend. Chosen by looking: see the three tests in shots/blend-*.png. */
 .l-mid{background:linear-gradient(90deg in oklab,var(--c-page),var(--m-page) 50%,var(--r-page))}
-html[data-blend=oklch] .l-mid{background:linear-gradient(90deg in oklch,var(--c-page),var(--r-page))}
-html[data-blend=srgb] .l-mid{background:linear-gradient(90deg,var(--c-page),var(--r-page))}
 .l-mid::after{content:"";position:absolute;inset:0 -30%;background:radial-gradient(34rem 22rem at 50% -4%,var(--m-hi),transparent 70%)}
 html[data-scope=lodge] .l-craft,html[data-scope=chapter] .l-ra,html[data-scope=all] .l-mid{opacity:1}
 @media (prefers-reduced-motion:no-preference){.l-mid::after{animation:drift 26s ease-in-out infinite alternate}@keyframes drift{from{transform:translateX(-18%)}to{transform:translateX(18%)}}}
@@ -250,3 +248,29 @@ html .stage .app{padding-bottom:16rem}
 html[data-who=both] .stage .app{padding-bottom:16rem}
 .stage .solo{padding-bottom:14rem}
 @media (max-width:70rem){html[data-who=both] .stage .app{padding-bottom:16rem}}
+
+/* Black and white tiles for everybody: one floor, the same under the blue and the red. */
+html[data-tiles=bw] .chess .cm,html[data-tiles=bw] .chess .cr{display:none}
+html[data-tiles=bw] .chess .cb{display:block!important;--ta:#0b0d12;--tb:#fff;--hm:linear-gradient(#000,#000)!important;opacity:.86}
+html[data-tiles=bw][data-mode=dark] .chess .cb{--ta:#04060a;--tb:#c3c8d0;opacity:.6}
+
+/* Blue and red stay pure up to the centre. gold: a thin line of UGLE Gold #A89968 (Brand Book 2025, page 38) between them. edge: a short soft edge. */
+html[data-blend] .l-mid{background:linear-gradient(90deg,var(--c-page) calc(50% - 1.5px),#a89968 0 calc(50% + 1.5px),var(--r-page) 0)}
+html[data-blend=edge] .l-mid{background:linear-gradient(90deg in oklab,var(--c-page) calc(50% - 1.25rem),var(--r-page) calc(50% + 1.25rem))}
+/* Liquid glass menus: clear, the page and the floor show through, with a bright rim. Text uses the full ink. */
+.stage{--lg:blur(12px) saturate(1.6)}
+html[data-mode] .stage :is(.side,.mswitch,.mbar,.signin-card .panel){-webkit-backdrop-filter:var(--lg);backdrop-filter:var(--lg);box-shadow:inset 0 0 0 1px var(--rim-lo),inset 0 1.5px 1px var(--rim-hi),inset 0 -10px 24px -14px var(--rim-hi),0 18px 44px -14px var(--lift)}
+html[data-mode=light] .stage :is(.side,.mswitch,.mbar){--lg:blur(12px) saturate(1);background:linear-gradient(#ffffffe0,#ffffffd6 70%,#ffffffa6)}
+html[data-mode=light] .stage .signin-card .panel{--lg:blur(12px) saturate(1);background:#f7f7f8e0}
+html[data-mode=dark] .stage .side.t-craft,html[data-mode=dark][data-scope=lodge] .stage .mbar{background:linear-gradient(160deg,#1f4a82a6,#0f294ea6 45%)}
+html[data-mode=dark] .stage .side.t-ra,html[data-mode=dark][data-scope=chapter] .stage .mbar{background:linear-gradient(160deg,#962a22a6,#691b16a6 45%)}
+html[data-mode=dark] .stage .mswitch,html[data-mode=dark][data-scope=all] .stage .mbar,html[data-mode=dark] .stage .signin-card .panel{background:#1d2026b8}
+.stage .side{--muted:var(--ink);--line-strong:var(--ink)}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){html[data-mode] .stage :is(.side,.mswitch,.mbar,.signin-card .panel){background:var(--glass-solid);-webkit-backdrop-filter:none;backdrop-filter:none}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html[data-mode] .stage :is(.side,.mswitch,.mbar,.signin-card .panel){background:var(--glass-solid)}}
+/* Stripes, the sign-in button and the phone's switch: two clean halves or one neutral, never a mix. */
+.rule,.sheet.edge::before{background:linear-gradient(90deg,var(--c-accent) 50%,var(--r-accent) 0)}
+.stage .solo.slim .panel button:not(.link){background:var(--m-accent);color:var(--m-on-accent)}
+.mswitch .thumb{background:var(--m-accent)}
+html[data-scope=lodge] .mswitch .thumb{background:var(--c-accent)}
+html[data-scope=chapter] .mswitch .thumb{background:var(--r-accent)}
