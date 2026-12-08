@@ -6,6 +6,7 @@ import { keys } from '../../platform/keys'
 import { sendMail } from '../../platform/mail'
 import { OfficeAssignment } from '../offices/entities'
 import { Session, SignInChallenge, SignInGate, User } from './entities'
+import { isKnown, KNOWN_EXTRA, knownValue } from './known'
 import { isToken, sha256, startSession } from './session'
 
 // Emailed codes (docs/authentication-and-permissions.md). Numbers marked provisional wait for the owner's confirmation (roadmap, decision 7).
@@ -54,9 +55,11 @@ async function cleanup() {
 
 // The answer never depends on whether the address is known, or on whether a code was sent: the caller shows the same page.
 // What can differ is time: a code that is sent waits for the mail server, one that is not does not. It is written down in docs/security-model.md.
-export async function requestCode(raw_: unknown, browserToken: string | undefined): Promise<{ ok: false } | { ok: true; browserToken: string }> {
+export async function requestCode(raw_: unknown, browserToken: string | undefined, knownCookie?: string): Promise<{ ok: false } | { ok: true; browserToken: string }> {
   const email = normaliseEmail(raw_)
   if (!email) return { ok: false }
+  // Checked whatever the address, and never answered differently: it only raises this address's hourly limit, in the same transaction as the count.
+  const limit = PER_ADDRESS + (isKnown(keys().loginCodes[0]!.key, email, knownCookie, Date.now()) ? KNOWN_EXTRA : 0)
   const browser = isToken(browserToken) ? browserToken : randomBytes(32).toString('hex')
   await cleanup()
   const code = String(randomInt(0, 100_000_000)).padStart(8, '0')
@@ -70,7 +73,7 @@ export async function requestCode(raw_: unknown, browserToken: string | undefine
     await tx.nativeUpdate(SignInGate, { slot: 1 }, { turns: raw('turns + 1') })
     const now = Date.now(), at = (ms: number) => new Date(now - ms)
     if (await tx.count(SignInChallenge, { email, createdAt: { $gte: at(GAP_MS) } })) return false
-    if ((await tx.count(SignInChallenge, { email, createdAt: { $gte: at(HOUR_MS) } })) >= PER_ADDRESS) return false
+    if ((await tx.count(SignInChallenge, { email, createdAt: { $gte: at(HOUR_MS) } })) >= limit) return false
     if (!exempt && (await tx.count(SignInChallenge, { counted: true, createdAt: { $gte: at(HOUR_MS) } })) >= PER_INSTALLATION) return false
     const browserHash = sha256(browser)
     await tx.nativeUpdate(SignInChallenge, { browserHash, consumedAt: null }, { consumedAt: new Date(now) }) // this browser's earlier code is cancelled
@@ -86,7 +89,7 @@ export async function requestCode(raw_: unknown, browserToken: string | undefine
 
 // A code is looked for by this browser's cookie only. No cookie, or none that matches, touches no row and costs no attempt.
 // Exactly one conditional update takes an attempt, and exactly one consumes the code, so parallel requests cannot get more than they are owed.
-export async function verifyCode(browserToken: string | undefined, entered: unknown): Promise<{ token: string; expiresAt: Date } | null> {
+export async function verifyCode(browserToken: string | undefined, entered: unknown): Promise<{ token: string; expiresAt: Date; known: { value: string; maxAge: number } } | null> {
   if (!isToken(browserToken) || typeof entered !== 'string') return null
   await cleanup()
   const em = await entityManager()
@@ -99,7 +102,8 @@ export async function verifyCode(browserToken: string | undefined, entered: unkn
     const code = entered.replace(/\s/g, '')
     if (!/^[0-9]{8}$/.test(code) || !keys().loginCodes.some(({ key }) => matches(hashWith(key, challenge.id, challenge.email, code), challenge.codeHash))) return null
     if ((await em.nativeUpdate(SignInChallenge, { id: challenge.id, consumedAt: null }, { consumedAt: now })) !== 1) return null
-    return startSession((await ensureUser(challenge.email)).id)
+    const session = await startSession((await ensureUser(challenge.email)).id)
+    return { ...session, known: knownValue(keys().loginCodes[0]!.key, challenge.email, Date.now()) }
   } catch (error) {
     if (changedByOther(error)) return null
     throw error
