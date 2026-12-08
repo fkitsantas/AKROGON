@@ -15,6 +15,7 @@
     "test": "node --test --test-timeout=600000 tests/*.test.mjs scripts/deploy/*.test.mjs && bash scripts/deploy/local-env.test.sh && bash scripts/deploy/local-smoke.test.sh && bash scripts/deploy/certificates.test.sh",
     "publish:release": "node scripts/publish-release.mjs",
     "deploy": "bash scripts/deploy/local.sh",
+    "test:all": "node scripts/test-all.mjs",
     "test:docker": "node --test --test-timeout=1200000 tests/docker.mjs",
     "pilot:check": "node scripts/pilot-check.mjs",
     "lint": "oxlint --deny-warnings --ignore-pattern .claude"
