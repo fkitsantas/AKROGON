@@ -50,7 +50,8 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     const result = {}
     for (const t of (await tables(d)).sort()) {
       if (t === 'mikro_orm_migrations') { result[t] = (await d.db.query(`select name from ${t} order by name`)).map((r) => r.name); continue }
-      result[t] = (await d.db.query(`select * from ${q(t)}`)).map((r) => JSON.stringify(r)).sort()
+      // The restore's own entry in the history is the one row that the backup did not have (tests/history-database.test.mjs looks at it).
+      result[t] = (await d.db.query(`select * from ${q(t)}${t === 'audit_entries' ? " where action <> 'backup.restored'" : ''}`)).map((r) => JSON.stringify(r)).sort()
     }
     return result
   }
@@ -102,7 +103,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     assert.deepEqual([updateJson(app).state, updateJson(app).reason, updateJson(app).to], ['failed', 'restored', next], 'the update is failed with its own reason, so it is not installed again')
     assert.deepEqual(await contents(d), before, 'every table is as the backup has it')
     const backup = readBackup(path.join(backupsFolder(app), marker.backup))
-    for (const [name, table] of Object.entries(backup.tables)) assert.equal((await d.db.query(`select count(*) as n from ${q(name)}`))[0].n.toString(), String(table.rows.length), name)
+    for (const [name, table] of Object.entries(backup.tables)) assert.equal((await d.db.query(`select count(*) as n from ${q(name)}${name === 'audit_entries' ? " where action <> 'backup.restored'" : ''}`))[0].n.toString(), String(table.rows.length), name)
     assert.ok(existsSync(path.join(backupsFolder(app), marker.backup)), 'the backup is kept')
   }
   async function oldReleaseRuns(d, app) {

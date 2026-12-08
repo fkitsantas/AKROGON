@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { home, shared } from './config'
+import type { HistoryActor } from './db/history'
 
 // Maintenance mode (docs/deployment-strategy.md, "Upgrades"). The state is one small file in shared/, never the database: it
 // must work when the database is damaged, and the proxy must not need a connection to refuse visitors.
@@ -40,6 +41,7 @@ export type Restore = {
   error: string | null // the engine's code of the last failure
   chosen: string | null // Part 2: the backup a person picked (also `backup` until the person switches to `fresh`)
   fresh: string | null // Part 2: the backup of the state before the restore
+  actor?: HistoryActor | null // who started it (copied by name), for the history entry the finish writes. A run that is run again keeps the first
 }
 // Every backup file the marker names: none of them is ever pruned while the marker exists.
 export const pinned = (m: Maintenance | null = readMaintenance()) => [m?.backup, m?.restore?.chosen, m?.restore?.fresh].filter((name): name is string => !!name)
