@@ -20,8 +20,8 @@ export function mailHtml({ subject, text, lodgeName, hosts = [] }: { subject: st
   const given = lodgeName?.trim()
   const name = esc(given || 'Akrogon')
   const p = (s: string) => `<p class="t" style="margin:0 0 20px;font-size:17px;line-height:1.55;color:${L.text}">${esc(s).replace(/\n/g, '<br>')}</p>`
-  // Letter-spacing, not inserted characters, so a copied code has no spaces.
-  const code = (s: string) => `<p class="code" style="margin:0 0 20px;padding:18px;border-radius:14px;background:${L.codeBg};color:${L.codeText};font:700 34px/1.2 Menlo,Consolas,monospace;letter-spacing:6px;text-align:center">${esc(s)}</p>`
+  // Letter-spacing, not inserted characters, so a copied code has no spaces. Eight digits fit a 320 px screen.
+  const code = (s: string) => `<p class="code" style="margin:0 0 20px;padding:18px 4px;border-radius:14px;background:${L.codeBg};color:${L.codeText};font:700 30px/1.2 Menlo,Consolas,monospace;letter-spacing:4px;text-align:center">${esc(s)}</p>`
   const button = (url: string) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 8px"><tr><td class="btn" bgcolor="${L.button}" style="background:${L.button};border-radius:12px"><a class="btn" href="${esc(url)}" style="display:inline-block;padding:14px 28px;font-size:17px;font-weight:700;color:${L.buttonText};text-decoration:none">Open the page</a></td></tr></table><p class="m" style="margin:0 0 20px;font-size:14px;line-height:1.5;color:${L.muted};word-break:break-all">${esc(url)}</p>`
   const body = text.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/).map((para) => para.replace(/^\n+|\n+$/g, '')).filter(Boolean).map((para) => {
     const t = para.trim()

@@ -33,7 +33,7 @@ test('the band says Akrogon without a lodge name', () => {
 
 test('a sign-in code is shown large with no inserted characters, paragraphs follow blank lines', () => {
   const out = html({ subject: 's', text: code(), hosts })
-  assert.match(out, /class="code"[^>]*letter-spacing:6px[^>]*>12345678<\/p>/)
+  assert.match(out, /class="code"[^>]*letter-spacing:4px[^>]*>12345678<\/p>/)
   assert.match(out, />Your sign-in code is<\/p>/)
   assert.match(out, />It works once, for 10 minutes\.<\/p>/)
   assert.match(html({ subject: 's', text: '12345678\n', hosts }), /class="code"[^>]*>12345678<\/p>/)
