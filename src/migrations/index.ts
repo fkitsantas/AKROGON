@@ -7,5 +7,8 @@ import { Migration20261208011823_jobs as mysql3 } from './mysql/Migration2026120
 import { Migration20261208011823_jobs as postgres3 } from './postgres/Migration20261208011823_jobs'
 import { Migration20261208081507_sign_in as mysql4 } from './mysql/Migration20261208081507_sign_in'
 import { Migration20261208081507_sign_in as postgres4 } from './postgres/Migration20261208081507_sign_in'
+// The offices migration adds columns and the new seat key and checks first, and drops the old key and check last (hand-ordered after generating).
+import { Migration20261208130922_offices as mysql5 } from './mysql/Migration20261208130922_offices'
+import { Migration20261208130922_offices as postgres5 } from './postgres/Migration20261208130922_offices'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4], postgres: [postgres1, postgres2, postgres3, postgres4] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5] }
