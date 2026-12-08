@@ -44,10 +44,10 @@
 - The Docker package installs on a clean computer from the guide alone, on x86-64 and Arm, and is reachable on the lodge's domain through the tunnel with no open router ports. *Partially implemented*: `npm run test:docker` builds and runs it on Arm, runs the pilot checks, an update and going back; GitHub runs it on x86-64. No person has followed the guide on a clean computer, and the tunnel has never been run.
 - A backup from cPanel restores into the Docker package, and the reverse.
 - A job whose runner died is picked up after its lease ends. *Tested*
-- The Administrator signs in with an emailed code, or through the recovery file, and every service behind backups, updates, settings, the history and database changes refuses a person without an active office assignment, at once when it ends. *Implemented* ([#56](https://github.com/fkitsantas/AKROGON/issues/56)): automated tests on MariaDB 10.11 and 11.4 (snapshot isolation on), MySQL 8.4 and PostgreSQL 17, not on a real host and not with real email. Session lengths, the recovery file and the limits are provisional until the owner confirms them.
-- 20 parallel wrong guesses use at most 5 attempts, two correct codes in parallel give one session, and the limits hold under parallel requests. *Implemented* (same tests).
-- The pilot secret opens backups, updates, settings and database changes only while nobody holds the Administrator office, and never when the database cannot answer. *Implemented* (same tests).
-- Restoring a backup removes every session. *Implemented* (same tests).
+- The Administrator signs in with an emailed code, or through the recovery file, and every service behind backups, updates, settings, the history and database changes refuses a person without an active office assignment, at once when it ends. *Tested* ([#56](https://github.com/fkitsantas/AKROGON/issues/56)): automated tests on MariaDB 10.11 and 11.4 (snapshot isolation on), MySQL 8.4 and PostgreSQL 17, not on a real host and not with real email. Session lengths, the recovery file and the limits are provisional until the owner confirms them.
+- 20 parallel wrong guesses use at most 5 attempts, two correct codes in parallel give one session, and the limits hold under parallel requests. *Tested* (same tests).
+- The pilot secret opens backups, updates, settings and database changes only while nobody holds the Administrator office, and never when the database cannot answer. *Tested* (same tests).
+- Restoring a backup removes every session. *Tested* (same tests).
 
 ## Phase 2 and the first milestone
 

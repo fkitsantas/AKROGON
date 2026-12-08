@@ -1,6 +1,6 @@
 # Authentication and permissions
 
-**Status: the Administrator's part is *Implemented* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)); invitations, members, passkeys and the rest are planned for Phase 2.** It has automated tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (MariaDB 11.8 only in CI), and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
+**Status: the Administrator's part is *Tested* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)); invitations, members, passkeys and the rest are planned for Phase 2.** It has automated tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (MariaDB 11.8 only in CI), and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
 
 ## What is built now (Phase 1)
 
