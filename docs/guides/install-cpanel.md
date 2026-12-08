@@ -15,7 +15,7 @@ cPanel looks a little different on each host. The names below (File Manager, Set
 ## Part 1: in cPanel
 
 **1. Put the zip in your home folder.**
-Download `akrogon-<version>.zip` from the [releases page](https://github.com/fkitsantas/AKROGON/releases). In cPanel, open **File Manager**. Click **Home** (not `public_html`). Click **Upload** and choose the zip.
+Download `akrogon-<version>.zip` from [akrogon.org](https://akrogon.org). In cPanel, open **File Manager**. Click **Home** (not `public_html`). Click **Upload** and choose the zip.
 You should see the zip in your home folder. If not, check that the upload bar reached 100% and click **Reload**.
 
 **2. Extract it.**

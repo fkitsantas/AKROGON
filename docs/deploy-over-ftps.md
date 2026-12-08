@@ -50,4 +50,21 @@ It deploys only from `Development`, with everything committed and pushed. It run
 
 ## akrogon.org
 
-The project's own website is separate from the lodge software and is not built yet. Its settings and secrets go in cPanel's **Environment variables** list (Setup Node.js App), not in a `config.json` (owner's decision). For development they go in `.env.local`, which is never committed. The FTP account stays in `~/.config/akrogon/deploy.env` on the maintainer's computer.
+The project's own website (`website/`) is separate from the lodge software and is not in its release zip. It is one Node file with no dependencies and no build step: a start page, and the files installed copies download to update themselves (`/releases/...`, see [releases/README.md](releases/README.md)). It keeps no log of its own and sets no cookie. The FTP account stays in `~/.config/akrogon/deploy.env` (mode 600) on the maintainer's computer, and `npm run deploy` refuses this site by design.
+
+```
+<site folder>/            the FTP account's root, outside public_html
+  website/                the Node.js app root: app.js and server.cjs. A deployment replaces only these two files
+  releases/               every published version and latest.json. Outside website/, so a deployment cannot delete it
+```
+
+The website's settings go in cPanel's **Environment variables** list (Setup Node.js App), not in a `config.json` (owner's decision); for development they go in `.env.local`, which is never committed. The only one is `AKROGON_RELEASES`, the full path of the `releases/` folder (without it every file is a 404 and the page says that no version is published).
+
+**Set up once** (the host currently shows its "It works!" page):
+
+1. In **Setup Node.js App**, make or change the app for akrogon.org: Node 22.17 or later (24 here), mode *Production*, application root `<site folder>/website`, startup file `app.js`, and the environment variable `AKROGON_RELEASES`. **Do not click "Run NPM Install".**
+2. Check that `<site folder>` is not inside `public_html`, as for a lodge site (a file in `releases/` must not be reachable by any address but the ones the website serves).
+3. In Cloudflare, add no cache rule for `/releases/`: the website sends `latest.json` as `no-store` and the zips as immutable, and Cloudflare follows that.
+4. `npm run deploy:site`, then `npm run publish:release -- preview` for the first version.
+
+**Deploy the website:** `npm run deploy:site` (everything under `website/` committed first). It uploads the two files, restarts the app by `website/tmp/restart.txt` and waits until the live address shows the start page. It does not roll back: the change is two small files, and `git revert` and a new deployment put the old ones back. Published versions are never touched by it. `scripts/deploy/deploy.test.sh` (case 12, in Docker) covers the FTPS steps; `npm test` covers the website's server and the order of a publish without Docker.
