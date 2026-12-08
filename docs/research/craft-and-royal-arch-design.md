@@ -11,7 +11,7 @@
 - **Who sets the Secretary's own degree (question 3).** The Worshipful Master, and in the chapter the First Principal. Nobody sets their own. This gives both `levels.set`.
 - **The chapter's officers at an Installation (question 2, owner's decision).** The three incoming Principals arrange the other officers together, and each of them can change the list. The Principals and the Treasurer are elected (Regulation 48), so for them the screen records the result. The others are arranged this way only if the chapter has resolved that the Principals appoint them; otherwise their election is recorded too.
 - **Files (question 4, owner's decision).** PDF only at first, 3 MB for a file and 40 MB in total. Measured on the real host before the limits are raised.
-- **The look (owner's decision).** The [mockup](craft-and-royal-arch-mockup/index.html) of 8 December with the chequered floor on every page: blue and white, crimson and white, and from blue to red for a member of both. Cards and menus are solid.
+- **The look.** Blue, crimson and the blend as in the [mockup](craft-and-royal-arch-mockup/index.html) of 8 December, with solid cards and menus and the chequered floor on every page. **Open:** the colour of the tiles. The owner asked for the original floor with black and white tiles and is comparing versions.
 - **Names and order of the offices (owner's decision).** As in the Royal Arch Regulations published by UGLE, 2026 edition.
 - **Whole-installation permissions (question 1).** They stay grantable, and the screen says that they cover the lodge and the chapter.
 
