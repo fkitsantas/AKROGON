@@ -1,0 +1,169 @@
+import 'server-only'
+import { LockMode, type EntityManager } from '@mikro-orm/core'
+import { entityManager } from '../../platform/db'
+import { config } from '../../platform/config'
+import { runDue } from '../../platform/jobs'
+import type { Actor, Entry } from '../audit/service'
+import { Session } from '../auth/entities'
+import { noticeHandlers } from '../notices/jobs'
+import { HandoverItem, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
+import { holdings } from '../offices/guard'
+import { NOT_COVERED, standsBehind } from './cover'
+import { ADMIN_OFFICE_ID } from '../offices/permissions'
+import { MASTER_OFFICE_NAME, notReady, refuse, uuid } from './policy'
+import { inviteHandlers } from './invite'
+import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow, notify, transferEntry } from './service'
+
+// COMPLETION (docs/office-and-handover-model.md, "Completion is one transaction"; specification section 4). One office, or every open member of an
+// Installation, in ONE transaction: if any step of any office fails, nothing changes.
+//
+// What makes it correct on all four servers (MariaDB 10.11 and 11.x, MySQL 8.4 at REPEATABLE READ, PostgreSQL 17 at READ COMMITTED):
+//  1. The first statements are locking reads, in the LOCK ORDER written once in service.ts: the offices (the Administrator's first, then ascending id; one statement
+//     each), then the Installation's row, then its open members in ascending id. No plain read comes first, so the snapshot of MariaDB and MySQL opens after the locks, and the rows we hold cannot change under us.
+//  2. Everything that decides something (approvals, the outgoing assignment, the seat, the incoming person's assignments) is read with `for update`.
+//  3. Every write that matters is also a conditional update that names the state it expects and checks the row count, so a wrong guess about locks
+//     becomes a refusal and not a corrupt state. The seat's unique key and the open-marker check are the last backstop.
+//  4. The Installation's members are named by a plain read before the transaction, only to know which offices to lock. Under the locks they are read
+//     again: if they differ (a handover was added or cancelled meanwhile) the transaction is rolled back and begun again, three times at most.
+//  5. Ending and starting an assignment are two statements with the end first and a flush between them: the unit of work is never trusted with the order.
+//  6. A person's access is the active assignment, read from the database on every request, so the commit ends the former holder's access to this office at
+//     once in every session. The sessions are deleted only of a person who is left holding nothing (and never the session of the person doing this).
+//  The new holder has no assignment, and so no access, until step 5 commits. Nothing else makes one for a handover.
+//
+// Errors (codes): FORBIDDEN, SIGN_IN_AGAIN, NOT_FOUND, IN_INSTALLATION (a member completes only with its Installation), ALREADY_DONE, NOT_READY (detail lists
+// each handover that is not ready and why), HOLDER_CHANGED, ALREADY_HOLDS, CHANGED, BUSY.
+export const STARTER_GONE = 'The person who started this handover no longer manages handovers, so it will not complete by itself. Someone who does can press Complete now.'
+export type Done = { completed: string[]; groupId: string | null }
+export type By = { actor: Actor; userId: string | null; sessionId: string | null }
+type Plan = { groupId: string | null; members: { id: string; officeId: string }[]; officeIds: string[] }
+const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
+
+// Plain reads, before the transaction, only to learn what to lock.
+async function plan(target: { transferId: string } | { groupId: string }): Promise<Plan> {
+  const em = await entityManager()
+  if ('transferId' in target) {
+    const t = await em.findOne(OfficeTransfer, { id: target.transferId }, { fields: ['id', 'officeId', 'groupId'] })
+    if (!t) throw refuse('NOT_FOUND')
+    if (t.groupId) throw refuse('IN_INSTALLATION')
+    return { groupId: null, members: [{ id: t.id, officeId: t.officeId }], officeIds: [t.officeId] }
+  }
+  if (!(await em.findOne(TransferGroup, { id: target.groupId }, { fields: ['id'] }))) throw refuse('NOT_FOUND')
+  const members = await em.find(OfficeTransfer, { groupId: target.groupId, openMarker: 1 }, { orderBy: { id: 'asc' }, fields: ['id', 'officeId'] })
+  // In the database's own order of ids, the one every other function that locks several offices uses: on PostgreSQL it need not be the order of the strings.
+  const ids = (await em.find(Office, { id: { $in: [...new Set(members.map((m) => m.officeId))] } }, { orderBy: { id: 'asc' }, fields: ['id'] })).map((o) => o.id)
+  const officeIds = [...ids.filter((id) => id === ADMIN_OFFICE_ID), ...ids.filter((id) => id !== ADMIN_OFFICE_ID)] // the Administrator's row first, as in the offices service
+  return { groupId: target.groupId, members: members.map((m) => ({ id: m.id, officeId: m.officeId })), officeIds }
+}
+
+export async function completeTransfers(target: { transferId: string } | { groupId: string }, by: By, opts: { ignoreDate: boolean }): Promise<Done> {
+  for (let tries = 1; ; tries++) {
+    const known = await plan(target)
+    try {
+      return await change(by.actor, (em) => run(em, known, by, opts))
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'RESTART') throw error
+      if (tries >= 3) throw refuse('CHANGED') // the Installation kept changing: nothing was done
+    }
+  }
+}
+
+async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: boolean }): Promise<{ result: Done; entry: Entry[] }> {
+  // 1. The offices, in id order, one statement each.
+  const offices = new Map<string, Office>()
+  for (const id of known.officeIds) offices.set(id, await lockOffice(em, id))
+  // 2. The Installation, then its members; or the one transfer.
+  let group: TransferGroup | null = null
+  let members: OfficeTransfer[]
+  if (known.groupId) {
+    group = await lockGroup(em, known.groupId)
+    if (group.status !== 'open') throw refuse(group.status === 'completed' ? 'ALREADY_DONE' : 'CHANGED')
+    members = await em.find(OfficeTransfer, { groupId: known.groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
+    if (members.map((m) => `${m.id}/${m.officeId}`).join() !== known.members.map((m) => `${m.id}/${m.officeId}`).join()) throw refuse('RESTART')
+    if (!members.length) throw refuse('NOT_READY', [{ reason: 'The Installation has no handovers.' }])
+  } else members = [await lockTransfer(em, known.members[0]!.id)]
+  if (by.userId) await mayNow(em, by.userId, 'transfers.manage') // the person may have lost the permission while they waited
+  const now = new Date()
+
+  // 3. Is every one ready, in the locked state? One that is not stops all of them.
+  const problems: { transferId: string; office: string; reason: string }[] = []
+  for (const t of members) {
+    if (!group && t.status === 'completed') throw refuse('ALREADY_DONE')
+    const approvals = await em.find(TransferApproval, { transferId: t.id }, write)
+    const reason = notReady({ status: t.status, heldAt: t.heldAt, incomingUserId: t.incomingUserId, effectiveAt: group ? group.effectiveAt : t.effectiveAt }, approvals.map((a) => a.decision), { ignoreDate: opts.ignoreDate, now })
+    const office = offices.get(t.officeId)!
+    // The office may have been archived or have lost seats since the handover began; the seat rule is looked at with the seat's permissions as they are now.
+    // By the schedule, the starter must still manage handovers: read now, before anything of this transaction is ended (an Installation may end the starter's own seat).
+    const starterGone = !by.userId && !(await holdings(em, t.createdBy, LockMode.PESSIMISTIC_READ)).some((h) => h.permissions.includes('transfers.manage'))
+    const why = reason ?? (starterGone ? STARTER_GONE : office.archivedAt ? 'The office has been archived.' : t.seat > office.seats ? 'The office no longer has that seat.' : !(await standsBehind(em, t, approvals)) ? NOT_COVERED : null)
+    if (why) problems.push({ transferId: t.id, office: office.name, reason: why })
+  }
+  if (problems.length) throw refuse('NOT_READY', problems)
+
+  const entries: Entry[] = []
+  const left = new Set<string>()
+  const leaving = new Map<string, string | null>() // transfer -> the person who held the seat
+  const master = await em.findOne(Office, { name: MASTER_OFFICE_NAME, archivedAt: null })
+  const masterHolders = master ? await holdersOf(em, master.id) : []
+  for (const t of members) {
+    const office = offices.get(t.officeId)!
+    // 4. The outgoing assignment is still the active one (or the vacant seat is still vacant).
+    let outgoing: OfficeAssignment | null = null
+    if (t.outgoingAssignmentId) {
+      outgoing = await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId }, write)
+      if (!outgoing || outgoing.activeMarker !== 1 || outgoing.officeId !== t.officeId) throw refuse('HOLDER_CHANGED')
+    } else if ((await em.find(OfficeAssignment, { officeId: t.officeId, capacity: t.capacity, seat: t.seat, activeMarker: 1 }, write)).length) throw refuse('HOLDER_CHANGED')
+    // 5. The last Administrator is never lost: the successor is made in this same transaction, so the office is never empty at a commit.
+    // 6. End the outgoing assignment, then flush.
+    if (outgoing) {
+      if ((await em.nativeUpdate(OfficeAssignment, { id: outgoing.id, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== 1) throw refuse('HOLDER_CHANGED')
+      left.add(outgoing.userId)
+      leaving.set(t.id, outgoing.userId)
+    }
+    await em.flush()
+    if ((await em.find(OfficeAssignment, { officeId: t.officeId, userId: t.incomingUserId!, activeMarker: 1 }, write)).length) throw refuse('ALREADY_HOLDS') // not both capacities, not two seats
+    // 7. The new assignment, then flush. A person appointed again has no gap: both are in this one commit.
+    const started = em.create(OfficeAssignment, { officeId: t.officeId, userId: t.incomingUserId!, capacity: t.capacity, seat: t.seat, startedAt: now, endedAt: null, activeMarker: 1, transferId: t.id })
+    await em.flush()
+    // 8. The handover itself.
+    if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: 'accepted' }, { status: 'completed', completedAt: now, openMarker: null, updatedAt: now })) !== 1) throw refuse('CHANGED')
+    entries.push(
+      transferEntry('transfer.completed', t, { holder: { from: outgoing?.userId ?? null, to: t.incomingUserId }, office: { from: office.name, to: office.name } }),
+      ...(outgoing ? [{ action: 'office.assignment.ended', recordType: 'office_assignment', recordId: outgoing.id, officeId: t.officeId, changes: { person: { from: outgoing.userId, to: null }, office: { from: office.name, to: null } } }] : []),
+      { action: 'office.assignment.started', recordType: 'office_assignment', recordId: started.id, officeId: t.officeId, changes: { person: { from: null, to: t.incomingUserId }, office: { from: null, to: office.name } } },
+    )
+  }
+  // 9. Sessions: only of a person who now holds nothing at all, never the one of the person doing this.
+  for (const userId of left) {
+    if ((await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true })).length) continue
+    await em.nativeDelete(Session, { userId, ...(by.sessionId ? { id: { $ne: by.sessionId } } : {}) })
+  }
+  // 10. The Installation.
+  if (group) {
+    if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'completed' })) !== 1) throw refuse('CHANGED')
+    entries.push({ action: 'transfer.group.completed', recordType: 'transfer_group', recordId: group.id })
+  }
+  // 12. Notices and their emails, in this same transaction.
+  for (const t of members) {
+    const name = offices.get(t.officeId)!.name
+    const outgoingUser = leaving.get(t.id)
+    await notify(em, 'transfer.completed', outgoingUser && outgoingUser !== t.incomingUserId ? [outgoingUser] : [], t, name, { email: true })
+    await notify(em, 'transfer.completed.self', [t.incomingUserId], t, name)
+    await notify(em, 'transfer.completed', [t.createdBy, ...masterHolders].filter((id) => id !== outgoingUser && id !== t.incomingUserId), t, name, { email: false })
+    if (await em.count(HandoverItem, { transferId: t.id, required: true, completedAt: null, acceptedRiskBy: null })) await notify(em, 'handover.open', [t.incomingUserId, ...masterHolders], t, name)
+  }
+  return { result: { completed: members.map((m) => m.id), groupId: group?.id ?? null }, entry: entries }
+}
+
+// After a commit: the emails go now and not at the next tick. Best effort and nothing depends on it. With no mail server set up there is nothing to send.
+export async function sendNow(): Promise<void> {
+  if (!config().smtp) return
+  try { await runDue({ ...noticeHandlers, ...inviteHandlers }, 5000) } catch (error) { console.error('Sending after a handover failed:', (error as { code?: string }).code ?? (error as Error).name) }
+}
+
+// "Complete now": ignores the planned date. The person needs transfers.manage and a sign-in within the last 15 minutes.
+export async function completeNow(id: unknown): Promise<Done> {
+  const who = await manager()
+  const done = await completeTransfers({ transferId: uuid(id) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true })
+  await sendNow()
+  return done
+}

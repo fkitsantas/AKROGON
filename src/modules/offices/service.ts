@@ -57,11 +57,12 @@ async function heldNow(em: EntityManager, actor: Officer): Promise<Set<Permissio
   if (!held.has('offices.manage')) throw forbidden()
   return held
 }
-async function seatPermissions(em: EntityManager, officeId: string, capacity: Capacity): Promise<Set<Permission>> {
+export async function seatPermissions(em: EntityManager, officeId: string, capacity: Capacity): Promise<Set<Permission>> {
   const rows = await em.find(OfficePermission, { officeId, capacity }, { refresh: true })
   return new Set([...fixedPermissions(officeId, capacity), ...rows.map((r) => r.permission).filter(isPermission)])
 }
-const mustHoldAll = (held: Set<Permission>, needed: Iterable<Permission>) => { for (const permission of needed) if (!held.has(permission)) throw refuse('NOT_GRANTABLE') }
+export const holdsAll = (held: Set<Permission>, needed: Iterable<Permission>) => { for (const permission of needed) if (!held.has(permission)) return false; return true }
+const mustHoldAll = (held: Set<Permission>, needed: Iterable<Permission>) => { if (!holdsAll(held, needed)) throw refuse('NOT_GRANTABLE') }
 
 const uuid = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw refuse('NOT_FOUND')

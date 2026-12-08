@@ -1,0 +1,125 @@
+import 'server-only'
+import { randomBytes } from 'node:crypto'
+import { entityManager } from '../../platform/db'
+import { config } from '../../platform/config'
+import { sendMail } from '../../platform/mail'
+import { lodgeNameForMail } from '../lodge/service'
+import type { Handlers } from '../../platform/jobs'
+import { isToken, sha256 } from '../auth/session'
+import { LodgeSettings } from '../lodge/entities'
+import { Invitation, OfficeTransfer } from '../offices/entities'
+import { personActor, requireSession, scheduleActor } from '../offices/guard'
+import { MAX_SENDS, RESEND_GAP_MS, readPolicy, refuse, uuid } from './policy'
+import { change, expireInvitations, lockTransfer, manager, mayNow, nameOf, notify, outgoingUser, queueInvite, transferEntry } from './service'
+
+// Invitations (docs/office-and-handover-model.md; specification section 6).
+//  - The link carries a token of 32 random bytes. Only its SHA-256 is stored. The token exists in the memory of the job that sends the email and in
+//    the email: not in `jobs`, the log, the history, an answer or a page.
+//  - Opening the link changes nothing (invitationFor only reads). Accepting needs the signed-in person (within 15 minutes) whose address is exactly the
+//    one the invitation was sent to, and gives NO access: access comes only when the handover is completed.
+//  - An email is never sent twice by itself. The job is not repeatable: a send that died or failed stays `uncertain` until a person presses Send again,
+//    which makes a new link and kills the old one.
+// Every way an invitation can be unusable has the one answer INVITATION, so nobody learns which.
+
+// ---- Resend (row 8) ----
+export async function resendInvitation(id: unknown): Promise<{ sequence: number }> {
+  const who = await manager()
+  const transferId = uuid(id)
+  return change(who.actor, async (em) => {
+    const t = await lockTransfer(em, transferId)
+    await mayNow(em, who.person.id, 'transfers.manage')
+    if (!['invited', 'expired'].includes(t.status)) throw refuse('CHANGED')
+    if (t.heldAt) throw refuse('HELD')
+    if (t.invitationSeq >= MAX_SENDS) throw refuse('LIMIT')
+    const wait = t.invitationRequestedAt ? RESEND_GAP_MS - (Date.now() - t.invitationRequestedAt.getTime()) : 0
+    if (wait > 0) throw refuse('TOO_SOON', { seconds: Math.ceil(wait / 1000) })
+    const now = new Date(), seq = t.invitationSeq + 1
+    if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: { $in: ['invited', 'expired'] }, heldAt: null, invitationSeq: t.invitationSeq }, { status: 'invited', invitationSeq: seq, invitationRequestedAt: now, updatedAt: now })) !== 1) throw refuse('CHANGED')
+    await expireInvitations(em, t.id) // the old link is dead from this commit
+    await queueInvite(em, t, seq)
+    return { result: { sequence: seq }, entry: transferEntry('transfer.invitation.resent', t, { sequence: { from: t.invitationSeq, to: seq }, status: { from: t.status, to: 'invited' } }) }
+  })
+}
+
+// ---- Accept and decline (rows 5 and 6) ----
+// The invitation is found by its hash outside the transaction, only to learn which transfer to lock. Inside, the transfer is the first statement, and the
+// invitation is used by a conditional update that names the token, the transfer, the address, "not used" and "not expired": of twenty at once, one wins.
+async function reply(verb: 'accepted' | 'declined', tokenValue: unknown): Promise<'accepted' | 'declined'> {
+  const person = await requireSession(true)
+  if (!isToken(tokenValue)) throw refuse('INVITATION')
+  const hash = sha256(tokenValue)
+  const found = await (await entityManager()).findOne(Invitation, { tokenHash: hash, purpose: 'office_transfer' }, { fields: ['subjectId'] })
+  if (!found?.subjectId) throw refuse('INVITATION')
+  const transferId = found.subjectId
+  try {
+    return await change(personActor(person, null, null), async (em) => {
+      const t = await lockTransfer(em, transferId)
+      const now = new Date()
+      if ((await em.nativeUpdate(Invitation, { tokenHash: hash, purpose: 'office_transfer', subjectId: t.id, email: person.email, usedAt: null, expiresAt: { $gt: now } }, { usedAt: now })) !== 1) throw refuse('INVITATION')
+      if (person.email !== t.incomingEmail) throw refuse('INVITATION')
+      const set = verb === 'accepted' ? { status: 'accepted', incomingUserId: person.id, acceptedAt: now, updatedAt: now } : { status: 'declined', openMarker: null, updatedAt: now }
+      if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: 'invited', heldAt: null }, set)) !== 1) throw refuse('INVITATION')
+      const name = await nameOf(em, t.officeId), outgoing = await outgoingUser(em, t)
+      if (verb === 'accepted') {
+        await notify(em, 'transfer.accepted.self', [person.id], t, name)
+        await notify(em, 'transfer.accepted', [t.createdBy, outgoing], t, name)
+      } else await notify(em, 'transfer.declined', [t.createdBy, outgoing], t, name)
+      return { result: verb, entry: transferEntry(verb === 'accepted' ? 'transfer.accepted' : 'transfer.declined', t, { status: { from: 'invited', to: verb } }) }
+    })
+  } catch (error) {
+    if ((error as { code?: string }).code === 'NOT_FOUND') throw refuse('INVITATION')
+    throw error
+  }
+}
+export const acceptInvitation = (token: unknown) => reply('accepted', token) as Promise<'accepted'>
+export const declineInvitation = (token: unknown) => reply('declined', token) as Promise<'declined'>
+
+// What the invitation page may say. Read only. A person who is not signed in, or who cannot use this link for any reason, gets no detail.
+export type InvitationView = { state: 'signed_out' } | { state: 'unusable' } | { state: 'usable'; lodge: string; office: string; effectiveAt: string | null }
+export async function invitationFor(tokenValue: unknown): Promise<InvitationView> {
+  const person = await requireSession().catch(() => null)
+  if (!person) return { state: 'signed_out' }
+  if (!isToken(tokenValue)) return { state: 'unusable' }
+  const em = await entityManager()
+  const now = new Date()
+  const invitation = await em.findOne(Invitation, { tokenHash: sha256(tokenValue), purpose: 'office_transfer', email: person.email, usedAt: null, expiresAt: { $gt: now } })
+  const t = invitation?.subjectId ? await em.findOne(OfficeTransfer, { id: invitation.subjectId, status: 'invited', heldAt: null }) : null
+  if (!t || t.incomingEmail !== person.email) return { state: 'unusable' }
+  return { state: 'usable', lodge: (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge', office: (await nameOf(em, t.officeId)) ?? '', effectiveAt: t.effectiveAt?.toISOString() ?? null }
+}
+
+// ---- The job that makes the token and sends the email (6.3) ----
+// Key transfer.invite:<transfer>:<sequence>, payload { transferId, seq } and nothing else. Not repeatable.
+const skipped = () => refuse('SKIPPED')
+export const inviteHandlers: Handlers = {
+  'transfer.invite': {
+    repeatable: false,
+    run: async ({ payload }) => {
+      const transferId = typeof payload.transferId === 'string' ? payload.transferId : '', seq = Number(payload.seq)
+      if (!/^[0-9a-f-]{36}$/.test(transferId) || !Number.isInteger(seq)) return
+      const em = await entityManager()
+      const first = await em.findOne(OfficeTransfer, { id: transferId })
+      if (!first || first.status !== 'invited' || first.invitationSeq !== seq || first.heldAt) return // the invitation was replaced: nothing is sent
+      const token = randomBytes(32).toString('hex')
+      let sending: { to: string; office: string }
+      try {
+        sending = await change(scheduleActor, async (tx) => {
+          const t = await lockTransfer(tx, transferId)
+          if (t.status !== 'invited' || t.invitationSeq !== seq || t.heldAt) throw skipped()
+          const expiresAt = new Date(Date.now() + readPolicy(t.policy).inviteDays * 86_400_000)
+          tx.create(Invitation, { tokenHash: sha256(token), email: t.incomingEmail, purpose: 'office_transfer', subjectId: t.id, expiresAt, usedAt: null, createdBy: t.createdBy })
+          await tx.flush()
+          return { result: { to: t.incomingEmail, office: (await nameOf(tx, t.officeId)) ?? 'an office' }, entry: transferEntry('transfer.invitation.created', t, { sequence: { from: null, to: seq } }) }
+        })
+      } catch (error) {
+        if ((error as { code?: string }).code === 'SKIPPED') return
+        throw error
+      }
+      const lodge = (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge'
+      const link = `https://${config().hosts[0]}/invite/${token}`
+      // From here a throw, or a runner killed at any point, leaves the job `uncertain`: it is never sent again by itself.
+      await sendMail(sending.to, `Invitation to an office at ${lodge}`.replace(/[\r\n]+/g, ' '),
+        `You have been invited to hold the office of ${sending.office} at ${lodge}.\n\nTo accept or decline, open this link and sign in with this email address:\n${link}\n\nNothing is granted until the lodge completes the handover. Opening the link changes nothing.\nIf you did not expect this, ignore this email.\n`, await lodgeNameForMail())
+    },
+  },
+}

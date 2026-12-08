@@ -16,10 +16,14 @@ export type Entry = { action: string; recordType: string; recordId: string; offi
 // same transaction: if either fails, neither happens. Lint stops other modules importing transaction(), so this is the only door.
 // It cannot stop a module that writes with entityManager() and flush(): review has to catch that.
 // Only a success is written: a refused or failed change rolls back, and its entry with it.
-export async function audited<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry }>): Promise<T> {
+// `entry` may be a list (a handover that ends one seat and starts another, an Installation): all are written in the same transaction, in order.
+// An empty list is refused, because a change with no history is the mistake this function exists to prevent.
+export async function audited<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
   return transaction(async (em) => {
     const { result, entry } = await work(em)
-    em.create(AuditEntry, { action: entry.action, recordType: entry.recordType, recordId: entry.recordId, ...(entry.officeId ? { subjectOfficeId: entry.officeId } : {}), changes: entry.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: entry.result ?? 'success' })
+    const entries = Array.isArray(entry) ? entry : [entry]
+    if (!entries.length) throw new Error('An audited change needs an entry')
+    for (const e of entries) em.create(AuditEntry, { action: e.action, recordType: e.recordType, recordId: e.recordId, ...(e.officeId ? { subjectOfficeId: e.officeId } : {}), changes: e.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: e.result ?? 'success' })
     await em.flush()
     return result
   })

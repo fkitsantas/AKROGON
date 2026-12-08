@@ -1,0 +1,73 @@
+// The rules of a handover that need no database: the states, the policy copied onto each transfer, and what makes a transfer ready.
+// Nothing here reads or writes anything, so it is tested on its own (tests/transfers-units.test.mjs).
+
+export const OPEN = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] as const
+export const CLOSED = ['completed', 'rejected', 'declined', 'cancelled'] as const
+export type Status = (typeof OPEN)[number] | (typeof CLOSED)[number]
+export const isOpen = (status: string) => (OPEN as readonly string[]).includes(status)
+
+// Provisional until the owner confirms (docs/development-roadmap.md): the invitation lives 14 days, one send a minute, at most 6 sends (the first and 5 more).
+export const INVITE_DAYS = 14
+export const RESEND_GAP_MS = 60_000
+export const MAX_SENDS = 6
+export const REASON_MAX = 200
+export const NOTE_MAX = 500
+export const MASTER_OFFICE_NAME = 'Worshipful Master' // the starting set's name: no column marks the Master (decision for the owner)
+
+// Copied onto the transfer when it starts and never read from anywhere else afterwards. `holder`: the outgoing holder's own approval (the row whose
+// required office is the transferred office). `office`: a holder of that office approves.
+export type Policy = { timing: 'before_invitation' | 'before_completion'; approvals: { kind: 'holder' | 'office'; officeId: string }[]; inviteDays: number }
+
+// The holder's approval, if there is a holder, and the Master's (or the Administrator's when no office has the Master's name or it has no holder). One row per
+// office: when the Master's office is the one being handed over, the holder's row is the only one. The seat rule (cover.ts) may add the Administrator's at submission.
+export function policyFor(input: { officeId: string; hasOutgoing: boolean; masterOfficeId: string | null; adminOfficeId: string }): Policy {
+  const approvals: Policy['approvals'] = []
+  if (input.hasOutgoing) approvals.push({ kind: 'holder', officeId: input.officeId })
+  const other = input.masterOfficeId ?? input.adminOfficeId
+  if (other !== input.officeId) approvals.push({ kind: 'office', officeId: other })
+  // Never none: a vacant seat of the very office that approves is approved by a holder of that office (or by its sole holder, who is then recorded as such).
+  if (!approvals.length) approvals.push({ kind: 'office', officeId: input.officeId })
+  return { timing: 'before_invitation', approvals, inviteDays: INVITE_DAYS }
+}
+export const readPolicy = (value: unknown): Policy => {
+  const p = (value ?? {}) as Partial<Policy>
+  return { timing: p.timing === 'before_completion' ? 'before_completion' : 'before_invitation', approvals: Array.isArray(p.approvals) ? p.approvals : [], inviteDays: typeof p.inviteDays === 'number' && p.inviteDays > 0 ? p.inviteDays : INVITE_DAYS }
+}
+// Where a submitted transfer goes first: asking for approval, or straight to the invitation.
+export const afterSubmit = (policy: Policy): 'awaiting_approval' | 'invited' => (policy.timing === 'before_invitation' && policy.approvals.length ? 'awaiting_approval' : 'invited')
+
+// Why a transfer cannot be completed now, in plain words, or null when it can. `approvals`: the decision of each row (null while undecided).
+export function notReady(t: { status: string; heldAt?: Date | null; incomingUserId?: string | null; effectiveAt?: Date | null }, approvals: (string | null | undefined)[], opts: { ignoreDate: boolean; now: Date }): string | null {
+  if (t.status === 'completed') return 'It is already complete.'
+  if (t.status !== 'accepted') return t.status === 'invited' || t.status === 'expired' ? 'The invitation has not been accepted.' : t.status === 'draft' ? 'It has not been sent.' : t.status === 'awaiting_approval' ? 'It is waiting for approval.' : 'It has ended.'
+  if (t.heldAt) return 'It was paused by a restore and has not been continued.'
+  if (!t.incomingUserId) return 'The invitation has not been accepted.'
+  if (approvals.some((a) => a !== 'approved')) return 'An approval is still missing.'
+  if (!opts.ignoreDate && t.effectiveAt && t.effectiveAt.getTime() > opts.now.getTime()) return 'Its date has not come.'
+  return null
+}
+
+// What the page calls a transfer: an invitation whose time has passed is "expired" whatever the status says (the tick only makes the label true).
+export const inviteKey = (transferId: string, seq: number) => `transfer.invite:${transferId}:${seq}`
+
+export const refuse = (code: string, detail?: unknown) => Object.assign(new Error(code), { code, ...(detail === undefined ? {} : { detail }) })
+export const uuid = (value: unknown): string => {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw refuse('NOT_FOUND')
+  return value
+}
+// A text the person typed: trimmed, within the limit, no control characters (the history and the pages show it).
+export const text = (value: unknown, max: number, required: boolean): string | null => {
+  if (value === undefined || value === null || value === '') { if (required) throw refuse('BAD_INPUT'); return null }
+  if (typeof value !== 'string') throw refuse('BAD_INPUT')
+  const clean = value.replace(/\r\n?/g, '\n').trim()
+  if (clean.length > max || /[\p{Cc}\p{Cf}]/u.test(clean.replace(/\n/g, ' '))) throw refuse('BAD_INPUT')
+  if (!clean && required) throw refuse('BAD_INPUT')
+  return clean || null
+}
+// A planned date: an ISO date or date-time (the form's date field gives 2027-03-12, read as that day in UTC), or empty for none.
+export const when = (value: unknown): Date | null => {
+  if (value === undefined || value === null || value === '') return null
+  const date = value instanceof Date ? value : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(value) ? new Date(value.length === 10 ? `${value}T00:00:00.000Z` : value) : null
+  if (!date || Number.isNaN(date.getTime()) || date.getFullYear() < 2000 || date.getFullYear() > 2200) throw refuse('BAD_INPUT')
+  return date
+}

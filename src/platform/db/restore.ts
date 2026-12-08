@@ -168,7 +168,11 @@ export async function load(live: Map<string, Column[]>, expected: Record<string,
       // must not come back to life, and a code that was never sent to anyone must not be guessable. After the counts, which describe the file.
       for (const table of ['sessions', 'sign_in_challenges']) if (live.has(table)) await run(`delete from ${quote(table)}`)
       // A link that was used or cancelled after the backup was made would work again: every invitation not yet used expires now. The rows stay, for an officer to see.
-      if (live.has('invitations')) { const now = pg ? 'now()' : 'utc_timestamp(3)'; await run(`update invitations set expires_at = ${now} where used_at is null and expires_at > ${now}`) }
+      const now = pg ? 'now()' : 'utc_timestamp(3)'
+      if (live.has('invitations')) await run(`update invitations set expires_at = ${now} where used_at is null and expires_at > ${now}`)
+      // Every handover still open is paused until a person continues or cancels it: what was done after the backup (approvals, replies, a completion) is gone,
+      // and the people involved were told by email what the lost world said. Nothing moves while held_at is set. No notice is written here.
+      if (live.has('office_transfers')) await run(`update office_transfers set held_at = ${now} where open_marker = 1 and held_at is null`)
       await alive()
     } finally {
       if (zone !== undefined) await run('set time_zone = ?', [zone]).catch(() => {})

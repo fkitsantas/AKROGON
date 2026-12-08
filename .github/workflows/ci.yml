@@ -177,6 +177,11 @@ jobs:
         run: timeout 600 node tests/history-database.test.mjs
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/tasks-database.test.mjs
+      # The handover engine: races hold locks from the test's own connection, failures and kills are placed by triggers. About 1 to 2 minutes per server.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/transfers-database.test.mjs
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/transfers-restore.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:
