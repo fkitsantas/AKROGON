@@ -163,7 +163,7 @@ export async function restoreChosen(name: string): Promise<{ fresh: string }> {
     await sleep(QUIET_MS)
     fresh = await createBackup(UPDATE_LIMIT_MS)
     change(m.id, { restore: { ...empty, fresh } }, ['preparing'])
-  } catch (error) { leave(m.id, ['preparing']); throw error } finally { stopEarly() }
-  try { await execute(readMaintenance()!, ['preparing'], 'backup') } catch (error) { throw Object.assign(error as Error, { fresh }) } // so the person is told where it is
+  } catch (error) { leave(m.id, ['preparing']); throw Object.assign(error as Error, { attempt: m.id }) } finally { stopEarly() }
+  try { await execute(readMaintenance()!, ['preparing'], 'backup') } catch (error) { throw Object.assign(error as Error, { fresh, attempt: m.id }) } // so the person is told where it is
   return { fresh }
 }

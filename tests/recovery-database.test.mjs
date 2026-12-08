@@ -380,4 +380,34 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.ok((await tables(d)).includes('jobs'), 'applied only when a person pressed the pilot button')
     } finally { await app.stop() }
   })
+
+  const cookieOf = (response) => [].concat(response.headers['set-cookie'] ?? []).filter((c) => c.startsWith('akrogon_maintenance='))
+
+  test('pilot access gives no maintenance session for a run the person did not start: refused, wrong word, unknown file', async () => {
+    let { d, app } = await healthy()
+    try {
+      const chosen = oldest(app)
+      const responses = await Promise.all([
+        restoreForm(app, chosen), restoreForm(app, chosen), // two people at once: one is refused
+        restoreForm(app, chosen, { confirm: 'nope' }), // a wrong word
+        app.request('POST', '/backups', { ...auth, origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=x' }, `--x\r\nContent-Disposition: form-data; name="file"\r\n\r\nakrogon-20200101T000000000Z-0.0.6.ndjson.gz\r\n--x\r\nContent-Disposition: form-data; name="confirm"\r\n\r\nRESTORE\r\n--x--\r\n`),
+      ])
+      for (const r of responses.filter(Boolean)) assert.deepEqual(cookieOf(r), [], 'only a restore that failed after its own marker exists may get a session')
+      await wait(() => !existsSync(stateFile(app)), 'the restore that won to finish')
+      assert.ok(!(await hasLater(d)))
+    } finally { await app.stop() }
+  })
+
+  test('the person whose own restore failed after the first drop gets the maintenance session, and it opens /maintenance', async () => {
+    let { app } = await healthy({ preload: [failpoint], env: { FAILPOINT: JSON.stringify({ file: 'maintenance.json', action: 'ENOSPC', match: { 'restore.phase': 'loading' } }) } })
+    try {
+      const response = await restoreForm(app, oldest(app))
+      const [cookie] = cookieOf(response)
+      assert.ok(cookie, 'a session for the restore this call started')
+      assert.match(cookie, /HttpOnly/i); assert.match(cookie, /Path=\/maintenance/i)
+      assert.doesNotMatch(response.text, new RegExp(readState(app).id), 'the attempt id is not sent to the browser')
+      const b = new Browser(); b.remember(response.headers)
+      assert.match((await b.get(app, '/maintenance')).text, /Restoring/)
+    } finally { await app.stop() }
+  })
 }) })

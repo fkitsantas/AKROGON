@@ -35,11 +35,11 @@ export async function restoreNow(_: RestoreResult, form: FormData): Promise<Rest
     const code = raw === 'ENOSPC' || raw === 'EDQUOT' ? 'DISK_FULL' : raw
     console.error('Restore failed:', code || (error as Error).name)
     const closed = inMaintenance()
-    if (closed) { // the site is closed: the maintenance page, with the session this person has earned here, is where the result is
-      const session = await sessionForPilot()
+    if (closed) { // only if this call's own restore is what closed the site: then the maintenance page is where the result is
+      const session = await sessionForPilot((error as { attempt?: string }).attempt)
       if (session) (await cookies()).set(COOKIE, session, { httpOnly: true, secure: true, sameSite: 'strict', path: '/maintenance', maxAge: SESSION_SECONDS })
     }
     refresh()
-    return { error: explainRestore(code), fresh: (error as { fresh?: string }).fresh, closed }
+    return { error: explainRestore(code), fresh: (error as { fresh?: string }).fresh, closed: closed && !!(error as { attempt?: string }).attempt }
   }
 }
