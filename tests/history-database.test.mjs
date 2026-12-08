@@ -200,8 +200,8 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       const downloaded = await entries(d, "action = 'backup.downloaded'")
       assert.deepEqual(downloaded.map((e) => [e.actor_kind, e.actor_name, e.actor_id, e.office_name, e.record_id]), [['maintenance-code', 'Maintenance code', null, null, file]])
 
-      await b.submit(app, '/maintenance', 'Restore the backup')
-      assert.ok(!existsSync(stateFile(app)), 'the site is open')
+      const pressed = await b.submit(app, '/maintenance', 'Restore the backup')
+      assert.ok(!existsSync(stateFile(app)), `the site is open: ${JSON.stringify(readState(app)?.restore)} ${pressed.text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 400)} ${app.log().slice(-600)}`)
       const restored = await entries(d, "action = 'backup.restored'")
       assert.deepEqual(restored.map((e) => [e.actor_kind, e.actor_name, e.actor_id, e.record_id]), [['maintenance-code', 'Maintenance code', null, file]])
     } finally { await app.stop(); await d.drop() }
