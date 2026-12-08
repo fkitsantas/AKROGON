@@ -27,7 +27,7 @@ function check(file, options = {}) {
 }
 
 test('a complete file is accepted and described', () => {
-  assert.deepEqual(JSON.parse(check(write('good.gz', good))), { version: '1.2.3', createdAt: '2026-01-01T00:00:00.000Z', rows: { t: 2 } })
+  assert.deepEqual(JSON.parse(check(write('good.gz', good))), { version: '1.2.3', createdAt: '2026-01-01T00:00:00.000Z', database: 'mysql', migrations: [], rows: { t: 2 } })
 })
 
 test('damaged files are refused', () => {
@@ -43,6 +43,9 @@ test('damaged files are refused', () => {
     'unknown format': good.replace('"format":1', '"format":2'),
     'row before any table': [lines[0], lines[2], trailer({})].join('\n') + '\n',
     'not JSON': 'nonsense\n',
+    'migrations that are not names': good.replace('"migrations":[]', '"migrations":[1]'),
+    'no migrations list': good.replace('"migrations":[]', '"x":[]'),
+    'no database': good.replace('"database":"mysql",', ''),
   }
   for (const [name, content] of Object.entries(cases)) assert.equal(check(write(`${name}.gz`, content)), 'ERROR BAD_BACKUP', name)
 })
@@ -58,4 +61,24 @@ test('a line longer than the limit is refused, without reading it all', () => {
 
 test('the check stops at its deadline', () => {
   assert.equal(check(write('late.gz', good), { deadline: Date.now() - 1 }), 'ERROR TOO_SLOW')
+})
+
+// A caller that acts on lines (a restore) sees each one, in order, before the hash is known. What it throws is not turned into BAD_BACKUP.
+function checkLines(file, stopAt) {
+  const script = `import { verifyBackup } from ${JSON.stringify(source)}
+    const seen = []
+    try {
+      await verifyBackup(process.argv[1], { onLine: async (line, index) => { await new Promise((r) => setTimeout(r, 1)); seen.push(index + ':' + line.slice(0, 8)); if (index === Number(process.argv[2])) throw Object.assign(new Error('x'), { code: 'MINE' }) } })
+      console.log('OK ' + seen.join(' '))
+    } catch (error) { console.log('ERROR ' + error.code + ' ' + seen.join(' ')) }`
+  const r = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script, file, String(stopAt)], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  return r.stdout.trim()
+}
+
+test('onLine sees every line before the trailer, in order, and its own errors come out unchanged', () => {
+  assert.equal(checkLines(write('lines.gz', good), -1), 'OK 0:{"format 1:{"table" 2:["1"] 3:["2"]')
+  assert.equal(checkLines(write('lines.gz', good), 2), 'ERROR MINE 0:{"format 1:{"table" 2:["1"]')
+  // The hash is checked after the last line, so a damaged file is still refused, and a caller that undoes its work then has to.
+  assert.match(checkLines(write('bad.gz', good.replace('["2"]', '["3"]')), -1), /^ERROR BAD_BACKUP 0:/)
 })

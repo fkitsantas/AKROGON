@@ -125,8 +125,8 @@ jobs:
         with:
           name: dist
       - run: tar -xzf dist.tar.gz
-      - run: node --test --test-timeout=600000 tests/database.test.mjs tests/jobs.test.mjs
       - run: node --test --test-timeout=600000 tests/quoting.mjs # alone, because it changes a setting of the whole server
+      - run: node --test --test-timeout=600000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:
