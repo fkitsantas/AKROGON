@@ -20,13 +20,16 @@ export async function tablesCreatedBy(tried?: { db: MikroORM; postgres: boolean 
   return makes
 }
 
+// PostgreSQL's information_schema shows only tables the connected user may use, so a table another user made would be missed: pg_tables lists all.
+const tablesSql = (postgres: boolean) => postgres ? 'select tablename as name from pg_catalog.pg_tables where schemaname = current_schema()' : 'select table_name as name from information_schema.tables where table_schema = database()'
+
 // Tables that a PENDING migration is about to create and that already exist: they belong to something else (another program sharing the
 // database, or records whose migrations table was lost). Creating them would fail, and a later "remove Akrogon's tables" would drop them.
 // Call it under the lock, before anything is changed.
 export async function clashingTables(run: Run): Promise<string[]> {
   const pending = new Set(await pendingMigrations())
   const wanted = new Set([...(await tablesCreatedBy())].filter(([name]) => pending.has(name)).flatMap(([, made]) => made))
-  const rows = await run(`select table_name as name from information_schema.tables where table_schema = ${config().database.server === 'postgres' ? 'current_schema()' : 'database()'}`)
+  const rows = await run(tablesSql(config().database.server === 'postgres'))
   return rows.map((row) => String(row.name ?? row.TABLE_NAME)).filter((name) => wanted.has(name))
 }
 
@@ -34,7 +37,7 @@ export async function clashingTables(run: Run): Promise<string[]> {
 // that nobody has signed in to may call it. `tried`: a database the wizard is about to save, which config.json does not name yet.
 export async function existingTables(tried?: { db: MikroORM; postgres: boolean }): Promise<string[]> {
   const wanted = new Set([...(await tablesCreatedBy(tried)).values()].flat())
-  const sql = `select table_name as name from information_schema.tables where table_schema = ${(tried?.postgres ?? config().database.server === 'postgres') ? 'current_schema()' : 'database()'}`
+  const sql = tablesSql(tried?.postgres ?? config().database.server === 'postgres')
   const rows = tried ? await tried.db.em.getConnection().execute(sql) : await query(sql)
   return rows.map((row) => String((row as Record<string, unknown>).name ?? (row as Record<string, unknown>).TABLE_NAME)).filter((name) => wanted.has(name))
 }
