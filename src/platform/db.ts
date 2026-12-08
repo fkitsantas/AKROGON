@@ -82,4 +82,20 @@ export async function snapshot<T>(read: (run: Run) => Promise<T>): Promise<T> {
   )
 }
 
-export const migrate = (): Promise<string[]> => exclusive('MIGRATION_IN_PROGRESS', async () => (await (await orm()).migrator.up()).map((m) => m.name))
+export const appliedMigrations = async () => (await (await orm()).migrator.getExecuted()).map((m) => m.name)
+
+// The only place that applies migrations, and only src/platform/migration.ts calls it: it refuses unless the update has been accepted,
+// a checked backup exists and the maintenance file says so. One migration at a time, so the file always names the one that may be half done.
+export async function migrateUnderLock(hooks: {
+  start: (pending: string[], run: Run) => Promise<void> // before any SQL of any migration; may refuse
+  step: (name: string, apply: () => Promise<unknown>) => Promise<void>
+}): Promise<string[]> {
+  return exclusive('MIGRATION_IN_PROGRESS', async (run) => {
+    const { migrator } = await orm()
+    const pending = (await migrator.getPending()).map((m) => m.name)
+    if (!pending.length) return []
+    await hooks.start(pending, run)
+    for (const name of pending) await hooks.step(name, () => migrator.up({ migrations: [name] }))
+    return pending
+  })
+}

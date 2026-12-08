@@ -1,0 +1,86 @@
+import 'server-only'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { UPDATE_LIMIT_MS, backupPath, createBackup } from './backup'
+import { home } from './config'
+import { appliedMigrations, migrateUnderLock, pendingMigrations } from './db'
+import { countRows } from './db/dump'
+import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
+import { currentVersion, pinUpdate, updateState } from './updates'
+import { verifyBackup } from './verify-backup'
+
+// The one way to apply migrations (docs/deployment-strategy.md, "Upgrades"). The rules, each checked in code:
+//  1. Never without a checked backup from the same attempt. An update made it (the old release, while its tables matched the database).
+//     Without an update (a copy deployed over FTPS, or updated from 0.0.6 with its old page) this release makes it first. An empty
+//     database, with no migration applied, has nothing to lose and needs none.
+//  2. Never twice. The file says `migrating` before the first SQL. Whatever happens next, the file stays until a restore or success removes it.
+//  3. Only the version the update installed, and only once the launcher has accepted that version, because until then it may go back.
+const QUIET_MS = 2_000
+const fail = (code: string) => Object.assign(new Error(code), { code })
+const code = (error: unknown) => { const c = (error as { code?: unknown })?.code; return typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+const pointer = () => { const file = path.join(home(), 'current.txt'); return existsSync(file) ? readFileSync(file, 'utf8').trim() : null }
+const pending = () => updateState()?.state === 'pending' && updateState()?.to === currentVersion()
+
+// Callers check permission first.
+export async function applyDatabaseChanges(): Promise<string[]> {
+  const version = currentVersion()
+  let m = settle()
+  if (m && m.state !== 'prepared') throw fail(m.state === 'preparing' ? 'BUSY' : 'UNFINISHED')
+  if (m && (m.to !== version || (pointer() !== null && pointer() !== version))) throw fail('WRONG_VERSION')
+
+  let own = false // this call made the marker, so a refusal before the first migration can take it away again
+  if (!m) {
+    if (!(await pendingMigrations()).length) return []
+    const applied = await appliedMigrations()
+    m = enter(pointer() === null ? null : version, version, applied)
+    own = true
+    const stop = beat(m.id)
+    try {
+      await sleep(QUIET_MS) // requests that began before maintenance get time to finish before the snapshot
+      m = change(m.id, { state: 'prepared', backup: applied.length ? await createBackup(UPDATE_LIMIT_MS) : null })
+    } catch (error) { leave(m.id); throw error } finally { stop() }
+  }
+
+  const { id } = m
+  let started = false
+  const stop = beat(id, () => { if (started) pinUpdate(version) })
+  let names: string[]
+  try {
+    names = await migrateUnderLock({
+      start: async (names, run) => {
+        const now = readMaintenance()
+        if (now?.id !== id || now.state !== 'prepared') throw fail('UNFINISHED')
+        // The database is the one the backup saw: nobody applied a migration, and no table has gained or lost a row.
+        if (JSON.stringify(await appliedMigrations()) !== JSON.stringify(now.applied)) throw fail('CHANGED_SINCE_BACKUP')
+        if (now.backup) {
+          const file = backupPath(now.backup)
+          if (!file) throw fail('NO_BACKUP')
+          const { rows } = await verifyBackup(file, { deadline: Date.now() + UPDATE_LIMIT_MS }).catch(() => { throw fail('NO_BACKUP') })
+          if (JSON.stringify(await countRows(run, Object.keys(rows))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')
+        } else if (now.applied.length) throw fail('NO_BACKUP')
+        if (pending()) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back to the previous version
+        await sleep(1000) // a copy of the launcher that read the file just before may still write `pending`
+        change(id, { state: 'migrating', migration: names[0] ?? null, completed: [] })
+        started = true // from here on, whatever fails is `failed`
+        pinUpdate(version)
+        if (pending()) throw fail('UPDATE_NOT_ACCEPTED')
+      },
+      step: async (name, apply) => {
+        change(id, { migration: name })
+        await apply()
+        change(id, { completed: [...(readMaintenance()?.completed ?? []), name] })
+      },
+    })
+  } catch (error) {
+    // Before the first migration the marker only goes back to `prepared`, and nothing needs repair. Later it is `failed`, for good.
+    try {
+      if (started) change(id, { state: 'failed', failure: code(error) })
+      else if (own) leave(id)
+    } catch { /* the file is gone or unwritable: a stale `migrating` is `failed` too */ }
+    if (started) console.error('Migration failed:', code(error))
+    throw error
+  } finally { stop() }
+  leave(id)
+  return names
+}

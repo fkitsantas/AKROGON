@@ -9,7 +9,7 @@ export const secret = 'a'.repeat(64)
 export const tickSecret = 'b'.repeat(64)
 
 // Runs the built release from a copied folder, so nothing can resolve back into the repository.
-export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare, ready = 200, env = {} }) {
+export async function startApp({ database, launcher = true, port = 1, settings = {}, slot = false, base = mkdtempSync('/tmp/akrogon-'), prepare, ready = 200, env = {}, preload = [] }) {
   // base is short because socket paths are limited to about 100 characters. Pass one back in to start the same copy again.
   const home = slot ? path.join(base, 'web/current') : base
   const shared = path.join(base, 'shared')
@@ -22,7 +22,7 @@ export async function startApp({ database, launcher = true, port = 1, settings =
   const socketPath = path.join(base, 's')
   rmSync(socketPath, { force: true })
   const entry = launcher ? path.join(home, slot ? 'app.cjs' : 'app.js') : path.join(home, 'releases', version, 'server.js')
-  const child = spawn(process.execPath, ['-r', path.join(import.meta.dirname, 'host-loader.cjs'), entry], {
+  const child = spawn(process.execPath, ['-r', path.join(import.meta.dirname, 'host-loader.cjs'), ...preload.flatMap((file) => ['-r', file]), entry], {
     cwd: home, env: { ...(process.env.TZ && { TZ: process.env.TZ }), ...env, PATH: process.env.PATH, TEST_SOCKET: socketPath, PORT: String(port), HOSTNAME: '127.0.0.1', AKROGON_HOME: home },
   })
   let log = ''

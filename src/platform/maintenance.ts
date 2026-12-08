@@ -1,0 +1,122 @@
+import 'server-only'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { closeSync, existsSync, fsyncSync, linkSync, openSync, readFileSync, renameSync, rmSync, writeSync } from 'node:fs'
+import path from 'node:path'
+import { home, shared } from './config'
+
+// Maintenance mode (docs/deployment-strategy.md, "Upgrades"). The state is one small file in shared/, never the database: it
+// must work when the database is damaged, and the proxy must not need a connection to refuse visitors.
+//   preparing  an update or migration run has entered maintenance and is making the backup. Nothing is changed yet.
+//   prepared   the backup is made and checked. Waiting for a person to apply the database changes (or to cancel).
+//   migrating  a migration may be running. Never run again by anything: whatever happens next ends in `failed` or in the file's removal.
+//   failed     a migration failed or its process died. Only a restore leaves this state (src/platform/restore.ts, a later step).
+//   restoring  reserved for the restore engine.
+// A process may be killed at any point. Each write is whole or absent (temporary file, fsync, rename, fsync of the folder).
+export type MaintenanceState = 'preparing' | 'prepared' | 'migrating' | 'failed' | 'restoring'
+export type Maintenance = {
+  id: string // one attempt; every later write must name it
+  state: MaintenanceState
+  from: string | null // the release to go back to; null in a deploy slot
+  to: string
+  backup: string | null // pinned: never pruned while the file exists
+  applied: string[] // migrations applied when the backup was made
+  migration: string | null // the one running or, in `failed`, the one that failed
+  completed: string[] // finished in this attempt
+  failure: string | null // a code, never a message
+  startedAt: string
+  heartbeat: string
+}
+
+export const STALE_MS = 90_000
+export const BEAT_MS = 5_000
+const fail = (code: string) => Object.assign(new Error(code), { code })
+const stateFile = () => path.join(shared(), 'maintenance.json')
+const codeFile = () => path.join(shared(), 'maintenance-code.txt')
+const pointerFile = () => path.join(home(), 'current.txt')
+
+function put(file: string, text: string, create = false) {
+  const temporary = `${file}.${randomUUID()}`
+  const fd = openSync(temporary, 'wx', 0o600)
+  try {
+    try { writeSync(fd, text); fsyncSync(fd) } finally { closeSync(fd) }
+    if (create) linkSync(temporary, file) // fails if the file exists: only one process can enter maintenance
+    else renameSync(temporary, file)
+  } catch (error) { rmSync(temporary, { force: true }); throw error }
+  if (create) rmSync(temporary, { force: true })
+  const folder = openSync(path.dirname(file), 'r')
+  try { fsyncSync(folder) } finally { closeSync(folder) }
+}
+
+// A file that exists but cannot be read still means maintenance (closed, not open), and nothing may be changed from it.
+const UNREADABLE: Maintenance = { id: '', state: 'failed', from: null, to: '', backup: null, applied: [], migration: null, completed: [], failure: 'UNREADABLE', startedAt: '', heartbeat: '' }
+export function readMaintenance(): Maintenance | null {
+  let text: string
+  try { text = readFileSync(stateFile(), 'utf8') } catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE }
+  try {
+    const value = JSON.parse(text) as Maintenance
+    return typeof value?.id === 'string' && ['preparing', 'prepared', 'migrating', 'failed', 'restoring'].includes(value.state) ? value : UNREADABLE
+  } catch { return UNREADABLE }
+}
+// Cheap enough for every request: the proxy uses it.
+export const inMaintenance = () => existsSync(stateFile())
+
+const stamp = () => new Date().toISOString()
+export function enter(from: string | null, to: string, applied: string[]): Maintenance {
+  const state: Maintenance = { id: randomUUID(), state: 'preparing', from, to, backup: null, applied, migration: null, completed: [], failure: null, startedAt: stamp(), heartbeat: stamp() }
+  put(codeFile(), randomBytes(16).toString('hex') + '\n') // 128 bits, so no counter or lockout that a stranger could use against the Administrator
+  try { put(stateFile(), JSON.stringify(state), true) } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw fail('BUSY') // not an error to hide: another run owns the files
+    throw error
+  }
+  return state
+}
+// Changes the attempt `id` owns. Another process that took over, or the file's removal, ends the caller's work.
+export function change(id: string, changes: Partial<Maintenance>): Maintenance {
+  const now = readMaintenance()
+  if (!now || now.id !== id) throw fail('LOST')
+  const next = { ...now, ...changes, heartbeat: stamp() }
+  put(stateFile(), JSON.stringify(next))
+  return next
+}
+export function leave(id: string) {
+  if (readMaintenance()?.id !== id) return
+  rmSync(stateFile(), { force: true })
+  rmSync(codeFile(), { force: true }) // the code works only while the file it belongs to exists
+}
+// Keeps the heartbeat fresh while long work runs in this process. If the process dies, it goes stale and settle() decides.
+export function beat(id: string, extra: () => void = () => {}): () => void {
+  const timer = setInterval(() => { try { change(id, {}); extra() } catch { /* a stale heartbeat is how the others find out */ } }, BEAT_MS)
+  timer.unref()
+  return () => clearInterval(timer)
+}
+export const maintenanceCode = () => { try { return readFileSync(codeFile(), 'utf8').trim() } catch { return null } }
+
+const stale = (m: Maintenance) => !(Date.now() - Date.parse(m.heartbeat) < STALE_MS) // also true for an unreadable time
+// What a stopped process leaves behind (no database needed):
+//  - preparing, stale: nothing was changed, so the files go and the update can be tried again.
+//  - prepared, stale, with the pointer still at `from`: the update was never switched to. The same when the launcher went back.
+//  - migrating, stale: the process died or was stopped. A migration may be half done, so it is `failed`, never run again.
+export function settle(): Maintenance | null {
+  const m = readMaintenance()
+  if (!m || m.id === '' || !stale(m)) return m
+  try {
+    const pointer = existsSync(pointerFile()) ? readFileSync(pointerFile(), 'utf8').trim() : null
+    if (m.state === 'preparing' || (m.state === 'prepared' && pointer === m.from)) { leave(m.id); return null }
+    if (m.state === 'migrating') return change(m.id, { state: 'failed', failure: 'STOPPED' })
+  } catch { /* another process settled it first, or the disk is full: the next request tries again */ }
+  return readMaintenance()
+}
+
+// The visitors' page. Plain HTML, no scripts and no assets, and nothing about the state: strangers learn only that the site is closed for a while.
+export const visitorPage = () => new Response(`<!doctype html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Back soon</title>
+<style>body{font:1rem/1.5 system-ui;max-width:40rem;margin:3rem auto;padding:0 1rem;color:#111;background:#fff}a{color:#00468c}</style></head>
+<body><main><h1>Back soon</h1>
+<p>This site is being updated and is closed for a short time. Please try again in a few minutes. Nothing you entered has been lost.</p>
+<p>If you look after this site, <a href="/maintenance">open the maintenance page</a>.</p></main></body></html>
+`, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '120', 'cache-control': 'no-store' } })
+
+// The addresses that still work while the site is closed. Each does its own checking. Health asks nothing of the database, so the
+// launcher is never misled; the tick returns before it touches anything; /maintenance needs the code; the rest is static.
+export const stillOpen = (pathname: string) =>
+  pathname === '/api/health' || pathname === '/api/internal/tick' || pathname === '/maintenance' || pathname.startsWith('/maintenance/') || pathname.startsWith('/_next/static/')

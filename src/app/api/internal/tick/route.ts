@@ -1,4 +1,5 @@
 import { config } from '../../../../platform/config'
+import { settle } from '../../../../platform/maintenance'
 import { enqueue } from '../../../../platform/db/jobs'
 import { entityManager } from '../../../../platform/db'
 import { forbidden, same } from '../../../../modules/pilot/access'
@@ -12,6 +13,8 @@ const handlers = { ...platformHandlers, ...pilotHandlers } // a fixed map: nothi
 
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()
+  // In maintenance a tick does nothing: no job, no update, and no database access at all (the database may be what is being repaired).
+  if (settle()) return Response.json({ ok: true, maintenance: true })
   // Jobs run first and have their own budget. Each part fails alone: the update check does not need the jobs table, and a failing job never stops the check.
   const jobs = await (async () => {
     const em = await entityManager()
