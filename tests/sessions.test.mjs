@@ -25,7 +25,11 @@ for (const server of databases) {
     const rows = (email) => count('sign_in_challenges', 'email = ?', [email])
     const mine = (email) => d.q('select s.id as id from sessions s join users u on u.id = s.user_id where u.email = ? order by s.created_at', [email]).then((r) => r.map((x) => x.id))
     const signInAs = async (email) => { await backdate(); const b = person(); await b.signIn(smtp, email); return b }
-    const alive = async (b) => !/Sign in first/.test((await b.get('/account/sessions')).text)
+    const alive = async (b) => {
+      const { status, text } = await b.get('/account/sessions')
+      assert.equal(status, 200); assert.match(text, /This browser|Sign in first/, 'one of the two pages, never an error page')
+      return /This browser/.test(text)
+    }
 
     before(async () => {
       d = await ownDatabase(server, 'sessions')
@@ -95,7 +99,8 @@ for (const server of databases) {
       assert.ok(!(await alive(a2)) && !(await alive(a3)))
       assert.ok(await alive(b1), 'another person\'s session is untouched')
       assert.ok((await a1.get('/account/sessions')).text.includes('No other session is open'))
-      assert.ok(await count('audit_entries', "action = 'auth.sessions.others.ended'") >= 1)
+      const [{ id: userA }] = await d.q('select id from users where email = ?', [ea])
+      assert.equal(await count('audit_entries', "action = 'auth.sessions.others.ended' and record_id = ?", [userA]), 1, 'six presses, one change, one history entry')
       // Two at once may end each other: that fails safe (none, never more than one).
       const c1 = await signInAs(ea), c2 = await signInAs(ea)
       await Promise.all([c1, c2].map((c) => c.submit('/account/sessions', 'End all the other sessions').catch(() => null)))

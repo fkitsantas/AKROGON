@@ -58,7 +58,8 @@ export const needsSignInAgain = (error: unknown) => (error as { code?: string } 
 export async function requireRecentCode(person?: Person | null): Promise<Person> {
   const who = person === undefined ? await currentPerson() : person
   if (!who) throw new Error('FORBIDDEN')
-  if (Date.now() - who.signedInAt.getTime() > FRESH_MS) throw Object.assign(new Error(SIGN_IN_AGAIN), { code: SIGN_IN_AGAIN })
+  // abs: after the host's clock is set back, a sign-in "in the future" must not count as recent for hours.
+  if (Math.abs(Date.now() - who.signedInAt.getTime()) > FRESH_MS) throw Object.assign(new Error(SIGN_IN_AGAIN), { code: SIGN_IN_AGAIN })
   return who
 }
 
