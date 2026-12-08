@@ -17,7 +17,6 @@ const flag = (name) => args.includes(name)
 const MIN_FREE_GB = Number(process.env.TEST_ALL_MIN_FREE_GB ?? 13) // lower it only knowingly: 10 GB must stay free for the computer
 const rows = [] // the summary: [what, result, detail]
 const containers = new Set()
-const made = new Set() // /tmp/akrogon-* folders that exist now and did not when this started are not removed unless they appeared during a run
 
 const text = readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8')
 // A job's lines: from "  name:" at two spaces to the next job.
