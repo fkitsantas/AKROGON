@@ -50,6 +50,7 @@ export async function testEmail(): Promise<MailAnswer> {
   try {
     const result = await sendSettingsTestEmail() // checks the permission itself
     if (result.status === 'sent') return { ok: true, text: `A test email was sent to ${result.to} (it took ${result.seconds} second${result.seconds === 1 ? '' : 's'}). Open that mailbox now. If it has not arrived in a few minutes, look in the junk folder too.` }
+    if (result.status === 'wait') return { text: `A test email was sent a moment ago. Wait ${result.seconds} second${result.seconds === 1 ? '' : 's'}, then send another.` }
     if (result.status === 'none') return { text: 'Email is not set up, so there is nothing to test. Until it is, a person who looks after the hosting account can sign in with the recovery file.' }
     return { text: `${WHY[result.why]} The mail details are kept in a private file on the hosting account, and whoever looks after it can correct them.` }
   } catch (error) {
