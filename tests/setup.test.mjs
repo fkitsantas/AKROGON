@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { tmpdir } from 'node:os'
 import { test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { browser } from './support/sign-in.mjs'
@@ -36,6 +37,26 @@ test('setup mode answers only /setup, the health check and static files, and kee
     assert.equal((await app.request('GET', '/setup')).text.includes(code.trim()), false)
     assert.equal(codeOf(app), code, 'a second request keeps the same code')
   } finally { await app.stop() }
+})
+
+// Two Passenger processes can save at the same moment, and a check inside one process cannot see the other: only the file system decides.
+test('the first config.json is never replaced: of many processes at once, one writes it, the others are told it exists, and it is whole', async () => {
+  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-first-'))
+  try {
+    const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname, new URL('support/first-config-worker.mjs', import.meta.url).pathname]
+    const start = String(Date.now() + 2500)
+    const runs = await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve) => {
+      const child = spawn(process.execPath, flags, { env: { PATH: process.env.PATH, AKROGON_SHARED: shared, START: start, WHO: String(i) } })
+      let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d)); child.on('exit', (code) => resolve({ code, out }))
+    })))
+    assert.deepEqual(runs.map((r) => r.code), Array(8).fill(0), runs.map((r) => r.out).join())
+    const answers = runs.map((r) => JSON.parse(r.out.match(/^RESULT (.*)$/m)[1]))
+    const winners = answers.filter((a) => a.answer === 'written')
+    assert.equal(winners.length, 1, 'exactly one process writes the file')
+    assert.equal(answers.filter((a) => a.answer === 'exists').length, 7)
+    assert.equal(JSON.parse(readFileSync(path.join(shared, 'config.json'), 'utf8')).who, winners[0].who, "the file is the winner's, whole")
+    assert.deepEqual(readdirSync(shared), ['config.json'], 'no temporary copy is left')
+  } finally { rmSync(shared, { recursive: true, force: true }) }
 })
 
 test('many first requests at once make one code', async () => {
