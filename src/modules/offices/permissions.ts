@@ -47,12 +47,34 @@ export const isPermission = (value: unknown): value is Permission => (PERMISSION
 // to get into a copy whose permission table is empty or missing (a restored older backup, or an update not yet applied). Every other grant is a row.
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? PERMISSIONS : []
 
-// The starting set, added by a button and never by a migration. Only permissions that are enforced today; the rest of the table in
-// authentication-and-permissions.md is planned. The Administrator is not here: the first Administrator's action makes it.
-export const DEFAULT_OFFICES: readonly { name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }[] = [
-  { name: 'Worshipful Master', description: 'Presides over the lodge.', seats: 1, holder: ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'], deputy: [] },
-  { name: 'Secretary', description: 'Keeps the lodge’s records and correspondence.', seats: 1, holder: ['settings.view', 'tasks.manage'], deputy: [] },
-  { name: 'Treasurer', description: 'Keeps the lodge’s accounts.', seats: 1, holder: ['tasks.manage'], deputy: [] },
-  { name: 'Almoner', description: 'Looks after the welfare of members and their families.', seats: 1, holder: ['tasks.manage'], deputy: [] },
-  { name: 'Membership Officer', description: 'Looks after candidates and enquiries.', seats: 1, holder: ['tasks.manage'], deputy: [] },
+// The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
+// Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in
+// authentication-and-permissions.md is planned). Every holder gets tasks.manage and nothing more, except what the Master and the Secretary had before:
+// the Master sees the offices and the settings and manages handovers, the Secretary sees the settings. The Administrator is not here: the first Administrator's action makes it.
+// `key` is stable, for features that must find an office whatever it is called later; it is not stored (no column), so such a feature finds it by name.
+export type DefaultOffice = { key: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
+const office = (key: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ key, name, description, seats, holder, deputy: [] })
+export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
+  office('worshipful-master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
+  office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),
+  office('junior-warden', 'Junior Warden', 'Third in the lodge; looks after the lodge’s order and its refreshment.'),
+  office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
+  office('chaplain', 'Chaplain', 'Leads the lodge’s prayers.'),
+  office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.'),
+  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage']),
+  office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the lodge.'),
+  office('almoner', 'Almoner', 'Looks after the welfare of members, their families and widows.'),
+  office('charity-steward', 'Charity Steward', 'Looks after the lodge’s giving to charity.'),
+  office('membership-officer', 'Membership Officer', 'Looks after enquiries and candidates.'),
+  office('mentor', 'Mentor', 'Helps new members learn and settle into the lodge.'),
+  office('senior-deacon', 'Senior Deacon', 'Assists the Master and the Senior Warden, and guides candidates.'),
+  office('junior-deacon', 'Junior Deacon', 'Assists the Senior Warden and the Junior Warden, and carries messages.'),
+  office('assistant-director-of-ceremonies', 'Assistant Director of Ceremonies', 'Helps the Director of Ceremonies.'),
+  office('organist', 'Organist', 'Plays the music for the lodge.'),
+  office('assistant-secretary', 'Assistant Secretary', 'Helps the Secretary.'),
+  office('inner-guard', 'Inner Guard', 'Watches the inside of the door and admits those entitled to come in.'),
+  office('steward', 'Steward', 'Helps with the arrangements and the refreshment of the lodge.', 4),
+  office('tyler', 'Tyler', 'Guards the outside of the door of the lodge.'),
+  office('royal-arch-representative', 'Royal Arch Representative', 'Keeps the lodge in touch with the Royal Arch chapter attached to it.'),
+  office('lodge-preceptor', 'Lodge Preceptor', 'Helps members learn the work of the lodge.'),
 ]
