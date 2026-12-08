@@ -4,7 +4,7 @@ Project: Akrogoniaios Lithos (its site is akrogon.org). Software: Akrogon, insta
 
 Free, open-source, self-hosted system for running a Masonic lodge. One installation per lodge, on cPanel hosting the lodge pays for, or on a supported free route (Docker Compose on its own computer). Not a SaaS. Akrogon.org is only the website of the Akrogoniaios Lithos project: it sells nothing and never connects to a lodge's installation, data or bank account. Each lodge links its own services with its own credentials.
 
-**Current phase: 0, the cPanel pilot** (`docs/pilot/README.md`). The code in `src/` is a hosting test, not product features. Do not start Phase 1 until real hosts have been tried.
+**Current phase: 1, foundation**, started by the owner's decision after one real cPanel host passed the automatic checks. The remaining pilot checks (`docs/pilot/README.md`) continue alongside. The order of steps is in `docs/development-roadmap.md`. Pilot code in `src/` stays until the step that replaces it.
 
 ## Read first
 
@@ -55,7 +55,7 @@ npm run deploy -- <name> https://site    # FTPS, two slots, automatic rollback
 
 **Database**
 - Code-first: change the entity, generate both migration sets, read the SQL, commit entity, migrations and snapshots together.
-- Migrations are applied by the app's setup and update screens, under Akrogon's lock, after a backup.
+- Migrations are applied by the app's setup and update screens, under Akrogon's lock, after a backup. Every table must be in the backup: a test compares them.
 - MariaDB and MySQL do not undo a failed migration. Never assume one can be re-run.
 - UUIDs from the app, UTC times, money as `bigint` minor units. Raw SQL only in `src/platform/db`.
 

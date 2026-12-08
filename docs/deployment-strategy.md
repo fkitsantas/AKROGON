@@ -131,7 +131,7 @@ Rollback to the previous release is a pointer change, and is safe only while mig
 
 cPanel users can create a full backup but [cannot restore one themselves](https://docs.cpanel.net/cpanel/files/backup-wizard/), so Akrogon has its own.
 
-**Status.** Making and downloading a database backup (the `/backups` page, [#36](https://github.com/fkitsantas/AKROGON/issues/36)) is *Implemented*. Its tests passed on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17, including the time limit, the full-disk refusal, a lost connection and a running migration. *Planned*: restore, uploaded files, scheduled backups, CI on MariaDB 11.8.
+**Status.** Making and downloading a database backup (the `/backups` page, [#36](https://github.com/fkitsantas/AKROGON/issues/36)) is *Tested* on every supported database version. *Planned*: restore, uploaded files, scheduled backups.
 
 - **Contents:** every table as newline-delimited JSON, uploaded files, and a manifest with version and checksums. It needs no `mysqldump`.
 - **File:** `shared/backups/akrogon-<UTC time>-<version>.ndjson.gz`, folder 0700, file 0600. Gzip of: a header line (`format` 1, version, database family `mysql` or `postgres`, applied migrations, time); for each table a line with its name and columns (name and database type), then one line per row; a trailer with row counts and the sha256 of every line before it. A file without a valid trailer is not a backup. The checksum finds damage, not deliberate changes: whoever can change the file can change the checksum. The checker (`src/platform/verify-backup.ts`) refuses lines over 64 MB, so a damaged or uploaded file cannot exhaust memory.

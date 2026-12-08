@@ -1,6 +1,6 @@
 # Development roadmap
 
-**Current phase: 0, pilot.** The skeleton is built and tested locally, and runs on one real cPanel host, where the remaining checks come next. No phase has an estimate; the scope of one is confirmed when the previous one ends.
+**Current phase: 1, foundation.** The owner started it on 7 December 2026, after one real cPanel host passed the automatic checks. The remaining pilot checks continue alongside, and a real LiteSpeed host must be tested before the setup wizard. No phase has an estimate; the scope of one is confirmed when the previous one ends.
 
 Each phase ends with tests run, documentation updated and a report covering: completed, verification, architecture changes, outstanding work, risks and next phase. A phase is not complete while any of its [acceptance criteria](acceptance-criteria.md) fails.
 
@@ -27,6 +27,23 @@ Guide and results: [pilot/README.md](pilot/README.md). A skeleton app and launch
 **Exit:** a written result per host and a go, limit or stop decision.
 
 ## Phase 1 — Foundation
+
+### Order of steps
+
+Each step can reach a test site through the updater.
+
+1. Make and download a database backup. **Tested** ([#36](https://github.com/fkitsantas/AKROGON/issues/36))
+2. Configuration and keys written by Akrogon; unknown web addresses refused
+3. Jobs and the scheduled tick
+4. Lodge settings and audit history
+5. Maintenance mode, with a backup and migrations during an update. After a migration the launcher must not go back to the old release: the site stays in maintenance and offers the backup
+6. Restore, also after a failed migration
+7. Administrator sign-in, with the smallest part of offices it needs. Decision 7 is needed here
+8. Setup code and wizard
+
+Until step 6, a database change still needs a backup made in the hosting control panel.
+
+### Scope
 
 Repository, lint and boundary rules, CI on all five database versions; configuration and keys; MikroORM with both migration sets and the migration lock; release build with the native-file check; Docker Compose package for the free route; setup wizard; lodge settings and domain handling; jobs and tick; backup, restore and the update screen; first Administrator, using the minimum of sign-in.
 
