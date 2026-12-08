@@ -58,6 +58,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
   }
   const takeOutJobs = async (d) => {
     for (const table of ['jobs', 'users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices']) await d.db.query(`drop table if exists ${table}${postgres ? ' cascade' : ''}`)
+    await d.db.query('alter table audit_entries drop column subject_office_id') // the offices migration is taken out too, so its column goes with it
     for (const name of [jobs, signIn, offices]) await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [name])
   }
   const addRecord = (d, kind) => d.db.query(postgres ? "insert into pilot_events (id, kind, process_id, detail, created_at) values (gen_random_uuid(), $1, 'p', '{}', now())" : "insert into pilot_events (id, kind, process_id, detail, created_at) values (uuid(), ?, 'p', '{}', now(3))", [kind])
