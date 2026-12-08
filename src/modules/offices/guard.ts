@@ -97,3 +97,21 @@ export async function allowed(permission: Permission): Promise<boolean> {
     throw error
   }
 }
+
+// The permission, held through an active assignment in THAT office (docs/office-and-handover-model.md: tasks and the workspace belong to the office).
+// The same permission through another office does not count, and the Administrator office is no exception: its holder has every permission in the
+// Administrator office only. What an Administrator may do in an office they do not hold is what offices.manage, offices.view and audit.view say,
+// through their own guards, and nothing more: no tasks (docs/authentication-and-permissions.md: "Administrator does not mean sees everything").
+// A person only: the pilot secret never passes. Read from the database on every call, so a holder who has just been replaced is refused at once.
+export async function requirePermissionIn(permission: Permission, officeId: string): Promise<Actor> {
+  const person = await attempt(async () => {
+    const found = await currentPerson()
+    if (!found) return null
+    const em = await entityManager()
+    if (!(await holdings(em, found.id)).some((h) => h.officeId === officeId && h.permissions.includes(permission))) return null
+    const office = await em.findOne(Office, { id: officeId }, { fields: ['name'] })
+    return personActor(found, officeId, office?.name ?? ADMIN_OFFICE_NAME)
+  })
+  if (person) return person
+  throw forbidden()
+}

@@ -14,13 +14,14 @@ export const PERMISSIONS = [
   'audit.view',
   'offices.view', // the offices, their holders and their history
   'offices.manage', // create, edit, reorder and archive offices; set their permissions; assign people
+  'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
 ] as const
 export type Permission = (typeof PERMISSIONS)[number]
 
 // What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
 export const PLANNED_PERMISSIONS = [
   'members.view', 'members.edit', 'meetings.view', 'meetings.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
-  'welfare.manage', 'candidates.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve', 'tasks.manage',
+  'welfare.manage', 'candidates.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
 ] as const
 
 export const LABELS: Record<Permission, string> = {
@@ -33,6 +34,7 @@ export const LABELS: Record<Permission, string> = {
   'audit.view': 'See the history of changes',
   'offices.view': 'See the offices and who holds them',
   'offices.manage': 'Create and change offices, their permissions and who holds them',
+  'tasks.manage': 'See and change the tasks of the office',
 }
 
 export type Capacity = 'holder' | 'deputy'
