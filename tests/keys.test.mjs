@@ -9,7 +9,7 @@ const hooks = path.join(import.meta.dirname, 'support/ts-hooks.mjs')
 const worker = path.join(import.meta.dirname, 'support/keys-worker.mjs')
 
 function start(shared, startAt) {
-  const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', hooks, worker], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared, START_AT: String(startAt) } })
+  const child = spawn(process.execPath, ['-r', path.join(import.meta.dirname, 'support/die-with-parent.cjs'), '--experimental-strip-types', '--no-warnings', '--import', hooks, worker], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared, START_AT: String(startAt) } })
   let out = '', err = ''
   child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (err += d))
   const done = new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal, out, err })))

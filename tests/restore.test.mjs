@@ -19,7 +19,7 @@ const migrationNames = readdirSync(path.join(root, 'src/migrations/mysql')).filt
 
 // A worker process. Resolves with everything it printed; `phase()` waits until it has reported a phase, and kill() sends SIGKILL.
 function worker(context, command, { heapMb, tz = 'Asia/Kolkata' } = {}) {
-  const flags = ['--experimental-strip-types', '--no-warnings', ...(heapMb ? [`--max-old-space-size=${heapMb}`] : []), '--import', path.join(root, 'tests/support/ts-hooks.mjs')]
+  const flags = ['-r', path.join(root, 'tests/support/die-with-parent.cjs'), '--experimental-strip-types', '--no-warnings', ...(heapMb ? [`--max-old-space-size=${heapMb}`] : []), '--import', path.join(root, 'tests/support/ts-hooks.mjs')]
   const child = spawn(process.execPath, [...flags, path.join(root, 'tests/support/restore-worker.mjs'), JSON.stringify(command)], {
     env: { PATH: process.env.PATH, TZ: tz, AKROGON_SHARED: context.shared, AKROGON_VERSION: '9.9.9' }, cwd: root,
   })
