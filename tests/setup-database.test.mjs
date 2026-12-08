@@ -2,7 +2,7 @@
 // Needs TEST_DATABASES (see tests/database.test.mjs). Every test gets a database of its own and a copy of the release with no settings.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import { describe, test } from 'node:test'
@@ -321,6 +321,8 @@ for (const server of databases) {
         assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}' and active_marker = 1`), 1)
         assert.equal(await rows(db, 'audit_entries', "action = 'office.administrator.first'"), 1)
         assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, 'the code is deleted')
+        assert.equal(statSync(path.join(app.shared, 'setup-done')).mode & 0o777, 0o600, 'the marker is private')
+        assert.doesNotMatch(readFileSync(path.join(app.shared, 'setup-done'), 'utf8'), /[0-9a-f]{32}/, 'and holds no secret')
         // Closed: a stranger meets a 404, the signed-in Administrator a friendly page (a browser without JavaScript lands here).
         assert.equal((await app.request('GET', '/setup')).status, 404)
         assert.match((await w.page()).text, /Setup is finished/)
@@ -357,6 +359,114 @@ for (const server of databases) {
         assert.equal((await app.request('GET', '/setup', { cookie: `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}` })).status, 404, 'setup is over')
         assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, 'a stale code file is removed by the next visit')
       } finally { await app.stop(); await db.drop() }
+    })
+
+    test('closed by the marker: an emptied database does not reopen setup, a missing marker is written again, and deleting it by hand starts again', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      const marker = path.join(app.shared, 'setup-done')
+      const code = path.join(app.shared, 'setup-code.txt')
+      try {
+        const w = await untilAdministrator(app, db)
+        await recoverOnSetup(app, w.b, 'first@example.org')
+        assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
+        assert.ok(existsSync(marker) && !existsSync(code))
+        // An emptied database (or an older backup put back) says nobody was ever the Administrator, and the marker still closes setup. No code is made.
+        await db.d.q('delete from office_assignments')
+        assert.equal((await app.request('GET', '/setup')).status, 404)
+        assert.equal(existsSync(code), false, 'no code is made while the marker exists')
+        // The marker was lost but the database says closed: it is written again by the next visit.
+        rmSync(marker)
+        assert.equal((await app.request('GET', '/setup')).status, 200, 'the marker is gone and so is the proof: this is the deliberate way to start again')
+        assert.ok(existsSync(code), 'and a new code is made')
+      } finally { await app.stop(); await db.drop() }
+    })
+
+    test('a missing marker is written again when the database says setup is closed', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      try {
+        const w = await untilAdministrator(app, db)
+        await recoverOnSetup(app, w.b, 'first@example.org')
+        assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
+        rmSync(path.join(app.shared, 'setup-done'))
+        assert.equal((await app.request('GET', '/setup')).status, 404)
+        assert.ok(existsSync(path.join(app.shared, 'setup-done')), 'written again')
+        assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false)
+      } finally { await app.stop(); await db.drop() }
+    })
+
+    // The first Administrator is committed, then the marker is written, then the code is deleted. A kill between any two leaves setup closed.
+    for (const when of ['before', 'after']) {
+      test(`killed ${when} the closing marker is written: setup is closed, and the next visit finishes the closing`, async () => {
+        const db = await limited(server)
+        let app = await bare(failpoint({ file: 'setup-done', when, action: 'kill' }))
+        try {
+          const w = await untilAdministrator(app, db)
+          await recoverOnSetup(app, w.b, 'first@example.org')
+          const body = await w.b.form(app, '/setup?email=skip', press('first@example.org'))
+          await gone(w.b.post(app, '/setup?email=skip', body))
+          await died(app)
+          assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}' and active_marker = 1`), 1, 'the transaction had committed')
+          assert.equal(existsSync(path.join(app.shared, 'setup-done')), when === 'after')
+          assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), true, 'the code is deleted last')
+          app = await bare({ base: app.base })
+          assert.equal((await app.request('GET', '/setup')).status, 404)
+          assert.equal((await app.request('GET', '/setup', { cookie: `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}` })).status, 404)
+          assert.ok(existsSync(path.join(app.shared, 'setup-done')), 'the marker is there')
+          assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, 'and the code is gone')
+        } finally { await app.stop(); await db.drop() }
+      })
+    }
+
+    // Every setup action, in every stage but its own, and with no cookie, changes nothing. The guard scan sees that each action reaches a guard, not the list of stages.
+    test('every setup action is refused in every stage it is not for, and by anyone without the cookie', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      const other = await bare()
+      try {
+        const w = wizard(app)
+        const stranger = new Browser()
+        const snapshot = async () => JSON.stringify([
+          existsSync(path.join(app.shared, 'config.json')) ? readFileSync(path.join(app.shared, 'config.json'), 'utf8') : null,
+          Number((await db.d.q(`select count(*) as n from information_schema.tables where table_name = 'mikro_orm_migrations' and table_schema = ${db.d.postgres ? 'current_schema()' : 'database()'}`))[0].n),
+          await rows(db, 'office_assignments').catch(() => 0),
+        ])
+        const bodies = {}
+        const outside = async (stageName, own) => { // every action but the stage's own, with the cookie; every action, without it
+          const before = await snapshot()
+          for (const [name, body] of Object.entries(bodies).filter(([name]) => name !== 'code')) { // the code form opens in every open stage: it is the way in
+            const refused = (r) => r.status >= 400 || !r.text.includes('"done":true')
+            if (name !== own) assert.ok(refused(await w.b.post(app, '/setup', body).catch(() => ({ status: 500, text: '' }))), `${name} in ${stageName} with the cookie`)
+            assert.ok((await stranger.post(app, '/setup', body).catch(() => ({ status: 500, text: '' }))).status >= 400, `${name} in ${stageName} without the cookie`)
+          }
+          assert.equal(await snapshot(), before, `nothing changed in ${stageName}`)
+        }
+        // The forms are taken from this copy at each stage and kept: the code and the database form here, the others as the stages come.
+        bodies.code = await stranger.form(app, '/setup', 'Continue', { code: w.code() })
+        await w.enter()
+        bodies.database = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Try the database and save', { address: 'lodge.test', ...db.form })
+        await w.database(db.form)
+        bodies.tables = await w.b.form(app, '/setup', 'Make the tables')
+        await outside('the tables stage', 'tables')
+        await w.tables()
+        bodies.email = await w.b.form(app, '/setup', 'Send a test message and save', { host: '127.0.0.1', port: '1', user: 'u', password: 'p', from: 'a@example.org', to: 'b@example.org' })
+        await outside('the Administrator stage', 'email')
+        // The first stage, in a second copy that has made no forms of its own: the others' forms are sent to it.
+        const v = wizard(other)
+        await v.enter()
+        const first = new Browser(); first.cookies = v.b.cookies
+        for (const name of ['tables', 'email']) assert.ok(await first.post(other, '/setup', bodies[name]).then((r) => r.status >= 400 || !r.text.includes('"done":true'), () => true), `${name} in the first stage`)
+        assert.equal(existsSync(path.join(other.shared, 'config.json')), false, 'nothing was saved in the first stage')
+        // Closed: nothing at all, the code form included.
+        await recoverOnSetup(app, w.b, 'first@example.org')
+        assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
+        const closed = await snapshot()
+        for (const [name, body] of Object.entries(bodies)) {
+          assert.ok((await w.b.post(app, '/setup', body).then((r) => r.status >= 400 || !r.text.includes('"done":true'), () => true)), `${name} when closed`)
+        }
+        assert.equal(await snapshot(), closed)
+      } finally { await other.stop(); await app.stop(); await db.drop() }
     })
 
     test('two people press the button at once: one becomes the Administrator', async () => {

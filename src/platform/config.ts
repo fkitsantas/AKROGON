@@ -25,15 +25,24 @@ export const shared = () => process.env.AKROGON_SHARED ?? path.join(home(), 'sha
 // Read again when the file changes (its size, time or inode), so that a setting saved by the wizard is picked up by every process
 // without a restart. A write is always a rename or a link, which changes the inode even when the clock is coarse.
 let cached: { value: Config; stamp: string } | undefined
+let warned = '' // the changed file that was already reported: once per change, not once per request
 export function config(): Config {
   const file = path.join(shared(), 'config.json')
   let stamp: string
   try { const s = statSync(file); stamp = `${s.ino}:${s.size}:${s.mtimeMs}` } catch (error) {
     // Next turns a thrown "no such file" into a 404, so say what is wrong and fail as any other damage does. A copy with no keys either is setup mode (src/proxy.ts).
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${file} is missing, but the installation has keys. It is not set up again over them: restore the file from your copy`)
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`${file} is missing. A new installation has no keys either and opens the setup page; if this one has been set up before, restore the file from your copy`)
     throw error
   }
   if (cached?.stamp === stamp) return cached.value
+  try { return read(file, stamp) } catch (error) {
+    // Somebody may be saving the file halfway in File Manager: a process that has a good copy keeps it, and says so once. A new process has none and fails.
+    if (!cached) throw error
+    if (warned !== stamp) { warned = stamp; console.error('config.json was changed and cannot be read. The last good copy is still in use:', (error as Error).message.replace(file, 'config.json').slice(0, 120)) }
+    return cached.value
+  }
+}
+function read(file: string, stamp: string): Config {
   chmodSync(file, 0o600) // before anything can fail: File Manager usually extracts files as world-readable
   const value = parseSecret(file) as Config
   for (const key of ['pilotSecret', 'tickSecret'] as const) {

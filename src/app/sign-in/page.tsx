@@ -1,6 +1,7 @@
 import { currentPerson } from '../../modules/auth/session'
 import { personMay, pilotMayAdminister, pilotPermitted } from '../../modules/offices/guard'
-import { AdministratorForm, AskForm, CodeForm, RecoveryButton, RecoveryCodeForm, SignOutForm } from './forms'
+import { AdministratorForm, AskForm, CodeForm, SignOutForm } from './forms'
+import { RecoveryFile } from './recovery-file'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Sign in' }
@@ -28,9 +29,6 @@ export default async function SignIn() {
     <p>There are no passwords. Enter your email address, and Akrogon sends a code to it. The same message appears whether or not the address is known.</p>
     <AskForm />
     <CodeForm />
-    <h2>If email does not work</h2>
-    <p>The person who looks after the hosting account can sign in without email. In the File Manager, open the folder <code>shared</code> and make a file called <code>recover</code>. Put the email address that should sign in on its first line, and nothing else. Then press the button below. Akrogon removes that file, makes a file called <code>recover-code</code> in the same folder, and the code in it works once, for 15 minutes. It signs that address in and gives it no office.</p>
-    <RecoveryButton />
-    <RecoveryCodeForm />
+    <RecoveryFile />
   </main>
 }

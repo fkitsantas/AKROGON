@@ -3,7 +3,7 @@ import { cookies, headers } from 'next/headers'
 import { COOKIE, SESSION_SECONDS, startSetupSession } from '../../modules/setup/access'
 import { createTables, saveDatabase, saveEmail, type Answer } from '../../modules/setup/service'
 import { isOpen, stage } from '../../modules/setup/stage'
-import { ensureSetupCode } from '../../platform/setup'
+import { behindProxy, ensureSetupCode } from '../../platform/setup'
 
 // No redirect() here (docs/security-model.md): the answer says it is done, and the page navigates. Never put a code or a password in an answer.
 export type Result = Answer
@@ -21,7 +21,7 @@ export async function enterSetupCode(_: Result, form: FormData): Promise<Result>
 // Every other action asks the service, and the service asks for the code and the stage itself.
 export async function saveDatabaseStep(_: Result, form: FormData): Promise<Result> {
   const h = await headers()
-  return saveDatabase(form, h.get('host'), h.get('x-forwarded-host'))
+  return saveDatabase(form, h.get('host'), h.get('x-forwarded-host'), behindProxy(h))
 }
 export async function createTablesStep(): Promise<Result> {
   return createTables()

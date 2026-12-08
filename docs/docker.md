@@ -71,7 +71,7 @@ press **I made the file** on the page, then read the code Akrogon wrote
 docker compose exec app cat /akrogon/shared/recover-code
 ```
 
-and enter it. Then press the button that makes you the Administrator (within 15 minutes, in the same browser where you entered the pilot secret). The sign-in cookies need HTTPS; whether a browser keeps them on plain `http://localhost` is untested. The recovery file, the session lengths and the limits are provisional until the owner confirms them.
+and enter it. Then press the button that makes you the Administrator (within 15 minutes, in the same browser where you entered the pilot secret). The sign-in cookies need HTTPS. Safari does not keep Secure cookies on plain `http://localhost`, so use Chrome, Firefox or Edge there. This is from the browsers' documented behaviour and has not been tested by us. The recovery file, the session lengths and the limits are provisional until the owner confirms them.
 
 ## Stopping, starting and where the data is
 

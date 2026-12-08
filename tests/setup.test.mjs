@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { startApp } from './support/app.mjs'
@@ -85,20 +85,97 @@ test('damaged settings, or keys without settings, are not setup mode: a 500 as b
   }
 })
 
-test('maintenance.json is still obeyed in setup mode, and /maintenance is not open', async () => {
-  const marker = JSON.stringify({ id: 'x', state: 'failed', from: null, to: '1.0.0', backup: null, applied: [], migration: null, completed: [], failure: 'X', startedAt: '', heartbeat: '' })
-  const app = await startApp({ bare: true, prepare: withShared({ 'maintenance.json': marker }) })
+// Setup mode needs proof of a new installation: a shared folder that holds only what a fresh release ships, the setup code and its temporary
+// copies, and dot files. The launcher makes an empty shared folder when it is missing, which must stay a 500 so that it goes back from an update that lost it.
+test('setup mode needs a fresh shared folder: anything else, or none, is a 500', async () => {
+  const stale = ['backup-1.zip', 'maintenance.json', 'update.json', 'recover', 'recover-code', 'setup-done', 'unknown.txt']
+  for (const name of stale) {
+    const app = await startApp({ bare: true, ready: 500, prepare: withShared({ 'config.example.json': '{}', [name]: 'x' }) })
+    try {
+      for (const url of ['/setup', '/api/health']) assert.notEqual((await app.request('GET', url)).status, 200, `${name} ${url}`)
+      assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, `${name}: no code is made`)
+    } finally { await app.stop() }
+  }
+  // The folder is missing: the launcher makes it empty, and an empty folder is not proof of a new copy. Also in a deploy slot, which never starts in setup mode.
+  for (const options of [{}, { slot: true }]) {
+    const app = await startApp({ bare: true, ready: 500, ...options })
+    try {
+      assert.equal((await app.request('GET', '/api/health')).status, 500, JSON.stringify(options))
+      assert.equal((await app.request('GET', '/setup')).status, 500)
+    } finally { await app.stop() }
+  }
+})
+
+test('dot files left by a hosting panel or macOS, and a copy of the code that a killed process left, do not stop a new installation', async () => {
+  const app = await startApp({ bare: true, prepare: withShared({ 'config.example.json': '{}', '.DS_Store': 'x', '.htaccess': 'x', '.well-known': '', 'setup-code.txt.123.0a1b2c3d': 'x' }) })
   try {
-    assert.equal((await app.request('GET', '/setup')).status, 503)
-    assert.equal((await app.request('GET', '/maintenance')).status, 404)
     assert.equal((await app.request('GET', '/api/health')).status, 200)
+    assert.equal((await app.request('GET', '/setup')).status, 200)
+  } finally { await app.stop() }
+})
+
+test('an old half-written copy of the code is swept when the code is made', async () => {
+  const old = 'setup-code.txt.1.0a1b2c3d'
+  const prepare = (home) => { withShared({ 'config.example.json': '{}', [old]: 'x' })(home); const t = new Date(Date.now() - 120_000); utimesSync(path.join(home, 'shared', old), t, t) }
+  const app = await startApp({ bare: true, prepare })
+  try {
+    assert.equal((await app.request('GET', '/setup')).status, 200)
+    assert.deepEqual(readdirSync(app.shared).filter((f) => f.startsWith('setup-code')), ['setup-code.txt'])
+  } finally { await app.stop() }
+})
+
+// A file saved halfway in File Manager: a running process keeps the last good copy and says so once; a new process has none and fails.
+test('config.json that becomes unreadable is ignored by a running process, but not by a new one', async () => {
+  const database = { server: 'mariadb', url: 'mysql://x:y@127.0.0.1:1/z' }
+  const app = await startApp({ database })
+  let base
+  try {
+    assert.equal((await app.request('GET', '/api/health')).status, 200)
+    const file = path.join(app.shared, 'config.json')
+    const good = readFileSync(file, 'utf8')
+    writeFileSync(file, '{ "pilotSecret": ')
+    assert.equal((await app.request('GET', '/api/health')).status, 200, 'the last good copy is still served')
+    await app.request('GET', '/api/health')
+    assert.equal(app.log().split('The last good copy is still in use').length - 1, 1, 'said once per changed file')
+    assert.ok(!app.log().includes('pilotSecret'), 'no setting is in the message')
+    writeFileSync(file, good)
+    assert.equal((await app.request('GET', '/api/health')).status, 200, 'a good file is read again')
+    writeFileSync(file, '{ "pilotSecret": ')
+    base = app.base
+  } finally { await app.stop({ keep: true }) }
+  const again = await startApp({ base, bare: true, ready: 500 })
+  try { assert.equal((await again.request('GET', '/api/health')).status, 500) } finally { await again.stop() }
+})
+
+
+// localhost, a number and a port are what a host that does not pass on the website's address shows. They are taken only for a visitor on this computer.
+test('the address step refuses localhost, a number or a port behind a proxy, and accepts them for a visitor on this computer', async () => {
+  const app = await startApp({ bare: true })
+  try {
+    const b = browser(app)
+    await b.get('/setup')
+    await b.submit('/setup', 'Setup code', { code: codeOf(app).trim() })
+    const via = { 'x-forwarded-for': '203.0.113.5' }
+    const cases = [
+      ['localhost:8080', via, false], ['localhost', via, false], ['203.0.113.7', via, false], ['lodge.test:8443', via, false],
+      ['localhost:8080', { 'x-real-ip': '198.51.100.2' }, false], ['localhost', { forwarded: 'for=203.0.113.5' }, false],
+      ['lodge.test', via, true], ['lodge.test', {}, true],
+      ['localhost:8080', {}, true], ['127.0.0.1:8080', { 'x-forwarded-for': '127.0.0.1' }, true], ['localhost:8080', { 'x-forwarded-for': '::1' }, true],
+    ]
+    for (const [host, extra, accepted] of cases) {
+      const page = await b.get('/setup?step=address', { host, ...extra })
+      assert.equal(page.status, 200)
+      const text = page.text.replaceAll('<!-- -->', '')
+      if (accepted) assert.match(text, new RegExp(`This is the right address`), `${host} ${JSON.stringify(extra)}`)
+      else { assert.match(text, /cannot be sure/, `${host} ${JSON.stringify(extra)}`); assert.doesNotMatch(text, /This is the right address/) }
+    }
   } finally { await app.stop() }
 })
 
 // The things that must keep working are tried against a copy with no settings here, and against one with settings in the other test files
 // (launcher, health, updates, tick, deploy, pilot check).
 test('a copy with no settings: the health check answers with and without the launcher, in a deploy slot, and the pilot check says what to do', async () => {
-  for (const [name, options] of [['launcher', {}], ['no launcher', { launcher: false }], ['deploy slot', { slot: true }]]) {
+  for (const [name, options] of [['launcher', {}], ['no launcher', { launcher: false }]]) {
     const app = await startApp({ bare: true, ...options })
     try {
       const health = await app.request('GET', '/api/health')
