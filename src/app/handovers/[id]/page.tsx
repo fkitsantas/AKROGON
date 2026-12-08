@@ -58,8 +58,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
   const others = v.approvals.filter((a) => !a.decision && !mayDecide(v, me, a)).map((a) => whoApproves(v, a))
 
   return <Members title={`${TITLE}: ${v.office.name}`} current="/handovers">
-    <p><a href="/handovers">All handovers</a></p>
-    <PageHeading title={`Handover of ${v.office.name}${seat}`} />
+    <PageHeading title={`Handover of ${v.office.name}${seat}`} back={<a href="/handovers">All handovers</a>} />
     <p className="fromto"><span><small>From</small><b title={v.outgoingEmail ?? undefined}>{v.outgoingEmail ?? 'Nobody (the seat is vacant)'}</b></span><span className="arrow" aria-hidden="true">&rarr;</span><span><small>To</small><b title={v.incomingEmail}>{v.incomingEmail}</b></span></p>
     {closed
       ? <Notice tone={v.status === 'completed' ? 'ok' : 'info'} label={v.status === 'completed' ? 'Complete.' : 'Ended.'}>{outcome(v)}</Notice>
@@ -77,7 +76,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     </Dialog>
           </div>)}</div></div>
         : <Notice tone={now.mine ? 'warn' : 'info'} label={now.mine ? 'Your move.' : 'Waiting.'}>{now.line}{!now.mine && now.who && now.line && <> Next: {now.who}.</>}</Notice>}
-    {step !== null && <Stepper line names={STEPS} at={step === 'all' ? undefined : step} all={step === 'all'} label="Where the handover stands" />}
+    {step !== null && <div className="sheet"><Stepper line names={STEPS} at={step === 'all' ? undefined : step} all={step === 'all'} label="Where the handover stands" /></div>}
 
     {v.held && me.manage && <Sheet title="Paused" id="held">
       <p>The website was restored from a backup, so what was approved after the backup is lost. Nothing moves until you continue. The people who still have to approve are asked again.</p>

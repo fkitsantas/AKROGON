@@ -1,10 +1,11 @@
 // A fake download site with real signed releases, and the Updates page as a browser without JavaScript uses it. Needs a release in dist/.
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { secret } from './app.mjs'
+import { tmpFolder } from './tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
 export const { version: current } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
@@ -12,7 +13,7 @@ export const next = '99.0.0'
 
 export function updateSite() {
   const ours = generateKeyPairSync('ed25519')
-  const work = mkdtempSync('/tmp/akrogon-site-')
+  const work = tmpFolder('akrogon-site-')
   const files = new Map()
   const server = http.createServer((req, res) => { const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body) })
   const site = {

@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { connect, killBackup, readBackup, sleep } from './support/backups.mjs'
+import { tmpFolder } from './support/tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -142,7 +142,7 @@ async function fresh(server) {
   await admin.query(server.server === 'postgres' ? `create database ${name}` : `create database ${name} character set utf8mb4 collate utf8mb4_bin`)
   const url = new URL(`/${name}`, server.url).href
   const db = await connect({ server: server.server, url })
-  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-restore-'))
+  const shared = tmpFolder('akrogon-restore-')
   writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: 'a'.repeat(64), tickSecret: 'b'.repeat(64), hosts: ['lodge.test'], database: { server: server.server, url } }))
   const context = { shared, server: server.server, url }
   return { context, db, folder: path.join(shared, 'backups'), query: (text, values = []) => { let n = 0; return db.query(server.server === 'postgres' ? text.replace(/\?/g, () => `$${++n}`) : text, values) },
@@ -197,7 +197,7 @@ for (const server of databases) {
       await admin.query(postgres ? `create database ${name}` : `create database ${name} character set utf8mb4 collate utf8mb4_bin`)
       const url = new URL(`/${name}`, server.url).href
       db = await connect({ server: server.server, url })
-      const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-restore-'))
+      const shared = tmpFolder('akrogon-restore-')
       writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: 'a'.repeat(64), tickSecret: 'b'.repeat(64), hosts: ['lodge.test'], database: { server: server.server, url } }))
       context = { shared, server: server.server, url }
       folder = path.join(shared, 'backups')
@@ -380,7 +380,7 @@ for (const server of databases) {
       const empty = `restore_${randomUUID().replaceAll('-', '').slice(0, 12)}`
       await admin.query(postgres ? `create database ${empty}` : `create database ${empty} character set utf8mb4 collate utf8mb4_bin`)
       const url = new URL(`/${empty}`, server.url).href
-      const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-restore-'))
+      const shared = tmpFolder('akrogon-restore-')
       writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ pilotSecret: 'a'.repeat(64), tickSecret: 'b'.repeat(64), hosts: ['lodge.test'], database: { server: server.server, url } }))
       try {
         const target = { shared, server: server.server, url }

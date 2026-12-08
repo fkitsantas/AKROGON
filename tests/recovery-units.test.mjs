@@ -1,15 +1,14 @@
 // Checks of the restore's guards that need no database: heartbeats, and the order in which an update takes its lock.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
+import { readFileSync, rmSync } from 'node:fs'
 import { test } from 'node:test'
+import { tmpFolder } from './support/tmp.mjs'
 
 const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
 
 test('a heartbeat belongs to the states and the run it was started for, and stops when they are gone', () => {
-  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-beat-'))
+  const shared = tmpFolder('akrogon-beat-')
   try {
     const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname]
     const done = spawnSync(process.execPath, [...flags, new URL('support/beat-worker.mjs', import.meta.url).pathname], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared }, encoding: 'utf8' })
@@ -26,7 +25,7 @@ test('installUpdate looks at the maintenance marker only after it holds the inst
 })
 
 test('maintenanceSessionFor() gives a session only for the attempt that is restoring, and nothing in any other state', () => {
-  const shared = mkdtempSync(path.join(tmpdir(), 'akrogon-session-'))
+  const shared = tmpFolder('akrogon-session-')
   try {
     const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname]
     const done = spawnSync(process.execPath, [...flags, new URL('support/session-worker.mjs', import.meta.url).pathname], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared }, encoding: 'utf8' })

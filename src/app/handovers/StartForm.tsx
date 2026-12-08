@@ -35,7 +35,7 @@ export function StartForm({ choices, smtp, office: wanted }: { choices: Choice[]
   const label = (o: Choice) => { const all = choices.filter((c) => c.officeId === o.officeId); return o.seats === 1 ? `${o.office} (${mark(o)})` : `${o.office} (${all.filter((c) => c.holder).length} of ${o.seats} seats held)` }
   const typed = email.trim() || 'the new holder'
   const when_ = when === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null
-  return <form action={run}>
+  return <form action={run} className="sheet">
     <div className="form">
       <Field id="ha-office" label="Office" hint="The office whose holder changes." error={state.field === 'office' ? state.error : undefined}>
         <select name="office" value={officeId} required onChange={(e) => { setOfficeId(e.target.value); setSeat(1) }}>

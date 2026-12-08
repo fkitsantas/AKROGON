@@ -284,7 +284,7 @@ button.ho-tick{background:var(--well);color:var(--ink);box-shadow:inset 0 0 0 2p
 .of-seats,.of-before{list-style:none;padding:0;margin:.75rem 0 0;display:grid;gap:.6rem}
 .of-seat{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.7rem 1rem;border-radius:1.1rem;box-shadow:inset 0 0 0 1px var(--line)}
 .of-seat.of-free{box-shadow:none;border:2px dashed var(--line-strong)}
-.of-handover{display:grid;gap:.5rem}
+
 /* Tasks */
 .of-tasks{list-style:none;padding:0;margin:.4rem 0 0}
 .of-task{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;padding:.55rem 0;border-top:1px solid var(--line)}.of-task:first-child{border-top:0}
@@ -340,7 +340,6 @@ button.of-tick.working::before{background:var(--accent);box-shadow:none}button.o
 /* The members' area has the chequered floor as the pages have: fixed behind everything. No text stands on it: the menu, the sheets, the bars and the footer are opaque,
    the headings that stand outside a sheet get one, and the page ends with space so that the floor is seen at the end. */
 .main>ul.links{width:fit-content;max-width:100%;padding:.4rem 1rem;border-radius:1rem;background:var(--sheet);list-style:none}
-.main>.hi{width:fit-content;max-width:100%;padding:.35rem .9rem;border-radius:1rem;background:var(--sheet)}
 /* Text that stands outside every card gets its own sheet, wherever it is. The floor is under the lower part of every window, so any text may scroll over it. */
 .main :is(h1,h2,p,label,legend,a.back,.notes,button.link,.hint):not(:where(.sheet,.notice,.glass,.empty,.of-tabs,.of-chips,.savebar,.menu-box,.more-box,.toast,dialog,aside,.fromto,.hi,.acts,footer,.jump) *){width:fit-content;max-width:100%;padding:.25rem .7rem;border-radius:1rem;background:var(--sheet)}
 .main>.sheet{background:var(--sheet)}
@@ -351,7 +350,7 @@ button.of-tick.working::before{background:var(--accent);box-shadow:none}button.o
 @container (min-width:60rem){.cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
 .cols>div,.cols>aside,.sidelayout>div{display:grid;gap:1.25rem;min-width:0}
 .rows li>a.btn,.rows li>.btn{flex:none;max-width:100%;text-align:center}@container (min-width:30rem){.rows li:has(>a.btn,>.btn){flex-wrap:nowrap}.rows li:has(>a.btn,>.btn)>span:first-child{flex:1 1 0;min-width:0}}.rows li>form.tickform{flex:none}.rows li:has(.tickform){flex-wrap:nowrap}.rows li:has(.tickform)>span:first-child{flex:1 1 0;min-width:0}
-.hi{display:grid;gap:.15rem}.hi p{color:var(--muted)}
+.hi{display:grid;gap:.4rem;padding:1.1rem 1.5rem;border-radius:1.5rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line)}.hi p{color:var(--muted)}.hi .crumb{font-size:.9375rem}
 .donebtn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-width:2.75rem;min-height:2.75rem;padding:0;border:0;border-radius:99rem;background:none;box-shadow:none;color:var(--ink)}
 /* An empty circle: it fills when the pointer is on it, when it has the focus and while it is pressed, so it is plain what the press will do. */
 .donebtn .mk{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;border:2px solid var(--line-strong);background:var(--field);color:transparent;font-size:1rem;transition:background-color var(--t-fast),color var(--t-fast),border-color var(--t-fast)}
@@ -381,12 +380,11 @@ details.menu{position:relative}details.menu>summary{list-style:none;display:inli
 @container (max-width:48rem){.steps.line{display:grid;grid-template-columns:1fr 1fr;gap:.6rem .75rem}.steps.line li{font-size:1rem}}
 .jump{margin-bottom:1rem}@container (min-width:60rem){.jump{margin-bottom:0}}.of-seat .of-who b{white-space:normal;overflow:visible;text-overflow:clip}
 fieldset.plain-set{border:0;padding:0;margin:0;min-width:0;display:grid;gap:1rem}
-.acts.stick{position:sticky;bottom:.75rem;z-index:2;padding:.75rem 1rem;border-radius:1.1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line),0 8px 24px -12px var(--lift)}@container (max-width:48rem){.acts.stick{bottom:5.5rem}}
+.acts.stick{position:sticky;bottom:.75rem;z-index:2;padding:.75rem 1rem;border-radius:1.1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line),0 8px 24px -12px var(--lift)}@container (max-width:48rem){.acts.stick{position:static}}
 .ca-dl{display:grid;gap:.6rem;justify-items:start;margin:.75rem 0}.ca-dl p{margin:0}
 .dlg:has(.of-cancel) .top form{display:none}.two{align-items:start}
 .panel h1+.notice,.panel h1+[role=status]{margin-top:1rem}
 progress{appearance:none;-webkit-appearance:none;border:0;height:.6rem;border-radius:9rem;background:var(--well);box-shadow:inset 0 0 0 1px var(--line-strong);overflow:hidden;color:var(--accent)}progress::-webkit-progress-bar{background:var(--well)}progress::-webkit-progress-value{background:var(--accent);border-radius:9rem}progress::-moz-progress-bar{background:var(--accent);border-radius:9rem}
-.note-sheet{padding:.75rem 1.25rem;border-radius:1.1rem;background:var(--sheet);box-shadow:0 0 0 1px var(--line)}
 @container (max-width:30rem){.of-seat{flex-wrap:wrap}.of-seat .of-who{flex-basis:100%}.of-tabs ul{flex-wrap:wrap;border-radius:1.5rem}.top{flex-wrap:wrap}button,.btn{max-width:100%;white-space:normal}.se-group input,.se-group select{max-width:100%}}
 details.fold>summary{display:flex;align-items:center;min-height:2.75rem;padding:.4rem 1.2rem;border-radius:99rem;font-weight:600;cursor:pointer;background:var(--well);box-shadow:inset 0 0 0 1px var(--line-strong);width:fit-content}
 details.fold[open]>summary{margin-bottom:1rem}

@@ -19,10 +19,7 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
   const handover = view.openHandover
   return <section aria-labelledby="of-people" className="of-stack">
     {office.responsibilities && <section className="sheet"><h2>What it is responsible for</h2><p className="notes">{office.responsibilities}</p></section>}
-    {handover && <div className="of-handover">
-      <Notice tone="info" label="A handover is open.">{HANDOVER[handover.status] ?? 'It is in progress'}.{handover.to && <> The new holder will be {handover.to}.</>}</Notice>
-      {(view.can.addresses || view.can.handovers) && <p><a className="btn plain" id="of-handover-link" href={`/handovers/${handover.id}`}>Open the handover</a></p>}
-    </div>}
+    {handover && <Notice tone="info" label="A handover is open." action={(view.can.addresses || view.can.handovers) ? <a className="btn plain" id="of-handover-link" href={`/handovers/${handover.id}`}>Open the handover</a> : undefined}>{HANDOVER[handover.status] ?? 'It is in progress'}.{handover.to && <> The new holder will be {handover.to}.</>}</Notice>}
     <div className="sheet">
       <div className="top"><h2 id="of-people" tabIndex={-1}>Who holds it</h2>
         {manage && admin && <Dialog id="assign" title={`Assign a person to ${office.name}`} opener="Assign a person" open={dialog === 'assign'} href={here('assign')}>
@@ -50,6 +47,7 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
       </ul> : view.holders.length === 0 ? <p className="empty">Nobody holds this office: it is vacant.</p> : view.holders[0]?.email != null
         ? <ul className="of-seats">{view.holders.map((h) => <li key={h.seat} className="of-seat"><span className="of-badge" aria-hidden="true">{initials(h.email ?? '')}</span><span className="of-who"><b>{h.email}</b><span className="quiet">Holder since {dayIn(h.since, zone)}{office.seats > 1 ? `, seat ${h.seat}` : ''}</span></span></li>)}</ul>
         : <p>{view.holders.length === 1 ? 'One person holds it.' : `${view.holders.length} people hold it.`}</p>}
+      <p className="quiet">Tasks and history belong to the office. They stay when the holder changes.</p>
     </div>
     {admin && admin.history.length > 0 && <details className="of-fold sheet"><summary>Who held it before ({admin.history.length})</summary>
       <ul className="of-before">{admin.history.map((a) => <li key={a.id}>{a.email || 'A former holder'}, {a.capacity === 'holder' ? 'holder' : 'deputy'}{office.seats > 1 ? `, seat ${a.seat}` : ''}: {dayIn(a.from, zone)} to {a.to ? dayIn(a.to, zone) : 'now'}</li>)}</ul>
@@ -57,7 +55,6 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
     {view.pastHandovers.length > 0 && <details className="of-fold sheet"><summary>Past handovers ({view.pastHandovers.length})</summary>
       <ul className="of-before">{view.pastHandovers.map((t) => <li key={t.id}>{dayIn(t.at, zone)}{t.from || t.to ? `: ${t.from ?? 'nobody'} to ${t.to ?? 'nobody'}` : ''}</li>)}</ul>
     </details>}
-    <p className="quiet note-sheet">Tasks and history belong to the office. They stay when the holder changes.</p>
   </section>
 }
 

@@ -6,8 +6,8 @@
 //   npm run test:all -- --skip-general        no type check, lint, release, drift check or npm test (a release must already be in dist/)
 //   npm run test:all -- --docker              also the Docker package test (it pulls images and takes minutes)
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -45,11 +45,13 @@ const stream = (cmd, argv, { seconds = 1800, env = process.env, quiet = false } 
 })
 const counts = (out) => { const n = (k) => Number(out.match(new RegExp(`^ℹ ${k} (\\d+)`, 'm'))?.[1] ?? NaN); return { tests: n('tests'), pass: n('pass'), fail: n('fail'), skipped: n('skipped') } }
 const show = (c) => Number.isNaN(c.tests) ? 'no count' : `${c.tests} tests, ${c.pass} pass, ${c.fail} fail, ${c.skipped} skipped`
-const folders = () => { const out = new Set(); for (const base of new Set([tmpdir(), '/tmp'])) { try { for (const f of readdirSync(base)) if (f.startsWith('akrogon-')) out.add(path.join(base, f)) } catch { /* no such folder */ } } return out }
-const before = folders()
-const sweep = () => { for (const f of folders()) if (!before.has(f)) { try { rmSync(f, { recursive: true, force: true }) } catch { /* in use */ } } }
+// The run's own temporary folder, directly under /tmp (short: sockets live in it). The children put theirs inside it (AKROGON_TEST_TMP, tests/support/tmp.mjs), and
+// the end removes this one folder: nothing that another run, or a running app, made is touched.
+const scratch = mkdtempSync('/tmp/akrogon-run-')
+process.env.AKROGON_TEST_TMP = scratch
+const sweep = () => { for (const f of readdirSync(scratch)) { try { rmSync(path.join(scratch, f), { recursive: true, force: true }) } catch { /* in use */ } } }
 const removeContainers = () => { for (const name of containers) run('docker', ['rm', '-fv', name]); containers.clear() }
-const finish = (code) => { removeContainers(); sweep(); process.exit(code) }
+const finish = (code) => { removeContainers(); try { rmSync(scratch, { recursive: true, force: true }) } catch { /* in use */ } process.exit(code) }
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { console.error(`\n${signal}: removing the containers and their volumes.`); finish(130) })
 process.on('uncaughtException', (error) => { console.error(error); finish(1) })
 

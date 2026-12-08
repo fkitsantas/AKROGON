@@ -1,14 +1,14 @@
 // A small mail server for the tests: STARTTLS with a certificate made for the test, then AUTH, then it keeps what it is sent.
 // The product checks the certificate like for any mail server. The tests make the app trust this one with NODE_EXTRA_CA_CERTS; the product has no option for that.
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import net from 'node:net'
-import { tmpdir } from 'node:os'
 import path from 'node:path'
 import tls from 'node:tls'
+import { tmpFolder } from './tmp.mjs'
 
 export function certificate() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-cert-'))
+  const dir = tmpFolder('akrogon-cert-')
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', path.join(dir, 'k.pem'), '-out', path.join(dir, 'c.pem'), '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' })
   return { dir, file: path.join(dir, 'c.pem'), key: readFileSync(path.join(dir, 'k.pem')), cert: readFileSync(path.join(dir, 'c.pem')) }
 }

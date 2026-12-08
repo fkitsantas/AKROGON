@@ -30,7 +30,7 @@ export function FilterBar({ target, label, noun, chips, q = '', group = '', summ
     history.replaceState(null, '', `${location.pathname}${text || chosen ? `?${new URLSearchParams([...(text ? [['q', text]] : []), ...(chosen ? [['group', chosen]] : [])])}` : ''}`)
   }
   const soon = () => { clearTimeout(timer.current); timer.current = setTimeout(apply, 400) }
-  return <form ref={form} method="get" className="filter" role="search" aria-label={label} onSubmit={(e) => { e.preventDefault(); apply() }}>
+  return <form ref={form} method="get" className="filter sheet" role="search" aria-label={label} onSubmit={(e) => { e.preventDefault(); apply() }}>
     <div className="fs"><label htmlFor={`${target}-q`}>{label}</label>
       <input id={`${target}-q`} type="search" name="q" defaultValue={q} autoComplete="off" onInput={soon} /></div>
     {chips && <fieldset><legend>Show</legend>

@@ -4,12 +4,11 @@
 //   TEST_DATABASES    the same variable the database tests use; the first entry is taken, and a database of its own is made and dropped
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import { startApp } from '../support/app.mjs'
 import { makeAdministrator, mailSettings, ownDatabase, smtpServer } from '../support/sign-in.mjs'
+import { tmpFolder } from '../support/tmp.mjs'
 
 const entry = JSON.parse(process.env.TEST_DATABASES ?? '[]')[0]
 if (!entry) { console.log('Set TEST_DATABASES (see tests/database.test.mjs).'); process.exit(2) }
@@ -34,7 +33,7 @@ const relay = http.createServer((req, res) => {
 await new Promise((r) => relay.listen(0, '127.0.0.1', r))
 export const base = `http://localhost:${relay.address().port}`
 
-const profile = mkdtempSync(path.join(os.tmpdir(), 'akrogon-browser-'))
+const profile = tmpFolder('akrogon-browser-')
 const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' })
 let ws
 for (let i = 0; i < 60 && !ws; i++) {

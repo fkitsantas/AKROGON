@@ -108,7 +108,7 @@ test('the members\' area shows the floor, and no text stands on it', () => {
   assert.match(css, /prefers-reduced-transparency:reduce\),\(prefers-contrast:more\)\{\.glass,\.side\.glass,\.panel\.glass\{background:var\(--glass-solid\)/, 'solid glass when asked')
   for (const solid of ['dialog.dlg', '.toast', '.more-box']) assert.match(css, new RegExp(`${solid.replace('.', '\\.')}[^{]*\\{[^}]*background:var\\(--glass-solid\\)`), `${solid} stays solid`)
   assert.match(css, /\.main :is\(h1,h2,p,label,legend[^)]*\):not\([^{]*\)\{[^}]*background:var\(--sheet\)/, 'text outside every card gets a sheet: the page is dark blue')
-  assert.match(css, /\.main>\.hi\{[^}]*background:var\(--sheet\)/, 'the title of Home is on a sheet')
+  assert.match(css, /\.hi\{[^}]*background:var\(--sheet\)/, 'the title card of every page is on a sheet')
   assert.match(css, /\.main>footer\{[^}]*background:var\(--sheet\)/, 'the footer is on a sheet')
   assert.match(css, /--sheet:#f2f5f9;/, 'the light sheet is opaque')
   assert.match(css, /--sheet:#12305a;/, 'the dark sheet is opaque')

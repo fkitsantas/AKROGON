@@ -4,10 +4,10 @@
 // (or defined in), so a function of the same name in another module, or a word in a comment, hides nothing.
 // Limit: it is a scan of text, not of what runs; the tests in sign-in.test.mjs prove the refusal for the pages that matter most.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { tmpFolder } from './support/tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '..')
 // A guard is a call that throws or refuses for a person without permission, and the file that defines it.
@@ -84,7 +84,7 @@ test('every Server Action and route handler reaches a guard, or is a listed exce
 })
 
 test('the scan finds an action without a guard, one that only mentions a guard in a comment, and a guard of the same name from another module', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-guards-'))
+  const dir = tmpFolder('akrogon-guards-')
   try {
     for (const folder of ['src/app/x', 'src/modules/m', 'src/modules/offices']) mkdirSync(path.join(dir, folder), { recursive: true })
     writeFileSync(path.join(dir, 'src/modules/offices/guard.ts'), 'export async function requirePermission(p: string) {\n  throw new Error(p)\n}\n')
@@ -112,7 +112,7 @@ test('the scan finds an action without a guard, one that only mentions a guard i
 })
 
 test('the handover guards are known to the scan: an action behind requireHolder or requireSession passes, and one that imports a lookalike does not', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-guards-'))
+  const dir = tmpFolder('akrogon-guards-')
   try {
     for (const folder of ['src/app/h', 'src/modules/offices', 'src/modules/m']) mkdirSync(path.join(dir, folder), { recursive: true })
     writeFileSync(path.join(dir, 'src/modules/offices/guard.ts'), "export async function requireHolder(id: string) {\n  throw new Error(id)\n}\nexport async function requireSession() {\n  throw new Error('x')\n}\n")
@@ -154,7 +154,7 @@ test('every action of an office\'s tasks is scanned, none is an exception, and e
 })
 
 test('the scan counts requirePermissionIn only from the guard module', () => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-guards-'))
+  const dir = tmpFolder('akrogon-guards-')
   try {
     for (const folder of ['src/app/x', 'src/modules/m', 'src/modules/offices']) mkdirSync(path.join(dir, folder), { recursive: true })
     writeFileSync(path.join(dir, 'src/modules/offices/guard.ts'), 'export async function requirePermissionIn(p: string, o: string) {\n  throw new Error(p + o)\n}\n')
