@@ -101,8 +101,10 @@ export async function clearOwn({ lockWaitSeconds = 30, onProgress }: { lockWaitS
       if ((await applied()).some((name) => !release.includes(name))) throw failure('NEWER_DATABASE')
       changed = true
       await onProgress?.({ phase: 'dropping' })
-      try { await dropOwn(lockWaitSeconds) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }
-      await resetMigrations(lockWaitSeconds)
+      await run('select 1') // the lock is proved right before the drop
+      const on = family() === 'mysql' ? run : undefined
+      try { await dropOwn(lockWaitSeconds, on) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }
+      await resetMigrations(lockWaitSeconds, on)
       await run('select 1') // fails if the lock was lost
       await onProgress?.({ phase: 'dropped' })
     })
@@ -143,8 +145,11 @@ export async function restoreBackup(file: string, { deadline = Infinity, lockWai
       // Step 2.
       changed = true
       await progress({ phase: 'dropping' })
-      try { await dropOwn(lockWaitSeconds) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }
-      await resetMigrations(lockWaitSeconds)
+      await alive() // the lock is proved right before the drop (a process frozen since the note above may wake after another run finished)
+      // MySQL and MariaDB: the drop and the truncate run on the connection that holds the lock, so a lost lock means they cannot run.
+      const on = family() === 'mysql' ? run : undefined
+      try { await dropOwn(lockWaitSeconds, on) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }
+      await resetMigrations(lockWaitSeconds, on)
       await alive()
       await progress({ phase: 'dropped' })
       await rebuild(summary.migrations)

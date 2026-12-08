@@ -5,9 +5,10 @@ import path from 'node:path'
 import { UPDATE_LIMIT_MS, backupPath, createBackup, listBackups } from './backup'
 import { home, shared } from './config'
 import { appliedMigrations, exclusive, pendingMigrations } from './db'
+import { clashingTables } from './db/created'
 import { beat, change, enter, leave, readMaintenance, settle, stale, type Maintenance, type MaintenanceState, type Restore } from './maintenance'
 import { clearOwn, restoreBackup, type Progress } from './restore'
-import { currentVersion, markRestored, write } from './updates'
+import { currentVersion, markRestored, takeInstallLock, updateState, write } from './updates'
 
 // The ways out of maintenance by restoring (docs/deployment-strategy.md, "Backup and recovery"). Callers check permission first.
 //   resume()      a failed update (state `failed`): puts back the pinned backup and the release in `from`. Also "Run it again" for any
@@ -27,7 +28,7 @@ import { currentVersion, markRestored, write } from './updates'
 const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 const fail = (code: string) => Object.assign(new Error(code), { code })
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-const codeOf = (error: unknown) => { const c = (error as { code?: unknown })?.code; return typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
+const codeOf = (error: unknown) => { const c = (error as { code?: unknown })?.code; return c === 'ENOSPC' || c === 'EDQUOT' ? 'DISK_FULL' : typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
 const pointerFile = () => path.join(home(), 'current.txt')
 const readPointer = () => (existsSync(pointerFile()) ? readFileSync(pointerFile(), 'utf8').trim() : null)
 const resultFile = () => path.join(shared(), 'last-restore.json')
@@ -49,17 +50,21 @@ function patch(id: string, run: string, changes: Partial<Restore>): Maintenance 
 async function claim(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], useFresh: boolean): Promise<{ run: string; changed: boolean }> {
   const run = randomUUID()
   try {
-    return await exclusive('BUSY', async () => {
+    return await exclusive('BUSY', async (run_) => {
       const now = readMaintenance()
       if (now?.id !== m.id || !expect.includes(now.state)) throw fail('UNFINISHED')
       if (now.state === 'restoring' && now.restore?.active && !stale(now)) throw fail('BUSY')
+      // The first attempt of a chosen restore only: a table that a pending migration would create, and another program already has, is not ours to drop.
+      // Never in "Run it again" after a partial attempt, when the tables the models name are ours.
+      if (now.state === 'preparing' && (await clashingTables(run_)).length) throw fail('TABLE_EXISTS')
       const before = now.restore
-      const restore: Restore = { kind, run, active: true, changed: before?.changed ?? false, loaded: before?.loaded ?? false, phase: null, error: null, chosen: before?.chosen ?? null, fresh: before?.fresh ?? null }
+      const update = before?.update ?? (now.from !== now.to && (now.from !== null || readPointer() === now.to))
+      const restore: Restore = { kind, run, active: true, changed: before?.changed ?? false, loaded: before?.loaded ?? false, update, phase: null, error: null, chosen: before?.chosen ?? null, fresh: before?.fresh ?? null }
       change(now.id, { state: 'restoring', restore, ...(useFresh && restore.fresh ? { backup: restore.fresh } : {}) }, expect)
       return { run, changed: restore.changed }
     })
   } catch (error) {
-    if (['BUSY', 'UNFINISHED', 'LOST'].includes((error as { code?: string }).code ?? '')) throw error
+    if (['BUSY', 'UNFINISHED', 'LOST', 'TABLE_EXISTS'].includes((error as { code?: string }).code ?? '')) throw error
     throw fail('DATABASE_UNREACHABLE') // the lock cannot be asked, so nothing was started
   }
 }
@@ -75,9 +80,8 @@ async function note(id: string, run: string, p: Progress) {
 async function finish(id: string) {
   const m = readMaintenance()
   if (m?.id !== id || m.state !== 'restoring' || !m.restore?.loaded) throw fail('UNFINISHED')
-  // No update when the run began on the release that is still there (own run, or a chosen file), or in a deploy slot with no pointer.
-  const updated = m.from !== m.to && (m.from !== null || readPointer() === m.to)
-  if (updated) {
+  // Decided at the first claim and kept in the marker: removing the pointer (a slot) would change the answer on a repeat.
+  if (m.restore.update) {
     if (m.from) write(pointerFile(), m.from)
     else rmSync(pointerFile(), { force: true })
     markRestored(m)
@@ -102,7 +106,7 @@ async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore
   if (kind === 'reset' && !canStartOver(m)) throw fail('NOT_FIRST_INSTALL')
 
   const { run, changed: before } = await claim(m, expect, kind, useFresh)
-  const stop = beat(id)
+  const stop = beat(id, undefined, { states: ['restoring'], run })
   try {
     const onProgress = (p: Progress) => note(id, run, p)
     if (kind === 'backup') await restoreBackup(file!, { onProgress })
@@ -151,19 +155,33 @@ export async function restoreFreshBackup() {
 export async function restoreChosen(name: string): Promise<{ fresh: string }> {
   const entry = listBackups().find((file) => file.name === name)
   if (!entry) throw fail('NOT_FOUND')
-  if (settle()) throw fail('IN_MAINTENANCE')
   const version = currentVersion()
-  const applied = await appliedMigrations() // first: an unreachable database leaves no trace
-  const m = enter(readPointer() === null ? null : version, version, applied)
+  let m: Maintenance
+  // The folder an update holds from its start: with it, either this restore sees the update's marker, or the update (which looks at the
+  // marker after taking it) sees this one. Released as soon as the marker exists.
+  const release = takeInstallLock()
+  try {
+    if (settle()) throw fail('IN_MAINTENANCE')
+    const update = updateState()
+    if (update?.state === 'pending' && update.to === version) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back
+    if (readPointer() !== null && readPointer() !== version) throw fail('RESTART_NEEDED') // this is not the release the pointer names: a later "Run it again" could never run the engine
+    const applied = await appliedMigrations() // first: an unreachable database leaves no trace
+    m = enter(readPointer() === null ? null : version, version, applied)
+  } finally { release() }
   const stopEarly = beat(m.id)
   let fresh: string
   try {
-    const empty: Restore = { kind: 'backup', run: '', active: false, changed: false, loaded: false, phase: null, error: null, chosen: name, fresh: null }
+    // Before the fresh backup, and again under the lock before the drop (claim): the tables a pending migration would create are not ours.
+    if ((await exclusive('BUSY', clashingTables)).length) throw fail('TABLE_EXISTS')
+    const empty: Restore = { kind: 'backup', run: '', active: false, changed: false, loaded: false, update: false, phase: null, error: null, chosen: name, fresh: null }
     change(m.id, { backup: name, restore: empty }, ['preparing']) // pinned before the fresh backup is made: its pruning must not take this file
     await sleep(QUIET_MS)
     fresh = await createBackup(UPDATE_LIMIT_MS)
     change(m.id, { restore: { ...empty, fresh } }, ['preparing'])
   } catch (error) { leave(m.id, ['preparing']); throw Object.assign(error as Error, { attempt: m.id }) } finally { stopEarly() }
-  try { await execute(readMaintenance()!, ['preparing'], 'backup') } catch (error) { throw Object.assign(error as Error, { fresh, attempt: m.id }) } // so the person is told where it is
+  try { await execute(readMaintenance()!, ['preparing'], 'backup') } catch (error) {
+    try { leave(m.id, ['preparing']) } catch { /* it is `restoring` or gone: execute() has dealt with it */ } // refused before the claim: the site opens at once
+    throw Object.assign(error as Error, { fresh, attempt: m.id })
+  }
   return { fresh }
 }

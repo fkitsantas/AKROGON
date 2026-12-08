@@ -4,6 +4,7 @@ import path from 'node:path'
 import { UPDATE_LIMIT_MS, backupPath, createBackup } from './backup'
 import { home } from './config'
 import { appliedMigrations, migrateUnderLock, pendingMigrations } from './db'
+import { clashingTables } from './db/created'
 import { countRows } from './db/dump'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { currentVersion, pinUpdate, updateState } from './updates'
@@ -54,6 +55,8 @@ export async function applyDatabaseChanges(): Promise<string[]> {
   try {
     names = await migrateUnderLock({
       start: async (names, run) => {
+        // Under the lock and before anything changes: a table another program (or lost records) already has, with a name a migration would create.
+        if ((await clashingTables(run)).length) throw fail('TABLE_EXISTS')
         const now = readMaintenance()
         if (now?.id !== id || now.state !== 'prepared') throw fail('UNFINISHED')
         // The database is the one the backup saw: nobody applied a migration, and no table has gained or lost a row.

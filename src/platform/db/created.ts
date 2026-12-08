@@ -1,0 +1,30 @@
+import 'server-only'
+import { config } from '../config'
+import { migrations } from '../../migrations'
+import { orm, pendingMigrations, type Run } from '../db'
+
+// Which tables each migration creates, read from the migration itself (the names it passes to `create table`). The migration gets no
+// driver, on purpose: up() is only read here, and must never be able to run SQL.
+// A migration that wants the database tells nothing: its tables are neither skipped nor checked. A test keeps such migrations out.
+export async function tablesCreatedBy(): Promise<Map<string, string[]>> {
+  const db = await orm()
+  const makes = new Map<string, string[]>()
+  for (const Migration of migrations[config().database.server === 'postgres' ? 'postgres' : 'mysql']) {
+    try {
+      const migration = new Migration({} as never, db.config)
+      await migration.up()
+      makes.set(migration.name ?? Migration.name, migration.getQueries().flatMap((sql) => typeof sql === 'string' ? [...sql.matchAll(/create table (?:if not exists )?[`"]?(\w+)[`"]?/gi)].map((m) => m[1]!) : []))
+    } catch { /* see above */ }
+  }
+  return makes
+}
+
+// Tables that a PENDING migration is about to create and that already exist: they belong to something else (another program sharing the
+// database, or records whose migrations table was lost). Creating them would fail, and a later "remove Akrogon's tables" would drop them.
+// Call it under the lock, before anything is changed.
+export async function clashingTables(run: Run): Promise<string[]> {
+  const pending = new Set(await pendingMigrations())
+  const wanted = new Set([...(await tablesCreatedBy())].filter(([name]) => pending.has(name)).flatMap(([, made]) => made))
+  const rows = await run(`select table_name as name from information_schema.tables where table_schema = ${config().database.server === 'postgres' ? 'current_schema()' : 'database()'}`)
+  return rows.map((row) => String(row.name ?? row.TABLE_NAME)).filter((name) => wanted.has(name))
+}

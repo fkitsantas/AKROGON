@@ -489,9 +489,10 @@ for (const server of databases) {
       assert.equal((await restore(first)).code, 0)
     })
 
-    for (const [phase, expect] of [['dropping', 'no tables yet'], ['dropped', 'tables, no rows'], ['rebuilt', 'tables, no rows'], ['loading', 'tables, no rows']]) {
+    for (const [phase, expect] of [['dropping', 'nothing dropped'], ['dropped', 'tables, no rows'], ['rebuilt', 'tables, no rows'], ['loading', 'tables, no rows']]) {
       test(`a restore whose lock is lost after "${phase}" stops at the next proof of the lock`, async () => {
         const go = path.join(context.shared, `go-${phase}`)
+        const intact = await fingerprint()
         const running = worker(context, { action: 'restore', file: first, pauseAt: phase, go })
         await running.phase(phase)
         await killBackup(db) // the connection that holds the lock
@@ -501,7 +502,7 @@ for (const server of databases) {
         const next = { dropping: 'dropped', dropped: 'rebuilt', rebuilt: 'loading', loading: 'loaded' }[phase]
         assert.ok(!done.phases.some((p) => p.phase === next), `it stopped before ${next}`)
         const tables = await tablesNow()
-        if (expect === 'no tables yet') assert.ok(!tables.includes('pilot_events'), 'it stopped right after the drop, before it built anything')
+        if (expect === 'nothing dropped') assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(intact), 'a process that wakes after losing the lock drops nothing: the drop needs the lock itself')
         else {
           assert.ok(tables.includes('pilot_events'))
           let n
@@ -511,6 +512,45 @@ for (const server of databases) {
         assert.equal((await restoreUntilFree(first)).code, 0)
       })
     }
+
+    test('the way out of a first installation loses the lock at "dropping": nothing is dropped, and another program\'s table is never touched', async () => {
+      await query('create table other_software (id int)')
+      try {
+        const intact = await fingerprint()
+        const go = path.join(context.shared, 'go-clear')
+        const running = worker(context, { action: 'clear', pauseAt: 'dropping', go })
+        await running.phase('dropping')
+        await killBackup(db)
+        writeFileSync(go, '')
+        const done = await running.finished
+        assert.deepEqual([done.error?.code, done.error?.changed], ['FAILED', true], done.err.slice(0, 300))
+        assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(intact))
+        for (let i = 0; i < 100 && (await restore(first)).error?.code === 'BUSY'; i++) await sleep(100)
+        const cleared = await run(context, { action: 'clear' })
+        assert.equal(cleared.code, 0, JSON.stringify(cleared.error))
+        const left = await tablesNow()
+        assert.ok(left.includes('other_software') && left.includes('mikro_orm_migrations') && !left.includes('pilot_events') && !left.includes('jobs'), "Akrogon's tables are gone and another program's table is not: " + left)
+      } finally { await query('drop table if exists other_software') }
+      assert.equal((await restoreUntilFree(first)).code, 0)
+    })
+
+    test('pruning keeps every file the marker names, however it names them', async () => {
+      // The marker names the file being restored (`backup`), the one a person chose and the fresh backup: all three are pinned.
+      const kept = readdirSync(folder).map((n) => [n, readFileSync(path.join(folder, n))]) // the backup made here prunes the others: they are put back afterwards
+      for (const [n] of kept) rmSync(path.join(folder, n))
+      const old = (day) => path.join(folder, `akrogon-2020010${day}T000000000Z-0.0.6.ndjson.gz`)
+      const names = [1, 2, 3, 4, 5, 6].map(old)
+      for (const file of names) writeFileSync(file, 'x')
+      const [target, chosen, fresh] = [names[5], names[0], names[1]]
+      const now = new Date().toISOString()
+      writeFileSync(path.join(context.shared, 'maintenance.json'), JSON.stringify({ id: 'a', state: 'restoring', from: null, to: '9.9.9', backup: path.basename(target), applied: [], migration: null, completed: [], failure: null, startedAt: now, heartbeat: now, restore: { kind: 'backup', run: 'r', active: false, changed: true, loaded: false, update: false, phase: null, error: null, chosen: path.basename(chosen), fresh: path.basename(fresh) } }))
+      try {
+        await must(context, { action: 'backup' })
+        const left = readdirSync(folder).filter((n) => n.startsWith('akrogon-2020'))
+        for (const file of [target, chosen, fresh]) assert.ok(left.includes(path.basename(file)), `${path.basename(file)} is pinned and was pruned`)
+        assert.ok(!left.includes(path.basename(names[2])), 'an unpinned old file does go')
+      } finally { rmSync(path.join(context.shared, 'maintenance.json'), { force: true }); for (const n of readdirSync(folder)) rmSync(path.join(folder, n)); for (const [n, data] of kept) writeFileSync(path.join(folder, n), data) }
+    })
 
     test('a table held by another connection ends in LOCKED, and nothing was dropped', async () => {
       const holder = await connect({ server: server.server, url: context.url })

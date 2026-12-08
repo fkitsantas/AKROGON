@@ -6,7 +6,7 @@
 // the "new release" is the same build under the version number 99.0.0, with its newest migration made to fail.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
@@ -408,6 +408,131 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.doesNotMatch(response.text, new RegExp(readState(app).id), 'the attempt id is not sent to the browser')
       const b = new Browser(); b.remember(response.headers)
       assert.match((await b.get(app, '/maintenance')).text, /Restoring/)
+    } finally { await app.stop() }
+  })
+
+  // A shared database: another program may hold a table with the name of one Akrogon's migrations create. It is never ours to drop.
+  const foreignJobs = async (d) => {
+    await d.db.query('create table jobs (id int, note varchar(20))')
+    await d.db.query("insert into jobs (id, note) values (1, 'foreign'), (2, 'foreign')")
+  }
+  const foreignIntact = async (d) => {
+    assert.deepEqual((await d.db.query('select id, note from jobs order by id')).map((r) => [Number(r.id), r.note]), [[1, 'foreign'], [2, 'foreign']], "the other program's rows are intact")
+  }
+
+  test('a first installation refuses a table another program already has, and the table and its rows survive', async () => {
+    const d = await newDatabase()
+    await foreignJobs(d)
+    const app = await start(d)
+    try {
+      await app.act(1)
+      await foreignIntact(d)
+      assert.ok(!(await tables(d)).includes('pilot_events'), 'nothing of Akrogon was made')
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'the site is not left closed')
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  test('an update refuses a table another program already has, before anything is applied, and stays prepared', async () => {
+    const d = await newDatabase()
+    let app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      await takeOutJobs(d)
+      await foreignJobs(d)
+      site.publish(site.makeZip('good', next), { migrations: ['Migration20990101000000_new'] })
+      await submit(app, 'Check for updates')
+      await submit(app, 'Update now')
+      app = await restart(d, app)
+      await accepted(app)
+      const b = await admin_(app)
+      const result = await b.submit(app, '/maintenance', 'Apply the database changes')
+      assert.match(result.text, /empty database of its own/)
+      assert.equal(readState(app).state, 'prepared')
+      await foreignIntact(d)
+    } finally { await app.stop() }
+  })
+
+  test('a chosen restore refuses a table a pending migration would create and another program has, and changes nothing', async () => {
+    const { d, app } = await healthy()
+    try {
+      await takeOutJobs(d)
+      await foreignJobs(d)
+      const names = readdirSync(backupsFolder(app))
+      const result = await restoreForm(app, oldest(app))
+      assert.match(result.text, /empty database of its own/)
+      await foreignIntact(d)
+      assert.ok((await tables(d)).includes('pilot_events'))
+      assert.ok(!existsSync(stateFile(app)) && deepNames(app, names), 'no marker, and no fresh backup was needed')
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  test('a database whose migrations table was lost but whose tables hold records is refused, and the records stay', async () => {
+    const d = await newDatabase()
+    const app = await start(d)
+    try {
+      assert.equal((await app.act(1)).status, 200)
+      assert.equal((await app.act(2)).status, 200)
+      const count = async () => String((await d.db.query('select count(*) as n from pilot_events'))[0].n)
+      const records = await count()
+      await d.db.query('drop table mikro_orm_migrations')
+      await app.act(1)
+      assert.equal(await count(), records)
+      assert.ok((await tables(d)).includes('audit_entries'))
+      assert.ok(!existsSync(stateFile(app)))
+    } finally { await app.stop() }
+  })
+
+  test('a chosen restore is refused while an update is being installed, is not yet accepted, or the pointer names another release', async () => {
+    const { d, app } = await healthy()
+    try {
+      const chosen = oldest(app), before = await contents(d), names = readdirSync(backupsFolder(app))
+      const incoming = path.join(app.home, 'releases', '.incoming')
+      const cases = [
+        [() => mkdirSync(incoming), () => rmSync(incoming, { recursive: true, force: true }), /update is being installed/],
+        [() => writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ state: 'pending', from: null, to: current, startedAt: new Date().toISOString(), starts: 0 })), () => rmSync(path.join(app.home, 'update.json'), { force: true }), /not been accepted/],
+        [() => writeFileSync(path.join(app.home, 'current.txt'), '98.0.0'), () => rmSync(path.join(app.home, 'current.txt'), { force: true }), /Restart the app/],
+      ]
+      for (const [set, unset, message] of cases) {
+        set()
+        try { assert.match((await restoreForm(app, chosen)).text, message) } finally { unset() }
+        assert.ok(!existsSync(stateFile(app)) && deepNames(app, names), 'no marker and no backup')
+        assert.deepEqual(await contents(d), before)
+      }
+    } finally { await app.stop() }
+  })
+
+  test('a restore refused before its claim leaves maintenance at once, and the person gets no session', async () => {
+    const { d, app } = await healthy(withFailpoint({ action: 'ENOSPC', match: { state: 'restoring' } }))
+    try {
+      const before = await contents(d)
+      const response = await restoreForm(app, oldest(app))
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'the marker did not wait for a stale heartbeat')
+      assert.deepEqual(cookieOf(response), [])
+      assert.doesNotMatch(response.text, /The site is closed/)
+      assert.deepEqual(await contents(d), before)
+      assert.equal((await app.request('GET', '/')).status, 200)
+    } finally { await app.stop() }
+  })
+
+  test('a restore that undoes an update from a slot (no previous version) is finished after a kill between removing the pointer and recording the update', async () => {
+    const f = await failedUpdate(withFailpoint({ file: 'update.json', match: { state: 'failed' }, when: 'before' }))
+    let { app, b } = f
+    try {
+      writeFileSync(stateFile(app), JSON.stringify({ ...readState(app), from: null }), { mode: 0o600 })
+      await dies(app, () => b.submit(app, '/maintenance', 'Restore the backup'))
+      assert.equal(pointer(app), null, 'the pointer is gone')
+      assert.equal(updateJson(app).state, 'done', 'the update is not recorded yet')
+      rmSync(path.join(app.home, 'releases', next), { recursive: true, force: true }) // the launcher needs exactly one release without a pointer
+      rmSync(path.join(app.home, 'tmp', 'restart.txt'), { force: true })
+      app = await start(f.d, { base: app.base })
+      ageHeartbeat(app)
+      b = await admin_(app)
+      await b.submit(app, '/maintenance', 'Run it again')
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)))
+      assert.deepEqual([updateJson(app).state, updateJson(app).reason, updateJson(app).to], ['failed', 'restored', next], 'the repeat still records the update')
+      assert.ok(existsSync(path.join(app.home, 'tmp', 'restart.txt')), 'and still asks the host to restart')
     } finally { await app.stop() }
   })
 }) })
