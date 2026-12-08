@@ -400,7 +400,7 @@ html{scroll-padding-top:5rem}
 @view-transition{navigation:auto}
 ::view-transition-group(root){animation-duration:.15s}
 .steps [aria-current]{view-transition-name:step-now}.of-seats>.of-seat:first-child{view-transition-name:seat-first}.main>h1,.main .hi h1{view-transition-name:page-title}
-@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
 .main .filter legend{width:1px;max-width:1px;padding:0;background:none}
 
 /* ---- Liquid movement (Liquid.tsx, after Glisse 1.0 (c) 2026 Kelvin Zhang, MIT). The current item is one drop of glass per menu; --l is how far it is lifted, 0 to 1.

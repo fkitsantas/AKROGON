@@ -87,7 +87,7 @@ async function general() {
   for (const want of wanted) {
     const hit = [...found].find(([v]) => v === want || v.startsWith(`${want}.`))
     if (!hit) { missing.push(want); continue }
-    const ok = await step(`npm test on Node ${hit[0]}`, 'npm', ['test'], { ...process.env, PATH: `${hit[1]}${path.delimiter}${process.env.PATH}`, TEST_DATABASES: '' })
+    const ok = await step(`npm test on Node ${hit[0]}`, 'npm', ['test'], (({ TEST_DATABASES: _none, ...rest }) => ({ ...rest, PATH: `${hit[1]}${path.delimiter}${process.env.PATH}` }))(process.env))
     if (!ok) return false
   }
   if (missing.length) rows.push(['npm test on Node ' + missing.join(', '), 'NOT RUN', 'not installed here; install them (nvm, fnm) to test them'])
