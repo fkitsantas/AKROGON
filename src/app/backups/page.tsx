@@ -8,7 +8,7 @@ const time = (value: string) => new Date(value).toLocaleString('en-GB', { dateSt
 const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 
 export default async function Backups() {
-  if (!(await allowed('backups.manage'))) return <main><h1>Backups</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page.</p></main>
+  if (!(await allowed('backups.manage'))) return <main><h1>Backups</h1><p><a href="/sign-in">Sign in first</a>, then come back to this page. If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</p></main>
   const files = await backups()
   const last = await lastRestoreResult()
   return <main>

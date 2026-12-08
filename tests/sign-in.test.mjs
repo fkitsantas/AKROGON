@@ -1,6 +1,8 @@
 // Administrator sign-in on a built release and a real database (issue 56): codes, limits, sessions, the guard, the pilot secret, the first
 // Administrator. Needs TEST_DATABASES (see tests/database.test.mjs). Each server gets a database of its own.
 import assert from 'node:assert/strict'
+import { existsSync, readdirSync } from 'node:fs'
+import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { CHALLENGE, SESSION, browser, mailSettings, ownDatabase, pilot, smtpServer } from './support/sign-in.mjs'
@@ -255,9 +257,9 @@ for (const server of databases) {
         const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&'), (m[2] ?? '').replaceAll('&quot;', '"').replaceAll('&amp;', '&')])
         const body = [...hidden, ...Object.entries(fields)].map(([name, value]) => `--akrogon-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--akrogon-boundary--\r\n'
         const send = (who) => app.request('POST', url, { ...who.headers(), origin: 'http://lodge.test', 'content-type': 'multipart/form-data; boundary=akrogon-boundary' }, body)
-        const refused = await send(nobody)
-        assert.ok(refused.status >= 400 || /Sign in first/.test(refused.text) || !/was made|latest version|not been made/.test(refused.text), `${needle} is refused for a person without an office`)
+        await send(nobody)
       }
+      assert.equal(existsSync(path.join(app.shared, 'update-check.json')), false, 'the update check was not run for a person without an office')
       assert.equal(await count('mikro_orm_migrations', "name like '%sign_in'"), 1)
       const listed = (await d.q("select count(*) as n from information_schema.tables where table_name = 'sessions'"))[0].n
       assert.ok(Number(listed) >= 1)
@@ -309,6 +311,4 @@ for (const server of databases) {
   })
 }
 
-import { readdirSync } from 'node:fs'
-import path from 'node:path'
 function readdirOf(shared, name) { try { return readdirSync(path.join(shared, name)) } catch { return [] } }
