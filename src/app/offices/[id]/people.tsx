@@ -65,7 +65,7 @@ function Seat({ a, seats, office, manage, dialog, here, zone }: { a: Admin['acti
   const id = `end-${a.id}`
   return <li className="of-seat">
     <span className="of-badge" aria-hidden="true">{initials(a.email)}</span>
-    <span className="of-who"><b>{a.email}</b><span className="quiet">{a.capacity === 'holder' ? 'Holder' : 'Deputy'} since {dayIn(a.from, zone)}{seats > 1 ? `, seat ${a.seat}` : ''}</span></span>
+    <span className="of-who"><b>{a.email.replace('@', '@\u200b')}</b><span className="quiet">{a.capacity === 'holder' ? 'Holder' : 'Deputy'} since {dayIn(a.from, zone)}{seats > 1 ? `, seat ${a.seat}` : ''}</span></span>
     {manage && <Dialog id={id} title={`End ${a.email} as ${office}?`} opener={`End ${a.email}`} short="End" open={dialog === id} href={here(id)}>
       <p>They lose this office’s permissions at once. It stays in the history.</p>
       <ActionForm action={endAssignmentAction} label={`End the assignment of ${a.email}`} tone="danger" closes then={['of-people']}>
