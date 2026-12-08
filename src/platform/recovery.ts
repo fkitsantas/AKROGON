@@ -6,6 +6,7 @@ import { UPDATE_LIMIT_MS, backupPath, createBackup, listBackups } from './backup
 import { home, shared } from './config'
 import { appliedMigrations, exclusive, pendingMigrations } from './db'
 import { clashingTables } from './db/created'
+import { writeRestoreEntry, type HistoryActor } from './db/history'
 import { beat, change, enter, leave, readMaintenance, settle, stale, type Maintenance, type MaintenanceState, type Restore } from './maintenance'
 import { clearOwn, restoreBackup, type Progress } from './restore'
 import { currentVersion, markRestored, takeInstallLock, updateState, write } from './updates'
@@ -27,6 +28,8 @@ import { currentVersion, markRestored, takeInstallLock, updateState, write } fro
 // Two presses cannot both start: the marker is claimed under the database lock, where a live `restore.run` refuses the second.
 const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 const fail = (code: string) => Object.assign(new Error(code), { code })
+// Used when the marker names nobody (one written before this field existed): only the maintenance page can have run it.
+const MAINTENANCE_ACTOR: HistoryActor = { kind: 'maintenance-code', id: null, name: 'Maintenance code', officeId: null, officeName: null }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const codeOf = (error: unknown) => { const c = (error as { code?: unknown })?.code; return c === 'ENOSPC' || c === 'EDQUOT' ? 'DISK_FULL' : typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
 const pointerFile = () => path.join(home(), 'current.txt')
@@ -47,7 +50,7 @@ function patch(id: string, run: string, changes: Partial<Restore>): Maintenance 
 }
 
 // Under the database lock, so two presses (or a press and a "Run it again") cannot both pass: the second finds a live run and gets BUSY.
-async function claim(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], useFresh: boolean): Promise<{ run: string; changed: boolean }> {
+async function claim(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], useFresh: boolean, actor: HistoryActor | null): Promise<{ run: string; changed: boolean }> {
   const run = randomUUID()
   try {
     return await exclusive('BUSY', async (run_) => {
@@ -59,7 +62,8 @@ async function claim(m: Maintenance, expect: MaintenanceState[], kind: Restore['
       if (now.state === 'preparing' && (await clashingTables(run_)).length) throw fail('TABLE_EXISTS')
       const before = now.restore
       const update = before?.update ?? (now.from !== now.to && (now.from !== null || readPointer() === now.to))
-      const restore: Restore = { kind, run, active: true, changed: before?.changed ?? false, loaded: before?.loaded ?? false, update, phase: null, error: null, chosen: before?.chosen ?? null, fresh: before?.fresh ?? null }
+      const restore: Restore = { kind, run, active: true, changed: before?.changed ?? false, loaded: before?.loaded ?? false, update, phase: null, error: null, chosen: before?.chosen ?? null, fresh: before?.fresh ?? null,
+        actor: useFresh ? actor : before?.actor ?? actor } // the backup made just before is restored on the maintenance page's own say-so: that is a different decision
       change(now.id, { state: 'restoring', restore, ...(useFresh && restore.fresh ? { backup: restore.fresh } : {}) }, expect)
       return { run, changed: restore.changed }
     })
@@ -80,6 +84,11 @@ async function note(id: string, run: string, p: Progress) {
 async function finish(id: string) {
   const m = readMaintenance()
   if (m?.id !== id || m.state !== 'restoring' || !m.restore?.loaded) throw fail('UNFINISHED')
+  // The history entry: after the data is back and before the site opens. The attempt's own id is the entry's, so a repeat writes nothing more.
+  // Nobody can have read the history of a restore that has not finished, and a backup from before the history table existed has none to add to.
+  if (m.restore.kind === 'backup' && m.backup) {
+    await writeRestoreEntry({ id: id, actor: m.restore.actor ?? MAINTENANCE_ACTOR, file: m.backup, fresh: m.restore.fresh && m.restore.fresh !== m.backup ? m.restore.fresh : null })
+  }
   // Decided at the first claim and kept in the marker: removing the pointer (a slot) would change the answer on a repeat.
   if (m.restore.update) {
     if (m.from) write(pointerFile(), m.from)
@@ -96,7 +105,7 @@ async function finish(id: string) {
 }
 export const lastRestore = () => { try { return JSON.parse(readFileSync(resultFile(), 'utf8')) as { at: string; restored: string; chosen: string; fresh: string | null; pending: string[] | null } } catch { return null } }
 
-async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], useFresh = false) {
+async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], actor: HistoryActor | null, useFresh = false) {
   const { id } = m
   if (m.state === 'restoring' && m.restore?.loaded && !(m.restore.active && !stale(m))) return finish(id) // the data is in: only the finish is repeated
   if (currentVersion() !== m.to) throw fail('WRONG_VERSION') // the engine runs from the release that touched the database
@@ -105,7 +114,7 @@ async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore
   if (kind === 'backup' && (!file || !existsSync(file))) throw fail('NO_BACKUP')
   if (kind === 'reset' && !canStartOver(m)) throw fail('NOT_FIRST_INSTALL')
 
-  const { run, changed: before } = await claim(m, expect, kind, useFresh)
+  const { run, changed: before } = await claim(m, expect, kind, useFresh, actor)
   const stop = beat(id, undefined, { states: ['restoring'], run })
   try {
     const onProgress = (p: Progress) => note(id, run, p)
@@ -129,30 +138,30 @@ async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore
   } finally { stop() }
 }
 
-export async function resume() {
+export async function resume(actor: HistoryActor) {
   const m = settle()
   if (!m || m.id === '' || (m.state !== 'failed' && m.state !== 'restoring')) throw fail('UNFINISHED')
   if (m.restore?.active && !stale(m)) throw fail('BUSY')
-  return execute(m, ['failed', 'restoring'], m.restore?.kind ?? 'backup')
+  return execute(m, ['failed', 'restoring'], m.restore?.kind ?? 'backup', actor)
 }
 export async function startOver() {
   const m = settle()
   if (!canStartOver(m)) throw fail('NOT_FIRST_INSTALL')
   if (m!.restore?.active && !stale(m!)) throw fail('BUSY')
-  return execute(m!, ['failed', 'restoring'], 'reset')
+  return execute(m!, ['failed', 'restoring'], 'reset', null)
 }
 // After a chosen file could not be restored and the database is damaged: the backup made just before is restored instead.
-export async function restoreFreshBackup() {
+export async function restoreFreshBackup(actor: HistoryActor) {
   const m = settle()
   if (m?.state !== 'restoring' || !m.restore?.fresh || m.restore.loaded) throw fail('UNFINISHED')
   if (m.restore.active && !stale(m)) throw fail('BUSY')
-  return execute(m, ['restoring'], 'backup', true)
+  return execute(m, ['restoring'], 'backup', actor, true)
 }
 
 // A healthy site. Both files are pinned in the marker before anything else is written, so pruning cannot remove either. If the fresh backup
 // fails, nothing has changed: the marker goes and the site opens. A backup of an older release leaves pending migrations, which the
 // existing guarded path (applyDatabaseChanges: its own backup, maintenance, then the changes) applies later, when a person says so.
-export async function restoreChosen(name: string): Promise<{ fresh: string }> {
+export async function restoreChosen(name: string, actor: HistoryActor): Promise<{ fresh: string }> {
   const entry = listBackups().find((file) => file.name === name)
   if (!entry) throw fail('NOT_FOUND')
   const version = currentVersion()
@@ -173,13 +182,13 @@ export async function restoreChosen(name: string): Promise<{ fresh: string }> {
   try {
     // Before the fresh backup, and again under the lock before the drop (claim): the tables a pending migration would create are not ours.
     if ((await exclusive('BUSY', clashingTables)).length) throw fail('TABLE_EXISTS')
-    const empty: Restore = { kind: 'backup', run: '', active: false, changed: false, loaded: false, update: false, phase: null, error: null, chosen: name, fresh: null }
+    const empty: Restore = { kind: 'backup', run: '', active: false, changed: false, loaded: false, update: false, phase: null, error: null, chosen: name, fresh: null, actor }
     change(m.id, { backup: name, restore: empty }, ['preparing']) // pinned before the fresh backup is made: its pruning must not take this file
     await sleep(QUIET_MS)
     fresh = await createBackup(UPDATE_LIMIT_MS)
     change(m.id, { restore: { ...empty, fresh } }, ['preparing'])
   } catch (error) { leave(m.id, ['preparing']); throw Object.assign(error as Error, { attempt: m.id }) } finally { stopEarly() }
-  try { await execute(readMaintenance()!, ['preparing'], 'backup') } catch (error) {
+  try { await execute(readMaintenance()!, ['preparing'], 'backup', actor) } catch (error) {
     try { leave(m.id, ['preparing']) } catch { /* it is `restoring` or gone: execute() has dealt with it */ } // refused before the claim: the site opens at once
     throw Object.assign(error as Error, { fresh, attempt: m.id })
   }

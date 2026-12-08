@@ -5,6 +5,8 @@ import { change, pinned, settle } from '../../platform/maintenance'
 import { applyDatabaseChanges } from '../../platform/migration'
 import { resume, startOver, restoreFreshBackup } from '../../platform/recovery'
 import { cancelUpdate as cancel, currentVersion } from '../../platform/updates'
+import { record } from '../audit/service'
+import { maintenanceActor } from '../offices/guard'
 import { requireMaintenanceAccess } from './access'
 
 // Each function checks access itself: the page, the actions and the download route can all be reached directly.
@@ -22,7 +24,9 @@ export async function maintenanceView() {
 
 export async function applyChanges() {
   await requireMaintenanceAccess()
-  return applyDatabaseChanges()
+  const names = await applyDatabaseChanges()
+  if (names.length) await record(maintenanceActor, { action: 'database.applied', recordType: 'migration', recordId: names.at(-1)!, changes: { applied: { from: null, to: names } } })
+  return names
 }
 
 // A new backup while waiting, for example when records changed after the first one was made.
@@ -36,13 +40,18 @@ export async function backupAgain() {
 // Only the backups the file names: the page offers no other, and a stranger's name is not looked up.
 export async function downloadPinnedBackup(name: string) {
   await requireMaintenanceAccess()
-  return pinned().includes(name) ? openBackup(name) : null
+  const file = pinned().includes(name) ? openBackup(name) : null
+  if (!file) return null
+  // Unlike /backups, a failure to write the entry does not stop the download: this page is where a person gets the backup out when the
+  // database may be the thing that is broken, and refusing it would put the records at risk to protect the history.
+  await record(maintenanceActor, { action: 'backup.downloaded', recordType: 'backup', recordId: name }).catch((error) => console.error('The download could not be recorded:', (error as { code?: string }).code ?? (error as Error).name))
+  return file
 }
 
 // The way out of `failed` (and "Run it again" for a restore that stopped). Never run by anything but a person pressing the button.
 export async function restorePinned() {
   await requireMaintenanceAccess()
-  await resume()
+  await resume(maintenanceActor)
 }
 // A failed first installation, which has no backup.
 export async function startAgain() {
@@ -52,7 +61,7 @@ export async function startAgain() {
 // After the restore of a chosen file failed: the backup made just before is restored instead.
 export async function restoreFresh() {
   await requireMaintenanceAccess()
-  await restoreFreshBackup()
+  await restoreFreshBackup(maintenanceActor)
 }
 
 // Only before a migration has begun, when nothing in the database has changed: the previous release is put back.

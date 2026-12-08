@@ -23,6 +23,7 @@ export function settingsTests(databases) {
         db = await connect(database)
         app = await startApp({ database })
         await app.act(1)
+        await db.query('delete from audit_entries') // the tables made, and what earlier tests did here, are not what these tests count
       })
       after(async () => {
         await app?.stop()

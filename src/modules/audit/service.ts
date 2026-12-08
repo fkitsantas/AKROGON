@@ -2,6 +2,7 @@ import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
 // oxlint-disable-next-line no-restricted-imports -- the one module allowed to open a transaction
 import { entityManager, transaction } from '../../platform/db'
+import { tableExists } from '../../platform/db/restore'
 import { requirePermission } from '../offices/guard'
 import { AuditEntry } from './entities'
 
@@ -21,6 +22,14 @@ export async function audited<T>(actor: Actor, work: (em: EntityManager) => Prom
     await em.flush()
     return result
   })
+}
+
+// For what changes nothing in the database (making or downloading a backup, installing an update, applying database changes, which the database
+// cannot undo): the entry is written after it succeeded, in a transaction of its own. If it cannot be written the error goes to the caller.
+// A copy whose database does not have the history table yet (its changes wait to be applied, or an older backup was restored) has no history to add to.
+export async function record(actor: Actor, entry: Entry): Promise<void> {
+  if (!(await tableExists('audit_entries'))) return
+  await audited(actor, async () => ({ result: undefined, entry }))
 }
 
 // How a module opts in to recording values: it lists the fields that are safe to keep (settings, names of things, never codes,

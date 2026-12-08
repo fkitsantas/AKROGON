@@ -65,7 +65,11 @@ export async function applyDatabaseChanges(): Promise<string[]> {
           const file = backupPath(now.backup)
           if (!file) throw fail('NO_BACKUP')
           const { rows } = await verifyBackup(file, { deadline: Date.now() + UPDATE_LIMIT_MS }).catch(() => { throw fail('NO_BACKUP') })
-          if (JSON.stringify(await countRows(run, Object.keys(rows))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')
+          // The history only ever grows, and the closed site adds to it (the download of this very backup is recorded), so more entries than the
+          // backup has is not a change of the lodge's records. Every other table must have exactly the rows the backup has.
+          const live = await countRows(run, Object.keys(rows))
+          const unchanged = Object.keys(rows).length === Object.keys(live).length && Object.entries(rows).every(([table, n]) => (table === 'audit_entries' ? (live[table] ?? -1) >= n : live[table] === n))
+          if (!unchanged) throw fail('CHANGED_SINCE_BACKUP')
         } else if (now.applied.length) throw fail('NO_BACKUP')
         if (pending()) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back to the previous version
         await sleep(1000) // a copy of the launcher that read the file just before may still write `pending`
