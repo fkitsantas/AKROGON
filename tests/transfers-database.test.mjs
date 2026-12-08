@@ -101,6 +101,7 @@ for (const server of databases) {
         }
       }
       assert.equal(await w.refused(stale.session, 'startTransfer', { officeId: office, email: w.email() }), 'SIGN_IN_AGAIN')
+      assert.equal(await w.refused(await w.session(A.userId, -60), 'startTransfer', { officeId: office, email: w.email() }), 'SIGN_IN_AGAIN', 'a sign-in in the future, after the clock was set back, is not recent')
       assert.equal(await w.refused(P.session, 'approve', id, office), 'CHANGED', 'the holder of the office may try, but a draft is not up for approval')
       assert.deepEqual(await world_(), before_, 'nothing was written by any refusal')
     })
@@ -655,6 +656,11 @@ for (const server of databases) {
       assert.deepEqual(await holder(g.office), [g.N.userId])
       assert.equal(await w.count("notices where kind = 'handover.open' and user_id = ?", [g.N.userId]), 1)
       assert.equal(await w.refused(g.P.session, 'tickItem', open, true), 'FORBIDDEN', 'the former holder can no longer tick')
+      const e = await handover()
+      const left = randomUUID()
+      await w.d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, ?, 1)', [left, e.id, 'Keys passed on', true])
+      await w.d.q(`update office_assignments set ended_at = ${w.d.ago(1)}, active_marker = null where id = ?`, [e.P.assignment])
+      assert.equal(await w.refused(e.P.session, 'tickItem', left, true), 'FORBIDDEN', 'a holder whose assignment ended while the handover is open cannot tick either')
       assert.equal(await w.refused(A.session, 'acceptHandoverRisk', open, ''), 'BAD_INPUT', 'a note is needed')
       assert.equal(await w.ok(A.session, 'acceptHandoverRisk', open, 'The mailbox has no password: it is new'), 'accepted')
       const view = await w.ok(A.session, 'transferView', g.id)
