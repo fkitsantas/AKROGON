@@ -8,7 +8,7 @@ import { appliedMigrations, exclusive } from './db'
 import { STALE_MS, beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { unzip } from './unzip'
 
-// Trust comes from the signature, not from GitHub or the network: the private key is never kept there.
+// Trust comes from the signature, not from the website or the network: the private key is never kept on the website (akrogon.org).
 type Manifest = { version: string; channel: 'stable' | 'preview'; sha256: string; size: number; node: string; migrations: string[]; notes: string; released: string }
 // launcher/app.js marks this done once `to` answers a request, or goes back to `from` if it cannot.
 type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; firstStart?: number; reason?: string }
@@ -37,7 +37,7 @@ export const newer = (a: string, b: string) => {
   return i >= 0 && x[i]! > y[i]!
 }
 
-export const settings = () => ({ channel: 'stable' as const, automatic: false, url: 'https://github.com/fkitsantas/AKROGON/releases', ...config().updates })
+export const settings = () => ({ channel: 'stable' as const, automatic: false, url: 'https://akrogon.org/releases', ...config().updates })
 export const lastCheck = () => readJson<Check>(checkFile())
 export const updateState = () => readJson<State>(stateFile())
 // A launcher that is not ours (0.0.6 and every copy deployed before this one) goes back to `from` while the update is `pending`, and it can

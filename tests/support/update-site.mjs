@@ -1,8 +1,9 @@
-// A fake download site with real signed releases, and the Updates page as a browser without JavaScript uses it. Needs a release in dist/.
+// A local copy of the akrogon.org website (website/server.cjs) with real signed releases, and the Updates page as a browser without JavaScript uses it. Needs a release in dist/.
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync, sign } from 'node:crypto'
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { secret } from './app.mjs'
 import { tmpFolder } from './tmp.mjs'
@@ -14,8 +15,11 @@ export const next = '99.0.0'
 export function updateSite() {
   const ours = generateKeyPairSync('ed25519')
   const work = tmpFolder('akrogon-site-')
-  const files = new Map()
-  const server = http.createServer((req, res) => { const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body) })
+  const releases = path.join(work, 'releases')
+  const website = createRequire(import.meta.url)('../../website/server.cjs').handler(releases)
+  // The updater is given the site's address without /releases (the test configuration only allows a bare local address), so the prefix is added here.
+  const server = http.createServer((req, res) => { req.url = '/releases' + req.url; return website(req, res) })
+  const put = (rel, body) => { mkdirSync(path.dirname(path.join(releases, rel)), { recursive: true }); writeFileSync(path.join(releases, rel), body) }
   const site = {
     url: '',
     open: async () => { await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve)); site.url = `http://127.0.0.1:${server.address().port}` },
@@ -33,9 +37,9 @@ export function updateSite() {
     },
     publish(zip, { channel = 'stable', version = next, migrations = [], ...more } = {}) {
       const signed = JSON.stringify({ version, channel, sha256: createHash('sha256').update(zip).digest('hex'), size: zip.length, node: '22.17.0', migrations, notes: 'Better things.', released: '2026-12-07', ...more })
-      files.clear()
-      files.set('/latest/download/latest.json', JSON.stringify({ signed, signature: sign(null, Buffer.from(signed), ours.privateKey).toString('base64') }))
-      files.set(`/download/v${version}/akrogon-${version}.zip`, zip)
+      rmSync(releases, { recursive: true, force: true })
+      put('latest/download/latest.json', JSON.stringify({ signed, signature: sign(null, Buffer.from(signed), ours.privateKey).toString('base64') }))
+      put(`download/v${version}/akrogon-${version}.zip`, zip)
     },
   }
   return site
