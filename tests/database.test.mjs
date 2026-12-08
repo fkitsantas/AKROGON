@@ -14,6 +14,7 @@ import { auth, backupAction, backupsFolder, connect, download, killBackup, liste
 
 // Every migration the release carries, in order: tests expect the whole list, so a new migration needs no change here.
 const migrationNames = readdirSync('src/migrations/mysql').filter((f) => /^Migration.*\.ts$/.test(f)).map((f) => f.slice(0, -3)).sort()
+const jobsMigration = migrationNames.find((n) => n.endsWith('_jobs')) // the one these tests take back out
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('database tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
@@ -226,7 +227,7 @@ for (const database of databases) {
         const total = Number((await db.query('select count(*) as n from pilot_events'))[0].n)
         // A migration must be pending, or there is nothing for the button to run: the jobs migration is taken back out, as an older copy has it.
         await db.query(db.postgres ? 'drop table if exists jobs cascade' : 'drop table if exists jobs')
-        await db.query(`delete from mikro_orm_migrations where name = ${db.postgres ? '$1' : '?'}`, [migrationNames.at(-1)])
+        await db.query(`delete from mikro_orm_migrations where name = ${db.postgres ? '$1' : '?'}`, [jobsMigration])
         const running = backupAction(app)
         await waitForData(folder)
         await insert(last, 'bk-marker') // sorts after every other row, so a reader without a snapshot would find it
@@ -255,7 +256,7 @@ for (const database of databases) {
         assert.ok(hashMatches)
         // A lock held from outside: the same kind of migration is refused, and applies nothing.
         await db.query(db.postgres ? 'drop table if exists jobs cascade' : 'drop table if exists jobs')
-        await db.query(`delete from mikro_orm_migrations where name = ${db.postgres ? '$1' : '?'}`, [migrationNames.at(-1)])
+        await db.query(`delete from mikro_orm_migrations where name = ${db.postgres ? '$1' : '?'}`, [jobsMigration])
         const release = await holdLock(database)
         try {
           await app.act(1)
