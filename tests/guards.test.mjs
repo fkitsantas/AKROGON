@@ -109,3 +109,17 @@ test('the scan finds an action without a guard, one that only mentions a guard i
     assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/p/actions.ts: nothing', 'src/app/p/actions.ts: pretendOwn', 'src/app/s/actions.ts: pretend', 'src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('every action of the offices page is scanned, none is an exception, and each reaches the guard through the office services', () => {
+  const file = path.join(root, 'src/app/offices/actions.ts')
+  const names = [...readFileSync(file, 'utf8').matchAll(/^export async function (\w+)/gm)].map((m) => m[1]).sort()
+  assert.deepEqual(names, ['addDefaultOfficesAction', 'archiveOfficeAction', 'assignPersonAction', 'createOfficeAction', 'editOfficeAction', 'endAssignmentAction', 'moveOfficeAction', 'setPermissionsAction', 'setSeatsAction'])
+  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/offices')), 'no exception')
+  assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('src/app/offices')), [])
+  // Every service function the actions call checks its own permission, and refuses the pilot secret's actor.
+  const service = readFileSync(path.join(root, 'src/modules/offices/service.ts'), 'utf8')
+  for (const name of ['createOffice', 'editOffice', 'setSeats', 'moveOffice', 'archiveOffice', 'setPermissions', 'assignPerson', 'endAssignment', 'addDefaultOffices']) {
+    const body = service.slice(service.indexOf(`export async function ${name}(`)).split(/\nexport /)[0]
+    assert.match(body, /await officer\('offices\.manage'\)/, name)
+  }
+})
