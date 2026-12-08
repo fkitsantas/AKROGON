@@ -1,5 +1,5 @@
 'use client'
-import { useRef, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 export type Chip = { value: string; label: string }
 
@@ -11,6 +11,7 @@ export function FilterBar({ target, label, noun, chips, q = '', group = '', summ
   const form = useRef<HTMLFormElement>(null)
   const status = useRef<HTMLParagraphElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [active, setActive] = useState(!!(q || group)) // "Clear the filters" is offered only while a filter is on
   const apply = () => {
     const f = form.current, list = document.getElementById(target)
     if (!f || !list) return
@@ -24,6 +25,7 @@ export function FilterBar({ target, label, noun, chips, q = '', group = '', summ
       if (show) shown++
     }
     list.setAttribute('aria-busy', 'false')
+    setActive(!!(text || chosen))
     if (status.current) status.current.textContent = shown ? `${shown} of ${rows.length} ${noun} shown.` : `No ${noun} match. Clear the filters.`
     history.replaceState(null, '', `${location.pathname}${text || chosen ? `?${new URLSearchParams([...(text ? [['q', text]] : []), ...(chosen ? [['group', chosen]] : [])])}` : ''}`)
   }
@@ -35,7 +37,7 @@ export function FilterBar({ target, label, noun, chips, q = '', group = '', summ
       {[{ value: '', label: 'All' }, ...chips].map((c) => <label key={c.value} className="chip"><input type="radio" name="group" value={c.value} defaultChecked={c.value === group} onChange={apply} />{c.label}</label>)}
     </fieldset>}
     {summary && <p className="fsum">{summary}</p>}
-    <button type="button" className="link" onClick={() => { form.current?.reset(); const q = form.current?.elements.namedItem('q'); if (q instanceof HTMLInputElement) { q.value = ''; q.focus() } form.current?.querySelectorAll<HTMLInputElement>('input[name=group]').forEach((r) => { r.checked = r.value === '' }); apply() }}>Clear the filters</button>
+    {active && <button type="button" className="link" onClick={() => { form.current?.reset(); const q = form.current?.elements.namedItem('q'); if (q instanceof HTMLInputElement) { q.value = ''; q.focus() } form.current?.querySelectorAll<HTMLInputElement>('input[name=group]').forEach((r) => { r.checked = r.value === '' }); apply() }}>Clear the filters</button>}
     {/* Without JavaScript the list is filtered by the server, so the button is needed; with it nothing is drawn, so nothing jumps. */}
     <noscript><div className="acts"><button>Show the list</button></div></noscript>
     <p ref={status} role="status" className="say" />

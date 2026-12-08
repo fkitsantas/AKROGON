@@ -50,7 +50,7 @@ export function Tasks({ officeId, tasks, archived, dialog, here, now, zone }: { 
       </ActionForm>
     </div>}
     <p className="of-summary">{plural(open.length, 'task')} to do{overdue.length > 0 && <>, <b className="state late">{overdue.length} overdue</b></>}. {done.length > 0 && `${done.length} done.`}</p>
-    {tasks.length === 0 && <p className="empty">No tasks yet. {archived ? '' : 'Type the first one above, for example “Send out the summons”.'}</p>}
+    {tasks.length === 0 && <p className="empty">No tasks yet. {archived ? '' : 'Add the first one, for example “Send out the summons”.'}</p>}
     {overdue.length > 0 && <section className="sheet" aria-labelledby="of-overdue"><h3 id="of-overdue" className="state late">Overdue</h3><ul className="of-tasks">{overdue.map(task)}</ul></section>}
     {rest.length > 0 && <section className="sheet" aria-labelledby="of-open"><h3 id="of-open">To do</h3><ul className="of-tasks">{rest.map(task)}</ul></section>}
     {done.length > 0 && <details className="of-fold sheet"><summary>Done ({done.length})</summary><ul className="of-tasks">{done.map(task)}</ul></details>}

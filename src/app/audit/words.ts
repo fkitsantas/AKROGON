@@ -10,8 +10,8 @@ const person = (value: unknown) => { const t = text(value); return t && !UUID.te
 const officeOf = (c: Said['changes']) => text(c?.office?.to) ?? text(c?.office?.from) ?? text(c?.name?.to)
 const the = (name: string | null) => (name ? `the office of ${name}` : 'an office')
 
-// Who did it, in words. The hosting secret is not a person.
-export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting secret' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' ? 'The schedule' : name)
+// Who did it, in words. The hosting account is not a person.
+export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting account' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' ? 'The schedule' : name)
 
 type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
@@ -79,8 +79,10 @@ export function sentence(e: Said): { text: string; known: boolean } {
 const FIELDS: Record<string, string> = {
   lodgeName: 'Name of the lodge', lodgeNumber: 'Lodge number', jurisdiction: 'Jurisdiction', currency: 'Currency', financialYearStartMonth: 'Financial year starts in',
   financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', dateFormat: 'Date format', language: 'Language', name: 'Name', seats: 'Seats', position: 'Place in the list',
+  capacity: 'Role', seat: 'Seat', person: 'Person', permission: 'Permission', permissions: 'Permissions', office: 'Office', status: 'Status', title: 'Title', notes: 'Notes', dueAt: 'Due',
 }
-const shown = (value: unknown) => (typeof value === 'object' && value !== null ? JSON.stringify(value) : String(value))
+// Never raw JSON: a list reads as its items, a set of fields as "Name: value" pairs.
+const shown = (value: unknown): string => Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' && value !== null ? Object.entries(value).map(([key, item]) => `${FIELDS[key] ?? key}: ${shown(item)}`).join('; ') : String(value)
 export function changeLine(name: string, { from, to }: Change): string {
   const label = FIELDS[name] ?? name
   if (from === null || from === undefined || from === '') return `${label}: was empty, now ${shown(to)}`

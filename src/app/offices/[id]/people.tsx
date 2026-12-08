@@ -57,7 +57,7 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
     {view.pastHandovers.length > 0 && <details className="of-fold sheet"><summary>Past handovers ({view.pastHandovers.length})</summary>
       <ul className="of-before">{view.pastHandovers.map((t) => <li key={t.id}>{dayIn(t.at, zone)}{t.from || t.to ? `: ${t.from ?? 'nobody'} to ${t.to ?? 'nobody'}` : ''}</li>)}</ul>
     </details>}
-    <p className="quiet">Tasks and history belong to the office. They stay when the holder changes.</p>
+    <p className="quiet note-sheet">Tasks and history belong to the office. They stay when the holder changes.</p>
   </section>
 }
 

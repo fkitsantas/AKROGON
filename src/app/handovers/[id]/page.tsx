@@ -11,14 +11,14 @@ import { ActionForm } from '../../_ui/ActionForm'
 import { approveAction, cancelAction, completeAction, continueAction, refuseAction, replaceAction, resendAction, riskAction, sendAction, tickAction } from '../actions'
 import { whoAmI } from '../me'
 import { SignInAgain, stale } from '../SignInAgain'
-import { STEPS, day, dayTime, deciding, isClosed, mayDecide, mayReplace, outcome, stepOf, waits, whoApproves, type View } from '../words'
+import { STEPS, day, dayTime, deciding, isClosed, mayDecide, mayReplace, nextRun, outcome, stepOf, waits, whoApproves, type View } from '../words'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Handover'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const MAIL: Record<string, string> = {
-  queued: 'The invitation is being sent.', running: 'The invitation is being sent.',
+  queued: 'The invitation goes out with the next scheduled run, about {time}.', running: 'The invitation is being sent now.',
   done: 'The invitation was handed to the mail server. That does not prove it was read.',
   uncertain: 'Akrogon cannot tell whether the invitation was sent. Send it again: the old link stops working when you do.',
   failed: 'Akrogon cannot tell whether the invitation was sent. Send it again: the old link stops working when you do.',
@@ -116,7 +116,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
 
     {v.invitation.sequence > 0 && !closed && <Sheet title="The invitation" id="invitation">
       {me.manage ? <>
-        <p>{v.invitation.mail ? MAIL[v.invitation.mail] : 'The invitation has not been queued yet.'}</p>
+        <p>{v.invitation.mail ? (MAIL[v.invitation.mail] ?? '').replace('{time}', nextRun(v.zone)) : 'The invitation has not been queued yet.'}</p>
         <p>{v.displayStatus === 'expired' ? 'The link has expired.' : v.invitation.live ? 'The link works until it is used, replaced or expires.' : 'No link can be used at the moment.'} Sent {v.invitation.sequence} {v.invitation.sequence === 1 ? 'time' : 'times'}; {v.invitation.sendsLeft} more {v.invitation.sendsLeft === 1 ? 'send is' : 'sends are'} possible.</p>
       </> : <p>{v.invitation.invitedAt ? `The new holder was invited on ${dateTimeIn(v.invitation.invitedAt, zone)}.` : 'The new holder has been invited.'} {v.displayStatus === 'expired' ? 'The link has expired.' : ''}</p>}
       {me.manage && !needsFresh && ['invited', 'expired'].includes(v.status) && !v.held && (v.invitation.sendsLeft === 0
