@@ -16,8 +16,13 @@ Tested on 7 December 2026 with version 0.0.6, deployed over FTPS and then update
 | `Host` and `X-Forwarded-Host` | Both hold the address the visitor typed, with and without `www`, behind Cloudflare (8 December 2026) |
 | Update from 0.0.5 to 0.0.6 on the Updates page | Pass, 9 seconds |
 | Database backup (after 0.0.6, 8 December 2026) | Pass: made in half a second, downloaded whole through Cloudflare without being cached, refused to strangers |
+| Deploy of `942eaf8` with steps 1 to 7 (8 December 2026) | Pass, with and without `www` |
+| Three waiting database changes | Pass in 4 seconds. Visitors got the "closed" page (503) for about 4 seconds |
+| Restore of a chosen backup, very small database | Pass in 2.5 seconds, closed for about 2. A row added after the backup was gone. Refused without the confirmation word |
+| Settings, history, updates and backups without signing in | Refused |
+| Sign-in, recovery file, first Administrator | Not tested yet |
 | Going back to an earlier version | Not tested |
 | Waking after an hour idle | Not tested |
 | Processes over a day | Not tested |
-| Cron ticks over a day | Not tested: no cron job yet. The tick was called by hand |
+| Cron ticks | A cPanel cron job calls every 15 minutes. It ran all morning on 8 December, each time seen in a new process, and ran one job at 10:30 UTC. A whole day has not been checked |
 | Email ports and test message | Not tested: no mail settings |
