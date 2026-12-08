@@ -1,6 +1,6 @@
 'use server'
 import { cookies, headers } from 'next/headers'
-import { COOKIE, SESSION_SECONDS, startSetupSession } from '../../modules/setup/access'
+import { COOKIE, SESSION_SECONDS, findSetupCode, startSetupSession } from '../../modules/setup/access'
 import { createTables, saveDatabase, saveEmail, type Answer } from '../../modules/setup/service'
 import { isOpen, stage } from '../../modules/setup/stage'
 import { behindProxy, ensureSetupCode } from '../../platform/setup'
@@ -12,7 +12,9 @@ export type Result = Answer
 export async function enterSetupCode(_: Result, form: FormData): Promise<Result> {
   if (!isOpen(await stage())) return { error: 'Setup is not available.' }
   ensureSetupCode()
-  const value = startSetupSession(String(form.get('code') ?? ''))
+  const code = findSetupCode(String(form.get('code') ?? ''))
+  if (!code) return { error: 'That is not a whole setup code. A setup code is 32 characters long, only the numbers 0 to 9 and the letters a to f. It is the only line in the file setup-code.txt in the shared folder: copy that line.', field: 'code' }
+  const value = startSetupSession(code)
   if (!value) return { error: 'That code is not right. Open the file setup-code.txt in the shared folder again and copy the whole line.' }
   ;(await cookies()).set(COOKIE, value, { httpOnly: true, secure: true, sameSite: 'strict', path: '/setup', maxAge: SESSION_SECONDS })
   return { done: true }

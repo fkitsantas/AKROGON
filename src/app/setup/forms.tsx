@@ -1,5 +1,6 @@
 'use client'
 import { useActionState, useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react'
+import { ASLEEP, useSlow } from '../slow'
 import type { Result } from './actions'
 
 type Run = (state: Result, form: FormData) => Promise<Result>
@@ -13,6 +14,7 @@ function useStep(action: Run, working: string) {
   const [result, run, busy] = useActionState<Result, FormData>(action, {})
   const message = useRef<HTMLParagraphElement>(null)
   const id = useId()
+  const slow = useSlow(busy)
   useEffect(() => {
     if (result.done) window.location.assign(where(result.next))
     else if (result.error) message.current?.focus()
@@ -22,7 +24,7 @@ function useStep(action: Run, working: string) {
   const submit = (event: FormEvent) => { if (busy) event.preventDefault() }
   const button = { 'aria-disabled': busy || undefined }
   const status = <p id={id} role="status" tabIndex={-1} ref={message}>
-    {busy ? working : <>
+    {busy ? <>{working}{slow && ASLEEP}</> : <>
       {result.error}
       {result.link && <> <a href={result.link.href}>{result.link.text}</a>.</>}
       {result.done && <>Done. <a href={where(result.next)}>Continue</a></>}
@@ -44,7 +46,7 @@ export function SetupForm({ action, label, working, children }: { action: Run; l
 export function CodeForm({ action }: { action: Run }) {
   const { run, field, submit, button, status } = useStep(action, 'Checking the code…')
   return <form action={run} onSubmit={submit}>
-    <p><label>Setup code <input name="code" autoComplete="off" spellCheck={false} maxLength={80} required {...field('code')} /></label></p>
+    <p><label>Setup code <input name="code" autoComplete="off" spellCheck={false} maxLength={200} required {...field('code')} /></label></p>
     <p><button {...button}>Continue</button></p>
     {status}
   </form>
