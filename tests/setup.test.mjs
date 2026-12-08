@@ -1,5 +1,7 @@
 // Step 8, part A: a copy with no settings at all starts in setup mode (docs/deployment-strategy.md, "Installation"). No database is needed here.
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import http from 'node:http'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -91,4 +93,36 @@ test('maintenance.json is still obeyed in setup mode, and /maintenance is not op
     assert.equal((await app.request('GET', '/maintenance')).status, 404)
     assert.equal((await app.request('GET', '/api/health')).status, 200)
   } finally { await app.stop() }
+})
+
+// The things that must keep working are tried against a copy with no settings here, and against one with settings in the other test files
+// (launcher, health, updates, tick, deploy, pilot check).
+test('a copy with no settings: the health check answers with and without the launcher, in a deploy slot, and the pilot check says what to do', async () => {
+  for (const [name, options] of [['launcher', {}], ['no launcher', { launcher: false }], ['deploy slot', { slot: true }]]) {
+    const app = await startApp({ bare: true, ...options })
+    try {
+      const health = await app.request('GET', '/api/health')
+      assert.equal(health.status, 200, name)
+      assert.equal(JSON.parse(health.text).ok, true)
+      assert.equal((await app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': 'b'.repeat(64) })).status, 404, `${name}: the tick has nothing to do yet`)
+      assert.equal((await app.request('GET', '/setup')).status, 200, name)
+      if (name !== 'launcher') continue
+      const relay = http.createServer((req, res) => {
+        const upstream = http.request({ socketPath: path.join(app.base, 's'), method: req.method, path: req.url, headers: { ...req.headers, host: 'lodge.test' } }, (answer) => { res.writeHead(answer.statusCode, answer.headers); answer.pipe(res) })
+        upstream.on('error', () => res.destroy()); req.pipe(upstream)
+      })
+      await new Promise((resolve) => relay.listen(0, '127.0.0.1', resolve))
+      try {
+        const run = await new Promise((resolve) => {
+          const child = spawn(process.execPath, [path.join(import.meta.dirname, '../scripts/pilot-check.mjs'), `http://127.0.0.1:${relay.address().port}`], { env: { ...process.env, PILOT_SECRET: 'a'.repeat(64) } })
+          let stdout = ''
+          child.stdout.on('data', (c) => { stdout += c })
+          child.on('close', (status) => resolve({ status, stdout }))
+        })
+        assert.equal(run.status, 1)
+        assert.match(run.stdout, /PASS  starts/)
+        assert.match(run.stdout, /FAIL  setup is finished  this copy has no settings yet/)
+      } finally { relay.close() }
+    } finally { await app.stop() }
+  }
 })

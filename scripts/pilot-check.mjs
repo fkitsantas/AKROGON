@@ -26,7 +26,12 @@ async function act(check) {
 const cold = Date.now()
 const health = await fetch(`${base}/api/health`)
 result('starts', health.ok, `${JSON.stringify(await health.json().catch(() => null))} in ${Date.now() - cold} ms`)
-result('refuses without the secret', (await fetch(`${base}/api/pilot/report`)).status === 403)
+const unauthenticated = await fetch(`${base}/api/pilot/report`)
+if (unauthenticated.status === 404) { // a copy with no settings is in setup mode: it answers only /setup and the health check, and has no pilot secret yet
+  result('setup is finished', false, 'this copy has no settings yet (setup mode). Open /setup on it, finish the wizard, then run this check with the pilot secret from shared/config.json')
+  process.exit(1)
+}
+result('refuses without the secret', unauthenticated.status === 403)
 result('tick refuses without its secret', (await fetch(`${base}/api/internal/tick`, { method: 'POST' })).status === 403)
 
 // Once the site has an Administrator, the pilot secret alone no longer applies database changes: that needs a signed-in Administrator.
@@ -35,7 +40,7 @@ let report = await getReport()
 if (report.database?.pendingMigrations?.length === 0) note('migrations apply', 'nothing was waiting, so the button was not pressed')
 else {
   const pressed = await act(1)
-  result('migrations apply', pressed.ok, pressed.ok ? '' : `status ${pressed.status}: if the site has an Administrator, sign in as the Administrator and apply the database changes on the Pilot page`)
+  result('migrations apply', pressed.ok, pressed.ok ? '' : `status ${pressed.status}: if the site has an Administrator, sign in as the Administrator and apply the database changes on the Updates page`)
   report = await getReport()
 }
 result('no pending migrations', report.database?.pendingMigrations?.length === 0, JSON.stringify(report.database))
