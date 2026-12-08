@@ -19,7 +19,7 @@ One example of each part, for the Administrator, is the page `/design` (`src/app
 | A button that does something slow | `ActionButton` inside the form | `ActionButton.tsx` | Its own label changes, a spinner, `aria-disabled` (never `disabled`), a second press ignored, a status that exists before its text, the "website may have been asleep" sentence after a few seconds | not run |
 | A destructive entry point | `Confirm`, or `Dialog` when the person must type something | `parts.tsx`, `Dialog.tsx` | The danger button names the act ("Restore this backup") | seen / not run |
 | A window over the page (add, assign, confirm) | `Dialog` | `Dialog.tsx` | Native `<dialog>`: the page behind is inert, Tab stays inside, Escape closes, focus returns to the opener. Mark the first box `data-first` (for a pure confirmation, the Cancel button). The opener is a link to `?dialog=ID` (give `href` the page's other parameters too): pass `open={searchParams.dialog === id}` so the page works without JavaScript | not run |
-| A short confirmation, with Undo | `toast({ text, undo })` from client code | `toast.ts`, `Toasts.tsx` | Stays 10 seconds, never while hovered, focused or in a hidden tab; has a Dismiss button; at most three; said once. The fact must also be on the page. Only for what can be taken back | not run |
+| A short confirmation, with Undo | `toast({ text, undo })` from client code | `toast.ts`, `Toasts.tsx` | A message without Undo stays 10 seconds, never while hovered (mouse), focused or in a hidden tab. One with Undo never leaves by itself. Undo and Dismiss have names of their own ("Undo: Order the wreaths…"); after either, the focus goes back to where it was, else to the main part. It is said once, with "Undo is available". At most three. **Every undoable act also has a permanent way back on the page** (unticking the box, an edit link): the toast is never the only way back | not run |
 | Something to say that has no visible message | `say(text, urgent?)` | `say.ts` | Goes into the two live regions that Shell and Solo draw. Never create a new `role="alert"` per message. If a message is visible beside the control, make that the live region | not run |
 | A list of steps | `Stepper` | `Stepper.tsx` | `aria-current="step"`, "Step n of m" for a screen reader. The setup frame already uses it. Use it for the update and maintenance steps | seen (setup) |
 | A form that may have unsaved changes | `SaveBar form="ID"` beside the form | `SaveBar.tsx` | Appears when a value differs from what was drawn; says how many; Save and Undo changes. The form keeps its own Save button | not run |
@@ -34,11 +34,16 @@ One example of each part, for the Administrator, is the page `/design` (`src/app
 - A button says the act. A message names the field and the way out. No file names, class names, record ids or error codes on the screen except in a fold for support.
 - Targets are 44 px. Text and state in words. Contrast comes from the tokens; a new pair of colours is added to `tests/ui-contrast.test.mjs`.
 - Never move the focus except where a part does it (a new step, a dialog, an error at its box, a result).
+- A refresh of a page by `<noscript>` meta refresh is allowed only on a page whose state ends it, every 20 seconds or more, with a link beside it to stop.
 - Hiding a link or a button is not authorisation: every service checks its own permission.
 
 ## The menu
 
 `src/modules/offices/menu.ts` is the only place that decides which links exist. A person sees the union of what all their offices allow, as holder or as deputy, each link once, in the order of the table. To add a page, add one line to `ITEMS` with an existing permission and a section; a section with no visible link is not shown. "Offices" is behind `offices.view`. "Your offices" has one link for each office the person holds whose seat gives `tasks.manage` (its page lists its tasks); the label is the office's own name from the data. No name of an office is ever written in code. The menu is display only.
+
+## Not tested with screen readers
+
+NVDA, JAWS and VoiceOver have not been used on any of this. The parts follow the patterns (native `dialog`, `details`, `progress`, live regions that exist before their text, focus placed by hand) and were checked by reading and with the keyboard in Chrome; what a screen reader says is unverified.
 
 ## Open
 

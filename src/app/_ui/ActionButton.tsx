@@ -11,6 +11,7 @@ export function ActionButton({ children, working = 'Working…', className }: { 
   const classes = [className, pending && 'working'].filter(Boolean).join(' ') || undefined
   return <>
     <button className={classes} aria-disabled={pending || undefined} onClick={(e) => { if (pending) e.preventDefault() }}>{pending ? working : children}</button>
-    <span className="sr" role="status">{pending ? <>{working}{slow && ASLEEP}</> : ''}</span>
+    <span className="sr" role="status">{pending ? working : ''}</span>
+    <span className="sr" role="status">{pending && slow ? ASLEEP : ''}</span>
   </>
 }

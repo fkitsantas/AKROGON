@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { say } from './say'
 
 const changed = (el: Element): boolean => {
   if (el instanceof HTMLInputElement) {
@@ -32,7 +33,7 @@ export function SaveBar({ form, what = 'the changes' }: { form: string; what?: s
     <p className="sr" role="status">{count ? text : ''}</p>
     {count > 0 && <div className="savebar" role="region" aria-label="Unsaved changes">
       <p aria-hidden="true">{text}</p>
-      <button type="button" className="plain" onClick={() => (document.getElementById(form) as HTMLFormElement | null)?.reset()}>Undo changes</button>
+      <button type="button" className="plain" onClick={() => { const el = document.getElementById(form); if (el instanceof HTMLFormElement) { el.reset(); el.querySelector<HTMLElement>('input:not([type=hidden]),select,textarea')?.focus(); say('Changes undone.') } }}>Undo changes</button>
       <button form={form} aria-disabled={sending || undefined} onClick={(e) => { if (sending) e.preventDefault() }}>{sending ? 'Saving…' : `Save ${what}`}</button>
     </div>}
   </>

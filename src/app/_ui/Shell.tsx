@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { MoreMenu } from './MoreMenu'
 import { Toasts } from './Toasts'
 import { joinNames, type Group, type Link } from '../../modules/offices/menu'
 import type { ShellView } from '../../modules/offices/shell'
@@ -39,18 +40,18 @@ export function Shell({ view, current, title, children }: { view: ShellView; cur
         <p className="lodge">{lodge}</p>
         {view.menu.links.length > 0 && <nav className="wide" aria-label="Main"><Sections groups={view.menu.groups} current={current} id="m" /></nav>}
         <Who view={view} />
-        <div className="narrow">
+        <nav className="narrow" aria-label="Main">
           <ul className="bar">
             {bar.map((l) => <Item key={l.href} link={l} current={current} />)}
-            {!view.person && !view.pilot ? <li><a href="/sign-in"><Icon d="M5 12h12M13 7l5 5-5 5" />Sign in</a></li> : <li><details className="more">
+            {!view.person && !view.pilot ? <li><a href="/sign-in"><Icon d="M5 12h12M13 7l5 5-5 5" />Sign in</a></li> : <li><MoreMenu>
               <summary><Icon d="M5 12h.01M12 12h.01M19 12h.01" />More</summary>
               <div className="more-box sheet">
                 {view.menu.links.length > 0 && <nav aria-label="Everything"><Sections groups={view.menu.groups} current={current} id="n" /></nav>}
                 <Who view={view} />
               </div>
-            </details></li>}
+            </MoreMenu></li>}
           </ul>
-        </div>
+        </nav>
       </div>
       <main className="main" id="main" tabIndex={-1}>
         <div id="said" role="status" aria-live="polite" aria-atomic="true" className="sr" />

@@ -35,19 +35,21 @@ test('a busy button stays focusable (aria-disabled, never disabled) and says wha
 test('the window is the native dialog, with a Close button, a link for browsers without script, and no close on a tap outside', () => {
   const text = part('Dialog.tsx')
   assert.match(text, /<dialog /); assert.match(text, /showModal\(\)/); assert.match(text, /href=\{href \?\? `\?dialog=\$\{id\}`\}/)
-  assert.match(text, />Close<\/button>/); assert.match(text, /searchParams\.delete\('dialog'\)/); assert.match(text, /aria-labelledby/); assert.match(text, /data-first/)
+  assert.match(text, /<form method="dialog"><button className="plain">Close<\/button><\/form>/, 'Close needs no script'); assert.match(text, /searchParams\.delete\('dialog'\)/); assert.match(text, /aria-labelledby/); assert.match(text, /data-first/)
   assert.doesNotMatch(text, /e\.target === e\.currentTarget/, 'a tap outside does nothing')
-  assert.match(css, /dialog\.dlg\[open\]\{animation:/); assert.match(css, /body:has\(dialog\[open\]\)\{overflow:hidden\}/)
+  assert.match(css, /dialog\.dlg\[open\]\{animation:/); assert.match(css, /body:has\(dialog:modal\)\{overflow:hidden\}/)
 })
 
 test('a message stays at least 10 seconds, is held by hover, focus and a hidden tab, has Dismiss and Undo as buttons, and is said once', () => {
   const text = part('Toasts.tsx')
   const life = Number(text.match(/LIFE_MS = ([\d_]+)/)[1].replaceAll('_', ''))
   assert.ok(life >= 10_000, 'WCAG 2.2.1')
-  for (const needle of ['onPointerEnter', 'pointerType', 'useCallback', 'onFocus', 'document.hidden', 'visibilitychange', '>Dismiss<', 'item.undo', 'slice(-2)', 'say(input.text)']) assert.ok(text.includes(needle), needle)
+  assert.match(text, /if \(held \|\| hidden \|\| item\.undo\) return/, 'a message with Undo never leaves by itself')
+  assert.match(text, /\{item\.undo\.label\}<span className="sr">/, 'the Undo button has a name of its own')
+  for (const needle of ['onPointerEnter', 'pointerType', 'useCallback', 'onFocus', 'document.hidden', 'visibilitychange', '>Dismiss<', 'item.undo', 'slice(-2)', 'is available.', 'say(input.undo']) assert.ok(text.includes(needle), needle)
   assert.match(part('toast.ts'), /CustomEvent/)
   const say = part('say.ts')
-  assert.match(say, /'alerted' : 'said'/); assert.match(say, /textContent = ''/)
+  assert.match(say, /getElementById\('alerted'\)/); assert.match(say, /getElementById\('said'\)/); assert.match(say, /queue\.push/, 'two close together are both said'); assert.match(say, /textContent = ''/)
 })
 
 test('both live regions exist from the first paint in the members\' frame and in the page with no menu, and the host of messages is in the frame', () => {
@@ -61,7 +63,7 @@ test('both live regions exist from the first paint in the members\' frame and in
 
 test('the stepper marks the current step, says "Step n of m" and "(done)", and the setup uses it', () => {
   const text = part('Stepper.tsx')
-  assert.match(text, /aria-current=\{here \? 'step' : undefined\}/); assert.match(text, /Step \{i \+ 1\} of \{names\.length\}/); assert.match(text, /\(done\)/)
+  assert.match(text, /aria-current=\{current \? 'step' : undefined\}/); assert.match(text, /Step \{i \+ 1\} of \{names\.length\}/); assert.match(text, /\(done\)/); assert.match(text, /className="stepnow"/)
   assert.match(read('src/app/setup/frame.tsx'), /<Stepper /)
 })
 
@@ -78,7 +80,7 @@ test('the filter is a real GET form with a visible button, says a count and neve
 
 test('following a job asks a status address, only while the tab is visible, stops when done, never reloads, and says the restart is normal', () => {
   const text = part('StatusPoll.tsx')
-  for (const needle of ["document.visibilityState === 'visible'", 'nextDelay(', 'next.done || next.failed', 'The site is restarting. This is normal. Keep this page open.', '<progress', 'aria-labelledby={title}', 'AbortSignal.timeout(8000)']) assert.ok(text.includes(needle), needle)
+  for (const needle of ["document.visibilityState === 'visible'", 'nextDelay(', 'next.done || next.failed', 'The site is restarting. This is normal. Keep this page open.', 'response.status === 401', 'taking longer than expected', 'Sign in again', 'if (finished) result.current?.focus()', '<progress', 'aria-labelledby={title}', 'AbortSignal.timeout(8000)']) assert.ok(text.includes(needle), needle)
   assert.doesNotMatch(text, /location\.reload|router\.refresh/)
   const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname]
   const done = spawnSync(process.execPath, [...flags, new URL('support/parts-worker.mjs', import.meta.url).pathname], { env: { PATH: process.env.PATH }, encoding: 'utf8' })

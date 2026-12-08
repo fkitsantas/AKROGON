@@ -200,16 +200,19 @@ button.link[aria-disabled=true]{color:var(--muted);text-decoration:none}
 @media (prefers-reduced-motion:no-preference){@keyframes pop{from{transform:scale(.5);opacity:0}to{transform:none;opacity:1}}.tickmark{animation:pop .25s ease-out}}
 
 [hidden]{display:none!important}
+.stepnow{display:none}
+@media (max-width:48rem){.stepnow{display:block;margin:.75rem 0 0;font-weight:650}}
 /* Shared parts (docs/ui-parts.md). Motion lives only under no-preference; the default is still. */
 dialog.dlg{border:0;padding:1.25rem;background:var(--glass-solid);color:var(--ink);border-radius:1.5rem;max-height:100dvh;overflow:auto;width:min(32rem,calc(100% - 1.5rem));box-shadow:0 0 0 1px var(--line),0 24px 64px -16px var(--lift)}
 dialog.dlg::backdrop{background:#02163199}
 dialog.dlg .top{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem}dialog.dlg .top h2{margin:0}
-body:has(dialog[open]){overflow:hidden}
+body:has(dialog:modal){overflow:hidden}
 dialog.dlg:not([open]){display:none}
 .toasts{list-style:none;padding:0;margin:0;position:fixed;z-index:9;right:1rem;bottom:1rem;display:grid;gap:.5rem;max-width:min(26rem,calc(100% - 2rem))}
 .toasts:empty{display:none}
 .toast{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem 1rem;padding:.5rem 1rem;border-radius:1rem;background:var(--glass-solid);color:var(--ink);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -12px var(--lift)}
 .savebar{position:sticky;bottom:1rem;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;padding:.6rem 1rem;margin-top:1.5rem;border-radius:1.25rem;background:var(--glass-solid);box-shadow:0 0 0 1px var(--line-strong),0 12px 32px -12px var(--lift)}
+.field input,.field select,.field textarea,.field button{scroll-margin-bottom:7rem} /* the bar of unsaved changes must not cover the box that has the focus */
 .savebar p{flex:1 1 12rem;margin:0;font-weight:600}
 .filter{display:grid;gap:.75rem}.filter fieldset{display:flex;flex-wrap:wrap;gap:.5rem;border:0;padding:0;margin:0}.filter legend{font-weight:600;margin-bottom:.35rem}
 .chip{display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;padding:.3rem 1rem;border-radius:99rem;background:var(--field);box-shadow:inset 0 0 0 1px var(--line-strong);font-weight:500}.chip:has(:checked){box-shadow:inset 0 0 0 2px var(--accent);font-weight:650}
@@ -225,4 +228,7 @@ dialog.dlg[open]{animation:dlg-in var(--t-base) var(--ease)}
 .toast{animation:toast-in var(--t-base) var(--ease)}
 .savebar{animation:toast-in var(--t-base) var(--ease)}
 }
-@media (forced-colors:active){dialog.dlg,.toast,.savebar,.chip,progress{border:1px solid}}
+@media (forced-colors:active){dialog.dlg,.toast,.savebar,.chip,progress{border:1px solid}
+.steps li::before{border:1px solid CanvasText}.steps .done::before{background:Highlight;border-color:Highlight}.steps [aria-current]::before{border:3px double CanvasText}.steps [aria-current]{text-decoration:underline}
+.steps li{forced-color-adjust:none}.steps li{color:CanvasText}
+@media (max-width:48rem){.steps li{border:1px solid CanvasText;background:Canvas}.steps .done{background:Highlight;border-color:Highlight}.steps [aria-current]{background:Canvas;outline:3px solid Highlight;outline-offset:1px}}}

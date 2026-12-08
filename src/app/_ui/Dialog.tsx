@@ -1,13 +1,15 @@
 'use client'
 import { useEffect, useRef, type ReactNode } from 'react'
 
-// A window over the page, from the native <dialog>: the page behind is inert, Tab stays inside, Escape closes it, and the browser gives the focus back
-// to the opener. The opener is a link to ?dialog=ID, so without JavaScript the page is drawn with the dialog open (the page passes `open` when
-// searchParams.dialog is this id) and the form inside works as a plain form. A tap outside does nothing: it must not throw work away.
-// Focus goes to the element marked data-first (the first box), else to "Close". For a pure confirmation mark the Cancel button data-first.
+// A window over the page, from the native <dialog>: the page behind is inert, Tab stays inside, Escape closes it, and the focus goes back to the opener.
+// The opener is a link to ?dialog=ID, so without JavaScript the page is drawn with the dialog open (the page passes `open` when searchParams.dialog
+// is this id), the form inside is a plain form, and Close is a form with method="dialog", which closes it with no script. A tap outside does nothing:
+// it must not throw work away. Focus goes to the element marked data-first (the first box), else to "Close". For a pure confirmation mark Cancel data-first.
 // `href` is the opener's address for browsers without script: give the page's own address with its other parameters and dialog=ID.
-export function Dialog({ id, title, opener, open, href, children }: { id: string; title: string; opener: string; open?: boolean; href?: string; children: ReactNode }) {
+// `done`: set it true when what the window was for has succeeded (the action's state) and it closes, with the focus on the opener.
+export function Dialog({ id, title, opener, open, href, done, children }: { id: string; title: string; opener: string; open?: boolean; href?: string; done?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const from = useRef<HTMLAnchorElement>(null)
   const show = () => {
     const el = ref.current
     if (!el) return
@@ -15,12 +17,17 @@ export function Dialog({ id, title, opener, open, href, children }: { id: string
     el.showModal()
     el.querySelector<HTMLElement>('[data-first]')?.focus()
   }
-  const forget = () => { const url = new URL(location.href); if (url.searchParams.has('dialog')) { url.searchParams.delete('dialog'); history.replaceState(null, '', url) } } // a reload must not open it again
+  const forget = () => { // a reload must not open it again; and the focus goes to the opener even when the page was opened with the window already there
+    const url = new URL(location.href)
+    if (url.searchParams.has('dialog')) { url.searchParams.delete('dialog'); history.replaceState(null, '', url) }
+    from.current?.focus()
+  }
   useEffect(() => { if (open) show() }, [open])
+  useEffect(() => { if (done) ref.current?.close() }, [done])
   return <>
-    <a className="btn plain" href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{opener}</a>
+    <a ref={from} className="btn plain" href={href ?? `?dialog=${id}`} aria-haspopup="dialog" onClick={(e) => { e.preventDefault(); show() }}>{opener}</a>
     <dialog ref={ref} id={id} className="dlg" aria-labelledby={`${id}-t`} open={open} onClose={forget}>
-      <div className="top"><h2 id={`${id}-t`}>{title}</h2><button type="button" className="plain" onClick={() => ref.current?.close()}>Close</button></div>
+      <div className="top"><h2 id={`${id}-t`}>{title}</h2><form method="dialog"><button className="plain">Close</button></form></div>
       {children}
     </dialog>
   </>
