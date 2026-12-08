@@ -94,7 +94,7 @@ for (const server of databases) {
       const admin = await signInAs(ADMIN), old = await signInAs(OLD2)
       // 2027-03-29 is the day after the clocks went forward in London (2027-03-28): its midnight is 23:00 UTC on the 28th.
       const id = await approved(admin, old, treasurer, 'Treasurer', NEW2, { date: '2027-03-29' })
-      const raw = (await d.q('select cast(effective_at as char) as raw from office_transfers where id = ?', [id]))[0].raw // as stored, UTC, not as a driver turns it into a date
+      const raw = (await d.q(`select ${server.server === 'postgres' ? "to_char(effective_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS')" : 'cast(effective_at as char)'} as raw from office_transfers where id = ?`, [id]))[0].raw // as stored, UTC, not as a driver turns it into a date
       assert.match(raw, /^2027-03-28 23:00:00/, 'midnight of 29 March in London, after the clocks went forward on the 28th')
       await accepted(id, NEW2, 'Treasurer')
       await tick()
