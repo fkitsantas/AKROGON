@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { secret, startApp, tickSecret } from './app.mjs'
-import { auth, backupAction, backupsFolder, connect, readBackup, row } from './backups.mjs'
+import { auth, backupAction, backupsFolder, connect, readBackup, row, sleep } from './backups.mjs'
 import { good, openForm, save, submit } from './settings.mjs'
 
 const fileName = /akrogon-\d{8}T\d{9}Z-[^"]+\.ndjson\.gz/
@@ -113,6 +113,8 @@ export function settingsTests(databases) {
         assert.equal(all.length, 2)
         assert.equal(all[1].action, 'lodge.settings.update')
         assert.deepEqual(all[1].changes, { lodgeName: { from: good.lodgeName, to: 'Στοά Ελπίς' }, lodgeNumber: { from: '1234', to: '77' }, currency: { from: 'EUR', to: 'GBP' } })
+        const page = (await app.request('GET', '/audit', auth)).text
+        for (const line of [`lodgeName: ${good.lodgeName} to Στοά Ελπίς`, 'lodgeNumber: 1234 to 77', 'currency: EUR to GBP', `lodgeName: nothing to ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
         const again = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77' })
         assert.match(again.message, /Nothing was different/)
         assert.equal(await count('audit_entries'), 2)
@@ -133,6 +135,37 @@ export function settingsTests(databases) {
         assert.ok(r.text.includes('Changed by someone else'), 'what is saved now is shown')
         const retry = await submit(app, mine, { ...theirs, lodgeName: 'My edit' }, { version: 3 })
         assert.match(retry.message, saved, 'saving again after seeing the change is allowed')
+      })
+
+      test('a save that loses the race after it has read is stale, not an error', async () => {
+        // Another person's change lands between this save's first read and its update, on every server, every time.
+        const form = await openForm(app)
+        const before = (await entries()).length
+        const other = await connect(database)
+        try {
+          await other.query('begin')
+          await other.query('select * from lodge_settings for update')
+          const pending = submit(app, form, { ...good, lodgeName: 'Late edit', currency: 'GBP', lodgeNumber: '77' })
+          await sleep(1500) // the save has read the row and is waiting for the lock
+          await other.query("update lodge_settings set version = version + 1, lodge_name = 'Theirs'")
+          await other.query('commit')
+          const r = await pending
+          assert.match(r.message, stale, r.message)
+          assert.ok(r.text.includes('Theirs'), 'what is saved now is shown')
+        } finally { await other.end() }
+        assert.equal((await settingsRow()).lodge_name, 'Theirs')
+        assert.equal((await entries()).length, before)
+        await db.query("update lodge_settings set lodge_name = 'Στοά Ελπίς', version = version + 1")
+      })
+
+      test('a saved currency or time zone that this Node does not know does not block other changes', async () => {
+        await db.query("update lodge_settings set currency = 'ZZZ', timezone = 'Mars/Base'")
+        const same = { ...good, currency: 'ZZZ', timezone: 'Mars/Base', lodgeNumber: '78' }
+        assert.match((await save(app, same)).message, saved)
+        assert.equal((await settingsRow()).lodge_number, '78')
+        assert.match((await save(app, { ...same, currency: 'ZZY' })).message, /Nothing was saved/, 'a changed value is still checked')
+        assert.match((await save(app, { ...same, timezone: 'Mars/Other' })).message, /Nothing was saved/)
+        assert.match((await save(app, { ...good, lodgeNumber: '78', currency: 'GBP' })).message, saved, 'and can be put right')
       })
 
       test('three saves from the same page at once: one wins, two are refused', async () => {

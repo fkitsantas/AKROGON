@@ -2,6 +2,7 @@ import 'server-only'
 import { config } from './config'
 import { ormOptions } from './orm-options'
 import { migrations } from '../migrations'
+import { UniqueConstraintViolationException } from '@mikro-orm/core'
 import type { EntityManager, MikroORM } from '@mikro-orm/mysql'
 
 async function open(): Promise<MikroORM> {
@@ -27,6 +28,14 @@ export const entityManager = async () => (await orm()).em.fork() as EntityManage
 // Everything inside commits or rolls back together. Modules reach it only through audited(): lint forbids importing it elsewhere in src/modules.
 export async function transaction<T>(work: (em: EntityManager) => Promise<T>): Promise<T> {
   return (await orm()).em.fork().transactional((em) => work(em as EntityManager))
+}
+
+// True when a write failed because someone else changed or added the same row first. MariaDB with innodb_snapshot_isolation=ON (the
+// default from 11.8) fails the write with error 1020 (ER_CHECKREAD) instead of matching no rows or a duplicate key, and 40001 is
+// PostgreSQL's serialization failure. MikroORM passes these on with `errno` and `code` unchanged; checked on mariadb:11.4.
+export const changedByOther = (error: unknown) => {
+  const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
+  return error instanceof UniqueConstraintViolationException || errno === 1020 || code === 'ER_CHECKREAD' || code === '40001'
 }
 
 export async function query<T = Record<string, unknown>>(sql: string): Promise<T[]> {

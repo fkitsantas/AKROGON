@@ -23,7 +23,7 @@ export async function submit(app, form, fields, { headers = auth, origin = 'http
   for (const [name, value] of Object.entries(fields)) data.append(name, value)
   const encoded = new Response(data)
   const response = await app.request('POST', '/settings', { ...headers, origin, 'content-type': encoded.headers.get('content-type') }, await encoded.text())
-  return { ...response, message: decode(response.text.match(/<p role="(?:alert|status)">([^<]*)</)?.[1] ?? '') }
+  return { ...response, message: decode(response.text.match(/<p[^>]*role="(?:alert|status)"[^>]*>([^<]*)</)?.[1] ?? '') }
 }
 
 export const save = async (app, fields, options) => submit(app, await openForm(app), fields, options)

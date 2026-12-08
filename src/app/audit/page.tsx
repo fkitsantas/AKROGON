@@ -18,7 +18,7 @@ export default async function Audit() {
         <td>{time(e.at)}</td>
         <td>{e.actor}{e.office ? `, ${e.office}` : ''}</td>
         <td>{e.action} on {e.recordType} {e.recordId}
-          {e.changes && Object.keys(e.changes).length > 0 && <ul>{Object.entries(e.changes).map(([name, { from, to }]) => <li key={name}>{name}: {show(from)} to {show(to)}</li>)}</ul>}
+          {e.changes && Object.keys(e.changes).length > 0 && <ul>{Object.entries(e.changes).map(([name, { from, to }]) => <li key={name}>{`${name}: ${show(from)} to ${show(to)}`}</li>)}</ul>}
         </td>
         <td>{e.result}</td>
       </tr>)}</tbody>

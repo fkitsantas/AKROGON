@@ -19,7 +19,9 @@ export const defaults: Values = {
 const text = (input: Record<string, unknown>, field: Field) => (typeof input[field] === 'string' ? input[field].normalize('NFC').trim() : '')
 const plain = (value: string) => !/\p{C}/u.test(value) // no control or invisible formatting characters
 
-export function validate(input: Record<string, unknown>): { values: Values; errors: Errors } {
+// Another Node version may know fewer currencies or time zones than the one that saved them. A value that is already saved is accepted
+// as it is, so it can never stop other fields being saved; only a changed value is checked against the list.
+export function validate(input: Record<string, unknown>, saved?: Values): { values: Values; errors: Errors } {
   const values = Object.fromEntries(fields.map((f) => [f, text(input, f)])) as Values
   values.currency = values.currency.toUpperCase()
   const errors: Errors = {}
@@ -31,11 +33,11 @@ export function validate(input: Record<string, unknown>): { values: Values; erro
   words('lodgeName', 'the name of the lodge', 120)
   words('lodgeNumber', 'the lodge number', 16)
   words('jurisdiction', 'the jurisdiction, for example the name of the Grand Lodge', 120)
-  if (!currencies.includes(values.currency)) errors.currency = 'Enter a three-letter currency code, for example GBP.'
+  if (values.currency !== saved?.currency && !currencies.includes(values.currency)) errors.currency = 'Enter a three-letter currency code, for example GBP.'
   const month = Number(values.financialYearStartMonth), day = Number(values.financialYearStartDay)
   if (!/^\d{1,2}$/.test(values.financialYearStartMonth) || month < 1 || month > 12) errors.financialYearStartMonth = 'Choose a month.'
   if (!/^\d{1,2}$/.test(values.financialYearStartDay) || day < 1 || (!errors.financialYearStartMonth && day > MONTH_DAYS[month - 1]!)) errors.financialYearStartDay = 'Enter a day that exists in that month.'
-  if (!timezones.includes(values.timezone)) errors.timezone = 'Choose a time zone from the list, for example Europe/London.'
+  if (values.timezone !== saved?.timezone && !timezones.includes(values.timezone)) errors.timezone = 'Choose a time zone from the list, for example Europe/London.'
   if (!(dateFormats as readonly string[]).includes(values.dateFormat)) errors.dateFormat = 'Choose one of the date formats.'
   if (!(languages as readonly string[]).includes(values.language)) errors.language = 'Choose a language from the list.'
   return { values, errors }

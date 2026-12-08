@@ -1,6 +1,5 @@
 import 'server-only'
-import { UniqueConstraintViolationException } from '@mikro-orm/core'
-import { entityManager } from '../../platform/db'
+import { changedByOther, entityManager } from '../../platform/db'
 import { audited, changed, pilotActor } from '../audit/service'
 import { requireAccess } from '../pilot/access'
 import { LodgeSettings } from './entities'
@@ -24,12 +23,12 @@ export async function getSettings(): Promise<Saved> {
 // The version is the one the person saw when they opened the form. A save made on top of someone else's is refused, never merged.
 export async function saveSettings(input: Record<string, unknown>, version: number): Promise<SaveResult> {
   await requireAccess()
-  const { values, errors } = validate(input)
+  const current = await (await entityManager()).findOne(LodgeSettings, { slot: 1 })
+  const { values, errors } = validate(input, current ? toValues(current) : undefined)
   if (Object.keys(errors).length) return { status: 'invalid', values, errors }
   const stale = async (): Promise<SaveResult> => ({ status: 'stale', values, current: await getSettings() })
   const next = { ...values, financialYearStartMonth: Number(values.financialYearStartMonth), financialYearStartDay: Number(values.financialYearStartDay) }
 
-  const current = await (await entityManager()).findOne(LodgeSettings, { slot: 1 })
   if (current && current.version === version && !Object.keys(changed(toValues(current), values, fields)).length) return { status: 'unchanged', values, version }
   try {
     const newVersion = await audited(pilotActor, async (em) => {
@@ -48,7 +47,7 @@ export async function saveSettings(input: Record<string, unknown>, version: numb
     })
     return { status: 'saved', values, version: newVersion }
   } catch (error) {
-    if ((error as { code?: string }).code === 'STALE' || error instanceof UniqueConstraintViolationException) return stale()
+    if ((error as { code?: string }).code === 'STALE' || changedByOther(error)) return stale()
     throw error
   }
 }

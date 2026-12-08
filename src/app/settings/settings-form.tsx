@@ -1,5 +1,5 @@
 'use client'
-import { useActionState } from 'react'
+import { useActionState, useEffect, useRef } from 'react'
 import { save, type State } from './actions'
 
 export type Lists = { currencies: string[]; timezones: string[]; dateFormats: string[]; languages: string[] }
@@ -15,6 +15,9 @@ const hints = { jurisdiction: 'For example the name of the Grand Lodge the lodge
 export function SettingsForm({ initial, lists }: { initial: State; lists: Lists }) {
   const [state, action, busy] = useActionState<State, FormData>(save, initial)
   const { values, errors = {} } = state
+  const message = useRef<HTMLParagraphElement>(null)
+  // The form is rebuilt after every action, so focus goes to the message: it is read out, and the next Tab reaches the fields.
+  useEffect(() => { if (state !== initial) message.current?.focus() }, [state, initial])
   // The form is reset after every action, so each field is given what was last typed: nothing is lost when an error comes back.
   const field = (name: keyof typeof labels, input: React.ReactNode) => <p key={name}>
     <label htmlFor={name}>{labels[name]}</label><br />
@@ -34,7 +37,7 @@ export function SettingsForm({ initial, lists }: { initial: State; lists: Lists 
   // The key makes the browser start the fields again from what the server sent back, so a reset after the action cannot empty them.
   return <form key={JSON.stringify([values, errors])} action={action} noValidate>
     <input type="hidden" name="version" value={state.version} />
-    <p role={Object.keys(errors).length || state.current ? 'alert' : 'status'}>{state.message}</p>
+    <p ref={message} tabIndex={-1} role={Object.keys(errors).length || state.current ? 'alert' : 'status'}>{state.message}</p>
     {state.current && <dl>
       {(Object.keys(labels) as (keyof typeof labels)[]).map((name) => <div key={name}><dt>{labels[name]}</dt><dd>{state.current![name]}</dd></div>)}
     </dl>}
