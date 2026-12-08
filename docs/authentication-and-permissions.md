@@ -29,10 +29,10 @@ Differences from the plan below are in this section. Numbers marked *provisional
 |---|---|
 | Key | the first entry of `keys().loginCodes` signs; every listed key is tried when checking |
 | Found by | the hash of a browser cookie (`__Host-akrogon_challenge`), never by the address. No cookie, or none that matches, touches no row and costs no attempt |
-| Replacement | a new request in the same browser cancels that browser's earlier code. A request from another browser cancels nothing. At most 5 codes of one address can be waiting |
+| Replacement | a new request in the same browser cancels that browser's earlier code. A request from another browser cancels nothing. A code lives 10 minutes and 5 an hour are allowed, which already bounds how many are waiting |
 | Sent | only by email (during the request) or through the recovery file. No flag, log line, header, response or file in the release reveals a code |
 | Limits (*provisional*) | 60 seconds between sends and 5 an hour for an address; 30 an hour for the installation. An address that holds an office does not use the installation limit and is not blocked by it, so a stranger cannot lock the Administrator out that way. Counts cover a full hour: rows are deleted after 24 hours. They are exact under parallel requests, because each request first takes a turn on one row (`sign_in_gate`) |
-| Address | one plain ASCII address, at most 120 characters (the history keeps it in a 120-character name), no spaces, quotes or line breaks |
+| Address | one plain ASCII address, at most 120 characters (the history keeps it in a 120-character name), no spaces, quotes or line breaks. The part before the @ may hold only letters, digits and `. _ + - ' & =`: some mail servers treat `% ! | /` specially |
 | Same answer | known and unknown addresses, and a code that was sent or held back, get the same page. See *Timing* in [security-model.md](security-model.md) for the one difference that remains |
 
 A stranger who knows the Administrator's address can still use up that address's 5 codes an hour. The Administrator then signs in with the recovery file.

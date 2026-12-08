@@ -40,13 +40,18 @@ export async function releaseMigrations(): Promise<string[]> {
 
 // The migrations this database says it has had: a release that does not know all of them is older than the database, and a restore
 // from it would leave the newer release's tables behind.
+// Whether a table of this name exists in the schema the app uses (information_schema, current schema only).
+export async function tableExists(table: string): Promise<boolean> {
+  const [exists] = await (await orm()).em.getConnection().execute(`select count(*) as n from information_schema.tables where table_schema = ${postgres() ? 'current_schema()' : 'database()'} and table_name = ?`, [table])
+  return Number(exists?.n) > 0
+}
+
 export async function applied(): Promise<string[]> {
   const db = await orm()
   const connection = db.em.getConnection()
   const quote = (name: string) => db.em.getPlatform().quoteIdentifier(name)
   const table = db.config.get('migrations').tableName as string
-  const [exists] = await connection.execute(`select count(*) as n from information_schema.tables where table_schema = ${postgres() ? 'current_schema()' : 'database()'} and table_name = ?`, [table])
-  if (!Number(exists?.n)) return []
+  if (!(await tableExists(table))) return []
   return ((await connection.execute(`select ${quote('name')} as name from ${quote(table)}`)) as { name: string }[]).map((row) => row.name)
 }
 

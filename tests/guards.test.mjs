@@ -1,14 +1,20 @@
 // Finds a Server Action or route handler that reaches no guard (docs/security-model.md: "a test calls every service and route without permission").
-// It reads the source: every exported function of every actions.ts and route.ts must call a guard itself, or call a function of a module
-// that does, or be on the short list of deliberate exceptions. A guard is a call that throws or refuses for a person without permission.
+// It reads the source: every exported function of every actions.ts and route.ts must call a guard itself, or call a function that does, or be on
+// the short list of deliberate exceptions. Comments are removed before matching. A name counts only through the module it is imported from
+// (or defined in), so a function of the same name in another module, or a word in a comment, hides nothing.
+// Limit: it is a scan of text, not of what runs; the tests in sign-in.test.mjs prove the refusal for the pages that matter most.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
 const root = path.resolve(import.meta.dirname, '..')
-const GUARDS = ['requirePermission(', 'requirePilot(', 'pilotPermitted(', 'requireMaintenanceAccess(', 'maintenanceAllowed(']
+// A guard is a call that throws or refuses for a person without permission, and the file that defines it.
+const GUARDS = {
+  requirePermission: 'modules/offices/guard', requirePilot: 'modules/offices/guard', pilotPermitted: 'modules/offices/guard',
+  requireMaintenanceAccess: 'modules/maintenance/access', maintenanceAllowed: 'modules/maintenance/access',
+}
 // Deliberate exceptions, each with its own check: health answers anyone, the tick needs its secret, sign-in is how a person gets a session
 // (the pilot's and the maintenance page's own sign-in too). Nothing else may be here.
 const EXCEPTIONS = new Set([
@@ -17,6 +23,7 @@ const EXCEPTIONS = new Set([
 ])
 
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]))
+const strip = (text) => text.replace(/\/\*[^]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
 // Splits a file into its top-level functions: name -> text.
 function functions(text) {
   const out = new Map()
@@ -25,22 +32,46 @@ function functions(text) {
   return out
 }
 const exported = (text) => [...text.matchAll(/^export (?:async )?function (\w+)|^export const (\w+) = /gm)].map((m) => m[1] ?? m[2]).filter((n) => !/^(dynamic|metadata|runtime|maxDuration)$/.test(n))
+const resolveModule = (from, specifier) => {
+  const base = path.resolve(path.dirname(from), specifier)
+  return ['.ts', '.tsx', '/index.ts', '/index.tsx'].map((ext) => base + ext).find((f) => existsSync(f)) ?? null
+}
+// name -> the file it comes from: what the file imports from a relative module, as written (`a as b` maps b to a).
+const imports = (file, text) => {
+  const out = new Map()
+  for (const [, names, specifier] of text.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(\.[^']*)'/g)) {
+    const target = resolveModule(file, specifier)
+    if (target) for (const part of names.split(',')) { const [original, alias] = part.trim().replace(/^type /, '').split(/\s+as\s+/); if (original) out.set(alias ?? original, { file: target, name: original }) }
+  }
+  return out
+}
 
 export function unguarded(srcDir) {
-  const files = walk(srcDir)
-  const modules = new Map() // function name -> its text, over every file outside src/app
-  for (const file of files.filter((f) => !f.includes(`${path.sep}app${path.sep}`) && /\.tsx?$/.test(f))) for (const [name, body] of functions(readFileSync(file, 'utf8'))) modules.set(name, [...(modules.get(name) ?? []), body])
-  const guarded = (body, seen = new Set()) => {
-    if (GUARDS.some((g) => body.includes(g))) return true
-    return [...body.matchAll(/\b(\w+)\b/g)].some(([, called]) => !seen.has(called) && modules.has(called) && (seen.add(called), modules.get(called).some((b) => guarded(b, seen))))
+  const files = walk(srcDir).filter((f) => /\.tsx?$/.test(f))
+  const parsed = new Map(files.map((f) => { const text = strip(readFileSync(f, 'utf8')); return [f, { text, own: functions(text), from: imports(f, text) }] }))
+  const guardFile = (name) => path.join(srcDir, `${GUARDS[name]}.ts`)
+  const guarded = (file, body, seen = new Set()) => {
+    const { own, from } = parsed.get(file)
+    for (const [, called] of body.matchAll(/\b(\w+)\s*\(/g)) {
+      if (called in GUARDS && from.get(called) && from.get(called).file === guardFile(called)) return true
+    }
+    for (const [, word] of body.matchAll(/\b(\w+)\b/g)) {
+      const target = from.has(word) ? from.get(word) : own.has(word) ? { file, name: word } : null // imported from where it says, or defined here
+      if (!target || !parsed.has(target.file)) continue
+      const key = `${target.file}:${target.name}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const next = parsed.get(target.file).own.get(target.name)
+      if (next && guarded(target.file, next, seen)) return true
+    }
+    return false
   }
   const missing = []
-  for (const file of files.filter((f) => /\/(actions\.ts|route\.ts)$/.test(f))) {
-    const relative = path.relative(path.dirname(srcDir), file)
+  for (const file of files.filter((f) => /[\\/](actions\.ts|route\.ts)$/.test(f))) {
+    const relative = path.relative(path.dirname(srcDir), file).split(path.sep).join('/')
     if (EXCEPTIONS.has(relative)) continue
-    const text = readFileSync(file, 'utf8')
-    const own = functions(text)
-    for (const name of exported(text)) if (!EXCEPTIONS.has(`${relative}:${name}`) && !guarded(own.get(name) ?? text.slice(text.indexOf(`export const ${name}`)))) missing.push(`${relative}: ${name}`)
+    const { text, own } = parsed.get(file)
+    for (const name of exported(text)) if (!EXCEPTIONS.has(`${relative}:${name}`) && !guarded(file, own.get(name) ?? text.slice(text.indexOf(`export const ${name}`)), new Set([`${file}:${name}`]))) missing.push(`${relative}: ${name}`)
   }
   return missing
 }
@@ -49,13 +80,18 @@ test('every Server Action and route handler reaches a guard, or is a listed exce
   assert.deepEqual(unguarded(path.join(root, 'src')), [])
 })
 
-test('the scan finds an action without a guard, and one that calls a guarded service', () => {
+test('the scan finds an action without a guard, one that only mentions a guard in a comment, and a guard of the same name from another module', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'akrogon-guards-'))
   try {
-    mkdirSync(path.join(dir, 'src/app/x'), { recursive: true }); mkdirSync(path.join(dir, 'src/modules/m'), { recursive: true })
-    writeFileSync(path.join(dir, 'src/modules/m/service.ts'), "export async function safe() {\n  await requirePermission('a')\n}\nexport async function unsafe() {\n  return 1\n}\n")
-    writeFileSync(path.join(dir, 'src/app/x/actions.ts'), "'use server'\nimport { safe, unsafe } from '../../modules/m/service'\nexport async function good() {\n  await safe()\n}\nexport async function bad() {\n  await unsafe()\n}\nexport async function worse() {\n  return 2\n}\n")
+    for (const folder of ['src/app/x', 'src/modules/m', 'src/modules/offices']) mkdirSync(path.join(dir, folder), { recursive: true })
+    writeFileSync(path.join(dir, 'src/modules/offices/guard.ts'), 'export async function requirePermission(p: string) {\n  throw new Error(p)\n}\n')
+    writeFileSync(path.join(dir, 'src/modules/m/fake.ts'), 'export async function requirePermission(p: string) {\n  return p\n}\n')
+    writeFileSync(path.join(dir, 'src/modules/m/service.ts'), "import { requirePermission } from '../offices/guard'\nexport async function safe() {\n  await requirePermission('a')\n}\nexport async function unsafe() {\n  return 1 // requirePermission('a') would go here\n}\n/* requirePermission('b') */\nexport async function alsoUnsafe() {\n  return 3\n}\n")
+    writeFileSync(path.join(dir, 'src/app/x/actions.ts'), "'use server'\nimport { safe, unsafe, alsoUnsafe } from '../../modules/m/service'\nexport async function good() {\n  await safe()\n}\nexport async function bad() {\n  await unsafe()\n}\nexport async function commented() {\n  // requirePermission('x')\n  await alsoUnsafe()\n}\nexport async function worse() {\n  return 2\n}\n")
+    writeFileSync(path.join(dir, 'src/app/x/other.ts'), '')
+    mkdirSync(path.join(dir, 'src/app/y'), { recursive: true })
+    writeFileSync(path.join(dir, 'src/app/y/actions.ts'), "import { requirePermission } from '../../modules/m/fake'\nexport async function lookalike() {\n  await requirePermission('a')\n}\n")
     writeFileSync(path.join(dir, 'src/app/x/route.ts'), 'export async function POST() {\n  return new Response()\n}\n')
-    assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/x/actions.ts: bad', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST'])
+    assert.deepEqual(unguarded(path.join(dir, 'src')).sort(), ['src/app/x/actions.ts: bad', 'src/app/x/actions.ts: commented', 'src/app/x/actions.ts: worse', 'src/app/x/route.ts: POST', 'src/app/y/actions.ts: lookalike'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })

@@ -29,8 +29,15 @@ result('starts', health.ok, `${JSON.stringify(await health.json().catch(() => nu
 result('refuses without the secret', (await fetch(`${base}/api/pilot/report`)).status === 403)
 result('tick refuses without its secret', (await fetch(`${base}/api/internal/tick`, { method: 'POST' })).status === 403)
 
-result('migrations apply', (await act(1)).ok)
+// Once the site has an Administrator, the pilot secret alone no longer applies database changes: that needs a signed-in Administrator.
+// So nothing is pressed when nothing is waiting, and when something is waiting the check fails and says why.
 let report = await getReport()
+if (report.database?.pendingMigrations?.length === 0) note('migrations apply', 'nothing was waiting, so the button was not pressed')
+else {
+  const pressed = await act(1)
+  result('migrations apply', pressed.ok, pressed.ok ? '' : `status ${pressed.status}: if the site has an Administrator, sign in as the Administrator and apply the database changes on the Pilot page`)
+  report = await getReport()
+}
 result('no pending migrations', report.database?.pendingMigrations?.length === 0, JSON.stringify(report.database))
 await act(2)
 report = await getReport()

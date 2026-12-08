@@ -1,6 +1,6 @@
 import 'server-only'
 import { entityManager } from '../../platform/db'
-import { applied, releaseMigrations } from '../../platform/db/restore'
+import { applied, releaseMigrations, tableExists } from '../../platform/db/restore'
 import type { Actor } from '../audit/service'
 import { currentPerson } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
@@ -29,7 +29,8 @@ export const recoveryActor = (person: { id: string; email: string }): Actor => (
 export async function pilotMayAdminister(): Promise<boolean> {
   const name = (await releaseMigrations()).find((n) => n.endsWith('_sign_in'))
   if (!name) return false
-  if (!(await applied()).includes(name)) return true
+  // Pending means the sign-in tables are not there. An emptied or missing migrations table with the tables in place is damage, not "pending".
+  if (!(await applied()).includes(name)) return !(await tableExists('office_assignments'))
   return (await (await entityManager()).count(OfficeAssignment, { officeId: ADMIN_OFFICE_ID, activeMarker: 1 })) === 0
 }
 
