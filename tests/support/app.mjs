@@ -41,6 +41,8 @@ export async function startApp({ database, launcher = true, port = 1, settings =
     const req = http.request({ agent: false, socketPath, method, path: url, headers: { host: 'lodge.test', ...headers } }, (res) => {
       let text = ''; res.setEncoding('utf8').on('data', (d) => (text += d)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
     })
+    // A request that is never answered would hold the whole file until its time limit, with nothing printed: say which one it was.
+    req.setTimeout(180_000, () => req.destroy(new Error(`no answer to ${method} ${url} within 180 s`)))
     req.on('error', reject).end(body)
   })
   const auth = { 'x-akrogon-pilot': secret }
