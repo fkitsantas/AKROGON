@@ -2,11 +2,12 @@ import { currentPerson } from '../../../modules/auth/session'
 import { listOwnSessions } from '../../../modules/auth/sessions'
 import { Members } from '../../_ui/Members'
 import { Confirm, Notice, PageHeading, SignedOut } from '../../_ui/parts'
-import { EndOneForm, EndOthersForm } from '../forms'
+import { EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
+import { lodgeZone } from '../../../modules/lodge/zone'
+import { dateTimeIn } from '../../../platform/zone'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Your sessions'
-const time = (value: Date) => value.toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC'
 
 // A list, not a table, so that it fits at 320 px. Nothing about a browser is stored, so none is shown: the two times and "this browser" are what tell them apart.
 // This browser is always in the list and has no button: signing out of it is the Sign out button of the menu.
@@ -15,11 +16,14 @@ export default async function Sessions() {
   if (!person) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><SignedOut /></Members>
   const sessions = await listOwnSessions().catch(() => null)
   if (!sessions) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></Members>
+  const zone = await lodgeZone()
+  const time = (value: Date) => dateTimeIn(value, zone)
   const others = sessions.filter((s) => !s.current)
   return <Members title={TITLE} current="/account/sessions">
     <PageHeading title={TITLE} lead={<>Each one is a browser where <strong>{person.email}</strong> is signed in. End any you do not know.</>} />
     <section className="sheet" aria-labelledby="open">
       <h2 id="open">Open sessions</h2>
+      <SessionAnswers>
       <ul className="rows">{[...sessions].sort((a, b) => Number(b.current) - Number(a.current)).map((s) => <li key={s.id} className="wrap">
         <span>
           <b>{s.current ? 'This browser' : 'Another device or browser'}</b>
@@ -33,6 +37,7 @@ export default async function Sessions() {
         <p>This signs out every other browser where you are signed in. You stay signed in here, and each of them must ask for a new code to get back in.</p>
         <EndOthersForm />
       </Confirm> : <p className="quiet">No other session is open.</p>}
+    </SessionAnswers>
     </section>
   </Members>
 }
