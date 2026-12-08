@@ -10,7 +10,7 @@ export function RecoveryFile({ next }: { next?: string }) {
       <li>Click <strong>+ File</strong> at the top left. Call the new file <code>recover</code> and click <strong>Create New File</strong>.</li>
       <li>Right-click <code>recover</code>, choose <strong>Edit</strong>, and type the email address that should sign in on the first line, and nothing else.</li>
       <li>Click <strong>Save Changes</strong>, then close the editor.</li>
-      <li>Come back to this page and press <strong>I made the file</strong>.</li>
+      <li>Come back to this page and press the first button below, the one that says the file is made.</li>
       <li>In File Manager click <strong>Reload</strong>. A new file called <code>recover-code</code> is there. Open it and copy the code. It works once, for 15 minutes.</li>
       <li>Paste the code into the box below and press the button.</li>
     </ol>

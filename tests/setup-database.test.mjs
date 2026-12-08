@@ -460,6 +460,7 @@ for (const server of databases) {
           assert.equal(await snapshot(), before, `nothing changed in ${stageName}`)
         }
         // The forms are taken from this copy at each stage and kept: the code and the database form here, the others as the stages come.
+        await stranger.get(app, '/setup') // makes the code
         bodies.code = await stranger.form(app, '/setup', 'Continue', { code: w.code() })
         await w.enter()
         bodies.database = await w.b.form(app, '/setup?step=database&address=lodge.test', 'Try the database and save', { address: 'lodge.test', ...db.form })
