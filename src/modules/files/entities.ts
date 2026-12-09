@@ -38,3 +38,47 @@ const FileSchema = defineEntity({
 })
 export class File extends FileSchema.class {}
 FileSchema.setClass(File)
+
+// An upload in parts (src/modules/files/uploads.ts). Its id becomes the file's id. `reserved` is the declared size while the upload is open or finishing (it counts against the quota), else 0.
+// A part row says that bytes of that part are in incoming/<id>.part and what their sha256 was when they arrived.
+const FileUploadSchema = defineEntity({
+  name: 'FileUpload',
+  tableName: 'file_uploads',
+  indexes: [{ properties: ['state', 'expiresAt'] }],
+  checks: [
+    { name: 'file_uploads_state', expression: "state is not null and state in ('open', 'finishing', 'done', 'aborted')" },
+    { name: 'file_uploads_min_rank', expression: 'min_rank is not null and min_rank between 1 and 4' },
+    { name: 'file_uploads_size', expression: `declared_size is not null and declared_size between 1 and ${MAX_FILE_BYTES}` },
+  ],
+  properties: {
+    id: p.uuid().primary(),
+    body: p.string().length(8),
+    actorUserId: p.uuid(),
+    minRank: p.smallint(),
+    title: p.string().length(150),
+    description: p.string().length(500).nullable(),
+    fileName: p.string().length(100),
+    declaredSize: p.bigint('number'),
+    partSize: p.integer(),
+    partsTotal: p.integer(),
+    state: p.string().length(10),
+    reserved: p.bigint('number'),
+    expiresAt: p.datetime().length(3),
+    updatedAt: p.datetime().length(3),
+  },
+})
+export class FileUpload extends FileUploadSchema.class {}
+FileUploadSchema.setClass(FileUpload)
+
+const FileUploadPartSchema = defineEntity({
+  name: 'FileUploadPart',
+  tableName: 'file_upload_parts',
+  properties: {
+    uploadId: p.uuid().primary(),
+    n: p.integer().primary(),
+    size: p.integer(),
+    sha256: p.string().length(64).columnType('char(64)'),
+  },
+})
+export class FileUploadPart extends FileUploadPartSchema.class {}
+FileUploadPartSchema.setClass(FileUploadPart)

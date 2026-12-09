@@ -1,6 +1,6 @@
 // Files by degree, moving, describing and removing (issue 94, step P7; issue 126) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs).
 // Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure
-// before judging the code or the test. Adding a file stores no bytes yet (modules/files/storage.ts is a stub that refuses with NOT_READY), so the files here are put in by SQL.
+// before judging the code or the test. Adding a file is an upload in parts (tests/files-upload-database.test.mjs); the files here are put in by SQL.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
@@ -61,7 +61,7 @@ for (const server of databases) {
       const suspended = await officer('lodge', 4)
       await w.d.q("update memberships set current_status = 'suspended' where person_id = ?", [suspended.personId])
       for (const s of [none, nodegree, unlinked, suspended]) {
-        for (const [name, ...args] of [['addFile', 'lodge', { title: 'x', minRank: 1 }], ['moveFile', 'lodge', id, 1], ['editFile', 'lodge', id, { title: 'x' }], ['removeFile', 'lodge', id]]) assert.equal(await w.refused(s.session, name, ...args), 'FORBIDDEN', name)
+        for (const [name, ...args] of [['startUpload', 'lodge', { title: 'x', minRank: 1, size: 10 }], ['moveFile', 'lodge', id, 1], ['editFile', 'lodge', id, { title: 'x' }], ['removeFile', 'lodge', id]]) assert.equal(await w.refused(s.session, name, ...args), 'FORBIDDEN', name)
         assert.equal(await w.ok(s.session, 'filingView', 'lodge'), null)
       }
       assert.equal((await row(id)).removed_at, null)
@@ -73,7 +73,7 @@ for (const server of databases) {
       const without = await officer('lodge', 4, ['members.view', 'levels.set', 'audit.view'])
       const admin = await w.administrator()
       const dual = await officer('lodge', 4, ['tasks.manage']); await w.assign('a3d1c0de-0000-4000-8000-000000000001', dual.userId)
-      for (const s of [without, admin, dual]) for (const [name, ...args] of [['moveFile', 'lodge', id, 2], ['removeFile', 'lodge', id], ['editFile', 'lodge', id, { title: 'x' }], ['addFile', 'lodge', { title: 'x', minRank: 1 }]]) {
+      for (const s of [without, admin, dual]) for (const [name, ...args] of [['moveFile', 'lodge', id, 2], ['removeFile', 'lodge', id], ['editFile', 'lodge', id, { title: 'x' }], ['startUpload', 'lodge', { title: 'x', minRank: 1, size: 10 }]]) {
         assert.ok(['FORBIDDEN', 'NOT_FOUND'].includes(await w.refused(s.session, name, ...args)), name)
       }
       assert.equal((await row(id)).min_rank, 1)
@@ -88,18 +88,6 @@ for (const server of databases) {
       assert.equal(await w.refused(s.session, 'removeFile', 'chapter', lodgeFile), SAME, 'a lodge file by the chapter\'s address')
       await w.ok(s.session, 'removeFile', 'chapter', chapterFile)
       assert.equal((await row(lodgeFile)).removed_at, null)
-    })
-
-    test('addFile checks the degree and the words, and then refuses with NOT_READY and writes nothing, because the bytes cannot be stored yet', async () => {
-      await clean()
-      const s = await officer('lodge', 3)
-      assert.equal(await w.refused(s.session, 'addFile', 'lodge', { title: 'Above', minRank: 4 }), 'ABOVE_DEGREE')
-      for (const bad of [{ title: '', minRank: 1 }, { title: 'a\nb', minRank: 1 }, { title: 'x'.repeat(151), minRank: 1 }, { title: 'x', minRank: 5 }, { title: 'x', minRank: 0 }, { title: 'x' }, { title: 'x', minRank: 1, description: 'y'.repeat(501) }, { title: 'x‮y', minRank: 1 }]) {
-        assert.equal(await w.refused(s.session, 'addFile', 'lodge', bad), 'BAD_INPUT', JSON.stringify(bad).slice(0, 40))
-      }
-      assert.equal(await w.refused(s.session, 'addFile', 'lodge', { title: 'Fine', description: 'line one\nline two', minRank: 3 }), 'NOT_READY')
-      assert.equal(await w.count('files'), 0)
-      assert.equal(await w.count("audit_entries where record_type = 'file'"), 0)
     })
 
     test('removing a file hides it at once, keeps its row and marks its bytes for the sweep an hour later, a removed file is gone from the list and the download, and the entry is in the history without a title', async () => {

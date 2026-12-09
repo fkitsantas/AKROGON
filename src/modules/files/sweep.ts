@@ -10,7 +10,7 @@ const BATCH = 200
 export type SweepCursor = { phase: 'store' | 'incoming' | 'removed'; after: string | null }
 export type SweepDeps = {
   rowsOf: (ids: string[]) => Promise<Set<string>> // which of these ids have a `files` row
-  incomingInUse: (uploadIds: string[]) => Promise<Set<string>> // HOOK for F3: the upload ids that an unfinished upload (its table comes with F3) still names. Until then none.
+  incomingInUse: (uploadIds: string[]) => Promise<Set<string>> // the upload ids that an open or finishing upload (file_uploads) still names
   removedDue: (after: string | null, limit: number) => Promise<string[]> // ids of rows with removed_at set and delete_after past, in id order, after `after`
 }
 export type Slice = { next: SweepCursor | null; unlinked: number }

@@ -85,7 +85,7 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
 // The tables of the newest migrations (sign-in, offices, installation settings, bodies, files): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles']
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
@@ -108,6 +108,7 @@ const NEWEST_COLUMNS = {
   audit_entries: ['subject_office_id', 'body', 'visible_rank'],
   users: ['appear_offline'],
   sessions: ['contact_at'],
+  installation_settings: ['files_quota_bytes'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
