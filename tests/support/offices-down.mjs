@@ -40,8 +40,15 @@ export async function downgradeFiles(run, postgres) {
   for (const table of ['files']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_files'`)
 }
-// The bodies migration out, after the shared settings and the files ones (they are newer): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
+// The meetings migration out (newer than the members ones): its three tables, and its row. downgradeBodies calls it after the elect one.
+export async function downgradeMeetings(run, postgres) {
+  for (const table of ['meetings', 'meeting_items', 'meeting_work_types']) await run(`drop table ${postgres ? `"${table}"` : `\`${table}\``}`)
+  await run(`delete from mikro_orm_migrations where name like '%\\_meetings'`)
+}
+// The bodies migration out, after the elect, meetings, members, shared settings and files ones (they are all newer): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
 export async function downgradeBodies(run, postgres) {
+  await downgradeElect(run, postgres) // the newest of these: its head key needs the role and body columns that this takes out, and its plans refer to a meeting
+  await downgradeMeetings(run, postgres)
   await downgradeMembers(run, postgres)
   await downgradeSharedSettings(run)
   await downgradeFiles(run, postgres)
@@ -68,4 +75,18 @@ export async function downgradePresence(run) {
   await run('alter table sessions drop column contact_at')
   await run('alter table users drop column appear_offline')
   await run(`delete from mikro_orm_migrations where name like '%\\_presence'`)
+}
+// The Master Elect's migration out (older than presence, newer than the meetings): its tables, the head key of offices, the route and the old check of transfers, and its row. Every other
+// take-out calls it first through downgradeBodies.
+export async function downgradeElect(run, postgres) {
+  const q = (name) => (postgres ? `"${name}"` : `\`${name}\``)
+  for (const table of ['installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']) await run(`drop table ${q(table)}`)
+  await run(postgres ? 'alter table offices drop constraint offices_head_unique' : 'alter table offices drop index offices_head_unique')
+  await run('alter table offices drop constraint offices_head_marker')
+  await run('alter table offices drop column head_marker')
+  await run("alter table office_transfers add constraint office_transfers_open_marker check ((status in ('draft', 'awaiting_approval', 'invited', 'accepted', 'expired') and open_marker is not null and open_marker = 1) or (status in ('completed', 'rejected', 'declined', 'cancelled') and open_marker is null))")
+  await run('alter table office_transfers drop constraint office_transfers_open_status')
+  await run('alter table office_transfers drop constraint office_transfers_route')
+  await run('alter table office_transfers drop column route')
+  await run(`delete from mikro_orm_migrations where name like '%\\_elect_tables'`)
 }

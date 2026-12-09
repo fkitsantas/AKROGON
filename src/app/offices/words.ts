@@ -22,14 +22,18 @@ export const WORDS: Record<Permission, Words> = {
   'files.manage': { label: 'Manage the files', does: 'Move, describe and remove the files kept for the body, up to the officer’s own degree and never above it. Adding files is not possible yet.', heavy: 'A file is opened by every member of that degree and above.' },
   'members.delete': { label: 'Erase a former member’s data', does: 'Replace the name and remove the email of a person whose every membership has ended. Their membership, status and degree history stays, with no name. Copies in backups remain.', heavy: 'Erasure cannot be undone. Needs a sign-in from the last 15 minutes.' },
   'members.status': { label: 'Change a member’s status', does: 'Record a resignation, a suspension, an exclusion or a death, and bring a member back.' },
+  'installation.elect': { label: 'Set the Master Elect', does: 'Choose who is to be Master next (the Principals in a chapter). The Master or the Secretary may do it. An Administrator may do it only while both their seats are empty.' },
+  'meetings.view': { label: 'See the meetings', does: 'Open the calendar and see each meeting and the work to be done at it.' },
+  'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
-  { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage'] },
+  { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage', 'installation.elect'] },
   { title: 'Members', items: ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set'] },
   { title: 'Files', items: ['files.manage'] },
   { title: 'Tasks', items: ['tasks.manage'] },
+  { title: 'Meetings', items: ['meetings.view', 'meetings.edit'] },
 ]
 
 // Days are read in the lodge's time zone (platform/zone.ts); a due date is a calendar day and is read as that date.

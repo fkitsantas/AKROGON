@@ -14,20 +14,21 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set', 'files.manage']
+const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set', 'files.manage', 'installation.elect', 'meetings.view', 'meetings.edit']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
-const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles']
+const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']
+const PATTERN = { nth: 3, weekday: 5, months: [9, 11], startYear: 2030, firstMonth: 9, start: '19:00', end: '22:00' }
 const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', financialYearStartMonth: '1', financialYearStartDay: '1' }
 const SHARED = { currency: 'GBP', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
 const NOT_BY_A_CALLER = {
-  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'lockGate', 'changeOffices', 'renameAdder', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
+  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'lockGate', 'changeOffices', 'renameAdder', 'secretaryOf', 'finishPlan', 'lockOrder', 'mayArrange', 'mayCompleteNow', 'mayElectNow', 'afterInstallation', 'createTransfer', 'cancelGroupLocked', 'endAssignmentRow', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow', 'acceptLink', 'linkFor', 'ownRecord'],
   'the one door that services and guards call with an entity manager and a user id they have already checked: it decides member access from the database and gives nothing to a caller': ['memberAccess', 'memberBodies', 'ranksOf', 'styleInputs'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue', 'enqueueDaily'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'brandForMail', 'sharedSettings', 'lodgeZone', 'bodyName', 'lodgeName', 'lodgeNameForMail'],
-  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView', 'colours', 'scopeChoice', 'backTo', 'whoOf'],
+  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView', 'colours', 'scopeChoice', 'backTo', 'whoOf', 'electWork'], // electWork: only about the person themself, for the menu and Home
 }
 
 for (const server of databases) {
@@ -40,7 +41,7 @@ for (const server of databases) {
       A = await w.administrator()
       lodge = await records('lodge')
       chapter = await records('chapter')
-      master = await w.office('Worshipful Master', { permissions: ['transfers.manage'] })
+      master = await w.office('Worshipful Master', { permissions: ['transfers.manage'], role: 'master' })
       LM = await w.holder(master)
     })
     after(async () => { await w?.close() })
@@ -58,7 +59,15 @@ for (const server of databases) {
       const item = randomUUID(), task = randomUUID()
       await w.d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, ?, 1)', [item, draft.id, 'Keys', true])
       await w.d.q(`insert into office_tasks (id, office_id, title, status, created_by, created_at, updated_at) values (?, ?, 'A task', 'open', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [task, office, P.userId])
-      return { body, office, P, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
+      const meeting = randomUUID(), meetingItem = randomUUID(), workType = randomUUID(), at = (hours) => (w.postgres ? `now() + interval '${hours} hours'` : `now() + interval ${hours} hour`)
+      await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', 'planned', ${at(50)}, ${at(53)}, 'Europe/London', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [meeting, body, P.userId])
+      await w.d.q(`insert into meeting_items (id, meeting_id, position, title, created_at, updated_at) values (?, ?, 1, 'First Degree Ceremony', ${w.d.ago(60)}, ${w.d.ago(60)})`, [meetingItem, meeting])
+      await w.d.q('insert into meeting_work_types (id, body, name, sort_order) values (?, ?, ?, 0)', [workType, body, `Supper ${body}`])
+      const plan = randomUUID() // an open plan of this body, with no Elect recorded
+      await w.d.q(`insert into installation_plans (id, body, state, open_marker, principals_appoint, set_by, created_at, updated_at) values (?, ?, 'elect', 1, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [plan, body, P.userId])
+      const welcomed = randomUUID() // an item of that plan, arranged for a person: the one a resend of a welcome email is about
+      await w.d.q(`insert into installation_items (id, plan_id, office_id, seat, outcome, email, revision, record_only, updated_by, updated_at) values (?, ?, ?, 1, 'person', ?, 0, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)})`, [welcomed, plan, office, `welcomed-${body}@example.org`, P.userId])
+      return { plan, welcomed, body, office, P, meeting, meetingItem, workType, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
     }
     const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await w.count(t)])))
     // 'FORBIDDEN' for anything that says no without an error: a false, a null for a person who may not see.
@@ -86,6 +95,12 @@ for (const server of databases) {
         ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['getShared', other], ['saveShared', other, SHARED, 0], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
+        ['listMeetings', other], ['getMeeting', theirs.meeting], ['createMeeting', other, { day: '2030-01-04', start: '19:00', end: '22:00' }], ['previewPattern', other, PATTERN], ['createFromPattern', other, PATTERN, []],
+        ['editMeeting', theirs.meeting, 'x', { day: '2030-01-04', start: '19:00', end: '22:00' }], ['setMeetingStatus', theirs.meeting, 'held', 'x'], ['addItem', theirs.meeting, { title: 'x' }],
+        ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
+        ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
+        ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
+        ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['resendMail', theirs.welcomed], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
         ['addBody', other, { lodgeName: `Cross ${++n}`, lodgeNumber: '1' }], ['closeBody', other], ['reopenBody', other], ['bodiesAdminView'],
       ]

@@ -4,8 +4,7 @@ import { entityManager } from '../../platform/db'
 import { columnExists } from '../../platform/db/restore'
 import { LodgeSettings } from '../lodge/entities'
 import { Office } from './entities'
-import { HEAD_OFFICE_NAMES, HEAD_ROLES } from '../transfers/policy'
-import { ADMIN_OFFICE_ID, isBody, openFrom, type Body, type Scope } from './permissions'
+import { ADMIN_OFFICE_ID, HEAD_ROLES, isBody, openFrom, type Body, type Scope } from './permissions'
 
 // The one place that says which body an office is in (docs/research/craft-and-royal-arch-design.md). The body of an office is read only through here, so that the
 // Administrator office, which belongs to the whole installation and not to the body its row says, is never taken for a lodge office. A body never changes once
@@ -53,10 +52,6 @@ export async function openBodies(em?: EntityManager): Promise<Body[]> {
   return openFrom(rows)
 }
 
-// The head of a body, for the one office whose approval a handover asks for: the Master of the lodge, the First Principal of the chapter. A body with none seated falls back to
-// the Administrator office, as a lodge without a Master does. (Names are only unique in a body, so the body is always part of the question.)
-export async function officeByHead(em: EntityManager, scope: Scope) {
-  const body = asBody(scope)
-  const found = await em.find(Office, { body, archivedAt: null, $or: [{ role: HEAD_ROLES[body] }, { name: HEAD_OFFICE_NAMES[body] }] })
-  return found.find((o) => o.role === HEAD_ROLES[body]) ?? found[0] ?? null // a role wins over a name
-}
+// The head of a body, for the one office whose approval a handover asks for: the Master of the lodge, found by its role and never by its name (an office with no
+// role is not guessed at): the Master of the lodge, the First Principal of the chapter. A body with none seated falls back to the Administrator office, as a lodge without a Master does. (Names are only unique in a body, so the body is always part of the question.)
+export const officeByHead = (em: EntityManager, scope: Scope) => em.findOne(Office, { body: asBody(scope), role: { $in: [...HEAD_ROLES] }, archivedAt: null })

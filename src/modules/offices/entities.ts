@@ -11,10 +11,13 @@ const OfficeSchema = defineEntity({
   tableName: 'offices',
   // A name is unique within a body: the chapter has its own Treasurer. The Administrator's name is kept from the chapter by the service. The body of the Administrator
   // office is not read from this column (its id says it belongs to the whole installation: modules/offices/bodies.ts).
-  uniques: [{ name: 'offices_body_name_unique', properties: ['body', 'name'] }],
+  // headMarker is 1 on the one office of its body that is the head (role master or first-principal) and not archived, and NULL on every other (the device of
+  // office_assignments.activeMarker), so a body cannot have two heads. The services set it where they set the role and clear it when the office is archived.
+  uniques: [{ name: 'offices_body_name_unique', properties: ['body', 'name'] }, { name: 'offices_head_unique', properties: ['body', 'role', 'headMarker'] }],
   checks: [
     { name: 'offices_seats', expression: 'seats is not null and seats >= 1' },
     { name: 'offices_body', expression: "body is not null and body in ('lodge', 'chapter')" },
+    { name: 'offices_head_marker', expression: "head_marker is null or (head_marker = 1 and archived_at is null and role is not null and role in ('master', 'first-principal'))" },
   ],
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
@@ -27,6 +30,7 @@ const OfficeSchema = defineEntity({
     archivedAt: p.datetime().length(3).nullable(),
     body: p.string().length(8).default('lodge'),
     role: p.string().length(32).nullable(), // what the office is in its body, for features that must find it whatever it is called (the chapter's starting set sets it)
+    headMarker: p.smallint().nullable(),
   },
 })
 export class Office extends OfficeSchema.class {}
@@ -96,7 +100,7 @@ const TransferGroupSchema = defineEntity({
 export class TransferGroup extends TransferGroupSchema.class {}
 TransferGroupSchema.setClass(TransferGroup)
 
-// One handover. status: draft, awaiting_approval, invited, accepted, expired (these five are open), and completed, rejected, declined, cancelled (closed).
+// One handover. status: draft, awaiting_approval, invited, accepted, expired, arranged (these six are open; arranged is the Master Elect's route and has no invitation), and completed, rejected, declined, cancelled (closed).
 // openMarker is 1 while open and NULL once closed, so one seat has at most one open handover and history is unlimited (the same device as
 // office_assignments). The check ties the marker to the status and says `is not null` out loud.
 const OfficeTransferSchema = defineEntity({
@@ -105,8 +109,11 @@ const OfficeTransferSchema = defineEntity({
   uniques: [{ name: 'office_transfers_seat_open', properties: ['officeId', 'capacity', 'seat', 'openMarker'] }],
   indexes: [{ properties: ['officeId', 'status'] }, { properties: ['status', 'effectiveAt'] }, { properties: ['groupId'] }],
   checks: [{
-    name: 'office_transfers_open_marker',
-    expression: "(status in ('draft', 'awaiting_approval', 'invited', 'accepted', 'expired') and open_marker is not null and open_marker = 1) or (status in ('completed', 'rejected', 'declined', 'cancelled') and open_marker is null)",
+    name: 'office_transfers_open_status',
+    expression: "(status in ('draft', 'awaiting_approval', 'invited', 'accepted', 'expired', 'arranged') and open_marker is not null and open_marker = 1) or (status in ('completed', 'rejected', 'declined', 'cancelled') and open_marker is null)",
+  }, {
+    name: 'office_transfers_route',
+    expression: "route is not null and route in ('invitation', 'installation')",
   }],
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
@@ -130,6 +137,7 @@ const OfficeTransferSchema = defineEntity({
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
     completedAt: p.datetime().length(3).nullable(),
+    route: p.string().length(16).default('invitation'), // invitation: the person accepts; installation: arranged by the Master Elect, who asked them outside Akrogon
   },
 })
 export class OfficeTransfer extends OfficeTransferSchema.class {}

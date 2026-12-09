@@ -3,6 +3,7 @@ import { noticesFor } from '../../modules/notices/service'
 import { myInvitations } from '../../modules/transfers/invite'
 import { allowed, allowedAnywhere } from '../../modules/offices/guard'
 import { officesHeld } from '../../modules/offices/shell'
+import { electWork } from '../../modules/installation/mine'
 import { tasksOf } from '../../modules/tasks/mine'
 import { Members } from '../_ui/Members'
 import { LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../_ui/parts'
@@ -30,7 +31,7 @@ export default async function Home() {
   const zone = await lodgeZone()
   const held = await officesHeld(person.id).catch(() => null)
   const taskOffices = (held ?? []).filter((h) => h.permissions.includes('tasks.manage')).map((h) => ({ id: h.id, name: h.office }))
-  const [mine, notices, checks, mayAudit, mayBackups, mayHost, work, invitations] = await Promise.all([
+  const [mine, notices, checks, mayAudit, mayBackups, mayHost, work, invitations, parts] = await Promise.all([
     taskOffices.length ? tasksOf(taskOffices) : Promise.resolve({ offices: [], failed: false }),
     noticesFor(50).catch(() => null),
     adminChecks(zone).catch((): Check[] => []),
@@ -39,7 +40,9 @@ export default async function Home() {
     allowed('updates.manage').catch(() => false),
     handoverWork(person).catch((): Awaited<ReturnType<typeof handoverWork>> => ({ decisions: [], checklists: [], reach: new Map(), failed: true })),
     myInvitations().catch(() => null),
+    electWork(person.id).catch(() => []),
   ])
+  const elects = parts.filter((p) => p.elect && p.state) // the Master Elect holds no office, so Home says what is theirs to do; it goes when the Installation is complete
   const open = mine.offices.flatMap((o) => o.open.map((t) => ({ ...t, office: o.name, officeId: o.id })))
     .sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9') || a.createdAt.localeCompare(b.createdAt))
   const done = mine.offices.flatMap((o) => o.done.map((t) => ({ ...t, office: o.name, officeId: o.id }))).sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? '')).slice(0, SHOWN)
@@ -59,7 +62,8 @@ export default async function Home() {
   const task = (t: (typeof open)[number], late: boolean) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${calendarDay(t.dueAt)}` : ''}`} state={late ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>
   return <Members title={TITLE} current="/home">
     <div className="hi"><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${joinNames(held.map((h) => h.office))}. ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
-    {held?.length === 0 && <Notice label="No office yet.">You are signed in, but you cannot see anything yet. The lodge must give you an office first. Ask the person who looks after Akrogon for the lodge.</Notice>}
+    {elects.map((p) => <Notice key={p.body} tone="warn" label={`You are ${p.body === 'lodge' ? 'Master Elect' : 'First Principal Elect'}.`} action={<LinkButton href={`/installation/arrange?body=${p.body}`}>{p.state === 'confirmed' ? 'See the officers' : 'Arrange the officers'}</LinkButton>}>{p.state === 'confirmed' ? `The officers are confirmed${p.effectiveAt ? `. They take effect on ${dayIn(p.effectiveAt, zone)}` : ''}. Until then you can change anything.` : 'Speak to each officer, then record who holds each office next year. Nothing changes before the Installation.'}</Notice>)}
+    {held?.length === 0 && elects.length === 0 && <Notice label="No office yet.">You are signed in, but you cannot see anything yet. The lodge must give you an office first. Ask the person who looks after Akrogon for the lodge.</Notice>}
     {held === null && <Notice tone="warn" label="Not available now.">Your offices cannot be shown at the moment. Try again later.</Notice>}
     <div className="cols">
       <div>

@@ -79,6 +79,19 @@ Also:
 - The last Administrator cannot be removed.
 - A grouped Installation completes fully or not at all.
 
+## Phase 4: calendar and Master Elect (status)
+
+Written ahead of the phase, on branches, and not merged before the first milestone passes (see [development-roadmap.md](development-roadmap.md)). Database tests for both are written and have not been run. No browser pass, no screen reader, no phone and nothing on a real host has been done.
+
+| Item | Status |
+|---|---|
+| Calendar: meetings by month and as a list, the season pattern shown before it is saved, the work to be done at each meeting, warnings that name their rule ([#89](https://github.com/fkitsantas/AKROGON/issues/89)) | *Implemented*, not *Tested* |
+| Master Elect: set by the Worshipful Master or the Secretary (the First Principal or the Scribe E. in a chapter); arranged by the Master Elect; takes effect at the Installation meeting's planned end, or at once when it is marked held; moving the meeting moves it ([#90](https://github.com/fkitsantas/AKROGON/issues/90)) | *Implemented*, not *Tested* |
+| Master Elect: the Administrator sets or arranges only while the seats it needs are empty, with a reason; the Secretary may cancel the plan | *Implemented*, not *Tested* |
+| Master Elect: nobody is asked to accept an office; each person gets a welcome email that gives no access; a replaced person is told | *Implemented*, not *Tested* |
+| A full Installation rehearsal, through the mail and the date, with the clocks changing ([#90](https://github.com/fkitsantas/AKROGON/issues/90), step B8) | *Planned*: the test is not written |
+| A real Installation with real mail, a real cron and a real clock change | *Planned*: needs a real host |
+
 ## Phases 3 to 8
 
 Detailed when each phase starts. Already fixed:

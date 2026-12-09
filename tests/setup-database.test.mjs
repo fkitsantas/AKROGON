@@ -10,6 +10,7 @@ import { createHmac } from 'node:crypto'
 import { actionId, startApp } from './support/app.mjs'
 import { connect } from './support/backups.mjs'
 import { Browser } from './support/maintenance.mjs'
+import { downgradeMeetings } from './support/offices-down.mjs'
 import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, recover, smtpServer } from './support/sign-in.mjs'
 import { assertStartingPermissions } from './support/starting-set.mjs'
 
@@ -733,14 +734,19 @@ for (const server of databases) {
       } finally { await app.stop(); await d.drop() }
     })
 
-    test('with the migration of the bodies not applied yet (an update just installed), the Administrators reach the Updates page and apply it, the deputy cannot, and a seat keeps what it grants', async () => {
-      const d = await ownDatabase(server, 'pending_bodies')
+    test('with the migration of the Master Elect tables not applied yet (an update just installed), the Administrators reach the Updates page and apply it, the deputy cannot, and a seat keeps what it grants', async () => {
+      const d = await ownDatabase(server, 'pending_elect')
       const app = await startApp({ database: d.database })
       try {
         assert.equal((await app.act(1)).status, 200) // the tables, all migrations
         const names = (await d.q('select name from mikro_orm_migrations')).map((r) => r.name)
-        // The state of the site before the last migration, made by the migration's own down(): the columns of the bodies are not there.
+        // The state of the site before the last migrations, made by their own down(): the head key and the Master Elect's tables, then the meetings, are not there.
         const folder = new URL(`../src/migrations/${server.server === 'postgres' ? 'postgres' : 'mysql'}/`, import.meta.url)
+        const file = readdirSync(folder).find((name) => name.endsWith('_elect_tables.ts'))
+        const source = readFileSync(new URL(file, folder), 'utf8')
+        for (const [, sql] of source.slice(source.indexOf('down()')).matchAll(/addSql\(`((?:\\.|[^`\\])*)`\)/g)) await d.q(sql.replaceAll('\\`', '`').replace(/;$/, ''))
+        await d.q("delete from mikro_orm_migrations where name like '%\\_elect_tables'")
+        await downgradeMeetings((sql) => d.q(sql), server.server === 'postgres') // older than the elect migration, newer than the bodies
         for (const ending of ['_shared_settings.ts', '_bodies.ts']) { // the newest first: two migrations are pending
           const file = readdirSync(folder).find((name) => name.endsWith(ending))
           const source = readFileSync(new URL(file, folder), 'utf8')
@@ -771,7 +777,7 @@ for (const server of databases) {
         // Pressed by the Administrator who also holds a lodge seat: the app's own action, a backup first.
         assert.match((await people.second.submit('/updates', 'Apply the database changes')).text, /done":true/)
         assert.deepEqual((await d.q('select name from mikro_orm_migrations')).map((r) => r.name).sort(), names.sort())
-        assert.ok((await d.q('select body from offices')).every((r) => ['lodge'].includes(r.body)), 'the column is there')
+        assert.ok((await d.q('select head_marker from offices')).every((r) => r.head_marker === null), 'the column is there')
         for (const who of ['first', 'second', 'deputy', 'clerk']) assert.equal((await people[who].get('/home')).status, 200, who)
         assert.deepEqual([await waiting('first'), await waiting('second')], [false, false])
         assert.equal((await people.clerk.get('/updates')).status, 200)

@@ -84,8 +84,8 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
-// The tables of the newest migrations (sign-in, offices, installation settings, bodies, files): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts']
+// The tables of the newest migrations (sign-in, offices, installation settings, bodies, files, members, meetings, the Master Elect): a backup of the release before them has none of them.
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts', 'meetings', 'meeting_items', 'meeting_work_types']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
@@ -385,7 +385,7 @@ for (const server of databases) {
     })
 
     test('a file that passes the check but does not fit the rebuilt schema says the database was changed, and a restore of a good file repairs it', async () => {
-      const odd = forge(first, path.join(context.shared, 'odd.gz'), (lines) => withHeader(lines, { migrations: headerOf(lines).migrations.slice(0, -1) })) // still has the sign-in tables
+      const odd = forge(first, path.join(context.shared, 'odd.gz'), (lines) => withHeader(lines, { migrations: headerOf(lines).migrations.slice(0, -1) })) // still has the meetings tables
       const done = await restore(odd)
       assert.deepEqual([done.error?.code, done.error?.changed], ['SCHEMA_MISMATCH', true])
       assert.ok(!(await tablesNow()).includes('pilot_events') || (await query('select count(*) as n from pilot_events'))[0].n.toString() === '0', 'nothing was loaded')

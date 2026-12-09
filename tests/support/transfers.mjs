@@ -94,8 +94,8 @@ export async function world(server, { mail = true } = {}) {
     await d.q(`insert into sessions (id, user_id, token_hash, created_at, last_seen_at, expires_at) values (?, ?, ?, ${d.ago(minutes * 60)}, ${d.ago(0)}, ${d.ago(-43200)})`, [randomUUID(), userId, sha256(token)])
     return token
   }
-  w.office = async (name, { seats = 1, permissions = [], id = randomUUID(), body = 'lodge' } = {}) => {
-    await d.q(`insert into offices (id, name, body, seats, sort_order, created_at) values (?, ?, ?, ?, 1, ${d.ago(0)})`, [id, name, body, seats])
+  w.office = async (name, { seats = 1, permissions = [], id = randomUUID(), body = 'lodge', role = null } = {}) => {
+    await d.q(`insert into offices (id, name, body, role, head_marker, seats, sort_order, created_at) values (?, ?, ?, ?, ?, ?, 1, ${d.ago(0)})`, [id, name, body, role, ['master', 'first-principal'].includes(role) ? 1 : null, seats])
     for (const permission of permissions) await d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), id, 'holder', permission])
     return id
   }

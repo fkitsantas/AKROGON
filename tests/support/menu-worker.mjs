@@ -31,7 +31,7 @@ out.deputy = JSON.stringify(labels(menuFor([['settings.view']], true))) === JSON
 out.noEmptySection = menuFor([['audit.view']], true).groups.every((g) => g.links.length > 0) && !names(menuFor([['audit.view']], true)).includes('Akrogon')
 out.administrator = menuFor([PERMISSIONS], true).links.length === ITEMS.length
 // Every permission in the table is a real one, so that a typo cannot hide a link for good.
-out.needsAreReal = ITEMS.every((i) => i.need === 'signed-in' || i.need === 'holds-office' || PERMISSIONS.includes(i.need))
+out.needsAreReal = ITEMS.every((i) => i.need === 'signed-in' || i.need === 'holds-office' || i.need === 'elect' || PERMISSIONS.includes(i.need))
 out.addressesAreUnique = new Set(ITEMS.map((i) => i.href)).size === ITEMS.length
 // The phone bar is the first four, Home first.
 out.phoneBar = both.links.slice(0, 4).length === 4 && both.links[0].label === 'Home'
@@ -50,7 +50,7 @@ out.strangerNoOffices = menuFor([['tasks.manage']], false, ITEMS, [seat('a', 'Al
 // Bodies: one section for each body the person belongs to, the chapter's links carry ?body=chapter, the lodge's addresses are the ones they always had.
 const hrefs = (menu) => menu.links.map((l) => l.href), headed = (menu) => menu.groups.map((g) => g.name)
 const both2 = ['lodge', 'chapter']
-out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/members', '/files', '/offices', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
+out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/members', '/files', '/offices', '/meetings', '/installation', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
   && JSON.stringify(hrefs(menuFor([PERMISSIONS], true, ITEMS, [], { scopes: ['lodge'], open: ['lodge'] }))) === JSON.stringify(hrefs(menuFor([PERMISSIONS], true)))
 const chapterOnly = menuFor([['settings.view', 'audit.view']], true, ITEMS, [], { scopes: ['chapter'], open: both2 })
 out.oneBodyOneSection = JSON.stringify(headed(chapterOnly)) === JSON.stringify([null, 'Lodge', 'Chapter', 'You']) && JSON.stringify(hrefs(chapterOnly)) === JSON.stringify(['/home', '/files', '/settings?body=chapter', '/files?body=chapter', '/handovers?body=chapter', '/audit?body=chapter', '/account/sessions'])

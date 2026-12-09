@@ -7,7 +7,7 @@ import { BODIES, type Body, type Permission, type Scope } from './permissions'
 // To add a page: one line here. A section is listed in SECTIONS (its place in the menu); a section none of whose links the person may see is not
 // shown at all, heading included. Later phases add their sections (Secretary's work, Members, Money, Almoner) in the same way. Do not add a line
 // for a page that does not exist.
-export type Need = Permission | 'signed-in' | 'holds-office' // 'signed-in': any signed-in person, whatever offices they hold; 'holds-office': a signed-in person who holds at least one seat (somebody invited who holds none comes in through the link in the email)
+export type Need = Permission | 'signed-in' | 'holds-office' | 'elect' // 'elect': a person with a part in the Installation (installation.elect, or the Master Elect, who holds no office right: the caller reads the chairs); 'signed-in': any signed-in person, whatever offices they hold; 'holds-office': a signed-in person who holds at least one seat (somebody invited who holds none comes in through the link in the email)
 // `scope`: 'body' links are made once for each body the person belongs to, in that body's section (the chapter's with ?body=chapter); 'installation' and 'person' links once.
 export type Item = { section: string | null; scope: 'body' | 'installation' | 'person'; label: string; href: string; need: Need; icon: string }
 export type Link = { label: string; href: string; icon: string }
@@ -25,6 +25,8 @@ export const ITEMS: readonly Item[] = [
   { section: 'Lodge', scope: 'body', label: 'Members', href: '/members', need: 'members.view', icon: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-2.5-4.9' },
   { section: 'Lodge', scope: 'body', label: 'Files', href: '/files', need: 'signed-in', icon: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' }, // for everyone signed in: the page answers a person who is no member, or has no degree, in the same words as one with no files
   { section: 'Lodge', scope: 'body', label: 'Offices', href: '/offices', need: 'offices.view', icon: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 20h16' },
+  { section: 'Lodge', scope: 'body', label: 'Meetings', href: '/meetings', need: 'meetings.view', icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
+  { section: 'Lodge', scope: 'body', label: 'Installation', href: '/installation', need: 'elect', icon: 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8L6.7 19.6l1-6L3.3 9.4l6-.9z' },
   { section: 'Lodge', scope: 'body', label: 'Handovers', href: '/handovers', need: 'holds-office', icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }, // for everyone signed in: approvers and outgoing holders need not manage handovers; the page answers each person for itself
   { section: 'Lodge', scope: 'body', label: 'History', href: '/audit', need: 'audit.view', icon: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5' },
   { section: 'Akrogon', scope: 'installation', label: 'Backups', href: '/backups', need: 'backups.manage', icon: 'M5 5h14v5H5zM5 14h14v5H5zM8 7.5h.01M8 16.5h.01' },
@@ -42,15 +44,15 @@ const TASKS_ICON = 'M5 6h2M5 12h2M5 18h2M10 6h9M10 12h9M10 18h9'
 // `where.scopes` says which body each list of `allowed` belongs to ('installation': the Administrator's, which grants in every open body; default 'lodge', as before bodies), and
 // `where.open` the bodies to make a section for (default the lodge). A person in both bodies gets both sections, each with the links that body's seats allow.
 export type Where = { scopes?: readonly Scope[]; open?: readonly Body[] }
-export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = [], where: Where = {}): Menu {
+export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = [], where: Where = {}, elect: boolean | readonly Body[] = false): Menu {
   const scopeOf = (i: number): Scope => where.scopes?.[i] ?? 'lodge'
   const permissionsIn = (body: Body | null) => allowed.filter((_, i) => body === null || scopeOf(i) === body || scopeOf(i) === 'installation')
-  const wants = (item: Item, seats: readonly (readonly Permission[])[]) => (item.need === 'signed-in' ? signedIn : item.need === 'holds-office' ? signedIn && seats.length > 0 : seats.flat().includes(item.need))
+  const wants = (item: Item, seats: readonly (readonly Permission[])[], body: Body | null = null) => (item.need === 'signed-in' ? signedIn : item.need === 'holds-office' ? signedIn && seats.length > 0 : item.need === 'elect' ? signedIn && (elect === true || (!!body && Array.isArray(elect) && elect.includes(body)) || seats.flat().includes('installation.elect')) : seats.flat().includes(item.need))
   const shown: Item[] = []
   for (const item of items.filter((i) => i.scope !== 'body')) if (wants(item, permissionsIn(null))) shown.push(item)
   for (const body of BODIES.filter((b) => (where.open ?? ['lodge']).includes(b))) {
     const seats = permissionsIn(body)
-    for (const item of items.filter((i) => i.scope === 'body' && wants(i, seats))) shown.push({ ...item, section: BODY_SECTION[body], href: body === 'lodge' ? item.href : `${item.href}?body=${body}` })
+    for (const item of items.filter((i) => i.scope === 'body' && wants(i, seats, body))) shown.push({ ...item, section: BODY_SECTION[body], href: body === 'lodge' ? item.href : `${item.href}?body=${body}` })
   }
   const seen = new Set<string>()
   for (const h of held) {

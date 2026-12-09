@@ -27,6 +27,7 @@ test('the policy, the readiness of a handover, the input checks, the words and t
   assert.deepEqual(r.firstStep, ['awaiting_approval', 'invited', 'invited', 'invited'])
   assert.equal(r.open, true)
   assert.equal(r.ready, null)
+  assert.deepEqual(r.arranged, [null, true, true, null, true], 'arranged: ready with no person, no approval; held or before its date it is not; an accepted one still needs its person')
   assert.deepEqual(r.notAccepted, [true, true, true, true, true, true])
   assert.equal(r.held && r.noIncoming && r.pending, true)
   assert.deepEqual(r.future, [true, null, null], 'the date holds only the schedule back; Complete now ignores it')
@@ -39,7 +40,7 @@ test('the policy, the readiness of a handover, the input checks, the words and t
   assert.deepEqual(r.isKind, [true, false, false])
   assert.ok(Object.values(r.texts).every((t) => t.includes('Secretary') || t.startsWith('You ')), 'each sentence names the office')
   assert.ok(!Object.values(r.texts).some((t) => /undefined|\$\{|@/.test(t)), 'no placeholder and no address')
-  assert.deepEqual(r.emailed, ['approval.replaced', 'approval.requested', 'transfer.cancelled', 'transfer.completed.former', 'transfer.completed.self', 'transfer.declined', 'transfer.rejected', 'transfer.stalled']) // the two kinds of the third review are emailed on purpose: a person was replaced, a handover waits for a person
+  assert.deepEqual(r.emailed, ['approval.replaced', 'approval.requested', 'installation.elect.set', 'transfer.cancelled', 'transfer.completed.former', 'transfer.completed.self', 'transfer.declined', 'transfer.rejected', 'transfer.stalled']) // the two kinds of the third review are emailed on purpose: a person was replaced, a handover waits for a person
   for (const [name, [count, required, unique]] of Object.entries(r.templates)) assert.ok(count >= 2 && required && unique, name)
 })
 

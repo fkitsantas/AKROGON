@@ -17,15 +17,15 @@ import { ADMIN_OFFICE_ID, type Body, type BodyPermission, type RecordScope } fro
 import { lodgeZone } from '../lodge/zone'
 import { dayKey } from '../../platform/zone'
 import { holdsEvery, seatNeeds } from './cover'
-import { OPEN, afterSubmit, inviteKey, isOpen, notReady, policyFor, readPolicy, refuse, uuid, when } from './policy'
+import { INVITE_DAYS, OPEN, afterSubmit, inviteKey, isOpen, notReady, policyFor, readPolicy, refuse, uuid, when, type Policy, type Status } from './policy'
 
 // The handover engine (docs/office-and-handover-model.md). THE RULES EVERY FUNCTION HERE FOLLOWS:
 //  - It checks its own permission before anything else, and again INSIDE the transaction after the locks (mayNow), because a person's office may have
 //    ended while they waited.
 //  - The first statement of every transaction is a locking read. MariaDB and MySQL run REPEATABLE READ: the first plain read fixes what the whole
 //    transaction sees, so nothing is read plainly before the locks are held. LOCK ORDER, everywhere, written only here (the offices service has the same first
-//    two steps): the Administrator office's row when it is in the set, then the other office rows (ascending id), then the group, then transfer rows
-//    (ascending id), then the actor's own assignment and permission rows (shared). Cancel, approve, resend, accept and decline lock the transfer row only.
+//    two steps): the meeting (Installation only), then the Administrator office's row when it is in the set, then the other office rows (ascending id), then the group,
+//    then the plan, then transfer rows (ascending id), then the actor's own assignment and permission rows (shared). Completion and the tick never lock the meeting. Cancel, approve, resend, accept and decline lock the transfer row only.
 //  - A change is made by a conditional update that names the state it expects, and the row count is checked, so a wrong guess about locks becomes
 //    a refusal and never a corrupt state. Managed entities that were locked are only read, never changed and flushed.
 //  - The change, its history entries, its notices and its jobs are one transaction (audited()). A refused change leaves nothing.
@@ -87,9 +87,12 @@ export async function lockGroup(em: EntityManager, id: string): Promise<Transfer
   if (!group) throw refuse('NOT_FOUND')
   return group
 }
-export async function lockTransfer(em: EntityManager, id: string): Promise<OfficeTransfer> {
+// A handover of the Master Elect's route (route 'installation') belongs to its plan: no one-transfer function may touch it (cancel, resend, approve, continue,
+// complete now, edit, send, accept, decline), only the plan's own path, which locks the plan and reads its state and passes `viaPlan`.
+export async function lockTransfer(em: EntityManager, id: string, opts: { viaPlan?: boolean } = {}): Promise<OfficeTransfer> {
   const transfer = await em.findOne(OfficeTransfer, { id }, lockWrite)
   if (!transfer) throw refuse('NOT_FOUND')
+  if (transfer.route === 'installation' && !opts.viaPlan) throw refuse('IN_INSTALLATION')
   return transfer
 }
 // The office of a transfer, looked up before the transaction (with a manager of its own) only to know what to lock: it is checked again after the lock.
@@ -158,14 +161,22 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
   if (v.seat > office.seats) throw refuse('BAD_INPUT')
   await notInThePast(v.effectiveAt)
   if (await em.count(OfficeTransfer, { officeId: v.officeId, capacity: 'holder', seat: v.seat, openMarker: 1 })) throw refuse('OPEN_TRANSFER')
+  return createTransfer(em, v, office, { userId: who.actor.id!, officeId: who.actor.officeId }, { status: 'draft' })
+}
+// The insert itself, in the caller's transaction, with the office already locked and every check made: one place for every way a transfer is made.
+// `route` 'installation' is the Master Elect's: arranged, with no approvals (nobody approves, the Installation's record is the authority), in a group of the same route only.
+export async function createTransfer(em: EntityManager, v: Validated, office: Office, by: { userId: string; officeId: string | null }, opts: { status: Status; route?: 'invitation' | 'installation' }): Promise<{ result: { id: string }; entry: Entry[] }> {
+  const route = opts.route ?? 'invitation'
+  if ((route === 'installation') !== (opts.status === 'arranged')) throw refuse('BAD_INPUT')
+  if (v.groupId && (await em.count(OfficeTransfer, { groupId: v.groupId, openMarker: 1, route: { $ne: route } }))) throw refuse('ROUTE_MISMATCH') // a group is of one route
   const outgoing = await em.findOne(OfficeAssignment, { officeId: v.officeId, capacity: 'holder', seat: v.seat, activeMarker: 1 })
-  const master = await officeByHead(em, scope) // the Master of the same body: a chapter's handover is never sent to the lodge's Master
+  const master = await officeByHead(em, scopeOf(office)) // the Master of the same body: a chapter's handover is never sent to the lodge's Master
   const masterOfficeId = master && (await em.count(OfficeAssignment, { officeId: master.id, capacity: 'holder', activeMarker: 1 })) ? master.id : null
-  const policy = policyFor({ officeId: v.officeId, hasOutgoing: !!outgoing, masterOfficeId, adminOfficeId: ADMIN_OFFICE_ID })
+  const policy: Policy = route === 'installation' ? { timing: 'before_completion', approvals: [], inviteDays: INVITE_DAYS } : policyFor({ officeId: v.officeId, hasOutgoing: !!outgoing, masterOfficeId, adminOfficeId: ADMIN_OFFICE_ID })
   const t = em.create(OfficeTransfer, {
     officeId: v.officeId, groupId: v.groupId, outgoingAssignmentId: outgoing?.id ?? null, incomingEmail: v.email, incomingUserId: null, capacity: 'holder', seat: v.seat,
-    status: 'draft', openMarker: 1, policy: { ...policy }, effectiveAt: v.groupId ? null : v.effectiveAt, invitationSeq: 0, invitationRequestedAt: null, acceptedAt: null, heldAt: null,
-    createdBy: who.actor.id, createdByOffice: who.actor.officeId, completedAt: null,
+    status: opts.status, route, openMarker: 1, policy: { ...policy }, effectiveAt: v.groupId ? null : v.effectiveAt, invitationSeq: 0, invitationRequestedAt: null, acceptedAt: null, heldAt: null,
+    createdBy: by.userId, createdByOffice: by.officeId, completedAt: null,
   })
   try { await em.flush() } catch (error) {
     if (changedByOther(error)) throw refuse('OPEN_TRANSFER') // the seat's unique key: someone else started one at the same moment
@@ -173,7 +184,7 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
   }
   createItems(em, t.id, office.name)
   await em.flush()
-  const entries = [entry('transfer.created', t, { office: { from: null, to: office.name }, incoming: { from: null, to: v.email }, seat: { from: null, to: v.seat } })]
+  const entries = [entry('transfer.created', t, { office: { from: null, to: office.name }, incoming: { from: null, to: v.email }, seat: { from: null, to: v.seat }, ...(route === 'installation' ? { route: { from: null, to: route } } : {}) })]
   if (v.groupId) entries.push({ action: 'transfer.group.added', recordType: 'transfer_group', recordId: v.groupId, officeId: v.officeId })
   return { result: { id: t.id }, entry: entries }
 }
@@ -338,7 +349,7 @@ export async function transferView(id: unknown) {
   const openRequired = items.filter((i) => i.required && !i.completedAt && !i.acceptedRiskBy).length
   // effectiveAt is the date that will be used: an Installation's member has the Installation's. (No trailing comments in these lines: they swallow the fields after them.)
   return {
-    zone: await lodgeZone(), id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '', scope: office ? scopeOf(office) : ('installation' as const) }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
+    zone: await lodgeZone(), id: t.id, status: t.status, route: t.route, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '', scope: office ? scopeOf(office) : ('installation' as const) }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
     effectiveAt: iso(group ? group.effectiveAt : t.effectiveAt), createdAt: t.createdAt.toISOString(), createdBy: people.get(t.createdBy) ?? null, acceptedAt: iso(t.acceptedAt), completedAt: iso(t.completedAt),
     approvals: approvals.map((a) => ({ requiredOfficeId: a.requiredOfficeId, office: offices.get(a.requiredOfficeId) ?? '', holder: a.requiredOfficeId === t.officeId && !!t.outgoingAssignmentId, nobodyToDecide: !a.decision && !(holdersByOffice.get(a.requiredOfficeId)?.length), decision: a.decision, decidedBy: a.decidedBy ? (people.get(a.decidedBy) ?? null) : null, decidedAt: iso(a.decidedAt), replaced: a.replaced, reason: a.reason })),
     // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.
@@ -366,5 +377,5 @@ export async function listTransfers(body: Body) {
   const scope = manageAll ? { officeId: { $in: [...inBody, ADMIN_OFFICE_ID] } } : manage ? { $or: [mine, { $and: [admin, restricted] }] } : { $and: [{ $or: [mine, admin] }, restricted] }
   const rows = [...(await em.find(OfficeTransfer, { ...scope, openMarker: 1 }, { orderBy: { createdAt: 'desc', id: 'asc' } })), ...(await em.find(OfficeTransfer, { ...scope, openMarker: null }, { orderBy: { createdAt: 'desc', id: 'asc' }, limit: 20 }))]
   const names = new Map((await em.find(Office, { id: { $in: [...new Set(rows.map((r) => r.officeId))] } })).map((o) => [o.id, o.name]))
-  return rows.map((t) => ({ id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, held: !!t.heldAt, effectiveAt: iso(t.effectiveAt), groupId: t.groupId, open: t.openMarker === 1 }))
+  return rows.map((t) => ({ id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, route: t.route, held: !!t.heldAt, effectiveAt: iso(t.effectiveAt), groupId: t.groupId, open: t.openMarker === 1 }))
 }

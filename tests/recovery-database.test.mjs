@@ -27,6 +27,8 @@ const bodies = migrationNames.find((n) => n.endsWith('_bodies')) // newer than t
 const files = migrationNames.find((n) => n.endsWith('_files')) // newer than the bodies
 const shared = migrationNames.find((n) => n.endsWith('_shared_settings')) // newer than the files
 const members = migrationNames.filter((n) => n.includes('_members_')) // newer than the shared settings
+const meetings = migrationNames.find((n) => n.endsWith('_meetings')) // newer than the members ones (downgradeBodies takes it out after the elect one)
+const elect = migrationNames.find((n) => n.endsWith('_elect_tables')) // newer than the meetings
 const presence = migrationNames.find((n) => n.endsWith('_presence'))
 const auditRank = migrationNames.find((n) => n.endsWith('_audit_visible_rank'))
 const uploads = migrationNames.find((n) => n.endsWith('_files_uploads')) // the newest
@@ -70,7 +72,7 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     await downgradeBodies((sql) => d.db.query(sql), postgres)
     for (const table of ['jobs', 'users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']) await d.db.query(`drop table if exists ${table}${postgres ? ' cascade' : ''}`)
     await d.db.query('alter table audit_entries drop column subject_office_id') // the offices migration is taken out too, so its column goes with it
-    for (const name of [jobs, signIn, offices, look, bodies, files, shared, ...members, presence, auditRank, uploads]) await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [name])
+    for (const name of [jobs, signIn, offices, look, bodies, files, shared, ...members, meetings, elect, presence, auditRank, uploads]) await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [name])
   }
   const addRecord = (d, kind) => d.db.query(postgres ? "insert into pilot_events (id, kind, process_id, detail, created_at) values (gen_random_uuid(), $1, 'p', '{}', now())" : "insert into pilot_events (id, kind, process_id, detail, created_at) values (uuid(), ?, 'p', '{}', now(3))", [kind])
   const kinds = async (d) => (await d.db.query('select kind from pilot_events')).map((r) => r.kind)
@@ -391,8 +393,8 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.ok(!existsSync(stateFile(app)))
       assert.ok(!(await tables(d)).includes('jobs'), 'the older schema is back, and the change was not applied silently')
       const page = (await app.request('GET', '/backups', auth)).text.replaceAll('<!-- -->', '')
-      assert.match(page, new RegExp(`${[jobs, signIn, offices, look, bodies, files, shared, ...members, presence, auditRank, uploads].length} database changes are waiting`), page.match(/The last restore.*?<\/p>/s)?.[0])
-      assert.deepEqual((await app.report()).database.pendingMigrations, [jobs, signIn, offices, look, bodies, files, shared, ...members, presence, auditRank, uploads])
+      assert.match(page, new RegExp(`${[jobs, signIn, offices, look, bodies, files, shared, ...members, meetings, elect, presence, auditRank, uploads].length} database changes are waiting`), page.match(/The last restore.*?<\/p>/s)?.[0])
+      assert.deepEqual((await app.report()).database.pendingMigrations, [jobs, signIn, offices, look, bodies, files, shared, ...members, meetings, elect, presence, auditRank, uploads])
       assert.equal((await app.act(1)).status, 200)
       assert.ok((await tables(d)).includes('jobs'), 'applied only when a person pressed the pilot button')
     } finally { await app.stop() }

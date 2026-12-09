@@ -7,6 +7,7 @@ import { entityManager } from '../../platform/db'
 import { openBodies } from './bodies'
 import { Office, OfficeAssignment } from './entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
+import { electWork } from '../installation/mine'
 import { ITEMS, menuFor, type Menu } from './menu'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, BODIES, PERMISSIONS, type Body, type Capacity, type Permission, type Scope } from './permissions'
 
@@ -68,7 +69,7 @@ export const shellView = cache(async (): Promise<ShellView> => {
         lodge: who === 'chapter' ? chapter : who === 'both' ? (shared?.sharedName ?? lodge) : lodge, bodies, who,
         names: { lodge: lodge ?? 'the lodge', chapter: chapter ?? 'the chapter' },
         person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false,
-        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { scopes: live.map((h) => h.body), open: bodies }),
+        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { scopes: live.map((h) => h.body), open: bodies }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)),
       }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }

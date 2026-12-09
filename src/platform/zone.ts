@@ -37,6 +37,43 @@ export function startOfDay(day: string | undefined, zone: string): Date | null {
 export const nextDay = (day: string): string => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)) + 1)).toISOString().slice(0, 10)
 const wholeDays = (a: string, b: string) => Math.round((Date.UTC(Number(a.slice(0, 4)), Number(a.slice(5, 7)) - 1, Number(a.slice(8, 10))) - Date.UTC(Number(b.slice(0, 4)), Number(b.slice(5, 7)) - 1, Number(b.slice(8, 10)))) / 86_400_000)
 
+const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/
+/**
+ * The instant of a local day and time, "2027-03-26" and "19:00", in the zone.
+ * kind 'gap': the clocks skip that time (01:30 on the night they go forward): the caller must refuse it; `at` is then only the reading with the offset before the change.
+ * kind 'overlap': the clocks show it twice (01:30 on the night they go back): `at` is the first one, in summer time.
+ * Throws RangeError for a day or time that is not written as YYYY-MM-DD and HH:MM.
+ */
+export function zonedInstant(day: string, time: string, zone: string): { at: Date; kind: 'ok' | 'gap' | 'overlap' } {
+  if (!TIME.test(time) || !startOfDay(day, 'UTC')) throw new RangeError(`Not a local day and time: ${day} ${time}`)
+  const guess = Date.parse(`${day}T${time}:00Z`)
+  // The offsets in force a day either side are the only ones that can apply (the clocks change at most once in 48 hours).
+  const offsets = [...new Set([offsetAt(new Date(guess - 86_400_000), zone), offsetAt(new Date(guess + 86_400_000), zone)])]
+  const real = offsets.map((o) => guess - o).filter((at) => offsetAt(new Date(at), zone) === guess - at).sort((a, b) => a - b)
+  const first = real[0]
+  if (first === undefined) return { at: new Date(guess - (offsets[0] ?? 0)), kind: 'gap' }
+  return { at: new Date(first), kind: real.length > 1 ? 'overlap' : 'ok' }
+}
+
+const dayNumber = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000
+const dayText = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10)
+/** The weekday of a calendar day: 0 Sunday to 6 Saturday. No zone: a calendar day is not an instant. */
+export const weekdayOf = (day: string): number => new Date(`${day}T12:00:00Z`).getUTCDay()
+/** The day that is `count` days after (or, negative, before) a calendar day. */
+export const addDays = (day: string, count: number): string => dayText(dayNumber(day) + count)
+/**
+ * The nth weekday (0 Sunday to 6 Saturday) of a month (1 to 12), as "2026-09-18"; n is 1 to 5 or 'last'.
+ * Null when that month has no such day (a fifth Friday): the day is not moved to another month.
+ */
+export function nthWeekdayOf(year: number, month: number, weekday: number, n: 1 | 2 | 3 | 4 | 5 | 'last'): string | null {
+  const pad = (v: number) => String(v).padStart(2, '0')
+  const first = dayNumber(`${String(year).padStart(4, '0')}-${pad(month)}-01`)
+  const last = dayNumber(`${String(month === 12 ? year + 1 : year).padStart(4, '0')}-${pad(month === 12 ? 1 : month + 1)}-01`) - 1
+  if (n === 'last') return dayText(last - ((new Date(last * 86_400_000).getUTCDay() - weekday + 7) % 7))
+  const found = first + ((weekday - new Date(first * 86_400_000).getUTCDay() + 7) % 7) + (n - 1) * 7
+  return found <= last ? dayText(found) : null
+}
+
 /** "14:05 BST": the time of an instant in the zone, with the zone's own short name. */
 export const clockIn = (at: Date | string, zone: string): string => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short', timeZone: zone })
 /** "29 March 2026, 14:05 BST" */

@@ -7,6 +7,7 @@ import { Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGro
 import { forbidden, heldHere, holdings, requireForRecord } from '../offices/guard'
 import { ADMIN_OFFICE_ID, isBody, type Body } from '../offices/permissions'
 import { completeTransfers, sendNow, type Done } from './complete'
+import { afterInstallation } from '../installation/apply'
 import { lodgeZone } from '../lodge/zone'
 import { notReady, refuse, text, uuid, when } from './policy'
 import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, mayOrNotFound, nameOf, officeOfTransfer, scopeOfGroup, scopeOfTransfer, startTransfer, type StartInput } from './service'
@@ -45,6 +46,7 @@ export async function addToInstallation(groupValue: unknown, input: StartInput |
     if (scopeOf(office) !== 'installation' && group.body !== scopeOf(office)) throw refuse('BODY_MISMATCH') // an Installation holds the offices of its own body, and the Administrator's
     if (t.createdBy !== who.person.id || group.createdBy !== who.person.id) throw refuse(t.createdBy !== who.person.id ? 'NOT_YOUR_DRAFT' : 'NOT_YOUR_INSTALLATION') // the Installation's date and company are part of what the starter chose
     if (group.status !== 'open' || t.officeId !== officeId || t.status !== 'draft' || t.groupId || t.heldAt) throw refuse('CHANGED')
+    if (await em.count(OfficeTransfer, { groupId, openMarker: 1, route: { $ne: 'invitation' } })) throw refuse('ROUTE_MISMATCH') // a group of the Master Elect's takes no handover of the other route
     if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: 'draft', groupId: null }, { groupId, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
     return { result: { id: t.id }, entry: { action: 'transfer.group.added', recordType: 'transfer_group', recordId: groupId, officeId } }
   })
@@ -65,6 +67,7 @@ export async function submitInstallation(groupValue: unknown): Promise<{ sent: n
     const members = await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
     await mayForMembers(em, who.person.id, group.body as Body, members)
     if (group.status !== 'open') throw refuse('CHANGED')
+    if (members.some((t) => t.route === 'installation')) throw refuse('IN_INSTALLATION')
     const drafts = members.filter((t) => t.status === 'draft')
     if (!drafts.length) throw refuse('NOTHING_TO_SEND')
     const entries: Entry[] = [{ action: 'transfer.group.submitted', recordType: 'transfer_group', recordId: groupId, body: group.body as Body }]
@@ -80,18 +83,25 @@ export async function cancelInstallation(groupValue: unknown): Promise<{ cancell
     const group = await lockGroup(em, groupId)
     const open = await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
     await mayForMembers(em, who.person.id, group.body as Body, open)
-    if (group.status !== 'open') throw refuse(group.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CHANGED')
-    const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: groupId, body: group.body as Body }]
-    for (const t of open) entries.push(await cancelLocked(em, t, await nameOf(em, t.officeId)))
-    if ((await em.nativeUpdate(TransferGroup, { id: groupId, status: 'open' }, { status: 'cancelled' })) !== 1) throw refuse('CHANGED')
-    return { result: { cancelled: open.length }, entry: entries }
+    if (open.some((t) => t.route === 'installation')) throw refuse('IN_INSTALLATION') // the plan's own path cancels an Installation of the Master Elect
+    const { cancelled, entries } = await cancelGroupLocked(em, group, open)
+    return { result: { cancelled }, entry: entries }
   })
+}
+
+// The cancelling itself, after the caller has locked the group and its open members and checked who may: one implementation for every route.
+export async function cancelGroupLocked(em: EntityManager, group: TransferGroup, open: OfficeTransfer[]): Promise<{ cancelled: number; entries: Entry[] }> {
+  if (group.status !== 'open') throw refuse(group.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CHANGED')
+  const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: group.id, body: group.body as Body }]
+  for (const t of open) entries.push(await cancelLocked(em, t, await nameOf(em, t.officeId)))
+  if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'cancelled' })) !== 1) throw refuse('CHANGED')
+  return { cancelled: open.length, entries }
 }
 
 // "Complete all now": every open member at once, ignoring the date; nothing at all if one is not ready (the refusal names it).
 export async function completeInstallation(groupValue: unknown): Promise<Done> {
   const who = await manager(await scopeOfGroup(groupValue))
-  const done = await completeTransfers({ groupId: uuid(groupValue) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true })
+  const done = await completeTransfers({ groupId: uuid(groupValue) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true, after: afterInstallation })
   await sendNow()
   return done
 }

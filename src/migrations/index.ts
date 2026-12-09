@@ -30,17 +30,23 @@ import { Migration20261209110623_members_statuses as postgres12 } from './postgr
 // The levels migration (degrees and titles) is named a members migration and dated between them and presence, so it is the fourth of them and the chain that takes them out and the lists of tests find it.
 import { Migration20261209110624_members_levels as mysql13 } from './mysql/Migration20261209110624_members_levels'
 import { Migration20261209110624_members_levels as postgres13 } from './postgres/Migration20261209110624_members_levels'
-// The linked migration adds the per-body link (memberships.linked_at); dated before presence so that presence stays the newest.
+// The linked migration adds the per-body link (memberships.linked_at); dated before presence so that presence stays the newest of the members and files ones.
 import { Migration20261209110625_members_linked as mysql14 } from './mysql/Migration20261209110625_members_linked'
 import { Migration20261209110625_members_linked as postgres14 } from './postgres/Migration20261209110625_members_linked'
+// The meetings migration adds the calendar's tables.
+import { Migration20261209112946_meetings as mysql15 } from './mysql/Migration20261209112946_meetings'
+import { Migration20261209112946_meetings as postgres15 } from './postgres/Migration20261209112946_meetings'
+// The elect migration adds the Master Elect's tables, the head key of offices and the route and the arranged status of transfers: the old transfer check is dropped last (hand-ordered after generating).
+import { Migration20261209113025_elect_tables as mysql16 } from './mysql/Migration20261209113025_elect_tables'
+import { Migration20261209113025_elect_tables as postgres16 } from './postgres/Migration20261209113025_elect_tables'
 // The presence migration adds a last-contact time to sessions and the "appear offline" choice to users.
-import { Migration20261209120021_presence as mysql15 } from './mysql/Migration20261209120021_presence'
-import { Migration20261209120021_presence as postgres15 } from './postgres/Migration20261209120021_presence'
+import { Migration20261209120021_presence as mysql17 } from './mysql/Migration20261209120021_presence'
+import { Migration20261209120021_presence as postgres17 } from './postgres/Migration20261209120021_presence'
 // The audit_visible_rank migration adds the degree that opens an entry about a file (audit_entries.visible_rank).
-import { Migration20261209122750_audit_visible_rank as mysql16 } from './mysql/Migration20261209122750_audit_visible_rank'
-import { Migration20261209122750_audit_visible_rank as postgres16 } from './postgres/Migration20261209122750_audit_visible_rank'
+import { Migration20261209122750_audit_visible_rank as mysql18 } from './mysql/Migration20261209122750_audit_visible_rank'
+import { Migration20261209122750_audit_visible_rank as postgres18 } from './postgres/Migration20261209122750_audit_visible_rank'
 // The files_uploads migration adds the tables of uploads in parts and the quota setting; the newest.
-import { Migration20261209134717_files_uploads as mysql17 } from './mysql/Migration20261209134717_files_uploads'
-import { Migration20261209134717_files_uploads as postgres17 } from './postgres/Migration20261209134717_files_uploads'
+import { Migration20261209134717_files_uploads as mysql19 } from './mysql/Migration20261209134717_files_uploads'
+import { Migration20261209134717_files_uploads as postgres19 } from './postgres/Migration20261209134717_files_uploads'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19] }

@@ -2,7 +2,8 @@ import { startOfDay } from '../../platform/zone'
 // The rules of a handover that need no database: the states, the policy copied onto each transfer, and what makes a transfer ready.
 // Nothing here reads or writes anything, so it is tested on its own (tests/transfers-units.test.mjs).
 
-export const OPEN = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] as const
+// arranged: the Master Elect's route (route 'installation'): no invitation, no approval and no acceptance, the person was asked outside Akrogon. It completes with its Installation.
+export const OPEN = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired', 'arranged'] as const
 export const CLOSED = ['completed', 'rejected', 'declined', 'cancelled'] as const
 export type Status = (typeof OPEN)[number] | (typeof CLOSED)[number]
 export const isOpen = (status: string) => (OPEN as readonly string[]).includes(status)
@@ -13,10 +14,6 @@ export const RESEND_GAP_MS = 60_000
 export const MAX_SENDS = 6
 export const REASON_MAX = 200
 export const NOTE_MAX = 500
-// The head of each body, found by its role when an office has one (offices.role: 'master' in the lodge, 'first-principal' in the chapter), else by the starting set's name, until
-// the starting sets write roles. Names are only unique within a body.
-export const HEAD_ROLES = { lodge: 'master', chapter: 'first-principal' } as const
-export const HEAD_OFFICE_NAMES = { lodge: 'Worshipful Master', chapter: 'First Principal' } as const
 
 // Copied onto the transfer when it starts and never read from anywhere else afterwards. `holder`: the outgoing holder's own approval (the row whose
 // required office is the transferred office). `office`: a holder of that office approves.
@@ -40,14 +37,21 @@ export const readPolicy = (value: unknown): Policy => {
 // Where a submitted transfer goes first: asking for approval, or straight to the invitation.
 export const afterSubmit = (policy: Policy): 'awaiting_approval' | 'invited' => (policy.timing === 'before_invitation' && policy.approvals.length ? 'awaiting_approval' : 'invited')
 
+// Has the day of an Installation come? The ONE place of the rule (owner's decision on Q2 of docs/research/plan-calendar-and-master-elect.md): the Installation takes effect by itself
+// at the meeting's planned end, or at the time the meeting was marked held when that was earlier. `at` is that moment as the plan and the group carry it (installation/meeting.ts keeps it
+// in step with the meeting, and clears it while the meeting is cancelled, so it never comes). The tick, "Complete all now", the Elect's button and readiness ask here.
+export const dateCame = (at: Date | null | undefined, now: Date): boolean => !!at && at.getTime() <= now.getTime()
+// The moment an Installation takes effect, from its meeting: the planned end; the time it was marked held, when that is earlier; none while the meeting is cancelled.
+export const momentOf = (m: { status: string; endsAt: Date }, now: Date): Date | null => (m.status === 'cancelled' ? null : m.status === 'held' ? new Date(Math.min(m.endsAt.getTime(), now.getTime())) : m.endsAt)
+
 // Why a transfer cannot be completed now, in plain words, or null when it can. `approvals`: the decision of each row (null while undecided).
 export function notReady(t: { status: string; heldAt?: Date | null; incomingUserId?: string | null; effectiveAt?: Date | null }, approvals: (string | null | undefined)[], opts: { ignoreDate: boolean; now: Date }): string | null {
   if (t.status === 'completed') return 'It is already complete.'
-  if (t.status !== 'accepted') return t.status === 'invited' || t.status === 'expired' ? 'The invitation has not been accepted.' : t.status === 'draft' ? 'It has not been sent.' : t.status === 'awaiting_approval' ? 'It is waiting for approval.' : 'It has ended.'
+  if (t.status !== 'accepted' && t.status !== 'arranged') return t.status === 'invited' || t.status === 'expired' ? 'The invitation has not been accepted.' : t.status === 'draft' ? 'It has not been sent.' : t.status === 'awaiting_approval' ? 'It is waiting for approval.' : 'It has ended.'
   if (t.heldAt) return 'It was paused by a restore and has not been continued.'
-  if (!t.incomingUserId) return 'The invitation has not been accepted.'
-  if (approvals.some((a) => a !== 'approved')) return 'An approval is still missing.'
-  if (!opts.ignoreDate && t.effectiveAt && t.effectiveAt.getTime() > opts.now.getTime()) return 'Its date has not come.'
+  if (t.status === 'accepted' && !t.incomingUserId) return 'The invitation has not been accepted.'
+  if (t.status === 'accepted' && approvals.some((a) => a !== 'approved')) return 'An approval is still missing.'
+  if (!opts.ignoreDate && t.effectiveAt && !dateCame(t.effectiveAt, opts.now)) return 'Its date has not come.'
   return null
 }
 

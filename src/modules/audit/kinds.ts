@@ -1,7 +1,7 @@
 // The kinds of change the history can be narrowed to: a fixed list of action prefixes, so no word typed on the page ever becomes part of a query.
 export const KINDS = {
   settings: { label: 'Settings', prefixes: ['lodge.settings.', 'lodge.shared.', 'lodge.look.', 'setup.', 'body.'] },
-  offices: { label: 'Offices and handovers', prefixes: ['office.', 'transfer.', 'handover.'] },
+  offices: { label: 'Offices and handovers', prefixes: ['office.', 'transfer.', 'handover.', 'installation.'] },
   members: { label: 'Members', prefixes: ['member.'] },
   files: { label: 'Files', prefixes: ['file.'] },
   tasks: { label: 'Tasks', prefixes: ['task.'] },
