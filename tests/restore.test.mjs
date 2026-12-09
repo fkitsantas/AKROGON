@@ -84,8 +84,8 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
-// The tables of the newest migrations (sign-in, offices, installation settings, bodies): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']
+// The tables of the newest migrations (sign-in, offices, installation settings, bodies, files): a backup of the release before them has none of them.
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'file_data']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
@@ -355,15 +355,15 @@ for (const server of databases) {
 
     test('an older backup restores that release\'s schema, and the remaining migrations then apply', async () => {
       const older = forge(first, path.join(context.shared, 'older.gz'), (lines) => {
-        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -4) })
+        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -5) })
       })
       const done = await restore(older)
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
-      assert.deepEqual(done.result.pending, migrationNames.slice(-4))
+      assert.deepEqual(done.result.pending, migrationNames.slice(-5))
       assert.ok(!(await tablesNow()).includes('users') && (await tablesNow()).includes('jobs'))
-      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-4))
+      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-5))
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
-      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-4))
+      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-5))
       assert.ok((await tablesNow()).includes('users'))
       assert.equal((await query('select count(*) as n from installation_settings'))[0].n.toString(), '0', 'an older backup has no look: no row, and the pages use Full colour')
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
