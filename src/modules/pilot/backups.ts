@@ -1,5 +1,5 @@
 import 'server-only'
-import { createBackup, listBackups, openBackup } from '../../platform/backup'
+import { bundleOf, createBackup, listBackups, openBackup } from '../../platform/backup'
 import { lastRestore, restoreChosen } from '../../platform/recovery'
 import { record } from '../audit/service'
 import { requirePermission } from '../offices/guard'
@@ -23,6 +23,15 @@ export async function downloadBackup(name: string) {
   if (!file) return null
   try { await record(actor, { action: 'backup.downloaded', recordType: 'backup', recordId: name }) } catch (error) { file.stream.destroy(); throw error }
   return file
+}
+
+// The same checks and entry as downloadBackup, on every request, before the caller reads a Range header. Resuming records another entry: each is a request for the data.
+export async function downloadBundle(name: string) {
+  const actor = await requirePermission('backups.manage')
+  const bundle = bundleOf(name)
+  if (!bundle) return null
+  await record(actor, { action: 'backup.downloaded', recordType: 'backup', recordId: name })
+  return bundle
 }
 
 export const CONFIRM_WORD = 'RESTORE'

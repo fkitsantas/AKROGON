@@ -9,7 +9,7 @@ import { BackupForm, RestoreForm } from './backup-form'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Backups'
-const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
+const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : bytes < 2 ** 30 ? `${(bytes / 1048576).toFixed(1)} MB` : `${(bytes / 2 ** 30).toFixed(1)} GB`
 
 // The window is named by the backup's file, not by its place in the list: a link to it, kept or sent, opens that backup or nothing, even when a newer backup has been made since.
 const dialogOf = (name: string) => `restore-${name.replace(/[^A-Za-z0-9_-]/g, '-')}`
@@ -43,6 +43,10 @@ export default async function Backups({ searchParams }: { searchParams: Promise<
               <RestoreForm file={file.name} made={time(file.at)} />
             </Dialog>
           </span>
+          {file.bundleBytes > 0 && <span className="quiet">
+            <a className="btn plain" href={`/api/backups/${file.name}/bundle`}>Download everything (database and files), {size(file.bundleBytes)}</a>
+            {' '}One file. If the download breaks off, start it again from your download tool’s resume: it carries on where it stopped.
+          </span>}
         </li>)}
       </ul>}
     </section>

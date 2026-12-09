@@ -5,6 +5,7 @@ import { chmodSync, closeSync, existsSync, constants, createReadStream, createWr
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
+import { etagOf, plan, totalSize } from './backup-bundle'
 import { filesFolder, heldBytes, linkInto, manifest } from './backup-files'
 import { backupsFolder } from './config'
 import { exclusive, snapshot } from './db'
@@ -28,7 +29,7 @@ const files = () => { try { return readdirSync(folder()).filter((name) => NAME.t
 export function listBackups() {
   return files().map((name) => {
     const [, y, mo, d, h, mi, s, ms, version] = NAME.exec(name)!
-    return { name, version: version!, at: `${y}-${mo}-${d}T${h}:${mi}:${s}.${ms}Z`, bytes: statSync(path.join(folder(), name)).size, heldBytes: heldBytes(path.join(folder(), filesFolder(name))) }
+    return { name, version: version!, at: `${y}-${mo}-${d}T${h}:${mi}:${s}.${ms}Z`, bytes: statSync(path.join(folder(), name)).size, heldBytes: heldBytes(path.join(folder(), filesFolder(name))), bundleBytes: bundleOf(name)?.total ?? 0 }
   })
 }
 
@@ -40,6 +41,17 @@ export function openBackup(name: string) {
     const fd = openSync(path.join(folder(), name), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
     if (!fstatSync(fd).isFile()) { closeSync(fd); return null }
     return { stream: createReadStream('', { fd }) }
+  } catch { return null }
+}
+
+// What the one-tar download of a backup holds, or null for a backup that is not there (no .gz, or no folder of links). Listed again on every request, so a ranged request
+// whose total changed has another etag and is answered in full.
+export function bundleOf(name: string) {
+  if (!NAME.test(name)) return null
+  try {
+    const entries = plan(path.join(folder(), name), path.join(folder(), filesFolder(name)))
+    const total = totalSize(entries)
+    return { entries, total, etag: etagOf(name, total) }
   } catch { return null }
 }
 
