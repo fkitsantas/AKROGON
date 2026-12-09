@@ -62,7 +62,7 @@ for (const server of databases) {
     test('two overlapping ticks run each job once', async () => {
       const jobs = await Promise.all(Array.from({ length: 10 }, () => add(apps[0], 'pilot.hold', { ms: 100 })))
       const [a, b] = await Promise.all(apps.map(tick))
-      assert.ok(a.jobs.ran > 0 && b.jobs.ran > 0, `both ticks worked: ${a.jobs.ran} and ${b.jobs.ran}`)
+      assert.ok(a.jobs.ran > 0 && b.jobs.ran > 0, `both ticks worked: ${JSON.stringify(a.jobs)} and ${JSON.stringify(b.jobs)}`)
       for (const { key, id } of jobs) {
         assert.equal((await row(key)).status, 'done')
         assert.equal(Number((await row(key)).attempts), 1)

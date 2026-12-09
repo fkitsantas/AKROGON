@@ -8,7 +8,7 @@ import { record } from '../../../../modules/pilot/service'
 import { platformHandlers, runDue } from '../../../../platform/jobs'
 import { scheduledUpdate } from '../../../../platform/updates'
 import { linkHandlers } from '../../../../modules/members/link'
-import { enqueueDaily as enqueueFileJobs, fileHandlers } from '../../../../modules/files/jobs'
+import { DAILY as FILE_JOBS, enqueueDaily as enqueueFileJobs, fileHandlers } from '../../../../modules/files/jobs'
 import { transferHandlers, transfersDue } from '../../../../modules/transfers/jobs'
 
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const jobs = await (async () => {
     const em = await entityManager()
     await em.transactional((tx) => enqueue(tx, { kind: 'jobs.cleanup', key: `jobs.cleanup:${new Date().toISOString().slice(0, 10)}` }))
-    await em.transactional((tx) => enqueueFileJobs(tx)) // the sweep and the check of the files, once a day each
+    for (const kind of FILE_JOBS) await em.transactional((tx) => enqueueFileJobs(tx, [kind])) // the sweep and the check of the files, once a day each, each in a transaction of its own: two ticks that insert the same two keys in one transaction deadlock
     // Handovers: only when a cheap look finds something to do (an invitation to mark expired, a handover whose date has come), one job a minute at most.
     if (await transfersDue().catch(() => false)) await em.transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
     return runDue(handlers, BUDGET_MS)

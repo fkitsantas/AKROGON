@@ -24,8 +24,9 @@ const day = () => new Date().toISOString().slice(0, 10)
 const fileCheckActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled file check', officeId: null, officeName: null }
 const text = (value: unknown, fallback: string) => (typeof value === 'string' ? value : fallback)
 
-export async function enqueueDaily(em: EntityManager): Promise<void> {
-  for (const kind of ['files.sweep', 'files.scrub']) await enqueue(em, { kind, key: `${kind}:${day()}` })
+export const DAILY = ['files.sweep', 'files.scrub']
+export async function enqueueDaily(em: EntityManager, kinds: readonly string[] = DAILY): Promise<void> {
+  for (const kind of kinds) await enqueue(em, { kind, key: `${kind}:${day()}` })
 }
 const next = (em: EntityManager, kind: string, payload: Record<string, unknown>) => em.transactional((tx) => enqueue(tx, { kind, key: `${kind}:${payload.day}:${payload.seq}`, payload }))
 
