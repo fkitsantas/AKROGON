@@ -2,6 +2,8 @@
 // key and check back, and its row out of the migrations table. `run(sql)` executes one statement. A real older copy lacks every NEWER migration too.
 export async function downgradeOffices(run, postgres) {
   const q = (name) => (postgres ? `"${name}"` : `\`${name}\``)
+  await run(`drop table ${q('installation_settings')}`) // the look's table is newer than all of these: a copy without the offices has not got it either
+  await run(`delete from mikro_orm_migrations where name like '%\\_installation_settings'`)
   for (const table of ['office_permissions', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'notices', 'invitations']) await run(`drop table ${q(table)}`)
   await run('alter table audit_entries drop column subject_office_id')
   await run('alter table office_assignments drop constraint office_assignments_marker_state')
