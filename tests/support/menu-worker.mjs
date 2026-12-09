@@ -63,7 +63,7 @@ out.aClosedBodyHasNoSection = !headed(menuFor([['settings.view']], true, ITEMS, 
 out.aSeatInOneBodyGivesNothingInTheOther = !hrefs(menuFor([['settings.view'], ['audit.view']], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2 })).includes('/settings?body=chapter')
 out.installationLinksNeedAnySeat = hrefs(menuFor([['backups.manage']], true, ITEMS, [], { scopes: ['chapter'], open: both2 })).includes('/backups')
 // Membership: Members, Files, Meetings and Installation follow the bodies a person belongs to, not the bodies that are open or the seats' permissions alone.
-const wide = PERMISSIONS, lodgeMember = menuFor([wide], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2, belongs: ['lodge'] })
+const wide = PERMISSIONS, lodgeMember = menuFor([wide, wide], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2, belongs: ['lodge'] })
 out.onlyMyBodiesItems = !hrefs(lodgeMember).some((h) => /^\/(members|files|meetings|installation)\?body=chapter/.test(h)) && hrefs(lodgeMember).includes('/members') && hrefs(lodgeMember).includes('/settings?body=chapter')
 out.memberWithoutSeatSeesFiles = JSON.stringify(hrefs(menuFor([], true, ITEMS, [], { open: ['chapter'], belongs: ['chapter'] }))) === JSON.stringify(['/home', '/files?body=chapter', '/account/sessions'])
 console.log('RESULT ' + JSON.stringify(out))
