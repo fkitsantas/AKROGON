@@ -195,6 +195,9 @@ jobs:
       # The Master Elect's route of handovers: arranged, completed by the date with no invitation, approval or starter, an account made at completion, all or none, a vacant seat, twice at once.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/transfers-elect-database.test.mjs
+      # Setting the Master Elect and the Principals Elect: who may, the suggestion, the Administrator's case, the list, a confirmed plan going back to a draft, and no one-transfer function on the elect route.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/installation-elect-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

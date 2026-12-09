@@ -87,9 +87,12 @@ export async function lockGroup(em: EntityManager, id: string): Promise<Transfer
   if (!group) throw refuse('NOT_FOUND')
   return group
 }
-export async function lockTransfer(em: EntityManager, id: string): Promise<OfficeTransfer> {
+// A handover of the Master Elect's route (route 'installation') belongs to its plan: no one-transfer function may touch it (cancel, resend, approve, continue,
+// complete now, edit, send, accept, decline), only the plan's own path, which locks the plan and reads its state and passes `viaPlan`.
+export async function lockTransfer(em: EntityManager, id: string, opts: { viaPlan?: boolean } = {}): Promise<OfficeTransfer> {
   const transfer = await em.findOne(OfficeTransfer, { id }, lockWrite)
   if (!transfer) throw refuse('NOT_FOUND')
+  if (transfer.route === 'installation' && !opts.viaPlan) throw refuse('IN_INSTALLATION')
   return transfer
 }
 // The office of a transfer, looked up before the transaction (with a manager of its own) only to know what to lock: it is checked again after the lock.

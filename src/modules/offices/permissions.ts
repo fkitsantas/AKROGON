@@ -27,6 +27,7 @@ export const BODY_PERMISSIONS = [
   'offices.manage', // create, edit, reorder and archive offices; set their permissions; assign people
   'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
   'transfers.manage', // start, send, resend, cancel and complete handovers of offices, and Installations of them
+  'installation.elect', // set, or change, the Master Elect (the Principals Elect of a chapter); an Administrator only while the head's seat is empty
 ] as const
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
@@ -85,6 +86,7 @@ export const LABELS: Record<Permission, string> = {
   'offices.manage': 'Create and change offices, their permissions and who holds them',
   'tasks.manage': 'See and change the tasks of the office',
   'transfers.manage': 'Start, send, cancel and complete handovers of offices',
+  'installation.elect': 'Set the Master Elect (the Principals Elect in a chapter)',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -97,7 +99,7 @@ export const isPermission = (value: unknown): value is Permission => (PERMISSION
 // (a test fails until one of the two is done). Today the list holds every permission there is. Every other grant is a row.
 export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
-  'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage',
+  'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
 export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = []
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
@@ -117,7 +119,7 @@ const ROLES: Readonly<Record<string, string>> = {
 // The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
 export const HEAD_ROLES: readonly string[] = ['master', 'first-principal']
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = ([
-  office('worshipful-master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
+  office('worshipful-master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect']),
   office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),
   office('junior-warden', 'Junior Warden', 'Third in the lodge; looks after the lodge’s order and its refreshment.'),
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),

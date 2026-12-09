@@ -17,6 +17,8 @@ export const NOTICE_KINDS = {
   'transfer.completed.self': { email: true, text: (office: string) => `You now hold the office of ${office}.` }, // the incoming person
   'handover.open': { email: false, text: (office: string) => `Some required handover items for ${office} are not finished.` },
   'restore.held': { email: false, text: (office: string) => `A handover of ${office} was paused because the installation was restored from a backup.` },
+  'installation.elect.set': { email: true, text: (office: string) => `You have been chosen as the next ${office}. Nothing changes until the Installation; you will be asked to arrange the officers.` }, // the welcome: the one email of the Master Elect's route
+  'installation.elect.removed': { email: false, text: (office: string) => `You are no longer chosen as the next ${office}.` },
 } as const
 export type NoticeKind = keyof typeof NOTICE_KINDS
 // What an email about a notice is called: what it is about, never a code, a token or an address.
@@ -37,6 +39,8 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'transfer.completed.self': (o) => `You now hold ${o}`,
   'handover.open': (o) => `Handover items for ${o} are not finished`,
   'restore.held': (o) => `The handover of ${o} was paused`,
+  'installation.elect.set': (o) => `You have been chosen as the next ${o}`,
+  'installation.elect.removed': (o) => `You are no longer chosen as the next ${o}`,
 }
 export const noticeSubject = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? SUBJECTS[kind](office ?? 'an office') : 'A notice from your lodge')
 export const isNoticeKind = (value: unknown): value is NoticeKind => typeof value === 'string' && Object.hasOwn(NOTICE_KINDS, value)

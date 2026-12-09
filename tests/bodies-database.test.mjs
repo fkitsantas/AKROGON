@@ -14,9 +14,9 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage']
+const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'installation.elect']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
-const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations']
+const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']
 const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', currency: 'GBP', financialYearStartMonth: '1', financialYearStartDay: '1', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
@@ -82,6 +82,7 @@ for (const server of databases) {
         ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
+        ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
       ]
     }

@@ -15,11 +15,12 @@ export const WORDS: Record<Permission, Words> = {
   'offices.manage': { label: 'Manage the offices', does: 'Add, change and archive offices, set what each may do, and put people in or out of them.', heavy: 'Anyone who holds this can make anyone an officer.' },
   'tasks.manage': { label: 'Keep the tasks of the office', does: 'See, add, tick off and change the tasks of the office they hold.' },
   'transfers.manage': { label: 'Hand over offices', does: 'Start, send, cancel and complete the handover of an office to a new person.' },
+  'installation.elect': { label: 'Set the Master Elect', does: 'Choose who is to be Master next (the Principals in a chapter). An Administrator may do it only while the Master’s seat is empty.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
-  { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage'] },
+  { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage', 'installation.elect'] },
   { title: 'Tasks', items: ['tasks.manage'] },
 ]
 

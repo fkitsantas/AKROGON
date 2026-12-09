@@ -66,6 +66,7 @@ export async function submitInstallation(groupValue: unknown): Promise<{ sent: n
     const members = await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
     await mayForMembers(em, who.person.id, group.body as Body, members)
     if (group.status !== 'open') throw refuse('CHANGED')
+    if (members.some((t) => t.route === 'installation')) throw refuse('IN_INSTALLATION')
     const drafts = members.filter((t) => t.status === 'draft')
     if (!drafts.length) throw refuse('NOTHING_TO_SEND')
     const entries: Entry[] = [{ action: 'transfer.group.submitted', recordType: 'transfer_group', recordId: groupId, body: group.body as Body }]
@@ -81,6 +82,7 @@ export async function cancelInstallation(groupValue: unknown): Promise<{ cancell
     const group = await lockGroup(em, groupId)
     const open = await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
     await mayForMembers(em, who.person.id, group.body as Body, open)
+    if (open.some((t) => t.route === 'installation')) throw refuse('IN_INSTALLATION') // the plan's own path cancels an Installation of the Master Elect
     const { cancelled, entries } = await cancelGroupLocked(em, group, open)
     return { result: { cancelled }, entry: entries }
   })
