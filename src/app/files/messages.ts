@@ -9,6 +9,7 @@ export const MESSAGES: Record<string, string> = {
   UNCHANGED: 'The file is already at that degree.',
   QUOTA: 'The files would take more space than this website is allowed to use for them. Remove a file you no longer need, or ask the Administrator.',
   NO_SPACE: 'The server has no room for this file. Nothing was added.',
+  BUSY: 'This part is already being sent. Please wait a moment and try again.',
   BAD_TYPE: 'This is not a kind of file that can be kept here. It can be a PDF, an eBook (EPUB or MOBI) or a photograph (JPEG, PNG, WebP or HEIC). The kind is read from the file itself, not from its name.',
   INCOMPLETE: 'Some of the file did not arrive. Please try again.',
   CLOSED: 'This upload has ended. Please start again.',

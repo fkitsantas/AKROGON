@@ -1,5 +1,5 @@
 // The answers of the upload routes: a status and a code, never a name, a title or a message of the person's.
-const STATUS: Record<string, number> = { FORBIDDEN: 403, NOT_FOUND: 404, BAD_INPUT: 400, BAD_PART: 400, BAD_TYPE: 415, INCOMPLETE: 409, CLOSED: 409, CHANGED: 409, QUOTA: 413, NO_SPACE: 507, MAINTENANCE: 503, ABOVE_DEGREE: 403 }
+const STATUS: Record<string, number> = { FORBIDDEN: 403, NOT_FOUND: 404, BAD_INPUT: 400, BAD_PART: 400, BAD_TYPE: 415, INCOMPLETE: 409, CLOSED: 409, CHANGED: 409, BUSY: 409, QUOTA: 413, NO_SPACE: 507, MAINTENANCE: 503, ABOVE_DEGREE: 403 }
 const HEADERS = { 'cache-control': 'no-store, private', 'content-type': 'application/json' }
 export const json = (status: number, code: string, extra: Record<string, unknown> = {}) => new Response(JSON.stringify({ code, ...extra }), { status, headers: status === 503 ? { ...HEADERS, 'retry-after': '60' } : HEADERS })
 export function fail(error: unknown): [number, string] {
