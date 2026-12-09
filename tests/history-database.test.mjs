@@ -108,11 +108,15 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       const whole = await a.get(url)
       assert.equal(whole.status, 200)
       assert.equal(whole.headers['content-type'], 'application/x-tar')
-      // The whole is sent chunked by Next (a streamed body has no Content-Length there); its length is the one in the tag, and a range says it too.
+      // The exact length is sent (#142: Next drops Content-Length itself, so the route names it and src/instrumentation.ts sets it); it is the one in the tag, and a range gets its slice's.
       const total = Number(/-(\d+)"$/.exec(whole.headers.etag)[1])
       assert.equal(total % 512, 0)
+      assert.equal(whole.headers['content-length'], String(total))
+      assert.equal(whole.headers['transfer-encoding'], undefined)
+      assert.equal(whole.headers['x-akrogon-length'], undefined)
       const part = await a.get(url, { range: 'bytes=512-1023' })
       assert.equal(part.status, 206)
+      assert.equal(part.headers['content-length'], '512')
       assert.equal(part.headers['content-range'], `bytes 512-1023/${total}`)
       assert.equal((await a.get(url, { range: 'bytes=99999999999-' })).status, 416)
       assert.equal((await a.get(`/api/backups/akrogon-20200101T000000000Z-0.0.6.ndjson.gz/bundle`)).status, 404)

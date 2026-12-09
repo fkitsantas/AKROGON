@@ -20,6 +20,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ name
   if (range === 'unsatisfiable') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${bundle.total}` } })
   const [start, end] = range ? [range.start, range.end] : [0, bundle.total - 1]
   if (range) headers['content-range'] = `bytes ${start}-${end}/${bundle.total}`
-  headers['content-length'] = String(end - start + 1)
+  headers['x-akrogon-length'] = String(end - start + 1) // becomes Content-Length in src/instrumentation.ts: Next drops that header itself
   return new Response(Readable.toWeb(bundleStream(bundle.entries, start, end)) as ReadableStream, { status: range ? 206 : 200, headers })
 }
