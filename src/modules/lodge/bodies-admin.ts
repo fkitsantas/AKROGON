@@ -6,7 +6,7 @@ import { Session, User } from '../auth/entities'
 import { officesOfBody, slotOf } from '../offices/bodies'
 import { Office, OfficeAssignment, OfficeTransfer, TransferGroup } from '../offices/entities'
 import { forbidden, heldHere, holdings, requireHolder, requireSession } from '../offices/guard'
-import { ADMIN_OFFICE_ID, BODIES, isBody, openFrom, type Body } from '../offices/permissions'
+import { ADMIN_OFFICE_ID, BODIES, HEAD_ROLES, isBody, openFrom, type Body } from '../offices/permissions'
 import { changeOffices, lockGate } from '../offices/service'
 import { writeStartingSet } from '../offices/starting-set'
 import { LodgeSettings } from './entities'
@@ -98,9 +98,9 @@ export async function closeBody(body: Body): Promise<'closed'> {
     const groups = await em.find(TransferGroup, { body, status: 'open' }, { lockMode: LockMode.PESSIMISTIC_READ, fields: ['id'] })
     if (transfers.length || groups.length) throw refuse('OPEN_HANDOVER')
     const seats = ids.length ? await em.find(OfficeAssignment, { officeId: { $in: ids }, activeMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } }) : []
-    const now = new Date() // the seats end, the offices are archived and the body is closed at the same moment: bringing it back finds its offices by it
+    const now = new Date() // (an archived head office gives up its place: offices_head_marker) the seats end, the offices are archived and the body is closed at the same moment: bringing it back finds its offices by it
     if (seats.length && (await em.nativeUpdate(OfficeAssignment, { id: { $in: seats.map((s) => s.id) }, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== seats.length) throw refuse('CHANGED')
-    if (ids.length && (await em.nativeUpdate(Office, { id: { $in: ids }, archivedAt: null }, { archivedAt: now })) !== ids.length) throw refuse('CHANGED')
+    if (ids.length && (await em.nativeUpdate(Office, { id: { $in: ids }, archivedAt: null }, { archivedAt: now, headMarker: null })) !== ids.length) throw refuse('CHANGED')
     if ((await em.nativeUpdate(LodgeSettings, { slot, version: row.version, closedAt: null }, { closedAt: now, version: row.version + 1, updatedAt: now })) !== 1) throw refuse('CHANGED')
     // A person who now holds nothing at all is signed out everywhere but here, as a handover does; the page they have open is refused at once either way.
     const former = [...new Set(seats.map((s) => s.userId))]
@@ -130,6 +130,7 @@ export async function reopenBody(body: Body): Promise<'reopened'> {
     const closedAt = row.closedAt
     const back = offices.filter((o) => o.archivedAt?.getTime() === closedAt.getTime()).map((o) => o.id)
     if (back.length && (await em.nativeUpdate(Office, { id: { $in: back }, archivedAt: closedAt }, { archivedAt: null })) !== back.length) throw refuse('CHANGED')
+    if (back.length) await em.nativeUpdate(Office, { id: { $in: back }, role: { $in: [...HEAD_ROLES] } }, { headMarker: 1 }) // the Master or the First Principal takes the place again
     if ((await em.nativeUpdate(LodgeSettings, { slot, version: row.version, closedAt }, { closedAt: null, version: row.version + 1, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
     return { result: 'reopened' as const, entry: entryOf('body.reopened', slot, { closed: { from: closedAt.toISOString(), to: null }, offices: { from: 0, to: back.length } }) }
   })

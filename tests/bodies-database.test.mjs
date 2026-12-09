@@ -700,8 +700,11 @@ for (const server of databases) {
     test('bringing it back unarchives exactly what the closing archived, restores no seat and records it', () => using(async (w) => {
       const { A, first, old, P1 } = await build(w)
       assert.equal(await w.refused(A.session, 'reopenBody', 'chapter'), 'NOT_CLOSED')
+      await w.d.q("update offices set role = 'first-principal', head_marker = 1 where id = ?", [first]) // the chapter's head: archiving it must give up the place (offices_head_marker), and bringing it back must take it again
       await w.ok(A.session, 'closeBody', 'chapter')
+      assert.equal(await w.count('offices where id = ? and head_marker is null', [first]), 1, 'an archived head gives up its place')
       assert.equal(await w.ok(A.session, 'reopenBody', 'chapter'), 'reopened')
+      assert.equal(await w.count('offices where id = ? and head_marker = 1 and archived_at is null', [first]), 1, 'the head takes its place again')
       assert.equal((await w.d.q('select closed_at from lodge_settings where slot = 2'))[0].closed_at, null)
       assert.equal(await w.count("offices where body = 'chapter' and archived_at is null"), 3)
       assert.equal(await w.count('offices where id = ? and archived_at is not null', [old]), 1, 'what was archived by hand stays archived')
