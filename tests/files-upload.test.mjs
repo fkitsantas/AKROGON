@@ -1,7 +1,7 @@
 // Uploads in parts without a database: the kind read from bytes, the arithmetic of parts, and the parts on disk (a file each, joined in order, adopt into the store).
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { tmpFolder } from './support/tmp.mjs'
@@ -48,6 +48,23 @@ test('part arithmetic: every part is 4 MiB but the last, which is what is left; 
   for (const size of [1, 777, PART_SIZE * 3 + 9]) { let sum = 0; for (let n = 0; n < partsFor(size); n++) sum += expectedPartSize(size, n); assert.equal(sum, size) }
   assert.deepEqual(['0', '37', '123456'].map((v) => PART_NUMBER.test(v)), [true, true, true])
   assert.deepEqual(['', '-1', '01', '1.0', '1234567', ' 1', '1e3'].map((v) => PART_NUMBER.test(v)), [false, false, false, false, false, false, false])
+})
+test('one write per part and two parts per upload at once; a stale temporary file of a crashed write is reclaimed', () => {
+  const id = 'bbbbbbbb-1111-4222-8333-444455556666'
+  const a = partWriter(id, 0, root)
+  assert.throws(() => partWriter(id, 0, root), { code: 'BUSY' }, 'the same part twice')
+  const b = partWriter(id, 1, root)
+  assert.throws(() => partWriter(id, 2, root), { code: 'BUSY' }, 'a third part at once')
+  a.discard()
+  const c = partWriter(id, 2, root)
+  b.discard(); c.discard()
+  const tmp = path.join(path.dirname(partPath(id, 0, root)), '0.tmp')
+  writeFileSync(tmp, 'old')
+  assert.throws(() => partWriter(id, 0, root), { code: 'BUSY' }, 'a young leftover still blocks')
+  const old = new Date(Date.now() - 3 * 60_000); utimesSync(tmp, old, old)
+  const d = partWriter(id, 0, root)
+  d.write(Buffer.from('new')); d.discard()
+  assert.equal(existsSync(tmp), false)
 })
 test('parts written to files of their own, one twice, are joined in order into the whole file, which is adopted into the store in one rename', async () => {
   const id = 'aaaaaaaa-1111-4222-8333-444455556666'

@@ -15,6 +15,7 @@ const UNSAFE_PART = /^(public_html|www|html|releases|current|slot-.*)$/
 const failure = (code: string) => Object.assign(new Error(code), { code })
 const checked = (id: unknown): string => { if (typeof id !== 'string' || !ID.test(id)) throw failure('BAD_ID'); return id }
 
+export const MAX_IN_FLIGHT = 2, STALE_MS = 2 * 60_000
 export const storeRoot = () => path.join(shared(), 'files')
 
 // The real place of a path that may not exist yet: its nearest existing parent, resolved, plus the rest.
@@ -69,9 +70,17 @@ export async function put(id: unknown, data: Uint8Array | AsyncIterable<Uint8Arr
 // onto <n>.part (replacing an earlier try in one step) and is called only once the upload is known to be open; `discard` removes the temporary file. All three are safe to call twice.
 export function partWriter(uploadId: unknown, n: unknown, root = storeRoot()) {
   ensureStore(root)
-  const folder = partsFolder(uploadId, root), final = partPath(uploadId, n, root), temporary = path.join(folder, `${partNumber(n)}.${randomUUID()}.tmp`)
+  const folder = partsFolder(uploadId, root), final = partPath(uploadId, n, root), temporary = path.join(folder, `${partNumber(n)}.tmp`)
   mkdirSync(folder, { recursive: true, mode: 0o700 })
-  const fd = openSync(temporary, 'wx', 0o600)
+  // One write in flight per part and at most MAX_IN_FLIGHT parts per upload, so one uploader cannot fill the disk with simultaneous writes. A temporary file older than
+  // STALE_MS is the leftover of a crashed write and is removed.
+  const young = (file: string) => { try { return Date.now() - lstatSync(file).mtimeMs < STALE_MS } catch { return false } }
+  const others = readdirSync(folder).filter((name) => /^\d+\.tmp$/.test(name) && name !== path.basename(temporary) && young(path.join(folder, name))).length
+  if (others >= MAX_IN_FLIGHT) throw failure('BUSY')
+  if (young(temporary)) throw failure('BUSY')
+  rmSync(temporary, { force: true })
+  let fd: number
+  try { fd = openSync(temporary, 'wx', 0o600) } catch (error) { throw (error as NodeJS.ErrnoException).code === 'EEXIST' ? failure('BUSY') : error }
   let held = true
   const close = () => { if (held) { held = false; closeSync(fd) } }
   return {

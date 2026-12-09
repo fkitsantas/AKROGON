@@ -98,6 +98,8 @@ export async function receivePart(idValue: unknown, nValue: unknown, body: Async
   await rankNow(em, actor, up)
   const n = typeof nValue === 'number' ? nValue : Number(nValue), expected = expectedPartSize(Number(up.declaredSize), n, up.partSize)
   if (expected === null || meta.length !== expected || !body || !/^[0-9a-f]{64}$/.test(meta.sha256 ?? '')) throw refuse('BAD_PART')
+  const free = freeBytes()
+  if (free !== null && free < expected + DISK_MARGIN) throw refuse('NO_SPACE')
   const writer = partWriter(up.id, n), hash = createHash('sha256')
   let sha256 = ''
   try {
