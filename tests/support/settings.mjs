@@ -12,7 +12,8 @@ export const good = {
 // The hidden fields of the form on the page, as the signed-in administrator sees it.
 export async function openForm(app) {
   const html = (await app.request('GET', '/settings', auth)).text
-  const hidden = [...html.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?\/>/g)].map(([, name, value]) => [name, decode(value ?? '')])
+  const own = html.split('<form').find((part) => part.includes('name="lodgeName"')) ?? '' // the page also holds the look's form
+  const hidden = [...own.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?\/>/g)].map(([, name, value]) => [name, decode(value ?? '')])
   if (!hidden.some(([name]) => name.startsWith('$ACTION_REF'))) throw new Error('The form was not found. ' + app.log().slice(-500))
   return { hidden, html, version: Number(hidden.find(([name]) => name === 'version')?.[1]) }
 }
