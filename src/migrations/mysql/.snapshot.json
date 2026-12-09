@@ -298,61 +298,6 @@
       "comment": null
     },
     {
-      "name": "file_data",
-      "columns": {
-        "data": {
-          "name": "data",
-          "type": "mediumblob",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "unknown"
-        },
-        "file_id": {
-          "name": "file_id",
-          "type": "varchar(36)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": true,
-          "nullable": false,
-          "unique": false,
-          "length": 36,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        }
-      },
-      "indexes": [
-        {
-          "columnNames": [
-            "file_id"
-          ],
-          "composite": false,
-          "constraint": true,
-          "keyName": "PRIMARY",
-          "primary": true,
-          "unique": true
-        }
-      ],
-      "checks": [],
-      "triggers": [],
-      "foreignKeys": {},
-      "comment": null
-    },
-    {
       "name": "files",
       "columns": {
         "added_by_name": {
@@ -440,6 +385,23 @@
           "enumItems": [],
           "mappedType": "datetime"
         },
+        "delete_after": {
+          "name": "delete_after",
+          "type": "datetime(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
         "description": {
           "name": "description",
           "type": "varchar(500)",
@@ -483,6 +445,23 @@
           "nullable": false,
           "unique": false,
           "length": 36,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "varchar(8)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 8,
           "precision": null,
           "scale": null,
           "default": null,
@@ -561,7 +540,7 @@
         },
         "size": {
           "name": "size",
-          "type": "int",
+          "type": "bigint",
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
@@ -574,7 +553,7 @@
           "comment": null,
           "collation": null,
           "enumItems": [],
-          "mappedType": "integer"
+          "mappedType": "bigint"
         },
         "title": {
           "name": "title",
@@ -592,6 +571,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "verified_at": {
+          "name": "verified_at",
+          "type": "datetime(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
         }
       },
       "indexes": [
@@ -635,14 +631,19 @@
           "definition": "check (body is not null and body in ('lodge', 'chapter'))"
         },
         {
+          "name": "files_kind",
+          "expression": "kind is not null and kind in ('pdf', 'epub', 'mobi', 'jpeg', 'png', 'webp', 'heic')",
+          "definition": "check (kind is not null and kind in ('pdf', 'epub', 'mobi', 'jpeg', 'png', 'webp', 'heic'))"
+        },
+        {
           "name": "files_min_rank",
           "expression": "min_rank is not null and min_rank between 1 and 4",
           "definition": "check (min_rank is not null and min_rank between 1 and 4)"
         },
         {
           "name": "files_size",
-          "expression": "size is not null and size between 1 and 3145728",
-          "definition": "check (size is not null and size between 1 and 3145728)"
+          "expression": "size is not null and size between 1 and 157286400",
+          "definition": "check (size is not null and size between 1 and 157286400)"
         }
       ],
       "triggers": [],

@@ -207,9 +207,6 @@ jobs:
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs
-      # Sets max_allowed_packet of the whole server for some tests, so it runs alone.
-      - if: ${{ !cancelled() }}
-        run: timeout 600 node tests/files-backup-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

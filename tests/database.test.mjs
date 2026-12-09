@@ -57,7 +57,7 @@ for (const database of databases) {
 
 // Backups. These run after the test above, on the same database, and put it back as they found it.
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-// No binary column in these: a backup refuses a table with bytes unless it has a small page (dump-rules.ts), and pilot_events has none. Bytes are tested on file_data (files-backup-database.test.mjs).
+// No binary column in these: a backup refuses a table with a binary column (dump-rules.ts), and files keep their bytes on disk, not in a table.
 const last = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
 const types = {
   mysql: {

@@ -1,0 +1,112 @@
+import 'server-only'
+import { randomUUID } from 'node:crypto'
+import { chmodSync, closeSync, constants, createReadStream, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
+import path from 'node:path'
+import { backupsFolder, shared } from './config'
+
+// The only code that touches the bytes of files (docs/research/plan-members-and-files.md, section 8). They live on disk, never in the database, in
+//   <shared>/files/store/<first two characters of the id>/<id>     the file, once it is whole
+//   <shared>/files/incoming/<upload id>.part                       an upload that is not finished
+// Both are on one disk, so a finished upload is one rename, and a backup can hard-link every file (a link keeps the bytes of a removed file until the backup goes).
+// A path is built only from a value that is a lowercase uuid, so nothing that came from a person can name another place.
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const UNSAFE_PART = /^(public_html|www|html|releases|current|slot-.*)$/
+const failure = (code: string) => Object.assign(new Error(code), { code })
+const checked = (id: unknown): string => { if (typeof id !== 'string' || !ID.test(id)) throw failure('BAD_ID'); return id }
+
+export const storeRoot = () => path.join(shared(), 'files')
+
+// The real place of a path that may not exist yet: its nearest existing parent, resolved, plus the rest.
+function resolved(target: string): string {
+  const rest: string[] = []
+  for (let here = path.resolve(target); ; here = path.dirname(here)) {
+    try { return path.join(realpathSync(here), ...rest) } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || here === path.dirname(here)) throw error
+      rest.unshift(path.basename(here))
+    }
+  }
+}
+
+// Files must never be inside the program (a release slot is replaced by an update) or the web root (the web server would serve them).
+export function assertSafeRoot(root: string): void {
+  if (resolved(root).split(path.sep).some((part) => UNSAFE_PART.test(part))) throw failure('STORE_UNSAFE')
+}
+
+export const storePath = (id: unknown, root = storeRoot()) => { const ok = checked(id); return path.join(root, 'store', ok.slice(0, 2), ok) }
+export const incomingPath = (uploadId: unknown, root = storeRoot()) => path.join(root, 'incoming', `${checked(uploadId)}.part`)
+
+export function ensureStore(root = storeRoot()): void {
+  assertSafeRoot(root)
+  for (const dir of [root, path.join(root, 'store'), path.join(root, 'incoming')]) { mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700) }
+}
+
+function syncFolder(dir: string): void {
+  try { const fd = openSync(dir, constants.O_RDONLY); try { fsyncSync(fd) } finally { closeSync(fd) } } catch { /* some systems cannot sync a folder */ }
+}
+
+// Written under a temporary name in incoming/, synced, then renamed: a file is whole or not there. Returns the number of bytes.
+export async function put(id: unknown, data: Uint8Array | AsyncIterable<Uint8Array>, root = storeRoot()): Promise<number> {
+  const final = storePath(id, root)
+  ensureStore(root)
+  const temporary = incomingPath(randomUUID(), root)
+  const fd = openSync(temporary, 'wx', 0o600)
+  let size = 0
+  try {
+    for await (const chunk of data instanceof Uint8Array ? [data] : data) { for (let at = 0; at < chunk.length;) at += writeSync(fd, chunk, at); size += chunk.length }
+    fsyncSync(fd)
+  } catch (error) { closeSync(fd); rmSync(temporary, { force: true }); throw error }
+  closeSync(fd)
+  try { mkdirSync(path.dirname(final), { recursive: true, mode: 0o700 }); renameSync(temporary, final) } catch (error) { rmSync(temporary, { force: true }); throw error }
+  syncFolder(path.dirname(final))
+  return size
+}
+
+// Size and place of a stored file, or null. Links are not followed.
+export function stat(id: unknown, root = storeRoot()): { path: string; size: number } | null {
+  const file = storePath(id, root)
+  try { const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)); try { const s = fstatSync(fd); return s.isFile() ? { path: file, size: s.size } : null } finally { closeSync(fd) } } catch { return null }
+}
+
+// Bytes `start` to `end` inclusive (the whole file without a range), as a stream. The file is opened here, so a file removed afterwards does not break the answer.
+export function open(id: unknown, range?: { start: number; end: number }, root = storeRoot()) {
+  const file = storePath(id, root)
+  let fd: number
+  try { fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)) } catch { return null }
+  const s = fstatSync(fd)
+  const { start, end } = range ?? { start: 0, end: s.size - 1 }
+  const bad = !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= s.size
+  if (!s.isFile() || bad) { closeSync(fd); if (s.isFile() && range) throw failure('BAD_RANGE'); return null }
+  return { size: s.size, start, end, stream: createReadStream('', { fd, start, end }) }
+}
+
+export const unlink = (id: unknown, root = storeRoot()): void => rmSync(storePath(id, root), { force: true })
+
+// Same disk as another folder (which need not exist yet: its nearest parent counts), so that links between them work.
+export function sameDevice(other: string, root = storeRoot()): boolean {
+  const device = (target: string): number => { for (let here = resolved(target); ; here = path.dirname(here)) { try { return statSync(here).dev } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error } } }
+  return device(root) === device(other)
+}
+
+// Makes a file in the store and a hard link to it in `folder`, as a backup will, then removes both. True only if the link was made to the same bytes.
+export function linkProbe(folder = backupsFolder(), root = storeRoot()): boolean {
+  ensureStore(root)
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  const a = incomingPath(randomUUID(), root), b = path.join(folder, `.link-test-${randomUUID()}`)
+  try {
+    closeSync(openSync(a, 'wx', 0o600))
+    linkSync(a, b)
+    return statSync(a).nlink === 2 && statSync(a).ino === statSync(b).ino
+  } catch { return false } finally { rmSync(a, { force: true }); rmSync(b, { force: true }) }
+}
+
+export type StoreReadiness = { path: string; writable: boolean; sameDevice: boolean; link: boolean; freeBytes: number | null }
+export function readiness(root = storeRoot(), folder = backupsFolder()): StoreReadiness {
+  let writable = false, device = false, link = false, freeBytes: number | null = null
+  try { ensureStore(root); writable = true } catch { /* reported below */ }
+  if (writable) {
+    try { device = sameDevice(folder, root) } catch { /* not known */ }
+    link = linkProbe(folder, root)
+    try { const { bavail, bsize } = statfsSync(root); freeBytes = bavail * bsize } catch { /* not every host can say */ }
+  }
+  return { path: root, writable, sameDevice: device, link, freeBytes }
+}

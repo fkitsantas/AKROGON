@@ -3,8 +3,8 @@ const messages: Record<string, string> = {
   DISK_FULL: 'There is not enough free disk space. Nothing was changed.',
   TOO_SLOW: 'The backup took too long for this hosting, so it was stopped. Nothing was changed.',
   UNKNOWN_TABLE: 'The database holds a table of an earlier version that this version no longer names, so a backup would leave its records out. Nothing was changed. Do not update until this is resolved.',
-  NULL_BYTES: 'A value that must exist came back empty, most likely a file too big for this database server to read back in one piece. No backup was made, because it would have been missing that value. Ask for help at support@akrogon.org.',
-  BINARY_NEEDS_SMALL_PAGE: 'A table with files has no small page size in this version, so a backup could not hold it safely. No backup was made. Ask for help at support@akrogon.org.',
+  NULL_BYTES: 'A value that must exist came back empty, most likely a value too big for this database server to read back in one piece. No backup was made, because it would have been missing that value. Ask for help at support@akrogon.org.',
+  BINARY_NEEDS_SMALL_PAGE: 'A table with bytes in it has no small page size in this version, so a backup could not hold it safely. No backup was made. Ask for help at support@akrogon.org.',
   NOT_INSTALLED: 'The database is not set up yet. Apply the migrations first.',
 }
 export const explain = (code: string) => messages[code] ?? 'The backup could not be made. Nothing was changed.'

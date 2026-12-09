@@ -32,7 +32,7 @@
             { "name": "@mikro-orm/postgresql", "message": "Raw database drivers live only in src/platform." }
           ],
           "patterns": [
-            { "group": ["**/files/entities", "**/files/entities.ts", "**/files/blob-type"], "message": "Only src/modules/files reads the files tables (docs/research/plan-members-and-files.md, section 3)." }
+            { "group": ["**/files/entities", "**/files/entities.ts"], "message": "Only src/modules/files reads the files tables (docs/research/plan-members-and-files.md, section 3)." }
           ]
         }]
       }
@@ -77,7 +77,7 @@
           ],
           "patterns": [
             { "group": ["**/app", "**/app/**"], "message": "src/modules must not import src/app." },
-            { "group": ["**/files/entities", "**/files/entities.ts", "**/files/blob-type"], "message": "Only src/modules/files reads the files tables (docs/research/plan-members-and-files.md, section 3)." },
+            { "group": ["**/files/entities", "**/files/entities.ts"], "message": "Only src/modules/files reads the files tables (docs/research/plan-members-and-files.md, section 3)." },
             { "group": ["**/platform/db"], "importNames": ["transaction"], "message": "Change data through audited() in src/modules/audit, so the change and its audit entry share one transaction." }
           ]
         }]

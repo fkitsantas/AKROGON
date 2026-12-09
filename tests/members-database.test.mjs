@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
+import { putBytes } from './support/files-store.mjs'
 import { world } from './support/transfers.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -283,8 +284,8 @@ for (const server of databases) {
       await w.d.q(`insert into person_levels (id, person_id, body, degree_rank, source, set_by_user_id, set_by_name, created_at) values (?, ?, 'lodge', 3, 'here', ?, 'N', ${w.d.ago(0)})`, [randomUUID(), id, randomUUID()])
       await w.assign(await w.office(`Steward ${++n}`, { permissions: ['tasks.manage'] }), user.userId) // an office keeps the session when the membership ends
       const file = randomUUID()
-      await w.d.q(`insert into files (id, body, min_rank, title, file_name, size, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, 'lodge', 1, 'Paper', 'p.pdf', 4, ?, ?, 'N', 'O', ${w.d.ago(0)})`, [file, 'a'.repeat(64), randomUUID()])
-      await w.d.q('insert into file_data (file_id, data) values (?, ?)', [file, Buffer.from('%PDF')])
+      await w.d.q(`insert into files (id, body, min_rank, title, file_name, size, kind, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, 'lodge', 1, 'Paper', 'p.pdf', 4, 'pdf', ?, ?, 'N', 'O', ${w.d.ago(0)})`, [file, 'a'.repeat(64), randomUUID()])
+      putBytes(w.shared, file, Buffer.from('%PDF'))
       assert.notEqual((await w.ok(user.session, 'openFile', file)), null, 'a member opens it')
       assert.equal((await change(l.session, 'lodge', id, 'resigned')).ok, true)
       assert.equal(await w.count('sessions where user_id = ?', [user.userId]), 1, 'the session is still valid')

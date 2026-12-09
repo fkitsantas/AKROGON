@@ -1,23 +1,36 @@
 import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
-import { FileData } from './entities'
+import { open, stat } from '../../platform/filestore'
+import { File, MAX_FILE_BYTES } from './entities'
 
-// The one place that reads or writes the bytes of a file. Today they are one row of file_data (3 MiB at most); the owner may want files of about 100 MB, which one row, one request and the
-// present backup cannot carry, so the storage will change. Everything else in src/modules/files goes through these three functions and never touches FileData.
-// writeBytes is a stub on purpose: no upload transport, no size limit and no quota are built yet, so adding a file refuses with NOT_READY and changes nothing.
-export type Stored = { size: number; sha256: string }
+// The one boundary between the files module and their bytes, which are on disk (src/platform/filestore.ts), never in the database. Nothing else in
+// src/modules/files touches the disk.
+// writeBytes is a stub on purpose: the upload transport (step F3) is not built, so adding a file refuses with NOT_READY and changes nothing.
+export type Stored = { size: number; sha256: string; kind: string }
+export { MAX_FILE_BYTES }
+export const REMOVAL_GRACE_MS = 60 * 60_000 // a removed file's bytes stay this long, then the sweep (step F4) unlinks them
 const notReady = () => Object.assign(new Error('NOT_READY'), { code: 'NOT_READY' })
 
 export async function writeBytes(_em: EntityManager, _fileId: string, _input: unknown): Promise<Stored> {
   throw notReady()
 }
 
-export async function readBytes(em: EntityManager, fileId: string): Promise<Buffer | null> {
-  const row = await em.findOne(FileData, { fileId })
-  return row ? Buffer.from(row.data as Uint8Array) : null
+// Where the bytes are and how many, for streaming (step F2); null if they are not there.
+export async function readBytes(_em: EntityManager, fileId: string): Promise<{ path: string; size: number } | null> {
+  return stat(fileId)
 }
 
-// Inside the removal's own transaction: a removed file keeps its row in `files` and loses its bytes.
-export async function deleteBytes(em: EntityManager, fileId: string): Promise<void> {
-  await em.nativeDelete(FileData, { fileId })
+// Until streaming (F2) the download route still sends one body.
+export async function readWhole(em: EntityManager, fileId: string): Promise<Buffer | null> {
+  const found = await readBytes(em, fileId)
+  const file = found && open(fileId)
+  if (!file) return null
+  const chunks: Buffer[] = []
+  for await (const chunk of file.stream) chunks.push(chunk as Buffer)
+  return Buffer.concat(chunks)
+}
+
+// Inside the removal's own transaction: the bytes are not unlinked here (a failed commit must not lose them) but marked, and the sweep unlinks them an hour later.
+export async function deleteBytes(em: EntityManager, fileId: string, now = Date.now()): Promise<void> {
+  await em.nativeUpdate(File, { id: fileId }, { deleteAfter: new Date(now + REMOVAL_GRACE_MS) })
 }

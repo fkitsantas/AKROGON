@@ -73,7 +73,7 @@ export async function addFile(body: Body, input: Record<string, unknown>): Promi
       if (minRank > (await myDegree(em, actor, body))) throw refuse('ABOVE_DEGREE')
       const id = crypto.randomUUID()
       const stored = await writeBytes(em, id, input)
-      em.create(File, { id, body, minRank, title: text, description: about, fileName: String(input.fileName ?? 'file').slice(0, 100), size: stored.size, sha256: stored.sha256, addedByUserId: actor.id, addedByName: actor.name, addedByOffice: actor.officeName ?? '' })
+      em.create(File, { id, body, minRank, title: text, description: about, fileName: String(input.fileName ?? 'file').slice(0, 100), size: stored.size, kind: stored.kind, sha256: stored.sha256, addedByUserId: actor.id, addedByName: actor.name, addedByOffice: actor.officeName ?? '' })
       return { result: { id }, entry: entry('file.added', id, body, minRank) }
     })
   } catch (error) { return retry(error) }
@@ -111,7 +111,7 @@ export async function editFile(body: Body, fileId: unknown, input: Record<string
   } catch (error) { retry(error) }
 }
 
-// Remove a file: its bytes go in the same transaction, its row stays (who added it, when, and who removed it).
+// Remove a file: hidden at once; its bytes are marked for the sweep (an hour later, storage.ts) in the same transaction, and its row stays (who added it, when, and who removed it).
 export async function removeFile(body: Body, fileId: unknown): Promise<void> {
   const actor = await officer('files.manage', body)
   const id = uuid(fileId)

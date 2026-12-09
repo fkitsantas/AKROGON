@@ -5,13 +5,13 @@ import { requireMemberOf } from '../members/access'
 import { forbidden } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
 import { File } from './entities'
-import { readBytes } from './storage'
+import { readWhole } from './storage'
 
 // With service.ts (the writes) and storage.ts (the bytes), the only code that touches the File and FileData entities (lint: nothing outside src/modules/files may import them). This file is the only reader that lists or opens files for a person. A person sees the files of a body only
 // when they are a linked, active or honorary member of it (members/access.ts, the single door), and then only those whose minimum degree is at or below their own degree in that
 // body. Offices, titles, the Administrator office and a verified email add nothing. Every number, date and name returned is computed over the files the person may open and no other,
 // so nothing here can say that a hidden file exists. Nothing here logs, and no message carries a title or a name. The degree is read from the database on every call.
-// Bytes are read into one Buffer, one file at a time (3 MiB at most: the check on files.size), because Apache with Passenger buffers a response anyway.
+// Bytes are read into one Buffer, one file at a time (until step F2 streams them), because Apache with Passenger buffers a response anyway.
 export type FileItem = { id: string; title: string; description: string | null; size: number; minRank: number; createdAt: string }
 export type FileList = { items: FileItem[]; next: string | null; count: number }
 const PAGE = 30
@@ -60,6 +60,6 @@ export async function openFile(id: unknown): Promise<{ name: string; data: Buffe
   let rank = 0
   try { rank = (await requireMemberOf((row?.body ?? 'lodge') as Body)).access.rank } catch (error) { if ((error as Error).message !== 'FORBIDDEN') throw error }
   if (!row || rank < row.minRank) return null
-  const data = await readBytes(em, row.id)
+  const data = await readWhole(em, row.id)
   return data ? { name: row.fileName, data } : null
 }

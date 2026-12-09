@@ -5,7 +5,7 @@ import { chmodSync, closeSync, constants, createReadStream, createWriteStream, f
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
-import { shared } from './config'
+import { backupsFolder } from './config'
 import { exclusive, snapshot } from './db'
 import { dumpTables } from './db/dump'
 import { pinned } from './maintenance'
@@ -21,7 +21,7 @@ const MIN_FREE_BYTES = 50 * 2 ** 20
 const NAME = /^akrogon-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(\d{3})Z-([0-9A-Za-z.+-]+)\.ndjson\.gz$/
 const LEFTOVER = /^\.akrogon-backup-[0-9a-f-]+\.tmp$/
 const failure = (code: string) => Object.assign(new Error(code), { code })
-const folder = () => path.join(shared(), 'backups')
+const folder = backupsFolder
 const files = () => { try { return readdirSync(folder()).filter((name) => NAME.test(name)).sort().reverse() } catch { return [] } }
 
 // Only names and sizes: a backup is checked once, when it is made.

@@ -32,7 +32,7 @@ export async function downgradeMembers(run, postgres) {
 }
 // The files migration out (older than the members ones): its two tables and its row.
 export async function downgradeFiles(run, postgres) {
-  for (const table of ['file_data', 'files']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
+  for (const table of ['files']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_files'`)
 }
 // The bodies migration out, after the files one (it is newer): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.

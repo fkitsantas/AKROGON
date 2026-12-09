@@ -12,7 +12,7 @@ import { User, SignInChallenge, Session, SignInGate } from '../modules/auth/enti
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { HandoverItem, Invitation, Notice, Office, OfficeAssignment, OfficePermission, OfficeTask, OfficeTransfer, TransferApproval, TransferGroup } from '../modules/offices/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
-import { File, FileData } from '../modules/files/entities.ts'
+import { File } from '../modules/files/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { Membership, MembershipStatus, Person } from '../modules/members/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
@@ -21,7 +21,7 @@ import { Job } from './db/job.ts'
 
 // Shared by the app and the migration generator, so both always see the same models.
 export const ormOptions = (postgres: boolean) => ({
-  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, File, FileData, Person, Membership, MembershipStatus, PersonLevel, PersonTitle],
+  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, File, Person, Membership, MembershipStatus, PersonLevel, PersonTitle],
   extensions: [Migrator],
   ensureDatabase: false,
   forceUtcTimezone: true,

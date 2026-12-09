@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
+import { dropAll, hasBytes, putBytes } from './support/files-store.mjs'
 import { world } from './support/transfers.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -16,7 +17,7 @@ for (const server of databases) {
     before(async () => { w = await world(server, { mail: false }); await w.openBodies(1, 2) })
     after(async () => { await w?.close() })
 
-    const clean = async () => { await w.d.q('delete from file_data'); await w.d.q('delete from files'); await w.d.q("delete from audit_entries where record_type = 'file'") }
+    const clean = async () => { dropAll(w.shared); await w.d.q('delete from files'); await w.d.q("delete from audit_entries where record_type = 'file'") }
     // A signed-in person who holds an office of `body` with `permissions`, and is a linked, active member of `body` at `rank` (0: no degree recorded; null: not a member).
     async function officer(body, rank, permissions = ['files.manage']) {
       const s = await w.holder(await w.office(`Office ${++n}`, { permissions, body }))
@@ -29,12 +30,12 @@ for (const server of databases) {
     }
     async function file(body, minRank, title, { age = 0 } = {}) {
       const id = randomUUID(), bytes = Buffer.from(`%PDF-1.4 ${title} %%EOF`)
-      await w.d.q(`insert into files (id, body, min_rank, title, description, file_name, size, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, ?, ?, ?, null, 'x.pdf', ?, ?, ?, 'N', 'O', ${w.d.ago(age)})`,
+      await w.d.q(`insert into files (id, body, min_rank, title, description, file_name, size, kind, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, ?, ?, ?, null, 'x.pdf', ?, 'pdf', ?, ?, 'N', 'O', ${w.d.ago(age)})`,
         [id, body, minRank, title, bytes.length, createHash('sha256').update(bytes).digest('hex'), randomUUID()])
-      await w.d.q('insert into file_data (file_id, data) values (?, ?)', [id, bytes])
+      putBytes(w.shared, id, bytes)
       return id
     }
-    const row = async (id) => (await w.d.q('select min_rank, title, removed_at, removed_by_user_id from files where id = ?', [id]))[0]
+    const row = async (id) => (await w.d.q('select min_rank, title, removed_at, removed_by_user_id, delete_after from files where id = ?', [id]))[0]
     const entries = (id) => w.d.q('select action, body, visible_rank, changes, record_id from audit_entries where record_id = ? order by created_at', [id])
     const SAME = 'NOT_FOUND'
 
@@ -98,19 +99,19 @@ for (const server of databases) {
       }
       assert.equal(await w.refused(s.session, 'addFile', 'lodge', { title: 'Fine', description: 'line one\nline two', minRank: 3 }), 'NOT_READY')
       assert.equal(await w.count('files'), 0)
-      assert.equal(await w.count('file_data'), 0)
       assert.equal(await w.count("audit_entries where record_type = 'file'"), 0)
     })
 
-    test('removing a file deletes its bytes and keeps its row, a removed file is gone from the list and the download, and the entry is in the history without a title', async () => {
+    test('removing a file hides it at once, keeps its row and marks its bytes for the sweep an hour later, a removed file is gone from the list and the download, and the entry is in the history without a title', async () => {
       await clean()
       const s = await officer('lodge', 4), id = await file('lodge', 2, 'Secret title')
       const reader = await officer('lodge', 2, [])
       assert.equal((await w.ok(reader.session, 'listFiles', 'lodge')).count, 1)
       await w.ok(s.session, 'removeFile', 'lodge', id)
-      assert.equal(await w.count('file_data where file_id = ?', [id]), 0)
       const r = await row(id)
       assert.ok(r.removed_at && r.removed_by_user_id === s.userId)
+      assert.ok(Math.abs(new Date(r.delete_after) - new Date(r.removed_at) - 3_600_000) < 60_000, 'delete_after is an hour after removed_at')
+      assert.equal(hasBytes(w.shared, id), true, 'the sweep, not the removal, unlinks the bytes')
       assert.equal((await w.ok(reader.session, 'listFiles', 'lodge')).count, 0)
       assert.equal(await w.ok(reader.session, 'openFile', id), null)
       assert.equal(await w.refused(s.session, 'removeFile', 'lodge', id), SAME, 'twice')

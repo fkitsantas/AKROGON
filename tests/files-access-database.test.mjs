@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
+import { dropAll, dropBytes, putBytes } from './support/files-store.mjs'
 import { world } from './support/transfers.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -16,7 +17,7 @@ for (const server of databases) {
     before(async () => { w = await world(server, { mail: false }); await w.openBodies(1, 2) })
     after(async () => { await w?.close() })
 
-    const clean = async () => { await w.d.q('delete from file_data'); await w.d.q('delete from files') }
+    const clean = async () => { dropAll(w.shared); await w.d.q('delete from files') }
     // A person, signed in, linked to their record in `body` as an active member at `rank` (0: no degree recorded).
     async function member(body, rank, { status = 'active', linked = true } = {}) {
       const { userId, session } = await w.person(), personId = randomUUID()
@@ -29,9 +30,9 @@ for (const server of databases) {
     // A file of the body at a minimum degree, `age` seconds old, with bytes.
     async function file(body, minRank, title, { age = 0, description = null, removed = false } = {}) {
       const id = randomUUID(), bytes = Buffer.from(`%PDF-1.4 ${title} %%EOF`)
-      await w.d.q(`insert into files (id, body, min_rank, title, description, file_name, size, sha256, added_by_user_id, added_by_name, added_by_office, created_at, removed_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, 'N', 'O', ${w.d.ago(age)}, ${removed ? w.d.ago(0) : 'null'})`,
+      await w.d.q(`insert into files (id, body, min_rank, title, description, file_name, size, kind, sha256, added_by_user_id, added_by_name, added_by_office, created_at, removed_at) values (?, ?, ?, ?, ?, ?, ?, 'pdf', ?, ?, 'N', 'O', ${w.d.ago(age)}, ${removed ? w.d.ago(0) : 'null'})`,
         [id, body, minRank, title, description, 'x.pdf', bytes.length, createHash('sha256').update(bytes).digest('hex'), randomUUID()])
-      if (!removed) await w.d.q('insert into file_data (file_id, data) values (?, ?)', [id, bytes])
+      if (!removed) putBytes(w.shared, id, bytes)
       return id
     }
     const list = (s, body, filter = {}) => w.ok(s.session, 'listFiles', body, filter)
@@ -168,7 +169,7 @@ for (const server of databases) {
       await clean()
       const s = await member('lodge', 4), id = await file('lodge', 1, 'Open')
       assert.equal(await w.refused(s.session, 'listFiles', 'cellar'), 'FORBIDDEN')
-      await w.d.q('delete from file_data where file_id = ?', [id])
+      dropBytes(w.shared, id)
       assert.equal(await open(s, id), null)
     })
   })

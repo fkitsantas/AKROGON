@@ -5,6 +5,7 @@ import { connect } from 'node:net'
 import path from 'node:path'
 import { config, home, shared } from '../../platform/config'
 import { entityManager, pendingMigrations, query } from '../../platform/db'
+import { readiness as fileStore } from '../../platform/filestore'
 import { sendMail } from '../../platform/mail'
 import { PilotEvent } from './entities'
 
@@ -65,6 +66,7 @@ export async function report(requestHeaders: Headers) {
       sharedWritable: await attempt(() => { accessSync(shared(), constants.W_OK); return true }),
       freeMB: Math.round((bavail * bsize) / 1048576), totalMB: Math.round((blocks * bsize) / 1048576), freeInodes: ffree,
     },
+    fileStore: await attempt(() => fileStore()),
     forwardedHeaders: Object.fromEntries([...requestHeaders].filter(([name]) => shown.test(name))),
     database: await attempt(async () => ({
       configured: database.server, version: (await query<{ v: string }>('select version() as v'))[0]?.v,
