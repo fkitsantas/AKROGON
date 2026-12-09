@@ -178,12 +178,12 @@ export function BodiesForm({ action }: { action: Run }) {
       <label><input type="radio" name="run" value="chapter" defaultChecked={v.run === 'chapter'} /> A chapter</label>
       <label><input type="radio" name="run" value="both" defaultChecked={v.run === 'both'} /> A lodge and its chapter</label>
     </fieldset>
-    <p className="quiet">Fill in the boxes of what you run and leave the others empty. You can add or take away a chapter later in Settings.</p>
-    <div className="two">
+    <p className="quiet">Fill in the boxes of what you run. You can add or take away a chapter later in Settings.</p>
+    <div className="two for-lodge">
       <Field label="Name of the lodge" hint="For example Lodge of Fidelity"><input name="lodgeName" defaultValue={v.lodgeName ?? ''} maxLength={120} autoComplete="off" {...field('lodgeName')} /></Field>
       <Field label="Number of the lodge" hint="For example No. 3"><input name="lodgeNumber" defaultValue={v.lodgeNumber ?? ''} maxLength={16} autoComplete="off" {...field('lodgeNumber')} /></Field>
     </div>
-    <div className="two">
+    <div className="two for-chapter">
       <Field label="Name of the chapter" hint="For example Chapter of Fidelity"><input name="chapterName" defaultValue={v.chapterName ?? ''} maxLength={120} autoComplete="off" {...field('chapterName')} /></Field>
       <Field label="Number of the chapter" hint="For example No. 3"><input name="chapterNumber" defaultValue={v.chapterNumber ?? ''} maxLength={16} autoComplete="off" {...field('chapterNumber')} /></Field>
     </div>
