@@ -142,12 +142,24 @@ expect "nothing is published" "$(bash $D release-list)" ""
 bash $D release-version 1.0.0 /tmp/rel/akrogon-1.0.0.zip /tmp/rel/akrogon-1.0.0.zip.sha256 /tmp/rel/akrogon-1.0.0-source.zip
 expect "the zip is there" "$(remote 'cat releases/download/v1.0.0/akrogon-1.0.0.zip')" "zip"
 expect "no unfinished folder is left" "$(remote 'cls -1 releases/download' | tr -d '[:space:]')" "releases/download/v1.0.0/"
-expect "the listing names it" "$(bash $D release-list | tr -d '[:space:]/')" "v1.0.0"
+expect "the listing names it" "$(bash $D release-list | tr -d '[:space:]')" "releases/download/v1.0.0/"
 echo changed > /tmp/rel/akrogon-1.0.0.zip
 if bash $D release-version 1.0.0 /tmp/rel/akrogon-1.0.0.zip /tmp/rel/akrogon-1.0.0.zip.sha256 /tmp/rel/akrogon-1.0.0-source.zip 2>/dev/null; then echo "  FAIL: a published version was replaced"; exit 1; fi
 expect "the published zip is unchanged" "$(remote 'cat releases/download/v1.0.0/akrogon-1.0.0.zip')" "zip"
+echo "12b. an upload interrupted before the rename publishes nothing, and the repeat replaces the leftover folder"
+for e in zip zip.sha256 -source.zip; do case $e in -*) n=akrogon-2.0.0$e ;; *) n=akrogon-2.0.0.$e ;; esac; echo "two $e" > /tmp/rel/$n; done
+set +e; AKROGON_DEPLOY_FAULT=release_before_rename bash $D release-version 2.0.0 /tmp/rel/akrogon-2.0.0.zip /tmp/rel/akrogon-2.0.0.zip.sha256 /tmp/rel/akrogon-2.0.0-source.zip 2>/dev/null; code=$?; set -e
+expect "the interrupted run stopped" "$code" "42"
+expect "nothing is published as v2.0.0" "$(bash $D release-list | tr -d '[:space:]')" "releases/download/incoming-2.0.0/releases/download/v1.0.0/"
+echo stale > /tmp/stale.txt && remote "put /tmp/stale.txt -o releases/download/incoming-2.0.0/leftover.txt"
+bash $D release-version 2.0.0 /tmp/rel/akrogon-2.0.0.zip /tmp/rel/akrogon-2.0.0.zip.sha256 /tmp/rel/akrogon-2.0.0-source.zip
+expect "the repeat published v2.0.0 with only its files" "$(remote 'cls -1 releases/download/v2.0.0' | sed 's#.*/##' | sort | tr '\n' ' ')" "akrogon-2.0.0-source.zip akrogon-2.0.0.zip akrogon-2.0.0.zip.sha256 "
+expect "the listing names both versions" "$(bash $D release-list | sed 's#/$##; s#.*/##' | sort | tr '\n' ' ')" "v1.0.0 v2.0.0 "
 echo '{"signed":"1"}' > /tmp/feed1.json && echo '{"signed":"2"}' > /tmp/feed2.json
 bash $D release-feed /tmp/feed1.json latest/download/latest.json
+set +e; AKROGON_DEPLOY_FAULT=release_feed_before_rename bash $D release-feed /tmp/feed2.json latest/download/latest.json 2>/dev/null; code=$?; set -e
+expect "the interrupted feed run stopped" "$code" "42"
+expect "the old feed is still the live one" "$(remote 'cat releases/latest/download/latest.json')" '{"signed":"1"}'
 bash $D release-feed /tmp/feed2.json latest/download/latest.json
 expect "the feed is the newer one" "$(remote 'cat releases/latest/download/latest.json')" '{"signed":"2"}'
 expect "no temporary feed is left" "$(remote 'cls -1 releases/latest/download' | tr -d '[:space:]')" "releases/latest/download/latest.json"
