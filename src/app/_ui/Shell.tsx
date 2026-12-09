@@ -62,7 +62,7 @@ export function Shell({ view, current, title, children }: { view: ShellView; cur
         <p className="phone">{lodge}</p>
         {children}
         <Toasts />
-        {view.person && view.person.offices.length > 0 && <Presence />}
+        {view.person && <Presence />}
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
     </div>

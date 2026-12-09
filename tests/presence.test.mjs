@@ -13,6 +13,7 @@ const run = (code) => {
 }
 const r = run(`
   import { sameOrigin, initialsOf, THROTTLE_MS, ONLINE_MS } from './src/modules/auth/presence-rules.ts'
+  import { styledName } from './src/modules/members/names.ts'
   const h = (o) => new Headers(o)
   console.log(JSON.stringify({
     clocks: [THROTTLE_MS, ONLINE_MS],
@@ -26,7 +27,8 @@ const r = run(`
     postNeither: sameOrigin(h({ host: 'lodge.test' }), true),
     getNeither: sameOrigin(h({ host: 'lodge.test' }), false),
     getOther: sameOrigin(h({ origin: 'https://evil.test', host: 'lodge.test' }), false),
-    initials: [['Junior Warden'], ['Master'], ['Immediate Past Master', 'Steward'], [], ['élan vital'], ['  '], ['Secretary (Chapter)'], ['(Chapter)']].map(initialsOf),
+    initials: ['Junior Warden', 'Master', 'Immediate Past Master', '', 'élan vital', '  ', 'Secretary (Chapter)', '(Chapter)', 'Fotios Kitsantas'].map(initialsOf),
+    styles: [styledName({ firstName: 'Fotios', lastName: 'Kitsantas' }, 'lodge'), styledName({ firstName: 'Brendan', lastName: 'Benney' }, 'chapter')],
   }))
 `)
 
@@ -37,6 +39,7 @@ test('a post or read from another site is refused, and the browser\'s own Sec-Fe
   assert.equal(r.postNeither, false, 'a post with no sign of where it came from is refused'); assert.equal(r.getNeither, true, 'a read with none only reads'); assert.equal(r.getOther, false)
 })
 test('the write is limited to one in 15 seconds and a person is online for 60', () => assert.deepEqual(r.clocks, [15_000, 60_000]))
-test('initials are the first letters of the first two words of the first office, M for a person with none, and never an address', () => {
-  assert.deepEqual(r.initials, ['JW', 'M', 'IP', 'M', 'ÉV', 'M', 'SC', 'C'])
+test('initials are the first letters of the first two words of a name or office, and M for nothing to take them from', () => {
+  assert.deepEqual(r.initials, ['JW', 'M', 'IP', 'M', 'ÉV', 'M', 'SC', 'C', 'FK'])
 })
+test('a member is shown by the style of the body and the name, never an address', () => assert.deepEqual(r.styles, ['Bro. Fotios Kitsantas', 'Comp. Brendan Benney']))

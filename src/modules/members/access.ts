@@ -39,3 +39,18 @@ export async function ownRecord(): Promise<OwnRecord | null> {
   const rows = await em.find(Membership, { personId: person.id })
   return { name: `${person.firstName} ${person.lastName}`, memberships: rows.map((m) => ({ body: m.body as Body, status: m.currentStatus, number: m.membershipNumber ?? null })).sort((a, b) => a.body.localeCompare(b.body)) }
 }
+
+// The same rule as memberAccess for many people at once (who is online, #115): for each signed-in user who is linked to a person, the name and the bodies, among `bodies`
+// (the caller passes only open ones), where the person is an active or honorary member. A user with no link, or with no such membership, is not in the answer.
+export async function memberBodies(em: EntityManager, userIds: string[], bodies: Body[]): Promise<Map<string, { firstName: string; lastName: string; bodies: Body[] }>> {
+  const out = new Map<string, { firstName: string; lastName: string; bodies: Body[] }>()
+  if (!userIds.length || !bodies.length) return out
+  const people = await em.find(Person, { userId: { $in: userIds }, anonymisedAt: null, deletedAt: null }, { fields: ['id', 'userId', 'firstName', 'lastName'] })
+  if (!people.length) return out
+  const rows = await em.find(Membership, { personId: { $in: people.map((p) => p.id) }, body: { $in: bodies }, currentStatus: { $in: ['active', 'honorary'] } }, { fields: ['personId', 'body'] })
+  for (const person of people) {
+    const mine = rows.filter((m) => m.personId === person.id).map((m) => m.body as Body)
+    if (mine.length && person.userId) out.set(person.userId, { firstName: person.firstName, lastName: person.lastName, bodies: mine })
+  }
+  return out
+}
