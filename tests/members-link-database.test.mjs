@@ -110,6 +110,7 @@ for (const server of databases) {
       assert.equal(await w.refused(stale, 'acceptLink', token), 'SIGN_IN_AGAIN')
       assert.equal(await linked(id), null)
       // A second request replaces the link: the old one is dead from that moment, and only one new one works.
+      await w.d.q('update audit_entries set created_at = ' + w.d.ago(120) + " where action = 'member.link.invited' and record_id = ?", [id]) // past the minute between two
       assert.equal((await invite(s, 'lodge', id, P.email)).ok, true)
       assert.equal(await w.refused(P.session, 'acceptLink', token), 'INVITATION')
       await w.run()
@@ -229,6 +230,19 @@ for (const server of databases) {
       await w.assign(seat, both.userId)
       assert.equal((await w.call(0, P.session, 'acceptLink', token)).ok, true)
       assert.equal(await linked(id), P.userId)
+    })
+
+    test('invitations to one person are limited as sign-in codes are: one a minute and five an hour, kept in the database, nothing is written by a refused one', async () => {
+      const s = await keeper(), id = await member(s), address = w.email()
+      assert.equal((await invite(s, 'lodge', id, address)).ok, true)
+      assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', id, address), 'TOO_SOON')
+      assert.equal(await w.count('jobs where payload like ?', [`%${id}%`]), 1, 'the refused one queued nothing')
+      for (let i = 0; i < 4; i++) await w.d.q(`insert into audit_entries (id, action, record_type, record_id, actor_kind, actor_id, actor_name, result, created_at) values (?, 'member.link.invited', 'person', ?, 'person', ?, 'x', 'success', ${w.d.ago(120 + i)})`, [randomUUID(), id, s.userId])
+      assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', id, address), 'LIMIT')
+      await w.d.q("update audit_entries set created_at = " + w.d.ago(7200) + " where action = 'member.link.invited' and record_id = ? and actor_name = 'x'", [id])
+      await w.d.q('update audit_entries set created_at = ' + w.d.ago(120) + " where action = 'member.link.invited' and record_id = ? and actor_name <> 'x'", [id])
+      assert.equal((await invite(s, 'lodge', id, address)).ok, true, 'the hour has passed for the old ones')
+      assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', randomUUID(), address), 'NOT_FOUND', 'the limit is for one person, not for the officer')
     })
 
     test('a suspended member sees their own record and nothing else', async () => {

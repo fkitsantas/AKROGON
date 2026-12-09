@@ -6,6 +6,7 @@ import { changedByOther, entityManager } from '../../platform/db'
 import { enqueue } from '../../platform/db/jobs'
 import type { Handlers } from '../../platform/jobs'
 import { sendMail } from '../../platform/mail'
+import { AuditEntry } from '../audit/entities'
 import { audited, type Entry } from '../audit/service'
 import { Session } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
@@ -22,9 +23,11 @@ import { officer, refuse, uuid } from './shared'
 // Linking a signed-in user to a person (docs/research/plan-members-and-files.md, section 6). The ONLY way people.user_id is set: an officer with members.invite names the
 // address on the record; a job makes a single-use link (32 random bytes, only the SHA-256 stored, 7 days) and mails it; the person signs in with exactly that address, within
 // 15 minutes, and presses Accept. An address that merely matches a person's email gives nothing. Opening the page changes nothing. Errors have a `code`: FORBIDDEN, NOT_FOUND,
-// BAD_INPUT, ALREADY_LINKED, NOT_LINKED, ALSO_ELSEWHERE (the person is a member of another body whose officers must unlink), SIGN_IN_AGAIN, CHANGED and, for every way a link is
+// BAD_INPUT, ALREADY_LINKED, TOO_SOON (one a minute for a person), LIMIT (five an hour), NOT_LINKED, ALSO_ELSEWHERE (the person is a member of another body whose officers must unlink), SIGN_IN_AGAIN, CHANGED and, for every way a link is
 // unusable, the one answer INVITATION. No officer links or unlinks themselves: another officer must. Audit entries name fields, never an address.
 const DAYS = 7
+export const GAP_MS = 60_000 // between two invitations to one person, as for sign-in codes
+export const PER_HOUR = 5 // invitations to one person in an hour
 const GOOD = ['active', 'honorary']
 const bodiesOfMemberships = async (em: EntityManager, personId: string, good = false) =>
   (await em.find(Membership, { personId, ...(good ? { currentStatus: { $in: GOOD } } : {}) })).map((m) => m.body as Body).filter((b) => BODIES.includes(b))
@@ -54,6 +57,10 @@ export async function inviteToLink(body: Body, personId: unknown, address: unkno
       if (person.userId) { if (person.userId === actor.id) throw forbidden(); throw refuse('ALREADY_LINKED') }
       if (!GOOD.includes(membership.currentStatus)) throw refuse('NOT_FOUND') // only a member in good standing is invited
       if (!(await everywhere(em, actor.id, id, LockMode.PESSIMISTIC_READ))) throw refuse('ALSO_ELSEWHERE')
+      // Counted from the history entries of the requests, written in this same transaction after the person's row is locked: kept in the database, so a restart forgets nothing.
+      const sent = (ms: number) => em.count(AuditEntry, { action: 'member.link.invited', recordId: id, createdAt: { $gte: new Date(Date.now() - ms) } })
+      if (await sent(GAP_MS)) throw refuse('TOO_SOON')
+      if ((await sent(3600_000)) >= PER_HOUR) throw refuse('LIMIT')
       person.email = email
       await kill(em, id) // an older link is dead from this commit
       await enqueue(em, { kind: 'member.link.invite', key: `member.link.invite:${id}:${randomUUID()}`, payload: { personId: id, body, by: actor.id } })
