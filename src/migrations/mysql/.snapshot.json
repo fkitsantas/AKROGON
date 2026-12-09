@@ -72,6 +72,23 @@
           "enumItems": [],
           "mappedType": "string"
         },
+        "body": {
+          "name": "body",
+          "type": "varchar(8)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 8,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "changes": {
           "name": "changes",
           "type": "json",
@@ -450,6 +467,74 @@
     {
       "name": "installation_settings",
       "columns": {
+        "currency": {
+          "name": "currency",
+          "type": "varchar(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "date_format": {
+          "name": "date_format",
+          "type": "varchar(16)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 16,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "join_style": {
+          "name": "join_style",
+          "type": "varchar(8)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 8,
+          "precision": null,
+          "scale": null,
+          "default": "'soft'",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "language": {
+          "name": "language",
+          "type": "varchar(8)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 8,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "look": {
           "name": "look",
           "type": "varchar(8)",
@@ -459,6 +544,23 @@
           "nullable": false,
           "unique": false,
           "length": 8,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "shared_name": {
+          "name": "shared_name",
+          "type": "varchar(120)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 120,
           "precision": null,
           "scale": null,
           "default": null,
@@ -484,6 +586,23 @@
           "enumItems": [],
           "mappedType": "smallint"
         },
+        "timezone": {
+          "name": "timezone",
+          "type": "varchar(64)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 64,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "datetime(3)",
@@ -500,6 +619,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "datetime"
+        },
+        "version": {
+          "name": "version",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
         }
       },
       "indexes": [
@@ -515,6 +651,11 @@
         }
       ],
       "checks": [
+        {
+          "name": "installation_settings_join",
+          "expression": "join_style is not null and join_style in ('soft', 'line')",
+          "definition": "check (join_style is not null and join_style in ('soft', 'line'))"
+        },
         {
           "name": "installation_settings_look",
           "expression": "look in ('full', 'original')",
@@ -994,13 +1135,30 @@
     {
       "name": "lodge_settings",
       "columns": {
+        "closed_at": {
+          "name": "closed_at",
+          "type": "datetime(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
         "currency": {
           "name": "currency",
           "type": "varchar(3)",
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
-          "nullable": false,
+          "nullable": true,
           "unique": false,
           "length": 3,
           "precision": null,
@@ -1017,7 +1175,7 @@
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
-          "nullable": false,
+          "nullable": true,
           "unique": false,
           "length": 16,
           "precision": null,
@@ -1085,7 +1243,7 @@
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
-          "nullable": false,
+          "nullable": true,
           "unique": false,
           "length": 8,
           "precision": null,
@@ -1153,7 +1311,7 @@
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
-          "nullable": false,
+          "nullable": true,
           "unique": false,
           "length": 64,
           "precision": null,
@@ -1213,9 +1371,9 @@
       ],
       "checks": [
         {
-          "name": "lodge_settings_one_row",
-          "expression": "slot = 1",
-          "definition": "check (slot = 1)"
+          "name": "lodge_settings_slots",
+          "expression": "slot is not null and slot in (1, 2)",
+          "definition": "check (slot is not null and slot in (1, 2))"
         }
       ],
       "triggers": [],
@@ -2418,6 +2576,23 @@
           "enumItems": [],
           "mappedType": "datetime"
         },
+        "body": {
+          "name": "body",
+          "type": "varchar(8)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": 8,
+          "precision": null,
+          "scale": null,
+          "default": "'lodge'",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "created_at": {
           "name": "created_at",
           "type": "datetime(3)",
@@ -2476,7 +2651,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": true,
+          "unique": false,
           "length": 120,
           "precision": null,
           "scale": null,
@@ -2502,6 +2677,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "text"
+        },
+        "role": {
+          "name": "role",
+          "type": "varchar(32)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 32,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
         },
         "seats": {
           "name": "seats",
@@ -2551,16 +2743,22 @@
         },
         {
           "columnNames": [
+            "body",
             "name"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
-          "keyName": "offices_name_unique",
+          "keyName": "offices_body_name_unique",
           "primary": false,
           "unique": true
         }
       ],
       "checks": [
+        {
+          "name": "offices_body",
+          "expression": "body is not null and body in ('lodge', 'chapter')",
+          "definition": "check (body is not null and body in ('lodge', 'chapter'))"
+        },
         {
           "name": "offices_seats",
           "expression": "seats is not null and seats >= 1",
@@ -3284,6 +3482,23 @@
     {
       "name": "transfer_groups",
       "columns": {
+        "body": {
+          "name": "body",
+          "type": "varchar(8)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": 8,
+          "precision": null,
+          "scale": null,
+          "default": "'lodge'",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "created_at": {
           "name": "created_at",
           "type": "datetime(3)",

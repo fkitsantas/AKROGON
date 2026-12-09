@@ -9,10 +9,18 @@ import { defineEntity, p } from '@mikro-orm/core'
 const OfficeSchema = defineEntity({
   name: 'Office',
   tableName: 'offices',
-  checks: [{ name: 'offices_seats', expression: 'seats is not null and seats >= 1' }],
+  // A name is unique within a body: the chapter has its own Treasurer. The Administrator's name is kept from the chapter by the service. The body of the Administrator
+  // office is not read from this column (its id says it belongs to the whole installation: modules/offices/bodies.ts).
+  uniques: [{ name: 'offices_body_name_unique', properties: ['body', 'name'] }],
+  checks: [
+    { name: 'offices_seats', expression: 'seats is not null and seats >= 1' },
+    { name: 'offices_body', expression: "body is not null and body in ('lodge', 'chapter')" },
+  ],
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
-    name: p.string().length(120).unique(),
+    body: p.string().length(8).default('lodge'),
+    role: p.string().length(32).nullable(), // what the office is in its body, for features that must find it whatever it is called (the chapter's starting set sets it)
+    name: p.string().length(120),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     description: p.text().nullable(),
     responsibilities: p.text().nullable(),
@@ -77,6 +85,7 @@ const TransferGroupSchema = defineEntity({
   tableName: 'transfer_groups',
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
+    body: p.string().length(8).default('lodge'), // an Installation is of one body; its offices are that body's, or the Administrator's
     name: p.string().length(120),
     effectiveAt: p.datetime().length(3).nullable(),
     status: p.string().length(16),

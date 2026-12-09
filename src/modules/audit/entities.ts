@@ -20,6 +20,7 @@ const AuditEntrySchema = defineEntity({
     result: p.string().length(16),
     createdAt: p.datetime().length(3).onCreate(() => new Date()).index(),
     subjectOfficeId: p.uuid().nullable().index(), // the office the entry is about, so one office's history can be found
+    body: p.string().length(8).nullable(), // the body the entry is about; empty for what concerns the whole installation (backups, updates, the Administrator)
   },
 })
 export class AuditEntry extends AuditEntrySchema.class {}
