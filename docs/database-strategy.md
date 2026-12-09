@@ -78,6 +78,18 @@ MariaDB and MySQL commit each schema statement as it runs, so a failed migration
 
 `users`, `sign_in_challenges`, `sessions`, `sign_in_gate`, `offices` and `office_assignments` ([#56](https://github.com/fkitsantas/AKROGON/issues/56)). Their columns that name another table are plain uuid columns with an index, and there are **no database foreign keys**: a restore (`src/platform/db/restore.ts`) loads the tables in one transaction with no load order, and a foreign key would need one (parents first, or `foreign_key_checks = 0`). The application keeps the links right. When foreign keys are added, change the loader and its test first. A restore also deletes every row of `sessions` and `sign_in_challenges`, after the row counts of the backup are checked. `sign_in_gate` holds one row, made when first needed, that every request for a code updates first, so that the hourly limits are counted one request at a time. `offices` holds its one row (the Administrator, a fixed id) from the first Administrator's action, never from a migration.
 
+### Tables of the bodies step
+
+A lodge and a chapter are two bodies in one installation ([#93](https://github.com/fkitsantas/AKROGON/issues/93); rules in [research/craft-and-royal-arch-design.md](research/craft-and-royal-arch-design.md)). One migration adds, and drops the old key and check last:
+
+- `offices.body` (`lodge` or `chapter`, default `lodge`) and `offices.role`; the name is unique within a body (`offices_body_name_unique` replaces `offices_name_unique`). The Administrator office is the installation's and belongs to neither body: it is known by its fixed id.
+- `transfer_groups.body`: an Installation is of one body.
+- `audit_entries.body`, empty for what concerns the whole installation (backups, updates, the Administrator). Empty entries are shown to the lodge, never to the chapter.
+- `lodge_settings` holds one row per body (`slot` 1 the lodge, 2 the chapter); `closed_at` marks a closed body, which gives no right of any kind. Currency, date format, language and time zone became nullable there: they are the installation's.
+- `installation_settings` gains `version`, `shared_name`, `join_style` and the four shared values (`timezone`, `currency`, `date_format`, `language`), saved once for both bodies. A field that is empty there is read from the lodge's row, then from the defaults.
+
+New columns are last in each entity, in the order the migration adds them, because a test compares the live column order with the model's. Until the migration is applied the permission checks and the history work without the new columns, so that the update screens can be reached.
+
 ## Portability rules
 
 1. Ids are UUIDs generated in the app.

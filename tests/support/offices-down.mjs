@@ -2,6 +2,7 @@
 // key and check back, and its row out of the migrations table. `run(sql)` executes one statement. A real older copy lacks every NEWER migration too.
 export async function downgradeOffices(run, postgres) {
   const q = (name) => (postgres ? `"${name}"` : `\`${name}\``)
+  await downgradeBodies(run, postgres)
   await run(`drop table ${q('installation_settings')}`) // the look's table is newer than all of these: a copy without the offices has not got it either
   await run(`delete from mikro_orm_migrations where name like '%\\_installation_settings'`)
   for (const table of ['office_permissions', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'notices', 'invitations']) await run(`drop table ${q(table)}`)
@@ -22,4 +23,19 @@ export async function downgradeSignIn(run, postgres) {
   const q = (name) => (postgres ? `"${name}"` : `\`${name}\``)
   for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']) await run(`drop table ${q(table)}${postgres ? ' cascade' : ''}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_sign_in'`)
+}
+// The bodies migration out (the newest): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
+export async function downgradeBodies(run, postgres) {
+  await run('alter table audit_entries drop column body')
+  await run('delete from lodge_settings where slot <> 1')
+  await run('alter table lodge_settings drop constraint lodge_settings_slots')
+  await run('alter table lodge_settings drop column closed_at')
+  for (const column of ['currency', 'timezone', 'date_format', 'language']) await run(postgres ? `alter table lodge_settings alter column ${column} set not null` : `alter table lodge_settings modify ${column} ${{ currency: 'varchar(3)', timezone: 'varchar(64)', date_format: 'varchar(16)', language: 'varchar(8)' }[column]} not null`)
+  await run('alter table lodge_settings add constraint lodge_settings_one_row check (slot = 1)')
+  await run(postgres ? 'alter table offices drop constraint offices_body_name_unique' : 'alter table offices drop index offices_body_name_unique')
+  await run('alter table offices drop constraint offices_body')
+  await run('alter table offices drop column body, drop column role')
+  await run(postgres ? 'alter table offices add constraint offices_name_unique unique (name)' : 'alter table offices add unique offices_name_unique (name)')
+  await run('alter table transfer_groups drop column body')
+  await run(`delete from mikro_orm_migrations where name like '%\\_bodies'`)
 }

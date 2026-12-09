@@ -49,16 +49,22 @@ export async function pilotMayAdminister(): Promise<boolean> {
 export type Holding = { officeId: string; capacity: Capacity; body: Scope; open: boolean; permissions: Permission[] }
 export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
   const options = lockMode ? { lockMode, refresh: true } : {}
-  const seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
-  let rows: OfficePermission[] = [], scopes = new Map<string, Scope>()
-  if (seats.length) {
-    const ids = [...new Set(seats.map((s) => s.officeId))]
-    rows = await em.find(OfficePermission, { officeId: { $in: ids } }, options)
-    try { scopes = await scopesOf(em, ids) } catch (error) {
-      // After an update and before the migration of the bodies is applied, the column is not there: every office is the lodge's and the Administrator's is known by its id, so the
-      // update screens can be reached. The seats, capacities and permissions are the real ones. With the column in place an error is an error.
-      if (await columnExists('offices', 'body')) throw error
+  let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = [], scopes = new Map<string, Scope>()
+  try {
+    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
+    if (seats.length) {
+      const ids = [...new Set(seats.map((s) => s.officeId))]
+      rows = await em.find(OfficePermission, { officeId: { $in: ids } }, options)
+      try { scopes = await scopesOf(em, ids) } catch (error) {
+        // After an update and before the migration of the bodies is applied, the column is not there: every office is the lodge's and the Administrator's is known by its id, so the
+        // update screens can be reached. The seats, capacities and permissions are the real ones. With the column in place an error is an error.
+        if (await columnExists('offices', 'body')) throw error
+      }
     }
+  } catch (error) {
+    // Before the offices migration the seats have no capacity and there are no permissions: every seat is a holder's, and the fixed floor gives the Administrator the update screens.
+    if (await tableExists('office_permissions')) throw error
+    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId'] })).map((a) => ({ officeId: a.officeId, capacity: 'holder' as const }))
   }
   // An office the read did not find (a copy made by hand) is the lodge's: it can only be less than the Administrator's, which is known by its id.
   // A closed body gives no right: if the open bodies cannot be read, only the Administrator's seat counts.

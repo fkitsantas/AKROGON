@@ -24,6 +24,7 @@ const MESSAGES: Record<string, string> = {
   NOT_YOUR_DRAFT: 'Only the person who started this handover can change it. You can cancel it and start your own.',
   NOT_YOUR_INSTALLATION: 'Only the person who made this Installation can add to it.',
   IN_INSTALLATION: 'This handover belongs to an Installation, which has its own date and is completed as a whole.',
+  BODY_MISMATCH: 'This office belongs to another body than the Installation. An Installation holds the offices of one body only.',
   NOTHING_TO_SEND: 'There is nothing to send.',
   PAST_DATE: 'That date has passed. Choose a date from today on, or leave it empty to hand over as soon as everything is approved and accepted.',
   UNCHANGED: 'Nothing was different, so nothing was changed.',

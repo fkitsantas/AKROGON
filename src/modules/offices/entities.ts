@@ -18,8 +18,6 @@ const OfficeSchema = defineEntity({
   ],
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
-    body: p.string().length(8).default('lodge'),
-    role: p.string().length(32).nullable(), // what the office is in its body, for features that must find it whatever it is called (the chapter's starting set sets it)
     name: p.string().length(120),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     description: p.text().nullable(),
@@ -27,6 +25,8 @@ const OfficeSchema = defineEntity({
     seats: p.smallint().default(1), // how many people hold it at once (Stewards); deputies have the same number of seats
     sortOrder: p.integer().default(0),
     archivedAt: p.datetime().length(3).nullable(),
+    body: p.string().length(8).default('lodge'),
+    role: p.string().length(32).nullable(), // what the office is in its body, for features that must find it whatever it is called (the chapter's starting set sets it)
   },
 })
 export class Office extends OfficeSchema.class {}
@@ -85,12 +85,12 @@ const TransferGroupSchema = defineEntity({
   tableName: 'transfer_groups',
   properties: {
     id: p.uuid().primary().onCreate(() => randomUUID()),
-    body: p.string().length(8).default('lodge'), // an Installation is of one body; its offices are that body's, or the Administrator's
     name: p.string().length(120),
     effectiveAt: p.datetime().length(3).nullable(),
     status: p.string().length(16),
     createdBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    body: p.string().length(8).default('lodge'), // an Installation is of one body; its offices are that body's, or the Administrator's
   },
 })
 export class TransferGroup extends TransferGroupSchema.class {}

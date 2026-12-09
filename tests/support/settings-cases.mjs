@@ -111,7 +111,7 @@ export function settingsTests(databases) {
         assert.equal(saving.lodge_name, good.lodgeName)
         assert.equal(saving.jurisdiction, good.jurisdiction)
         assert.equal(Number(saving.version), 1)
-        assert.equal(saving.timezone, 'Europe/Athens')
+        assert.equal((await db.query('select * from installation_settings'))[0].timezone, 'Europe/Athens', 'the time zone is the installation\'s, not the lodge\'s row')
         assert.ok(r.text.includes(`value="${good.lodgeName}"`), 'the page shows what was saved')
         const [entry, ...rest] = await entries()
         assert.equal(rest.length, 0)

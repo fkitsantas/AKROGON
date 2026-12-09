@@ -292,8 +292,8 @@ for (const server of databases) {
 
     test('the members of an Installation that are the Administrator office\'s are left out for a person who may not manage them as the whole installation\'s', async () => {
       const group = await w.group('View night', A.userId, { body: 'lodge' })
-      const admin = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: await w.person(), createdBy: A.userId, status: 'draft', group })
-      const own = await w.seed({ office: lodge.target, outgoing: null, incoming: await w.person(), createdBy: A.userId, status: 'draft', group })
+      const admin = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: await w.person(), createdBy: A.userId, status: 'draft', group, seat: 7 })
+      const own = await w.seed({ office: lodge.target, outgoing: null, incoming: await w.person(), createdBy: A.userId, status: 'draft', group, seat: 8 })
       const ids = async (s) => (await w.ok(s, 'installationView', group)).members.map((m) => m.id)
       assert.deepEqual((await ids(lodge.P.session)).sort(), [own], 'no member of the Administrator office, and no address of it')
       assert.deepEqual((await ids(A.session)).sort(), [admin, own].sort())
@@ -309,6 +309,18 @@ for (const server of databases) {
       assert.deepEqual(await counts(), before_)
     })
 
+    test('a settings save that waits for the office is refused when the person loses it meanwhile, and nothing is written', async () => {
+      const gone = await w.holder(await w.office('Racing settings', { body: 'chapter', permissions: ['settings.view', 'settings.edit'] }))
+      const before_ = await counts()
+      const answers = await w.holding('select id from office_assignments where id = ? for update', [gone.assignment], async (started, run) => {
+        started.push(w.refused(gone.session, 'saveSettings', 'chapter', { ...SETTINGS, lodgeName: 'Raced' }, 1)) // passes the first, plain read, then waits for the locked one
+        await w.waitFor(1)
+        await run(`update office_assignments set active_marker = null, ended_at = ${w.d.ago(0)} where id = ?`, [gone.assignment])
+      })
+      assert.deepEqual(answers, ['FORBIDDEN'])
+      assert.deepEqual(await counts(), before_)
+    })
+
     test('an id of the other body is answered as an id that does not exist: an Installation, a handover started into one, an item, an approval', async () => {
       const gone = randomUUID()
       const same = async (session, name, theirs, ...rest) => {
@@ -316,7 +328,7 @@ for (const server of databases) {
         assert.equal(real, none, `${name}: the other body's id and a missing one differ`)
         assert.equal(real, 'NOT_FOUND', name)
       }
-      const draft = await w.seed({ office: lodge.target, outgoing: null, incoming: await w.person(), createdBy: lodge.P.userId, status: 'draft' })
+      const draft = await w.seed({ office: lodge.target, outgoing: null, incoming: await w.person(), createdBy: lodge.P.userId, status: 'draft', seat: 9 })
       await same(lodge.P.session, 'addToInstallation', chapter.group, { transferId: draft })
       await same(lodge.P.session, 'tickItem', chapter.item, true)
       const start = (group) => ({ officeId: lodge.target, email: w.email(), groupId: group })
@@ -325,7 +337,7 @@ for (const server of databases) {
       assert.equal(await w.refused(LM.session, 'approve', gone, master), 'NOT_FOUND')
     })
 
-    test('a permission of the whole installation works from any body, a permission of a body does not cross, and a closed body gives the Administrator nothing', async () => {
+    test('a permission of the whole installation works from any body, a permission of a body does not cross, and a closed body gives nothing', async () => {
       const host = await w.holder(await w.office('Chapter host', { body: 'chapter', permissions: ['backups.manage'] }))
       assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'OK')
       assert.equal(await w.refused(lodge.P.session, 'requirePermission', 'settings.edit', 'lodge'), 'OK')
@@ -336,7 +348,7 @@ for (const server of databases) {
       try {
         assert.equal(await w.refused(A.session, 'requirePermission', 'settings.view', 'chapter'), 'FORBIDDEN')
         assert.equal(await w.refused(A.session, 'requirePermission', 'settings.view', 'lodge'), 'OK')
-        assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'OK', 'the host\'s permissions never ask which bodies are open')
+        assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'FORBIDDEN', 'a closed body gives no right, not even a host permission')
         assert.equal(await w.ok(lodge.P.session, 'saveLook', 'original'), 'saved')
         assert.equal(await w.ok(lodge.P.session, 'saveLook', 'full'), 'saved')
       } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
@@ -356,6 +368,7 @@ for (const server of databases) {
 
     test('the shared settings come from the installation\'s row, field by field, then from the lodge\'s old row, then from the defaults, and a chapter alone still has a time zone', async () => {
       const shared = () => w.ok(null, 'sharedSettings')
+      await w.d.q('delete from installation_settings') // an earlier test saved shared values or the look
       assert.equal((await shared()).timezone, 'Europe/London')
       await w.d.q("update lodge_settings set timezone = 'Asia/Tokyo', currency = 'EUR' where slot = 1")
       assert.deepEqual([(await shared()).timezone, (await shared()).currency], ['Asia/Tokyo', 'EUR'])
