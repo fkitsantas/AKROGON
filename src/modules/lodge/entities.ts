@@ -19,8 +19,8 @@ const LodgeSettingsSchema = defineEntity({
     timezone: p.string().length(64).nullable(),
     dateFormat: p.string().length(16).nullable(),
     language: p.string().length(8).nullable(),
-    closedAt: p.datetime().length(3).nullable(), // when the body was taken away; its offices were archived at the same moment
     updatedAt: p.datetime().length(3),
+    closedAt: p.datetime().length(3).nullable(), // when the body was taken away; its offices were archived at the same moment
   },
 })
 export class LodgeSettings extends LodgeSettingsSchema.class {}

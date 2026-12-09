@@ -14,6 +14,7 @@ const InstallationSettingsSchema = defineEntity({
   properties: {
     slot: p.smallint().primary().autoincrement(false),
     look: p.string().length(8),
+    updatedAt: p.datetime().length(3),
     version: p.integer().default(0),
     sharedName: p.string().length(120).nullable(), // what an email or a page says when it is not about one body
     joinStyle: p.string().length(8).default('soft'), // how the blue and the red meet for a member of both: soft or line
@@ -21,7 +22,6 @@ const InstallationSettingsSchema = defineEntity({
     currency: p.string().length(3).nullable(),
     dateFormat: p.string().length(16).nullable(),
     language: p.string().length(8).nullable(),
-    updatedAt: p.datetime().length(3),
   },
 })
 export class InstallationSettings extends InstallationSettingsSchema.class {}

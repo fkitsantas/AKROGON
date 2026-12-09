@@ -83,7 +83,7 @@ export async function holdings(em: EntityManager, userId: string, lockMode?: Loc
 export const heldHere = async (em: EntityManager, holds: readonly Holding[], scope: RecordScope): Promise<Set<Permission>> => heldIn(holds, scope, await openBodies(em))
 
 // The seat that grants the permission in the scope, and so is named in the history: the Administrator's when it grants, else the first by office id, always the same
-// for the same seats. An installation permission never looks at bodies: any seat that grants it will do, so the update screen opens whatever the state of the bodies.
+// for the same seats. An installation permission never looks at bodies here: any seat that grants it will do (a closed body's seat grants nothing already), so the update screen opens through the Administrator's seat.
 async function seatFor(em: EntityManager, holds: Holding[], permission: Permission, scope: RecordScope | undefined): Promise<Holding | undefined> {
   const grants = holds.filter((h) => h.permissions.includes(permission)).sort((a, b) => Number(b.body === 'installation') - Number(a.body === 'installation') || a.officeId.localeCompare(b.officeId))
   if (isInstallationPermission(permission)) return grants[0]
