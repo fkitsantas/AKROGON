@@ -181,6 +181,8 @@ jobs:
         run: timeout 600 node tests/tasks-database.test.mjs
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/home-database.test.mjs
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/look-database.test.mjs
       # The handover engine: races hold locks from the test's own connection, failures and kills are placed by triggers. About 1 to 2 minutes per server.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/transfers-database.test.mjs

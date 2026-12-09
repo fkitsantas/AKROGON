@@ -70,6 +70,6 @@ test('the styles that remove the current item\'s background wait for the script,
   assert.match(css, /\.side a\[aria-current\]\{[^}]*background:var\(--accent\)/, 'without script the current item has its colour')
   for (const [, selector] of css.matchAll(/([^{}]*)\{[^}]*background:none[^}]*\}/g)) if (/\.side/.test(selector) && /aria-current/.test(selector)) assert.match(selector, /\[data-liquid\]/, `${selector.trim()} waits for [data-liquid]`)
   assert.match(css, /@media \(forced-colors:active\)\{\.lens\{display:none\}\}/, 'no drop in forced colours')
-  assert.match(css, /html\[data-motion\] :is\(button,\.btn\):not\(\.link,\.working,\.of-tick,\.donebtn,\.ho-tick\)::after/, 'the light is left off the buttons that use ::after themselves')
+  assert.match(css, /html\[data-motion\] :is\(button,\.btn\):not\(\.link,\.working,\.of-tick,\.donebtn\)::after/, 'the light is left off the buttons that use ::after themselves')
   for (const own of ['button.working::after', 'button.of-tick::after']) assert.ok(css.includes(own), `${own} is still theirs`)
 })

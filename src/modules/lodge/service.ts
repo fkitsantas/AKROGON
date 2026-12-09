@@ -1,9 +1,11 @@
 import 'server-only'
+import { cache } from 'react'
 import { changedByOther, entityManager } from '../../platform/db'
 import { audited, changed } from '../audit/service'
 import { requirePermission } from '../offices/guard'
 import { LodgeSettings } from './entities'
-import { defaults, fields, validate, type Errors, type Values } from './schemas'
+import { InstallationSettings } from './installation'
+import { defaults, fields, isLook, validate, type Errors, type Look, type Values } from './schemas'
 
 export type Saved = { values: Values; version: number; updatedAt: string | null }
 export type SaveResult =
@@ -55,4 +57,31 @@ export async function saveSettings(input: Record<string, unknown>, version: numb
     if ((error as { code?: string }).code === 'STALE' || changedByOther(error)) return stale()
     throw error
   }
+}
+
+// The look of the pages, for every page that is drawn: no permission is needed to know it, and it is never an error and never slow. A table that is not there yet,
+// a database that is down or one that takes longer than a second all give the default look. Read once per request.
+export const currentLook = cache(async (): Promise<Look> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const row = await Promise.race([
+      entityManager().then((em) => em.findOne(InstallationSettings, { slot: 1 })),
+      new Promise<null>((resolve) => { timer = setTimeout(resolve, 1000, null) }),
+    ])
+    return isLook(row?.look) ? row.look : 'full'
+  } catch { return 'full' } finally { clearTimeout(timer) }
+})
+
+// One setting for the whole installation. Anything but the two known values is refused. The change and its history entry are written together.
+export async function saveLook(input: unknown): Promise<'saved' | 'unchanged' | 'invalid'> {
+  const actor = await requirePermission('settings.edit')
+  if (!isLook(input)) return 'invalid'
+  if (((await (await entityManager()).findOne(InstallationSettings, { slot: 1 }))?.look ?? 'full') === input) return 'unchanged'
+  return audited(actor, async (em) => {
+    const row = await em.findOne(InstallationSettings, { slot: 1 })
+    const from = row?.look ?? 'full'
+    if (row) Object.assign(row, { look: input, updatedAt: new Date() })
+    else em.create(InstallationSettings, { slot: 1, look: input, updatedAt: new Date() })
+    return { result: 'saved' as const, entry: { action: 'lodge.look.set', recordType: 'installation_settings', recordId: '1', changes: { look: { from, to: input } } } }
+  })
 }
