@@ -41,7 +41,7 @@ In order of harm if exposed: mailbox contents and credentials; welfare and candi
 | XSS | React escaping, sanitised rich text, a strict content security policy |
 | SQL injection | Parameterised ORM queries; raw SQL confined and reviewed |
 | Spreadsheet formula injection | Formula characters escaped in exports |
-| Tampered release | Signed releases, checked before an upgrade with a key that is never kept on akrogon.org, which serves the files, or anywhere but the maintainer's computer ([releases/README.md](releases/README.md)). A person who controls akrogon.org can hide a version, not install one |
+| Tampered release | Signed releases, checked before an upgrade with a key that is never kept on akrogon.org, which serves the files, or anywhere but the maintainer's computer ([releases/README.md](releases/README.md)). A person who controls akrogon.org can hide a version or offer an older signed one that is still newer than the installed copy (the signed list has no end date, [releases/README.md](releases/README.md#limits)), not install anything unsigned |
 | Vulnerable dependency | Few dependencies, lockfile, automated alerts, published advisories |
 
 ## Keys

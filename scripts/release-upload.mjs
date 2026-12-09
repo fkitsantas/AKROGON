@@ -12,7 +12,7 @@ async function fetched(url, { attempts = 4, delay = 3000 } = {}) {
   for (let i = 0; i < attempts; i++) {
     if (i) await new Promise((resolve) => setTimeout(resolve, delay))
     try {
-      const response = await fetch(url, { cache: 'no-store', headers: { 'user-agent': 'Akrogon-publish' }, signal: AbortSignal.timeout(120_000) })
+      const response = await fetch(url, { cache: 'no-store', headers: { 'user-agent': 'Akrogon-publish' }, signal: AbortSignal.timeout(120_000), redirect: 'error' })
       if (response.ok) return Buffer.from(await response.arrayBuffer())
       last = `answered ${response.status}`
     } catch (error) { last = error.message }

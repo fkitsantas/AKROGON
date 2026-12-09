@@ -57,7 +57,9 @@ const QUIET_MS = 2_000 // requests that began before maintenance get this long t
 
 // No lodge data is sent: these are plain downloads of public files.
 async function download(url: string, limit: number): Promise<Buffer> {
-  const response = await fetch(url, { cache: 'no-store', headers: { 'user-agent': 'Akrogon' }, signal: AbortSignal.timeout(90_000) }).catch(() => { throw failure('UNREACHABLE') })
+  const response = await fetch(url, { cache: 'no-store', headers: { 'user-agent': 'Akrogon' }, signal: AbortSignal.timeout(90_000), redirect: 'manual' }).catch(() => { throw failure('UNREACHABLE') })
+  // The download site answers these files itself. A redirect, to plain http or to a private address, is refused and its target never asked.
+  if (response.status >= 300 && response.status < 400) throw failure('REDIRECTED')
   if (response.status === 404) throw failure('NOT_PUBLISHED')
   if (!response.ok || !response.body) throw failure('UNREACHABLE')
   const parts: Uint8Array[] = []
