@@ -193,8 +193,8 @@ for (const server of databases) {
       assert.match(await send(a, '/offices', 'Add the office', { name: 'Librarian', seats: '1' }), /already has that name/)
       assert.equal(await count('audit_entries'), before)
       const actions = (await d.q("select distinct action from audit_entries where action like 'office.%'")).map((r) => r.action)
-      for (const action of ['office.created', 'office.edited', 'office.moved', 'office.seats.set', 'office.permissions.set', 'office.assignment.started', 'office.assignment.ended', 'office.archived', 'office.defaults.added']) assert.ok(actions.includes(action), action)
-      assert.equal(await count("audit_entries where action like 'office.%' and subject_office_id is null and action <> 'office.defaults.added'"), 0)
+      for (const action of ['office.created', 'office.edited', 'office.moved', 'office.seats.set', 'office.permissions.set', 'office.assignment.started', 'office.assignment.ended', 'office.archived']) assert.ok(actions.includes(action), action)
+      assert.equal(await count("audit_entries where action like 'office.%' and subject_office_id is null"), 0)
     })
 
     test('two Administrators end each other at once, again and again: exactly one is left each time', async () => {

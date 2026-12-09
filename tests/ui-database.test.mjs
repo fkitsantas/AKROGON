@@ -43,8 +43,9 @@ for (const server of databases) {
         assert.match(cache, /(^|, )no-store(,|$)/, url)
       }
       assert.match((await b.get('/offices')).text, new RegExp(admin.replace(/[.+]/g, '\\$&')), 'the page does show an address')
-      const sheet = (await b.get('/sign-in')).text.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1]
-      assert.ok(sheet, 'the page names its stylesheet')
+      const html = (await b.get('/sign-in')).text
+      const sheet = html.match(/href="(\/_next\/static\/[^"?]+\.css)/)?.[1]
+      assert.ok(sheet, 'the page names its stylesheet: ' + (html.match(/<link[^>]*>/g) ?? []).join(' '))
       const file = await app.request('GET', sheet)
       assert.equal(file.status, 200)
       assert.doesNotMatch(file.headers['cache-control'] ?? '', /no-transform|no-store/, 'a static file keeps the header Next gives it')
