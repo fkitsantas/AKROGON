@@ -60,8 +60,8 @@ test('the chapter set is the 17 offices of the design in order, with their seats
 test('in the chapter the First Principal has the Master\'s permissions and Scribe E. the Secretary\'s; every other holder only tasks.manage; nobody a deputy set', () => {
   for (const o of sets.CHAPTER_OFFICES) {
     assert.deepEqual(o.deputy, [], o.name)
-    if (o.role === 'first-principal') assert.deepEqual([...o.holder].sort(), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-    else if (o.role === 'scribe-e') assert.deepEqual([...o.holder].sort(), ['settings.view', 'tasks.manage'])
+    if (o.role === 'first-principal') assert.deepEqual([...o.holder].sort(), ['levels.set', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+    else if (o.role === 'scribe-e') assert.deepEqual([...o.holder].sort(), ['files.manage', 'levels.set', 'members.create', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
     else assert.deepEqual(o.holder, ['tasks.manage'], o.name)
   }
 })
