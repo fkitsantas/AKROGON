@@ -58,7 +58,7 @@ draft ─► awaiting approval ─► invited ─► accepted ─► completed
 
 Approvals can come before the invitation or after acceptance; lodge policy decides.
 
-**Planned for an Installation** (owner's decisions of 8 December 2026, [#90](https://github.com/fkitsantas/AKROGON/issues/90)): the Master Elect arranges the officers after asking them in person. They are told by email and do not accept in Akrogon, and everything takes effect on the date of the Installation meeting. The steps below are what the engine does today, and stay for handovers during the year.
+**An Installation** is a different route: the Master Elect arranges the officers, with no invitation or acceptance. It is described in [The Master Elect and the Installation](#the-master-elect-and-the-installation) below. The steps here are the route for a handover during the year.
 
 1. An authorised user starts the transfer and enters the new holder's email.
 2. The policy is copied onto the transfer, so later setting changes do not affect one in progress.
@@ -78,7 +78,7 @@ Approvals can come before the invitation or after acceptance; lodge policy decid
 6. Mark the transfer completed and write the audit entries.
 7. Queue notifications.
 
-If any step fails, none happens. A grouped Installation is one transaction over all its offices, locked in id order to avoid deadlocks.
+If any step fails, none happens. A grouped Installation is one transaction over all its offices. The lock order is written once, in `src/modules/transfers/service.ts`, and every transaction follows it.
 
 ### Special cases
 
@@ -91,6 +91,36 @@ If any step fails, none happens. A grouped Installation is one transaction over 
 | Last Administrator | Cannot be ended without a successor in the same transaction |
 | Same person re-appointed | A new assignment for the new year, with no loss of access |
 | Scheduled transfer and late cron | May complete up to one cron interval late; "Complete now" is always available |
+
+## The Master Elect and the Installation
+
+Owner's decisions of 8 and 9 December 2026, [#90](https://github.com/fkitsantas/AKROGON/issues/90). **Status: *Implemented*, not *Tested*.** The database tests are written and have not been run, and nothing is on a real host. The Installation's meeting is in the calendar, [#89](https://github.com/fkitsantas/AKROGON/issues/89), which is *Implemented*, not *Tested*. The work plan is [research/plan-calendar-and-master-elect.md](research/plan-calendar-and-master-elect.md).
+
+**Setting the Master Elect**
+- The Worshipful Master or the Secretary sets the Master Elect. In a chapter, the First Principal or the Scribe E. does. Both hold `installation.elect` by default ([permissions.ts](../src/modules/offices/permissions.ts)). The chapter's Scribe E. right waits for [#127](https://github.com/fkitsantas/AKROGON/issues/127).
+- Either of them may set or change the Master Elect.
+- The Administrator may set or change it only while both those seats are empty, and must give a reason.
+- The choices are the holder of the Senior Warden's office (suggested), another person, or the present Master, who continues for another year. The screen records the election: the meeting at which it happened, and whether it was by ballot or a sole nominee declared. It does not replace the election.
+- The screen warns, and does not block, when the person has no year as Master or Warden and no dispensation, and when a third year is chosen.
+
+**Arranging the officers**
+- The Master Elect arranges each officer after speaking to them. There is no invitation, approval or acceptance.
+- The right to arrange belongs to the Master Elect for this Installation only. It gives nothing else, and it ends when the plan ends.
+- When there is no Master Elect, the Secretary may arrange the officers too, and may cancel the Installation plan.
+- The Master Elect links each office to a person, or keeps the present holder, or leaves it empty. Elected offices (the Treasurer and, in most cases, the Tyler) say that the screen records the result of the election.
+- Once the list is confirmed, each person gets one welcome email. It gives the office, the lodge, the day from which they hold it and how to sign in. It gives no access by itself. Nobody is asked to accept.
+- If a person is replaced after the list is confirmed, the person replaced is told and the new person gets the welcome email.
+- A failed email shows beside the name, and the Master Elect may send it again, up to three times, 60 seconds apart. It does not stop the Installation.
+
+**When it takes effect**
+- Every change takes effect at the planned end of the Installation meeting.
+- The Secretary may mark the meeting held, which applies it at once.
+- Moving the meeting moves the date with it, and everyone who is affected is told.
+- Cancelling the meeting clears the date and nothing changes until it is reinstated. The Master and the chairs are told, and the plan waits.
+- If the present Master continues, no office changes hands. The new year of office is recorded in the history, so the lodge can see two years.
+- If the Master Elect withdraws or cannot be installed, the plan is cancelled and the present Master stays.
+
+**Lock order.** The meeting is locked first, then the Administrator's office, the other offices in id order, the group, the plan, the transfers in id order, and the actor's own rows. Completion and the tick never lock the meeting: they read the dates that the meeting keeps in step.
 
 ## After the transfer
 
@@ -106,8 +136,8 @@ Each office has a page showing its tasks, records, mailbox and handover history,
 
 ## Known limits of the engine
 
-- The Worshipful Master is found by the name of the office. A lodge that renames it gets the Administrator's approval instead (tested), which is safe but not what the lodge asked for. A marker on the office would be better; it is an open decision.
-- Replacing the holder's approval is only for an active holder of the Administrator office. One person never gives a replacement and another approval of the same handover; if that is all that is left, the handover is cancelled and an Administrator changes the seat directly in the offices screen (the history records that).
+- The Worshipful Master is found by the office's role `master`, not by its name ([#108](https://github.com/fkitsantas/AKROGON/issues/108), *Implemented*, not *Tested*). A body with no office of that role gets the Administrator's approval instead, which is safe but not what the lodge asked for.
+- The Secretary's right to arrange the officers, when there is no Master Elect, is built to need the Master's seat to be empty as well. The owner's decision does not say so ([#119](https://github.com/fkitsantas/AKROGON/issues/119)). The owner is to confirm which is wanted.- Replacing the holder's approval is only for an active holder of the Administrator office. One person never gives a replacement and another approval of the same handover; if that is all that is left, the handover is cancelled and an Administrator changes the seat directly in the offices screen (the history records that).
 - Completion has no check of the maintenance state of its own: maintenance closes the site and stops the tick, and an open completion either commits whole before a restore drops the tables or fails whole.
 - Ticking an item of the checklist needs a session but not a sign-in from the last 15 minutes, because it moves no access.
 - A person with `transfers.manage` sees the present holders of every office on the form that starts a handover, because choosing one needs it.
