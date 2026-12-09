@@ -4,7 +4,9 @@ import { sendSettingsTestEmail } from '../../modules/lodge/mail-test'
 import { answering, type Answer } from '../_ui/answer'
 import { saveLook, saveSettings, saveShared } from '../../modules/lodge/service'
 import { validate, validateShared, type Errors, type SharedValues, type Values } from '../../modules/lodge/schemas'
+import { addBody, closeBody, reopenBody } from '../../modules/lodge/bodies-admin'
 import { isBody } from '../../modules/offices/permissions'
+import { SIGN_IN_AGAIN } from '../handovers/messages'
 
 export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values; signedOut?: boolean; at?: number }
 
@@ -85,5 +87,42 @@ export async function lookAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Look', { FORBIDDEN: 'Nothing was changed. You may have been signed out, or you may not be allowed to change this.', CHANGED: 'Someone else saved the look at the same moment, so nothing was saved here. The page now shows what is saved. Choose again if you still want to change it.' }, async () => {
     const done = await saveLook(form.get('look'))
     return done === 'invalid' ? { error: 'Choose one of the two looks.' } : { ok: done === 'saved' ? 'The look was saved. Every page now uses it.' : 'That look is already in use.' }
+  })
+}
+
+// Adding a chapter, closing it and bringing it back: only the Administrator, with a sign-in from the last 15 minutes. The service checks both. The page is drawn again from what is there.
+const BODY_WORDS = {
+  FORBIDDEN: 'Nothing was changed. Only the Administrator may do this, and you may have been signed out.',
+  SIGN_IN_AGAIN,
+  BAD_INPUT: 'Nothing was changed. Check the name and the number: both are needed, in plain letters.',
+  ALREADY_OPEN: 'That body is already part of this installation.',
+  CLOSED: 'That body was taken away before. Bring it back instead.',
+  NOT_CLOSED: 'That body is not closed, so there is nothing to bring back.',
+  NOT_OPEN: 'That body is not open.',
+  LAST_BODY: 'The only body of this installation cannot be closed.',
+  OPEN_HANDOVER: 'A handover or an Installation of that body is still open. Finish it or cancel it first, then close the body.',
+  NO_SETTINGS: 'The details of that body are missing. Nothing was changed.',
+  CHANGED: 'Someone else changed this at the same moment, so nothing was changed. The page now shows what is there.',
+}
+const bodyOfForm = (form: FormData) => (isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge')
+export async function addBodyAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Adding a body', BODY_WORDS, async () => {
+    const body = bodyOfForm(form)
+    await addBody(body, Object.fromEntries(form))
+    return { ok: `The ${body} was added. It starts with no one in its offices: give them seats from the Offices page.` }
+  })
+}
+export async function closeBodyAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Closing a body', BODY_WORDS, async () => {
+    const body = bodyOfForm(form)
+    await closeBody(body)
+    return { ok: `The ${body} was closed.` }
+  })
+}
+export async function reopenBodyAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Bringing a body back', BODY_WORDS, async () => {
+    const body = bodyOfForm(form)
+    await reopenBody(body)
+    return { ok: `The ${body} is back, with its offices and no one in them. Give people their seats again from the Offices page.` }
   })
 }

@@ -10,6 +10,7 @@ import { Members } from '../_ui/Members'
 import { Notice, PageHeading, SignedOut, Sheet } from '../_ui/parts'
 import { JumpList } from './JumpList'
 import { Cron, lastTick, schedule } from './cron'
+import { BodiesAdmin } from './bodies'
 import { LookChoice } from './look'
 import { SettingsForm } from './settings-form'
 import { SharedForm } from './shared-form'
@@ -46,6 +47,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <SettingsForm initial={{ values: settings.values, version: settings.version }} body={body} readOnly={!mayEdit} />
     <SharedForm initial={{ values: shared.values, version: shared.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} body={body} both={bodies.length > 1} readOnly={!mayShare} />
     <LookChoice current={await currentLook()} readOnly={!mayEdit} />
+    <BodiesAdmin body={body} />
     <Sheet title="Email" id="email">
       <p className="quiet">Akrogon emails each person a code to sign them in.</p>
       <p className="se-status"><span className={email ? 'state ok' : 'state warn'}><span aria-hidden="true">{email ? '✓' : '!'} </span>{email ? 'OK' : 'To do'}.</span> {email

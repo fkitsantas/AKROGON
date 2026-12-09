@@ -325,7 +325,7 @@ for (const server of databases) {
       try {
         const w = await untilAdministrator(app, db)
         const page = (await w.page()).text
-        assert.match(plain(page), /Step 5 of 6: Email for sign-in codes/)
+        assert.match(plain(page), /Step 6 of 7: Email for sign-in codes/)
         assert.match(page, /Skip for now/)
         // The cookie, sent to every page and action, opens none of them.
         const cookie = `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}`
@@ -341,7 +341,7 @@ for (const server of databases) {
         const email = 'person@example.org'
         assert.match((await w.page('/setup?email=skip')).text, /next\\*":\\*"\/setup\?email=skip/, 'the sign-in forms come back to the page where email was skipped')
         await recoverOnSetup(app, w.b, email)
-        assert.match(plain((await w.page('/setup?email=skip')).text), /Step 6 of 6/)
+        assert.match(plain((await w.page('/setup?email=skip')).text), /Step 7 of 7/)
         const body = await w.b.form(app, '/setup?email=skip', press(email))
         assert.equal((await w.b.post(app, '/setup?email=skip', body)).status, 200)
         assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}' and active_marker = 1`), 1)
@@ -628,7 +628,7 @@ for (const server of databases) {
         assert.equal(statSync(file).mode & 0o777, 0o600)
         assert.ok(!saved.text.includes(smtp.password) && !app.log().includes(smtp.password))
         // Used at once, without a restart: the next page offers the email sign-in, and a code arrives.
-        assert.match(plain((await w.page()).text), /Step 6 of 6/)
+        assert.match(plain((await w.page()).text), /Step 7 of 7/)
         const email = 'person@example.org'
         await w.b.submit(app, '/setup', 'Send me a code', { email })
         await w.b.submit(app, '/setup', 'Sign in', { code: smtp.codeFor(email) })

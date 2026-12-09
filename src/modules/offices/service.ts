@@ -48,7 +48,7 @@ async function officer(permission: 'offices.manage' | 'offices.view', scope: Rec
   return actor as Officer
 }
 
-async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry }>): Promise<T> {
+async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
   try { return await audited(actor, work) } catch (error) {
     const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
     if (changedByOther(error) || errno === 1213 || errno === 1205 || code === '40P01' || code === '55P03') throw refuse('CHANGED') // a deadlock (1213, 40P01) or a lock wait that ran out (1205, 55P03): someone else is changing this
@@ -58,6 +58,8 @@ async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ re
 
 // The gate: the Administrator office's row, whether or not it is the office at hand. It is missing only in a copy made by hand.
 const gate = (em: EntityManager) => em.findOne(Office, { id: ADMIN_OFFICE_ID }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
+export const lockGate = gate // for the services of the bodies (modules/lodge/bodies-admin.ts): the same first lock
+export const changeOffices = change
 const lock = async (em: EntityManager, id: string) => {
   const office = await em.findOne(Office, { id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
   if (!office) throw refuse('NOT_FOUND')

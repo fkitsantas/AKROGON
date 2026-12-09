@@ -1,5 +1,5 @@
 import 'server-only'
-import type { EntityManager } from '@mikro-orm/core'
+import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import { columnExists } from '../../platform/db/restore'
 import { LodgeSettings } from '../lodge/entities'
@@ -29,8 +29,10 @@ export async function bodyOfOffice(em: EntityManager, officeId: string): Promise
 export const scopeOfOffice = async (officeId: string, em?: EntityManager): Promise<Scope> => (await bodyOfOffice(em ?? (await entityManager()), officeId)) ?? 'installation'
 
 // The offices of a body, and the Administrator's only when asked for: it belongs to none (its row says 'lodge', so it is left out of the body's branch by id), so a caller adds it only for a person who holds the permission in 'installation'.
-export const officesOfBody = (em: EntityManager, body: Body, options: { archived?: boolean; admin?: boolean } = {}) =>
-  em.find(Office, { $or: [{ body, id: { $ne: ADMIN_OFFICE_ID } }, ...(options.admin ? [{ id: ADMIN_OFFICE_ID }] : [])], ...(options.archived === false ? { archivedAt: null } : {}) })
+// `lock`: each row is locked for writing, in id order (the order of the offices service), and read again from the database.
+export const officesOfBody = (em: EntityManager, body: Body, options: { archived?: boolean; admin?: boolean; lock?: boolean } = {}) =>
+  em.find(Office, { $or: [{ body, id: { $ne: ADMIN_OFFICE_ID } }, ...(options.admin ? [{ id: ADMIN_OFFICE_ID }] : [])], ...(options.archived === false ? { archivedAt: null } : {}) },
+    options.lock ? { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } } : {})
 
 // Which of these offices are in which scope, in one query.
 export async function scopesOf(em: EntityManager, officeIds: string[]): Promise<Map<string, Scope>> {
