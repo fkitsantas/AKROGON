@@ -25,3 +25,6 @@ export const STATUS_WORDS: Record<string, string> = {
 export const REASON_WORDS: Record<string, string> = {
   own_request: 'At their own request', non_payment: 'Dues not paid', lodge_decision: 'Decision of the lodge', grand_lodge_decision: 'Decision of the Grand Lodge', not_known: 'Whereabouts not known', other: 'Other reason',
 }
+// The words of the Craft and of the Royal Arch for the two decisions that differ.
+export const REASON_WORDS_CHAPTER: Record<string, string> = { ...REASON_WORDS, lodge_decision: 'Decision of the chapter', grand_lodge_decision: 'Decision of Supreme Grand Chapter' }
+export const BODY_NAME = { lodge: 'lodge', chapter: 'chapter' } as const

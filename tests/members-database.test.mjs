@@ -41,6 +41,7 @@ for (const server of databases) {
       const id = r.result.id
       const page = await w.ok(lodge.session, 'memberPage', 'lodge', id)
       assert.deepEqual([page.name, page.number, page.status, page.history.length], ['Zed Quill', '17', 'active', 1])
+      assert.deepEqual([page.own, page.inChapter], [false, false], 'not the officer\'s own record, and no chapter membership')
       const rows = (await w.ok(lodge.session, 'listMembers', 'lodge', { query: 'quill' })).rows
       assert.deepEqual(rows.map((x) => x.id), [id], 'found by name, capitals do not matter')
       assert.equal(await w.count("membership_statuses where active_marker = 1 and status = 'active' and set_by_user_id = ?", [lodge.userId]) >= 1, true)

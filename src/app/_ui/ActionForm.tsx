@@ -16,10 +16,10 @@ type Act = (previous: Answer, form: FormData) => Promise<Answer>
 // - `closes`: the form is in a dialog; on success the dialog closes (the focus goes back to its opener), and a short confirmation says what was done.
 // - `then`: ids, the first that exists gets the focus after success, for a form whose own button goes away or moves with the refresh.
 // - `toastText` and `undo`: say it in a toast instead of beside the button, with Undo (another action and its fields) where the act can be taken back.
-// - `base`: where `id` in an answer is, for the "Open it" link (the offices by default).
+// - `base`: where `id` in an answer is, for the "Open it" link (the offices by default); `suffix` is added after the id (a query).
 // - `silent`: the answer is not drawn beside the button (the toast says it); the text stays in the page, hidden, as the plain form's answer.
-export function ActionForm({ action, label, working, tone, asleep, id, closes, then, silent, toastText, undo, base = '/offices', children }: {
-  action: Act; base?: string; label: string; working?: string; tone?: 'plain' | 'danger' | 'of-tick'; asleep?: boolean; id?: string; closes?: boolean; then?: string[]; silent?: boolean
+export function ActionForm({ action, label, working, tone, asleep, id, closes, then, silent, toastText, undo, base = '/offices', suffix = '', children }: {
+  action: Act; base?: string; suffix?: string; label: string; working?: string; tone?: 'plain' | 'danger' | 'of-tick'; asleep?: boolean; id?: string; closes?: boolean; then?: string[]; silent?: boolean
   toastText?: string; undo?: { label?: string; action: Act; fields: Record<string, string> }; children?: ReactNode
 }) {
   const [state, run] = useActionState(action, {} as Answer)
@@ -62,7 +62,7 @@ export function ActionForm({ action, label, working, tone, asleep, id, closes, t
       <ActionButton className={tone} working={working} asleep={asleep}>{label}</ActionButton>
       {closes && live && <button type="button" className="plain cancel-in" onClick={() => form.current?.closest('dialog')?.close()}>Cancel</button>}
       <p ref={message} role="status" tabIndex={-1} aria-live={state.error ? 'off' : undefined} className={state.error ? 'say bad' : state.ok && !quiet ? 'say ok' : 'say'}>
-      {state.error ? <><b>Problem:</b> {state.error}{state.signIn && <> <a href={here}>Sign in again</a></>}</> : state.ok && !quiet ? <>{state.ok}{state.id && <> <a href={`${base}/${state.id}`}>Open it</a></>}</> : null}
+      {state.error ? <><b>Problem:</b> {state.error}{state.signIn && <> <a href={here}>Sign in again</a></>}</> : state.ok && !quiet ? <>{state.ok}{state.id && <> <a href={`${base}/${state.id}${suffix}`}>Open it</a></>}</> : null}
       </p>
     </div>
     {quiet && state.ok && <span className="sr">{state.ok}</span>}
