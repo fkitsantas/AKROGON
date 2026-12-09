@@ -36,8 +36,8 @@ const MembershipSchema = defineEntity({
     body: p.string().length(8),
     membershipNumber: p.string().length(32).nullable(),
     currentStatus: p.string().length(16),
-    linkedAt: p.datetime().length(3).nullable(), // set when this body's invitation was accepted; access in this body needs it (people.user_id is the person's one sign-in)
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    linkedAt: p.datetime().length(3).nullable(), // set when this body's invitation was accepted; access in this body needs it (people.user_id is the person's one sign-in)
   },
 })
 export class Membership extends MembershipSchema.class {}

@@ -1,7 +1,7 @@
 // Who is online (#115) on a built release and a real database. Needs TEST_DATABASES (see tests/database.test.mjs). Each server gets a database of its own.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { after, before, describe, test } from 'node:test'
+import { after, before, beforeEach, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { ADMIN_OFFICE, browser, mailSettings, ownDatabase, smtpServer } from './support/sign-in.mjs'
 
@@ -40,6 +40,7 @@ for (const server of databases) {
       assert.equal((await app.act(1)).status, 200)
       for (const slot of [1, 2]) await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (?, 1, ?, ?, 'Test', 1, 1, ${d.ago(0)})`, [slot, slot === 1 ? 'The Test Lodge' : 'The Test Chapter', String(slot)]) // both bodies are open
     })
+    beforeEach(() => d.q('update sessions set contact_at = null')) // nobody is online from an earlier test: each test counts only its own people
     after(async () => { await app?.stop(); smtp?.close(); await d?.drop() })
 
     test('a stranger gets nothing, a person sees the others but not themselves, and no address or id is in the answer', async () => {
@@ -148,7 +149,7 @@ for (const server of databases) {
       assert.equal(await count("action = 'auth.presence.changed'"), before + 1, 'with its entry')
       assert.match((await a.get('/account/sessions')).text, /appear offline/)
       assert.deepEqual(await online(b), { people: [] }, 'b no longer sees a')
-      assert.equal((await online(a)).people.length, 0, 'a still sees the list')
+      assert.equal((await online(a)).people.length, 1, 'a still sees b, who is online')
       await a.submit('/account/sessions', 'Appear online', {})
       assert.equal((await online(b)).people.length, 1, 'back again')
     })
