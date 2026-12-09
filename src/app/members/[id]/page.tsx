@@ -34,7 +34,7 @@ export default async function MemberPageView({ params }: { params: Promise<{ id:
         <p className="quiet">You cannot set your own degree: another officer must. Needs a sign-in from the last 15 minutes.</p>
         <ActionForm action={setLevelAction} label="Record the degree">
           <input type="hidden" name="personId" value={m.id} />
-          <Field label="Degree"><select name="rank" required>{RANKS.map((r) => <option key={r} value={r}>{LADDER.lodge[r]}</option>)}</select></Field>
+          <Field label="Degree"><select name="rank" required defaultValue=""><option value="" disabled>Choose a degree</option>{RANKS.map((r) => <option key={r} value={r}>{LADDER.lodge[r]}</option>)}</select></Field>
           <Field label="Taken in this lodge or elsewhere"><select name="source" defaultValue="here"><option value="here">In this lodge</option><option value="elsewhere">Elsewhere</option></select></Field>
           <Field label="Date (optional)"><input name="onDate" type="date" /></Field>
           <Field label="The highest degree opens that degree’s files"><label><input name="confirm" type="checkbox" value="yes" /> I mean the Installed Master degree, if I chose it</label></Field>
@@ -62,7 +62,7 @@ export default async function MemberPageView({ params }: { params: Promise<{ id:
       <p className="quiet">Suspending or excluding needs a sign-in from the last 15 minutes. A Craft suspension or exclusion also suspends the member in the chapter, unless you say its authority has declared otherwise.</p>
       <ActionForm action={changeStatusAction} label="Change the status">
         <input type="hidden" name="personId" value={m.id} />
-        <Field label="New status"><select name="status" required>{moves.map((s) => <option key={s} value={s}>{STATUS_WORDS[s] ?? s}</option>)}</select></Field>
+        <Field label="New status"><select name="status" required defaultValue=""><option value="" disabled>Choose the new status</option>{moves.map((s) => <option key={s} value={s}>{STATUS_WORDS[s] ?? s}</option>)}</select></Field>
         <Field label="Reason (optional)"><select name="reasonCode" defaultValue=""><option value="">No reason given</option>{REASONS.map((r) => <option key={r} value={r}>{REASON_WORDS[r]}</option>)}</select></Field>
         <Field label="From (optional)" hint="Leave empty for today."><input name="on" type="date" /></Field>
         <Field label="The chapter"><select name="chapter" defaultValue="with"><option value="with">Suspend in the chapter too</option><option value="authority_declared">Leave the chapter out: its authority has declared otherwise</option></select></Field>
