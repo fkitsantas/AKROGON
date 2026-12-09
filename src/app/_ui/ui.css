@@ -496,3 +496,7 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
 .meter span{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){.meter progress::-webkit-progress-value{transition:width .4s var(--ease)}.reveal:not([hidden]){animation:step-in .22s ease-out}}
 @media (forced-colors:active){.chip{border:1px solid CanvasText}.meter progress{border:1px solid CanvasText}}
+
+/* The step line of an update sits under what is offered, with room above and below */
+.stage .steps.line,.panel>.steps.line{margin:1.5rem 0 1rem}
+@container (max-width:48rem){.stage .steps.line,.panel>.steps.line{grid-template-columns:repeat(3,1fr);gap:.5rem}.stage .steps.line li,.panel>.steps.line li{font-size:.875rem}}

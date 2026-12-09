@@ -12,7 +12,7 @@ import { unzip } from './unzip'
 type Manifest = { version: string; channel: 'stable' | 'preview'; sha256: string; size: number; node: string; migrations: string[]; notes: string; released: string }
 // launcher/app.js marks this done once `to` answers a request, or goes back to `from` if it cannot.
 type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; firstStart?: number; reason?: string }
-export type Available = { version: string; notes: string; released: string; changesDatabase: boolean }
+export type Available = { version: string; notes: string; released: string; changesDatabase: boolean; bytes?: number }
 export type Check = { at: string; available: Available | null; error?: string }
 
 const HOUR = 3600_000
@@ -88,7 +88,7 @@ async function latest(): Promise<Manifest | null> {
 
 function describe(manifest: Manifest): Available {
   const own = readJson<{ migrations: string[] }>(path.join(releaseFolder(), 'release.json'))?.migrations ?? []
-  return { version: manifest.version, notes: manifest.notes, released: manifest.released, changesDatabase: manifest.migrations.some((name) => !own.includes(name)) }
+  return { version: manifest.version, notes: manifest.notes, released: manifest.released, changesDatabase: manifest.migrations.some((name) => !own.includes(name)), bytes: manifest.size }
 }
 
 export async function checkForUpdate(): Promise<Check> {

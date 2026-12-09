@@ -31,6 +31,7 @@ function Follow({ at, label, hold }: { at: string; label: string; hold: boolean 
 }
 
 const Closed = ({ children, title = 'Maintenance' }: { children?: React.ReactNode; title?: string }) => <Solo title="Maintenance"><h1>{title}</h1>{children}</Solo>
+const NEXT: Record<string, string> = { preparing: 'You apply the database changes, here, with one button.', prepared: 'The database changes are applied and the site opens again by itself.', migrating: 'The site opens again by itself, and the Updates page shows what is new.' }
 // The headline says where things stand, not only where the person is.
 const HEAD: Record<string, string> = { preparing: 'Updating: making a backup', prepared: 'Updating: ready for the database changes', migrating: 'Updating: applying the database changes', failed: 'The update stopped and needs the Administrator', restoring: 'Restoring the records' }
 
@@ -59,7 +60,8 @@ export default async function Maintenance({ searchParams }: { searchParams: Prom
   return <Solo title="Maintenance">
     <h1>{HEAD[m.state] ?? 'Maintenance'}</h1>
     <p className="quiet">Running Akrogon <strong>{view.version}</strong>. Visitors see a page asking them to come back later.</p>
-    {AT[m.state] && <Stepper names={STEPS} at={AT[m.state]} label="Steps of this update" />}
+    {AT[m.state] && <Stepper names={STEPS} at={AT[m.state]} line label="Steps of this update" />}
+    {NEXT[m.state] && <p className="quiet"><b>Next:</b> {NEXT[m.state]}</p>}
     {m.state === 'preparing' && <>
       <p>Akrogon is making a checked copy of all the records before it changes anything. This can take a few minutes. <strong>Nothing has been changed yet</strong>, and it is safe to leave this page.</p>
       {alive ? <Follow at="preparing" label="Making a checked backup" hold={hold} /> : stopped}

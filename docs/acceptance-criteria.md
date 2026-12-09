@@ -46,7 +46,9 @@
 - A job whose runner died is picked up after its lease ends. *Tested*
 - The Administrator signs in with an emailed code, or through the recovery file, and every service behind backups, updates, settings, the history and database changes refuses a person without an active office assignment, at once when it ends. *Tested* ([#56](https://github.com/fkitsantas/AKROGON/issues/56)): automated tests on MariaDB 10.11 and 11.4 (snapshot isolation on), MySQL 8.4 and PostgreSQL 17, not on a real host and not with real email. Session lengths, the recovery file and the limits are provisional until the owner confirms them.
 - 20 parallel wrong guesses use at most 5 attempts, two correct codes in parallel give one session, and the limits hold under parallel requests. *Tested* (same tests).
-- The Administrator chooses one of two looks (*Full colour*, the default, or *Original*) for the whole installation on the settings page ([#97](https://github.com/fkitsantas/AKROGON/issues/97), the lodge's part). *Implemented*, not *Tested*: the contrast of both looks, light and dark, is checked by `tests/ui-contrast.test.mjs` and the rules by `tests/look.test.mjs` (run, passing); the pages, the saving, the history entry and the backup are in `tests/look-database.test.mjs` and `tests/restore.test.mjs`, which have not been run, and the look has not been seen in a browser. The red of the Royal Arch comes with [#93](https://github.com/fkitsantas/AKROGON/issues/93).
+- The Administrator chooses one of two looks (*Full colour*, the default, or *Original*) for the whole installation on the settings page ([#97](https://github.com/fkitsantas/AKROGON/issues/97), the lodge's part). *Tested*: the contrast of both looks, light and dark, and the rules (`tests/ui-contrast.test.mjs`, `tests/look.test.mjs`); the pages, the saving, the history entry and the backup (`tests/look-database.test.mjs`, `tests/restore.test.mjs`) on all five database versions; 64 browser pictures. Not tried on a real cPanel host, with a screen reader or in Safari or Firefox. The red of the Royal Arch comes with [#93](https://github.com/fkitsantas/AKROGON/issues/93).
+- Setup creates the usual offices of a Craft lodge in the same transaction as the first Administrator ([#85](https://github.com/fkitsantas/AKROGON/issues/85)). *Tested* on all five database versions; not from the beginning on a real host.
+- Pages are sent with `Cache-Control: no-transform`, so that Cloudflare leaves email addresses alone ([#101](https://github.com/fkitsantas/AKROGON/issues/101)). *Tested*, and checked live on the owner's test site.
 - The pilot secret opens backups, updates, settings and database changes only while nobody holds the Administrator office, and never when the database cannot answer. *Tested* (same tests).
 - Restoring a backup removes every session. *Tested* (same tests).
 - Every page of the members' area, setup, sign-in, maintenance and the host checks has the approved look ([#75](https://github.com/fkitsantas/AKROGON/issues/75)): one stylesheet, no inline style, solid surfaces for reduced transparency, more contrast and browsers without blur. *Implemented*; the contrast of every pair is calculated by a test (*Tested*, no browser). Seen in a browser on a local copy only, not with a screen reader, not on a real host.
@@ -77,7 +79,7 @@ Also:
 - Two transfers of one office at once: exactly one completes (DB).
 - A failure injected at each step of completion leaves the original holder in place (DB).
 - The last Administrator cannot be removed.
-- A grouped Installation completes fully or not at all.
+- A grouped Installation completes fully or not at all, and ends every outgoing seat before it starts the incoming ones ([#95](https://github.com/fkitsantas/AKROGON/issues/95)). *Tested* on all five database versions; not on a real host.
 
 ## Phase 4: calendar and Master Elect (status)
 

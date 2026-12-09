@@ -9,10 +9,16 @@ import { Notice, PageHeading, Row, Rows, SignedOut } from '../_ui/parts'
 import { checkNow } from './actions'
 import { ApplyForm } from './apply-form'
 import { explain } from './messages'
+import { formatSize, noteLines } from './stages'
 import { UpdateForm } from './update-form'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Updates'
+
+function Notes({ notes }: { notes: string }) {
+  const lines = noteLines(notes)
+  return lines.length > 1 ? <ul className="ca-notes">{lines.map((line, i) => <li key={i}>{line}</li>)}</ul> : <p className="ca-notes">{lines[0] ?? 'No notes were published for this version.'}</p>
+}
 
 export default async function Updates({ searchParams }: { searchParams: Promise<{ dialog?: string; now?: string }> }) {
   if (!(await allowed('updates.manage'))) return <Members title={TITLE} current="/updates"><PageHeading title={TITLE} /><SignedOut /></Members>
@@ -22,13 +28,15 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
   const waiting = await allowed('database.apply').then((yes) => yes ? pendingCount() : 0).catch(() => 0)
   const available = check?.available && newer(check.available.version, running) ? check.available : null
   const checked = check && !check.error
+  const brought = now === running && check?.available?.version === running ? check.available : null // the check still holds the notes of the version just installed
   const checkForm = <form action={checkNow}><div className="acts"><ActionButton className="plain" working="Checking…">Check for updates</ActionButton></div></form>
   return <Members title={TITLE} current="/updates">
     <PageHeading title={TITLE} lead={<>Akrogon keeps itself up to date from here. Copies of the records are on the <a href="/backups">Backups page</a>.</>} />
-    {now === running && <Notice tone="ok" label="Updated." role="status">Now running Akrogon {running}.</Notice>}
+    {now === running && <Notice tone="ok" label="Updated." role="status">Now running Akrogon {running}.{brought && ' What it brings is below.'}</Notice>}
     {readMaintenance()?.state === 'failed' && <Notice tone="bad" label="The database changes stopped part-way." role="alert">The site is closed to visitors and Akrogon will not try again by itself. <a href="/maintenance">Open the maintenance page</a>: it has the backup made before the update and the way to put things right. This notice stays until that is done.</Notice>}
     {state?.state === 'failed' && newer(state.to, running) && <Notice tone="bad" label="Problem:" role="alert">Version {state.to} did not work on this site, so the previous version was put back. Akrogon is still running {running}.</Notice>}
     {check?.error && <Notice tone="bad" label="Problem:" role="alert">The last attempt did not work. {explain(check.error)}</Notice>}
+    {brought && <section className="sheet" aria-labelledby="brings"><h2 id="brings">What Akrogon {running} brings</h2><Notes notes={brought.notes} /></section>}
     {waiting > 0 && <section className="sheet" aria-labelledby="hero">
       <h2 id="hero" className="ca-big">The update is installed. {waiting} database change{waiting === 1 ? ' is' : 's are'} waiting.</h2>
       <ApplyForm count={waiting} />
@@ -37,8 +45,13 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
       : available ? <section className="sheet" aria-labelledby={waiting > 0 ? 'ready' : 'hero'}>
         <h2 id={waiting > 0 ? 'ready' : 'hero'} className={waiting > 0 ? undefined : 'ca-big'}>Akrogon {available.version} is ready.</h2>
         <p className="quiet">You are running {running}.{waiting > 0 && ' Apply the database changes above first if you can: the update makes its backup from the tables as they are.'}</p>
+        <Rows>
+          <Row name="Released" detail={available.released.slice(0, 10)} />
+          {available.bytes ? <Row name="Download" detail={formatSize(available.bytes)} /> : null}
+          <Row name="Database" detail={available.changesDatabase ? 'Changes the database. The site closes until you apply the changes, after a checked backup.' : 'No database changes. The site stays open.'} />
+        </Rows>
         <h3>What is new</h3>
-        <p className="ca-notes">{available.notes}</p>
+        <Notes notes={available.notes} />
         <UpdateForm key={available.version} version={available.version} changesDatabase={available.changesDatabase} running={running} open={dialog === 'update'} />
       </section>
       : waiting > 0 ? null : <section className="sheet" aria-labelledby="hero">
