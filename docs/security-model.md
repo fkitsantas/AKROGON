@@ -79,7 +79,7 @@ Structured logs with a request id. Codes, tokens, credentials, message content a
 - **Public site:** no member lists by default; publishing a person's name is deliberate.
 - **Email:** recipients never see each other's addresses. Lodge business is kept separate from appeals, newsletters and social mail, which need recorded consent and an unsubscribe link.
 - **Documentation:** a privacy notice template and a risk-assessment template, both marked as starting points and not legal advice. Each lodge should check its own ICO registration.
-- **No telemetry.** The update check can be switched off and sends no lodge data: a copy only downloads public files from akrogon.org. The website's own program keeps no log and sets no cookie, but its host and Cloudflare see the address of each request, as with any download, and akrogon.org keeps no list of lodges. It never connects to a lodge's installation (copies of 0.0.6 and older send the same kind of request to GitHub instead).
+- **No telemetry.** The update check can be switched off and sends no lodge data: a copy only downloads public files from akrogon.org. The website's own program keeps no log and sets no cookie, but its host and Cloudflare see the address of each request, as with any download, and akrogon.org keeps no list of lodges. It never connects to a lodge's installation.
 
 ## Open legal questions
 
