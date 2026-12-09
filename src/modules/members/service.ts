@@ -5,6 +5,8 @@ import { dayKey } from '../../platform/zone'
 import { audited } from '../audit/service'
 import { lodgeZone } from '../lodge/zone'
 import { openBodies } from '../offices/bodies'
+import { styleInputs } from '../levels/rank'
+import { styleFor } from '../levels/titles'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { Membership, MembershipStatus, Person } from './entities'
@@ -53,9 +55,29 @@ export async function memberPage(body: Body, personId: unknown): Promise<MemberP
   if (!person || !membership) throw refuse('NOT_FOUND')
   const history = await em.find(MembershipStatus, { membershipId: membership.id }, { orderBy: { startsOn: 'asc', createdAt: 'asc' } })
   return {
-    id: person.id, linked: !!person.userId, name: nameOf(person), firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, number: membership.membershipNumber ?? null, status: membership.currentStatus,
+    id: person.id, linked: !!membership.linkedAt, name: nameOf(person), firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, number: membership.membershipNumber ?? null, status: membership.currentStatus,
     joinedOn: history[0]?.startsOn ?? null, history: history.map((h) => ({ status: h.status, startsOn: h.startsOn, endsOn: h.endsOn ?? null })),
   }
+}
+
+// The people who are members of the OTHER open bodies and not yet of this one, offered when an officer adds a member (owner's decision on #113, option C): the one read across
+// bodies, and only of what that screen shows: the person's id, name, style and email. For holders of members.create in THIS body; nothing is audited for a read. Choosing one is
+// addMember with their `personId`, which adds a membership of this body to the same person.
+export type Suggestion = { personId: string; name: string; style: string; email: string | null }
+export async function suggestMembers(body: Body): Promise<Suggestion[]> {
+  await officer('members.create', body)
+  const em = await entityManager(), open = await openBodies(em)
+  if (!open.includes(body)) return []
+  const rows = await em.find(Membership, { body: { $in: open.filter((b) => b !== body) }, currentStatus: { $in: ['active', 'honorary'] } })
+  const here = new Set((await em.find(Membership, { personId: { $in: rows.map((m) => m.personId) }, body }, { fields: ['personId'] })).map((m) => m.personId))
+  const people = new Map((await em.find(Person, { id: { $in: rows.filter((m) => !here.has(m.personId)).map((m) => m.personId) }, anonymisedAt: null, deletedAt: null })).map((p) => [p.id, p]))
+  const out: (Suggestion & { last: string })[] = []
+  for (const other of new Set(rows.map((m) => m.body as Body))) {
+    const mine = rows.filter((m) => m.body === other).flatMap((m) => (people.get(m.personId) && !out.some((o) => o.personId === m.personId) ? [people.get(m.personId)!] : []))
+    const styles = await styleInputs(em, mine, other)
+    for (const p of mine) out.push({ personId: p.id, name: nameOf(p), style: styleFor(other, styles.get(p.id)?.rank ?? 0, styles.get(p.id)?.override), email: p.email ?? null, last: `${p.lastName} ${p.firstName}`.toLocaleLowerCase('en') })
+  }
+  return out.sort((a, b) => a.last.localeCompare(b.last, 'en') || a.personId.localeCompare(b.personId)).slice(0, LIST_LIMIT).map(({ last: _l, ...x }) => x)
 }
 
 // Add a person to the body as an active member: a new person from the names, or one the caller names by `personId` (never found by name or address).

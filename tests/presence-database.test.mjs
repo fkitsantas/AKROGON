@@ -24,10 +24,10 @@ for (const server of databases) {
       await d.q(`insert into offices (id, name, body, created_at) values (?, ?, ?, ${d.ago(0)})`, [office, `${name} ${office.slice(0, 6)}`, body])
       await d.q(`insert into office_assignments (id, office_id, user_id, capacity, seat, started_at, active_marker) select ?, ?, id, 'holder', 1, ${d.ago(0)}, 1 from users where email = ?`, [randomUUID(), office, email])
     }
-    const member = async (email, first, last, bodies, status = 'active') => {
+    const member = async (email, first, last, bodies, status = 'active', unlinked = []) => {
       const person = randomUUID()
       await d.q(`insert into people (id, first_name, last_name, user_id, created_at) select ?, ?, ?, id, ${d.ago(0)} from users where email = ?`, [person, first, last, email])
-      for (const body of bodies) await d.q(`insert into memberships (id, person_id, body, current_status, created_at) values (?, ?, ?, ?, ${d.ago(0)})`, [randomUUID(), person, body, status])
+      for (const body of bodies) await d.q(`insert into memberships (id, person_id, body, current_status, linked_at, created_at) values (?, ?, ?, ?, ${unlinked.includes(body) ? 'null' : d.ago(0)}, ${d.ago(0)})`, [randomUUID(), person, body, status])
     }
     const online = async (b) => { const r = await b.get('/api/presence', { 'sec-fetch-site': 'same-origin' }); assert.equal(r.status, 200); assert.match(r.headers['cache-control'], /no-store/); return JSON.parse(r.text) }
     const leave = (b, site = 'same-origin') => app.request('POST', '/api/presence/leave', b.headers({ 'sec-fetch-site': site }))
@@ -82,6 +82,17 @@ for (const server of databases) {
       const shown = JSON.stringify(await online(l))
       for (const secret of [el, ec, eb]) assert.ok(!shown.includes(secret), 'never an address')
       assert.deepEqual((await online(l)).people.map((p) => p.initials), ['BB'], 'the initials come from the name, not the style')
+    })
+
+    test('a person is listed only in the bodies whose link they accepted: linked in the lodge only, the chapter does not see them and they do not see the chapter', async () => {
+      const [el, ec, eu] = [unique('lodge'), unique('chapter'), unique('una')]
+      const l = await signInAs(el, null), c = await signInAs(ec, null), u = await signInAs(eu, null)
+      await member(el, 'Lia', 'Lodge', ['lodge']); await member(ec, 'Cal', 'Chapter', ['chapter']); await member(eu, 'Una', 'Unlinked', ['lodge', 'chapter'], 'active', ['chapter'])
+      await online(l); await online(c); await online(u)
+      const names = async (x) => (await online(x)).people.map((p) => p.name) // others from earlier tests may be listed too: look for these people only
+      assert.ok((await names(l)).includes('Bro. Una Unlinked'))
+      assert.ok(!(await names(c)).some((x) => x.includes('Unlinked')), 'the chapter has not linked her')
+      assert.ok(!(await names(u)).some((x) => x.includes('Cal Chapter')) && (await names(u)).includes('Bro. Lia Lodge'), 'and she sees only the lodge')
     })
 
     test('a session whose only traffic is presence polls still expires at the idle limit, and a poll never moves its last use', async () => {

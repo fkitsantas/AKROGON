@@ -72,7 +72,7 @@ export async function changeStatus(body: Body, personId: unknown, to: unknown, i
         }
       }
       // Sessions are read again on every request, so ending them is only tidiness: done when nothing else keeps the user in (another seat, another membership).
-      if (ENDS_ACCESS.includes(to) && main.userId && !(await holdings(em, main.userId)).length && !(await em.count(Membership, { personId: id, body: { $ne: body }, currentStatus: { $in: ['active', 'honorary'] } }))) await em.nativeDelete(Session, { userId: main.userId })
+      if (ENDS_ACCESS.includes(to) && main.userId && !(await holdings(em, main.userId)).length && !(await em.count(Membership, { personId: id, body: { $ne: body }, linkedAt: { $ne: null }, currentStatus: { $in: ['active', 'honorary'] } }))) await em.nativeDelete(Session, { userId: main.userId })
       return { result: { chapter: result }, entry: entries }
     })
   } catch (error) {

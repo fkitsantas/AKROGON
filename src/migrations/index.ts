@@ -26,8 +26,11 @@ import { Migration20261209110623_members_statuses as postgres11 } from './postgr
 // The levels migration (degrees and titles) is named a members migration and dated between them and presence, so it is the fourth of them and the chain that takes them out and the lists of tests find it.
 import { Migration20261209110624_members_levels as mysql12 } from './mysql/Migration20261209110624_members_levels'
 import { Migration20261209110624_members_levels as postgres12 } from './postgres/Migration20261209110624_members_levels'
+// The linked migration adds the per-body link (memberships.linked_at); dated before presence so that presence stays the newest.
+import { Migration20261209110625_members_linked as mysql13 } from './mysql/Migration20261209110625_members_linked'
+import { Migration20261209110625_members_linked as postgres13 } from './postgres/Migration20261209110625_members_linked'
 // The presence migration adds a last-contact time to sessions and the "appear offline" choice to users.
-import { Migration20261209120021_presence as mysql13 } from './mysql/Migration20261209120021_presence'
-import { Migration20261209120021_presence as postgres13 } from './postgres/Migration20261209120021_presence'
+import { Migration20261209120021_presence as mysql14 } from './mysql/Migration20261209120021_presence'
+import { Migration20261209120021_presence as postgres14 } from './postgres/Migration20261209120021_presence'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14] }

@@ -2029,6 +2029,23 @@
           "enumItems": [],
           "mappedType": "uuid"
         },
+        "linked_at": {
+          "name": "linked_at",
+          "type": "timestamptz(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
         "membership_number": {
           "name": "membership_number",
           "type": "varchar(32)",

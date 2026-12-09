@@ -23,7 +23,7 @@ const PersonSchema = defineEntity({
 export class Person extends PersonSchema.class {}
 PersonSchema.setClass(Person)
 
-// One row for each person and body. currentStatus is a copy of the active status row, written in the same transaction.
+// One row for each person and body. linkedAt says that the person's sign-in is linked for THIS body (link.ts). currentStatus is a copy of the active status row, written in the same transaction.
 const MembershipSchema = defineEntity({
   name: 'Membership',
   tableName: 'memberships',
@@ -36,6 +36,7 @@ const MembershipSchema = defineEntity({
     body: p.string().length(8),
     membershipNumber: p.string().length(32).nullable(),
     currentStatus: p.string().length(16),
+    linkedAt: p.datetime().length(3).nullable(), // set when this body's invitation was accepted; access in this body needs it (people.user_id is the person's one sign-in)
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })

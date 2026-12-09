@@ -157,7 +157,7 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       assert.equal((await app.act(1)).status, 200)
       // The schema of a copy that had none of the newer changes (the history and settings, jobs, sign-in).
       await downgradeOffices((sql) => d.q(sql), postgres) // (it takes the look's table out too) a copy older than the sign-in change is older than the offices change too
-      const gone = ['_offices', '_sign_in', '_jobs', '_lodge_settings_audit', '_installation_settings', '_bodies', '_files', '_members_people', '_members_memberships', '_members_statuses', '_members_levels', '_presence'].map((end) => migrationNames.find((n) => n.endsWith(end)))
+      const gone = ['_offices', '_sign_in', '_jobs', '_lodge_settings_audit', '_installation_settings', '_bodies', '_files', '_members_people', '_members_memberships', '_members_statuses', '_members_levels', '_members_linked', '_presence'].map((end) => migrationNames.find((n) => n.endsWith(end)))
       const tables = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'jobs', 'audit_entries', 'lodge_settings']
       for (const table of tables) await d.q(`drop table ${table}${postgres ? ' cascade' : ''}`)
       for (const name of gone) await d.q('delete from mikro_orm_migrations where name = ?', [name])

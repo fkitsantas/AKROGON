@@ -12,7 +12,6 @@ export const MESSAGES: Record<string, string> = {
   TOO_SOON: 'A link was sent to this person a moment ago. Wait a minute before sending another.',
   LIMIT: 'Five links have been sent to this person in the last hour. Wait before sending another.',
   NOT_LINKED: 'This record has no sign-in linked to it.',
-  ALSO_ELSEWHERE: 'This person is a member of another body too, and the link is one for the person. An officer who may link members in that body as well must unlink it.',
   INVITATION: 'This link cannot be used with this address, or it has ended. Ask the officer who invited you to send it again, or sign out and sign in with the other address.',
   CONFIRM: 'This is the highest degree, and it opens the files of that degree. Tick the box to say you mean it.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',

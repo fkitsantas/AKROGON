@@ -19,7 +19,7 @@ for (const server of databases) {
     after(async () => { await w?.close() })
     const keeper = async (body, permissions = SET, minutes = 1) => w.holder(await w.office(`${body} Secretary ${++n}`, { body, permissions }), { minutes })
     const member = async (s, body = 'lodge') => (await w.ok(s.session, 'addMember', body, { firstName: 'Ann', lastName: `Smith${++n}` })).id
-    const link = (id, userId) => w.d.q('update people set user_id = ? where id = ?', [userId, id])
+    const link = async (id, userId) => { await w.d.q('update people set user_id = ? where id = ?', [userId, id]); await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ?`, [id]) } // linked for every body the person is in
     const setLevel = (s, id, rank, input = {}, body = 'lodge') => w.call(0, s.session, 'setLevel', body, id, rank, input)
     const rankOf = async (id, body = 'lodge') => (await w.ok((await keeper(body, ['members.view'])).session, 'memberDegree', body, id)).rank
     const rows = (id) => w.d.q('select * from person_levels where person_id = ? order by created_at', [id])

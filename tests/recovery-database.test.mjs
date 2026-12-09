@@ -25,7 +25,7 @@ const offices = migrationNames.find((n) => n.endsWith('_offices')) // newer than
 const look = migrationNames.find((n) => n.endsWith('_installation_settings')) // newer than offices
 const bodies = migrationNames.find((n) => n.endsWith('_bodies')) // newer than the look
 const files = migrationNames.find((n) => n.endsWith('_files')) // newer than the bodies
-const members = migrationNames.filter((n) => n.includes('_members_')) // three, newer than the files
+const members = migrationNames.filter((n) => n.includes('_members_')) // five, newer than the files
 const presence = migrationNames.find((n) => n.endsWith('_presence')) // the newest
 const site = updateSite()
 const aged = (state) => ({ ...state, heartbeat: new Date(Date.now() - 120_000).toISOString() })

@@ -18,7 +18,7 @@ export async function memberAccess(em: EntityManager, userId: string, body: Body
   if (!userId || !(await openBodies(em)).includes(body)) return null
   const person = await em.findOne(Person, { userId, anonymisedAt: null, deletedAt: null })
   if (!person) return null
-  const membership = await em.findOne(Membership, { personId: person.id, body, currentStatus: { $in: ['active', 'honorary'] } })
+  const membership = await em.findOne(Membership, { personId: person.id, body, linkedAt: { $ne: null }, currentStatus: { $in: ['active', 'honorary'] } })
   if (!membership) return null
   const rank = (await ranksOf(em, [person], body)).get(person.id) as MemberAccess['rank']
   return { personId: person.id, membershipId: membership.id, body, status: membership.currentStatus as 'active' | 'honorary', rank }
@@ -32,14 +32,14 @@ export async function requireMemberOf(body: Body): Promise<{ person: Signed; acc
   return { person, access }
 }
 
-// A person's own record and nothing else, in any status: the one place that answers for a suspended or ended member. It is for the person's own page only, and gives no access.
+// A person's own record and nothing else, in any status, for the bodies whose link they accepted: the one place that answers for a suspended or ended member. It is for the person's own page only, and gives no access.
 export type OwnRecord = { name: string; memberships: { body: Body; status: string; number: string | null }[] }
 export async function ownRecord(): Promise<OwnRecord | null> {
   const { id: userId } = await requirePerson()
   const em = await entityManager()
   const person = await em.findOne(Person, { userId, anonymisedAt: null, deletedAt: null })
   if (!person) return null
-  const rows = await em.find(Membership, { personId: person.id })
+  const rows = await em.find(Membership, { personId: person.id, linkedAt: { $ne: null } })
   return { name: `${person.firstName} ${person.lastName}`, memberships: rows.map((m) => ({ body: m.body as Body, status: m.currentStatus, number: m.membershipNumber ?? null })).sort((a, b) => a.body.localeCompare(b.body)) }
 }
 
@@ -50,7 +50,7 @@ export async function memberBodies(em: EntityManager, userIds: string[], bodies:
   if (!userIds.length || !bodies.length) return out
   const people = await em.find(Person, { userId: { $in: userIds }, anonymisedAt: null, deletedAt: null }, { fields: ['id', 'userId', 'firstName', 'lastName'] })
   if (!people.length) return out
-  const rows = await em.find(Membership, { personId: { $in: people.map((p) => p.id) }, body: { $in: bodies }, currentStatus: { $in: ['active', 'honorary'] } }, { fields: ['personId', 'body'] })
+  const rows = await em.find(Membership, { personId: { $in: people.map((p) => p.id) }, body: { $in: bodies }, linkedAt: { $ne: null }, currentStatus: { $in: ['active', 'honorary'] } }, { fields: ['personId', 'body'] })
   for (const person of people) {
     const mine = rows.filter((m) => m.personId === person.id).map((m) => m.body as Body)
     if (mine.length && person.userId) out.set(person.userId, { personId: person.id, firstName: person.firstName, lastName: person.lastName, bodies: mine })
