@@ -198,6 +198,9 @@ jobs:
       # Setting the Master Elect and the Principals Elect: who may, the suggestion, the Administrator's case, the list, a confirmed plan going back to a draft, and no one-transfer function on the elect route.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/installation-elect-database.test.mjs
+      # Arranging the officers: the Elect's narrow right, confirm, a confirmed plan following an edit, cancelling, completion on the day by the tick, Complete all now and the Elect's button.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/installation-arrange-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

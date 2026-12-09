@@ -6,12 +6,13 @@ import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
 import { addNotices } from '../notices/service'
 import { Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
-import { forbidden, heldHere, holdings, requirePermission, requireSession } from '../offices/guard'
+import { forbidden, requirePermission, requireSession } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
 import { cancelGroupLocked } from '../transfers/groups'
 import { refuse, text, uuid } from '../transfers/policy'
 import { change, lockGroup, lockOffice } from '../transfers/service'
 import { InstallationChair, InstallationItem, InstallationPlan } from './entities'
+import { CHAIRS, HEAD, mayElectNow } from './right'
 import { electWarnings, type ElectWarning } from './warnings'
 
 // Setting the Master Elect (lodge) and the Principals Elect (chapter), step B3 of #90 (docs/research/plan-calendar-and-master-elect.md). The rules, from the owner:
@@ -23,8 +24,6 @@ import { electWarnings, type ElectWarning } from './warnings'
 // Offices are found by role, never by name. A body whose head has no role gets NO_ROLE: the feature says so and does nothing.
 // Lock order (the transfers service's, written there): the offices ascending by id, then the group, then the plan, then the group's transfers ascending, then the rows of the plan.
 // Left out here: the meeting at which the election happened (meetings do not exist yet: #89 step A2), arranging the officers and confirming (B4), cancelling the plan (B4).
-const CHAIRS: Record<Body, readonly string[]> = { lodge: ['master'], chapter: ['first-principal', 'second-principal', 'third-principal'] }
-const HEAD: Record<Body, string> = { lodge: 'master', chapter: 'first-principal' }
 const SUGGESTED_FROM: Record<string, string> = { master: 'senior-warden', 'first-principal': 'second-principal', 'second-principal': 'third-principal' }
 const CHOICES = ['suggested', 'other', 'continues'], HOWS = ['ballot', 'sole_nominee']
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
@@ -99,13 +98,7 @@ export async function setElect(bodyValue: unknown, chairOfficeValue: unknown, in
     if ((plan?.id ?? null) !== (known?.id ?? null) || (plan?.groupId ?? null) !== (known?.groupId ?? null)) throw refuse('CHANGED')
 
     // Who may, asked again now that the locks are held.
-    const holds = await holdings(em, person.id, LockMode.PESSIMISTIC_READ)
-    if (!(await heldHere(em, holds, body)).has('installation.elect')) throw forbidden()
-    const asHead = !!(await em.count(OfficeAssignment, { officeId: head.id, userId: person.id, capacity: 'holder', activeMarker: 1 }))
-    if (!asHead) { // an Administrator, or anyone else who holds the right: only while the head's seat is empty, and with a reason
-      if (await em.count(OfficeAssignment, { officeId: head.id, capacity: 'holder', activeMarker: 1 })) throw refuse('HEAD_HOLDS')
-      if (!reason) throw refuse('BAD_INPUT')
-    }
+    const asHead = await mayElectNow(em, person.id, body, head.id, reason) // an Administrator, or anyone else who holds the right: only while the head's seat is empty, and with a reason
 
     // Who is chosen.
     const present = await holderOf(em, chairId)

@@ -6,13 +6,15 @@ import { runDue } from '../../platform/jobs'
 import type { Actor, Entry } from '../audit/service'
 import { Session, User } from '../auth/entities'
 import { InstallationItem, InstallationPlan } from '../installation/entities'
+import { mailHandlers } from '../installation/mail'
+import { mayCompleteNow } from '../installation/right'
 import { noticeHandlers } from '../notices/jobs'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { officeByHead, openBodies, scopeOf } from '../offices/bodies'
 import { heldHere, holdings } from '../offices/guard'
 import { NOT_COVERED, standsBehind } from './cover'
 import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
-import { notReady, refuse, uuid } from './policy'
+import { dateCame, notReady, refuse, uuid } from './policy'
 import { inviteHandlers } from './invite'
 import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow, notify, scopeOfTransfer, transferEntry } from './service'
 
@@ -41,7 +43,7 @@ type Plan = { groupId: string | null; planId: string | null; members: { id: stri
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 
 // The ids in the order every lock is taken: the Administrator's row first, then ascending, in the database's own order (on PostgreSQL it need not be the order of the strings).
-async function lockOrder(em: EntityManager, wanted: string[]): Promise<string[]> {
+export async function lockOrder(em: EntityManager, wanted: string[]): Promise<string[]> {
   const ids = (await em.find(Office, { id: { $in: [...new Set(wanted)] } }, { orderBy: { id: 'asc' }, fields: ['id'] })).map((o) => o.id)
   return [...ids.filter((id) => id === ADMIN_OFFICE_ID), ...ids.filter((id) => id !== ADMIN_OFFICE_ID)]
 }
@@ -65,7 +67,8 @@ async function plan(target: { transferId: string } | { groupId: string }): Promi
 }
 
 // `after` is for a route that has more to do in the same transaction, once every seat has changed and before the notices (the Installation of a Master Elect, later). Its entries join the history.
-export type After = (em: EntityManager, ctx: { members: OfficeTransfer[]; group: TransferGroup | null; now: Date }) => Promise<Entry[]>
+// `planId` is the plan of an elect completion (null for any other); `locked` the offices this transaction holds, so that the hook can refuse to touch one it does not.
+export type After = (em: EntityManager, ctx: { members: OfficeTransfer[]; group: TransferGroup | null; now: Date; planId: string | null; locked: ReadonlySet<string> }) => Promise<Entry[]>
 type Options = { ignoreDate: boolean; after?: After }
 
 // The one way an assignment ends (a handover, and later a vacant seat at an Installation): the conditional update says which row it expects, and false means somebody else changed it.
@@ -96,9 +99,10 @@ export async function finishPlan(planId: string, by: By, opts: Options): Promise
   await change(by.actor, async (em) => {
     for (const id of offices) await lockOffice(em, id)
     const row = await lockConfirmedPlan(em, known.id, null)
-    if (!row.effectiveAt || (!opts.ignoreDate && row.effectiveAt.getTime() > Date.now())) throw refuse('NOT_READY', [{ reason: 'Its date has not come.' }])
     const now = new Date()
-    return { result: undefined, entry: [...(await closePlan(em, known.id, now)), ...(opts.after ? await opts.after(em, { members: [], group: null, now }) : [])] }
+    if (by.userId) await mayCompleteNow(em, by.userId, row, now)
+    if (!row.effectiveAt || (!opts.ignoreDate && !dateCame(row.effectiveAt, now))) throw refuse('NOT_READY', [{ reason: 'Its date has not come.' }])
+    return { result: undefined, entry: [...(await closePlan(em, known.id, now)), ...(opts.after ? await opts.after(em, { members: [], group: null, now, planId: known.id, locked: new Set(offices) }) : [])] }
   })
 }
 
@@ -134,11 +138,12 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
   // The person may have lost the permission while they waited. An Installation is asked in its own body, one transfer in its office's (the scope of each office is the locked row's).
   const open = await openBodies(em)
   for (const officeId of new Set(members.map((m) => m.officeId))) { const scope = scopeOf(offices.get(officeId)!); if (scope !== 'installation' && !open.includes(scope)) throw refuse('CHANGED') } // a closed body completes nothing, the schedule included
-  if (by.userId) {
+  const now = new Date()
+  if (by.userId && known.planId) await mayCompleteNow(em, by.userId, (await em.findOneOrFail(InstallationPlan, { id: known.planId }, write)), now) // the Elect's button, or a manager of handovers (installation/right.ts)
+  else if (by.userId) {
     if (group) await mayNow(em, by.userId, 'transfers.manage', group.body as Body)
     for (const officeId of new Set(members.map((m) => m.officeId))) await mayNow(em, by.userId, 'transfers.manage', scopeOf(offices.get(officeId)!)) // an Installation may hold the Administrator's handover
   }
-  const now = new Date()
 
   // 3. Is every one ready, in the locked state? One that is not stops all of them.
   const problems: { transferId: string; office: string; reason: string }[] = []
@@ -226,7 +231,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
   if (known.planId) { // the Installation of the Master Elect is done: the chairs' right to arrange ends with the plan's open state
     entries.push(...(await closePlan(em, known.planId, now)))
   }
-  if (opts.after) entries.push(...(await opts.after(em, { members, group, now })))
+  if (opts.after) entries.push(...(await opts.after(em, { members, group, now, planId: known.planId, locked: new Set(known.officeIds) })))
   // 12. Notices and their emails, in this same transaction.
   for (const t of members) {
     const name = offices.get(t.officeId)!.name
@@ -242,7 +247,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
 // After a commit: the emails go now and not at the next tick. Best effort and nothing depends on it. With no mail server set up there is nothing to send.
 export async function sendNow(): Promise<void> {
   if (!config().smtp) return
-  try { await runDue({ ...noticeHandlers, ...inviteHandlers }, 5000) } catch (error) { console.error('Sending after a handover failed:', (error as { code?: string }).code ?? (error as Error).name) }
+  try { await runDue({ ...noticeHandlers, ...inviteHandlers, ...mailHandlers }, 5000) } catch (error) { console.error('Sending after a handover failed:', (error as { code?: string }).code ?? (error as Error).name) }
 }
 
 // "Complete now": ignores the planned date. The person needs transfers.manage and a sign-in within the last 15 minutes.

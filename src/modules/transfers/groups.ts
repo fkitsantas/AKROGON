@@ -7,6 +7,7 @@ import { Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGro
 import { forbidden, heldHere, holdings, requireForRecord } from '../offices/guard'
 import { ADMIN_OFFICE_ID, isBody, type Body } from '../offices/permissions'
 import { completeTransfers, sendNow, type Done } from './complete'
+import { afterInstallation } from '../installation/apply'
 import { lodgeZone } from '../lodge/zone'
 import { notReady, refuse, text, uuid, when } from './policy'
 import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, mayOrNotFound, nameOf, officeOfTransfer, scopeOfGroup, scopeOfTransfer, startTransfer, type StartInput } from './service'
@@ -100,7 +101,7 @@ export async function cancelGroupLocked(em: EntityManager, group: TransferGroup,
 // "Complete all now": every open member at once, ignoring the date; nothing at all if one is not ready (the refusal names it).
 export async function completeInstallation(groupValue: unknown): Promise<Done> {
   const who = await manager(await scopeOfGroup(groupValue))
-  const done = await completeTransfers({ groupId: uuid(groupValue) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true })
+  const done = await completeTransfers({ groupId: uuid(groupValue) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true, after: afterInstallation })
   await sendNow()
   return done
 }

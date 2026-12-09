@@ -9,8 +9,10 @@ import { openBodies, scopeOfOffice } from '../offices/bodies'
 import type { Body } from '../offices/permissions'
 import { heldHere, holdings, scheduleActor } from '../offices/guard'
 import { completeTransfers, finishPlan } from './complete'
+import { afterInstallation } from '../installation/apply'
+import { mailHandlers } from '../installation/mail'
 import { inviteHandlers } from './invite'
-import { refuse } from './policy'
+import { dateCame, refuse } from './policy'
 import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from './service'
 
 // What the tick does for handovers (docs/office-and-handover-model.md: "Scheduled transfer and late cron"). It only makes true what the data already
@@ -55,7 +57,7 @@ export async function findDue(em: EntityManager): Promise<Due> {
     }
   }
   for (const g of await em.find(TransferGroup, { status: 'open', effectiveAt: { $ne: null } })) {
-    if (!g.effectiveAt || g.effectiveAt.getTime() > now.getTime()) continue
+    if (!dateCame(g.effectiveAt, now)) continue
     const members = await em.find(OfficeTransfer, { groupId: g.id, openMarker: 1 })
     if (members.length && (await Promise.all(members.map((m) => ready(em, m)))).every(Boolean)) {
       const elect = members.some((m) => m.route === 'installation') // no starter to check: the plan's record is the authority (complete.ts)
@@ -67,7 +69,7 @@ export async function findDue(em: EntityManager): Promise<Due> {
     }
   }
   const open = await openBodies(em)
-  for (const plan of await em.find(InstallationPlan, { state: 'confirmed', groupId: null, effectiveAt: { $ne: null, $lte: now } })) if (open.includes(plan.body as Body)) due.plans.push(plan.id)
+  for (const plan of await em.find(InstallationPlan, { state: 'confirmed', groupId: null, effectiveAt: { $ne: null } })) if (dateCame(plan.effectiveAt, now) && open.includes(plan.body as Body)) due.plans.push(plan.id)
   return due
 }
 export async function transfersDue(): Promise<boolean> {
@@ -110,8 +112,8 @@ const due = {
     for (const id of found.stalled) await stallOne(id).catch((error) => log('Telling the managers', error))
     for (const id of found.expire) await expireOne(id).catch((error) => log('Expiring an invitation', error))
     for (const id of found.single) await completeTransfers({ transferId: id }, by, { ignoreDate: false }).catch((error) => log('A scheduled handover', error))
-    for (const id of found.plans) await finishPlan(id, by, { ignoreDate: false }).catch((error) => log('A scheduled plan', error))
-    for (const id of found.groups) await completeTransfers({ groupId: id }, by, { ignoreDate: false }).catch((error) => log('A scheduled Installation', error))
+    for (const id of found.plans) await finishPlan(id, by, { ignoreDate: false, after: afterInstallation }).catch((error) => log('A scheduled plan', error))
+    for (const id of found.groups) await completeTransfers({ groupId: id }, by, { ignoreDate: false, after: afterInstallation }).catch((error) => log('A scheduled Installation', error))
   },
 }
-export const transferHandlers: Handlers = { ...inviteHandlers, ...noticeHandlers, 'transfers.due': due }
+export const transferHandlers: Handlers = { ...inviteHandlers, ...noticeHandlers, ...mailHandlers, 'transfers.due': due }

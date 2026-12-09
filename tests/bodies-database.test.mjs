@@ -21,7 +21,7 @@ const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Change
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
 const NOT_BY_A_CALLER = {
-  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'finishPlan', 'createTransfer', 'cancelGroupLocked', 'endAssignmentRow', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
+  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'finishPlan', 'lockOrder', 'mayArrange', 'mayCompleteNow', 'mayElectNow', 'afterInstallation', 'createTransfer', 'cancelGroupLocked', 'endAssignmentRow', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone'],
@@ -56,7 +56,9 @@ for (const server of databases) {
       const item = randomUUID(), task = randomUUID()
       await w.d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, ?, 1)', [item, draft.id, 'Keys', true])
       await w.d.q(`insert into office_tasks (id, office_id, title, status, created_by, created_at, updated_at) values (?, ?, 'A task', 'open', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [task, office, P.userId])
-      return { body, office, P, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
+      const plan = randomUUID() // an open plan of this body, with no Elect recorded
+      await w.d.q(`insert into installation_plans (id, body, state, open_marker, principals_appoint, set_by, created_at, updated_at) values (?, ?, 'elect', 1, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [plan, body, P.userId])
+      return { plan, body, office, P, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
     }
     const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await w.count(t)])))
     // 'FORBIDDEN' for anything that says no without an error: a false, a null for a person who may not see.
@@ -83,6 +85,7 @@ for (const server of databases) {
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
+        ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { effectiveAt: '2099-01-01' }], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
       ]
     }

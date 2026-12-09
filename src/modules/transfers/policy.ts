@@ -37,6 +37,10 @@ export const readPolicy = (value: unknown): Policy => {
 // Where a submitted transfer goes first: asking for approval, or straight to the invitation.
 export const afterSubmit = (policy: Policy): 'awaiting_approval' | 'invited' => (policy.timing === 'before_invitation' && policy.approvals.length ? 'awaiting_approval' : 'invited')
 
+// Has the day of an Installation come? The ONE place of the rule (owner's decision on Q2 of docs/research/plan-calendar-and-master-elect.md): the Installation takes effect by itself
+// at the planned instant (the meeting's planned end). B5 adds that the Secretary marking the meeting held applies it at once. The tick, "Complete all now", the Elect's button and readiness ask here.
+export const dateCame = (at: Date | null | undefined, now: Date): boolean => !!at && at.getTime() <= now.getTime()
+
 // Why a transfer cannot be completed now, in plain words, or null when it can. `approvals`: the decision of each row (null while undecided).
 export function notReady(t: { status: string; heldAt?: Date | null; incomingUserId?: string | null; effectiveAt?: Date | null }, approvals: (string | null | undefined)[], opts: { ignoreDate: boolean; now: Date }): string | null {
   if (t.status === 'completed') return 'It is already complete.'
@@ -44,7 +48,7 @@ export function notReady(t: { status: string; heldAt?: Date | null; incomingUser
   if (t.heldAt) return 'It was paused by a restore and has not been continued.'
   if (t.status === 'accepted' && !t.incomingUserId) return 'The invitation has not been accepted.'
   if (t.status === 'accepted' && approvals.some((a) => a !== 'approved')) return 'An approval is still missing.'
-  if (!opts.ignoreDate && t.effectiveAt && t.effectiveAt.getTime() > opts.now.getTime()) return 'Its date has not come.'
+  if (!opts.ignoreDate && t.effectiveAt && !dateCame(t.effectiveAt, opts.now)) return 'Its date has not come.'
   return null
 }
 

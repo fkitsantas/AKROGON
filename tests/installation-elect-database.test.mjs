@@ -271,7 +271,7 @@ for (const server of databases) {
 
     // ---- the one-transfer functions and a handover of the elect route (the review of step B2) ----
     test('every function that works on one handover or on an Installation refuses a handover of the elect route with IN_INSTALLATION, and changes nothing', async () => {
-      const s = await scene()
+      await scene()
       const [P, incoming] = [await w.holder(await w.office(`Target ${++n}`)), await w.person()]
       const target = (await w.d.q('select office_id from office_assignments where id = ?', [P.assignment]))[0].office_id
       const group = await w.group('Elect night', A.userId)
