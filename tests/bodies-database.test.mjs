@@ -258,18 +258,6 @@ for (const server of databases) {
       try { assert.equal((await own(lodge.P.session, 'lodge', await current('lodge'), { timezone: 'Europe/London', currency: 'GBP' })).status, 'saved', 'with only the lodge open, today\'s behaviour') } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
     })
 
-    test('after an update and before its migration is applied (the bodies\' column is not there yet) the Administrator still reaches the screens that apply it', async () => {
-      // The column is renamed, not dropped: the same state for a query that asks for it, and nothing is lost. NOT RUN when written: see the note at the top.
-      await w.d.q('alter table lodge_settings rename column closed_at to closed_at_x')
-      try {
-        assert.equal(await w.refused(A.session, 'requirePermission', 'database.apply'), 'OK')
-        assert.equal(await w.refused(A.session, 'requirePermission', 'updates.manage'), 'OK')
-        assert.equal(await w.refused(A.session, 'requirePermission', 'settings.view', 'lodge'), 'OK', 'only the lodge is open, as before bodies')
-        assert.equal(await w.refused(A.session, 'requirePermission', 'settings.view', 'chapter'), 'FORBIDDEN')
-        assert.equal(await w.refused(null, 'requirePermission', 'database.apply'), 'FORBIDDEN', 'nobody signed in still gets nothing')
-      } finally { await w.d.q('alter table lodge_settings rename column closed_at_x to closed_at') }
-    })
-
     test('a permission of the whole installation works from any body, a permission of a body does not cross, and a closed body gives the Administrator nothing', async () => {
       const host = await w.holder(await w.office('Chapter host', { body: 'chapter', permissions: ['backups.manage'] }))
       assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'OK')

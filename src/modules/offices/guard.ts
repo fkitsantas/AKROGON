@@ -41,26 +41,23 @@ export async function pilotMayAdminister(): Promise<boolean> {
 }
 
 // What a person holds right now, and what each seat grants: the fixed floor (the Administrator's holder) and the rows of office_permissions.
-// Read for every request, so an ended assignment or a changed permission acts at once. Until the offices migration is applied (a restored older
-// backup, an update not yet pressed) the new columns and table are not there: then every assignment is a holder's, and only the floor counts, so
-// that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after the migration (a failed query
-// ends a PostgreSQL transaction).
+// Read for every request, so an ended assignment or a changed permission acts at once. Until the migration of the bodies is applied (an update not yet pressed) the scope
+// of an office cannot be read: each is then the lodge's, so that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after
+// that migration (a failed query ends a PostgreSQL transaction).
 // `body` is the scope of the seat's office: its body, or 'installation' for the Administrator's.
 export type Holding = { officeId: string; capacity: Capacity; body: Scope; permissions: Permission[] }
 export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
   const options = lockMode ? { lockMode, refresh: true } : {}
-  let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = [], scopes = new Map<string, Scope>()
-  try {
-    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
-    if (seats.length) {
-      const ids = [...new Set(seats.map((s) => s.officeId))]
-      rows = await em.find(OfficePermission, { officeId: { $in: ids } }, options)
-      scopes = await scopesOf(em, ids)
+  const seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
+  let rows: OfficePermission[] = [], scopes = new Map<string, Scope>()
+  if (seats.length) {
+    const ids = [...new Set(seats.map((s) => s.officeId))]
+    rows = await em.find(OfficePermission, { officeId: { $in: ids } }, options)
+    try { scopes = await scopesOf(em, ids) } catch (error) {
+      // After an update and before the migration of the bodies is applied, the column is not there: every office is the lodge's and the Administrator's is known by its id, so the
+      // update screens can be reached. The seats, capacities and permissions are the real ones. With the column in place an error is an error.
+      if (await columnExists('offices', 'body')) throw error
     }
-  } catch (error) {
-    // The offices migration, or the one of the bodies, not applied yet: only then are the rest of the reads given up (an error with the columns in place is an error).
-    if ((await tableExists('office_permissions')) && (await columnExists('offices', 'body'))) throw error
-    seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId'] })).map((a) => ({ officeId: a.officeId, capacity: 'holder' as const }))
   }
   // An office the read did not find (a copy made by hand) is the lodge's: it can only be less than the Administrator's, which is known by its id.
   return seats.map(({ officeId, capacity }) => ({
