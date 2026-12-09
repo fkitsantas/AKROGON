@@ -65,12 +65,27 @@ const SAYINGS: Record<string, Say> = {
   'transfer.group.submitted': () => 'sent a group of handovers for approval',
   'transfer.group.completed': () => 'completed a group of handovers',
   'transfer.group.cancelled': () => 'cancelled a group of handovers',
+  'file.added': () => 'added a file',
+  'file.moved': () => 'moved a file to another degree',
+  'file.removed': () => 'removed a file',
+  'file.damaged': () => 'found a file that is missing or no longer matches what was stored',
+  'file.edited': () => 'changed the title or description of a file',
+  'member.added': () => 'added a member',
+  'member.link.invited': () => 'invited a member to link their sign-in',
+  'member.link.created': () => 'made a link for a member to sign in with',
+  'member.linked': () => 'linked a sign-in to a member’s record',
+  'member.unlinked': () => 'unlinked a sign-in from a member’s record',
+  'member.level.set': () => 'recorded a member’s degree',
+  'member.level.voided': () => 'withdrew a recorded degree of a member',
+  'member.title.set': (e) => e.changes?.title?.to === 'cleared' ? 'removed a member’s chosen title' : 'chose a member’s title',
+  'member.status': () => 'changed the status of a member',
   'task.added': () => 'added a task',
   'task.completed': () => 'marked a task done',
   'task.reopened': () => 'reopened a task',
   'task.edited': () => 'changed a task',
   'auth.recovery.used': () => 'signed in with the recovery file',
   'auth.session.ended': () => 'signed out of a browser',
+  'auth.presence.changed': (e) => e.changes?.appearOffline?.to === true ? 'chose to appear offline' : 'chose to appear online',
   'auth.sessions.others.ended': () => 'signed out of every other browser',
 }
 export const KNOWN = Object.keys(SAYINGS)
@@ -84,7 +99,7 @@ export function sentence(e: Said): { text: string; known: boolean } {
 // The names of the fields in a change of the lodge's details; other fields show as they are named.
 const FIELDS: Record<string, string> = {
   lodgeName: 'Name of the lodge', lodgeNumber: 'Lodge number', jurisdiction: 'Jurisdiction', currency: 'Currency', sharedName: 'Name for both', joinStyle: 'How the blue and the red meet', financialYearStartMonth: 'Financial year starts in',
-  financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', dateFormat: 'Date format', language: 'Language', look: 'Look', decision: 'Decision', incoming: 'New holder', applied: 'Changes applied', name: 'Name', seats: 'Seats', position: 'Place in the list',
+  financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', details: 'Details recorded', dateFormat: 'Date format', language: 'Language', look: 'Look', decision: 'Decision', incoming: 'New holder', applied: 'Changes applied', name: 'Name', seats: 'Seats', position: 'Place in the list',
   capacity: 'Role', seat: 'Seat', person: 'Person', permission: 'Permission', permissions: 'Permissions', office: 'Office', status: 'Status', title: 'Title', notes: 'Notes', dueAt: 'Due',
 }
 // The same fields in the history of the chapter's details.

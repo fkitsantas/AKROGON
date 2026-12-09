@@ -4,14 +4,15 @@
 // The call runs with the real guards: `session` is the token of a row in `sessions` (see transfers-hooks.mjs). Calls run side by side in this one process,
 // as requests do in the app. AKROGON_SHARED names a folder with config.json. Started by the test with
 //   node --experimental-strip-types --no-warnings --import ./transfers-hooks.mjs transfers-worker.mjs
-// Special calls: "exports" lists the functions each module of this file exports; "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do.
+// Special calls: "putPart" (a part of an upload, bytes as base64); "exports" lists the functions each module of this file exports; "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import readline from 'node:readline'
 
 const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 const src = (name) => import(new URL(`../../src/${name}`, import.meta.url).href)
-const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts', 'modules/lodge/bodies-admin.ts',
-  'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts', 'modules/offices/colour.ts', 'modules/lodge/identity.ts', 'modules/offices/shell.ts']
+const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/files/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts', 'modules/lodge/bodies-admin.ts',
+  'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts', 'modules/offices/colour.ts', 'modules/lodge/identity.ts', 'modules/offices/shell.ts',
+  'modules/members/service.ts', 'modules/members/status.ts', 'modules/members/link.ts', 'modules/members/access.ts', 'modules/levels/service.ts', 'modules/levels/rank.ts', 'modules/files/access.ts', 'modules/files/service.ts', 'modules/files/uploads.ts']
 const modules = await Promise.all(files.map(src))
 const functions = Object.assign({}, ...modules)
 const { runDue } = await src('platform/jobs.ts')
@@ -21,11 +22,17 @@ const say = (value) => console.log('OUT ' + JSON.stringify(value))
 
 async function serve({ id, session, call, args = [] }) {
   try {
-    if (call === 'runDue') return say({ id, ok: true, result: await runDue(functions.transferHandlers, args[0] ?? 5000) })
+    if (call === 'runDue') return say({ id, ok: true, result: await runDue({ ...functions.transferHandlers, ...functions.linkHandlers, ...functions.fileHandlers }, args[0] ?? 5000) })
     if (call === 'enqueueDue') { // what the tick route does
       const due = await functions.transfersDue()
       if (due) await (await entityManager()).transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
       return say({ id, ok: true, result: due })
+    }
+    if (call === 'enqueueFiles') { await (await entityManager()).transactional((tx) => functions.enqueueDaily(tx)); return say({ id, ok: true, result: null }) } // the daily file jobs, as the tick route does
+    if (call === 'putPart') { // a part's bytes come as base64 (args: upload id, n, base64 or null, { length, sha256 }) and are given to receivePart as the request's body would be
+      const [uploadId, n, base64, meta] = args
+      const result = await als.run(session ?? undefined, () => functions.receivePart(uploadId, n, base64 === null ? null : (async function* () { yield Buffer.from(base64, 'base64') })(), meta))
+      return say({ id, ok: true, result })
     }
     if (call === 'exports') return say({ id, ok: true, result: Object.fromEntries(files.map((file, i) => [file, Object.keys(modules[i]).filter((name) => typeof modules[i][name] === 'function')])) }) // for the test that every service function has a case of its own
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)

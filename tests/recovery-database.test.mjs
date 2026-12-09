@@ -13,7 +13,7 @@ import { startApp } from './support/app.mjs'
 import { auth, backupAction, backupsFolder, connect, listed, readBackup, sleep } from './support/backups.mjs'
 import { Browser, codeFile, readState, stateFile } from './support/maintenance.mjs'
 import { accepted, current, next, patchRelease, pointer, submit, updateJson, updateSite } from './support/update-site.mjs'
-import { downgradeBodies } from './support/offices-down.mjs'
+import { downgradeBodies, downgradePresence } from './support/offices-down.mjs'
 
 const failpoint = path.join(import.meta.dirname, 'support/failpoint.cjs')
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -24,7 +24,12 @@ const signIn = migrationNames.find((n) => n.endsWith('_sign_in')) // newer than 
 const offices = migrationNames.find((n) => n.endsWith('_offices')) // newer than sign-in
 const look = migrationNames.find((n) => n.endsWith('_installation_settings')) // newer than offices
 const bodies = migrationNames.find((n) => n.endsWith('_bodies')) // newer than the look
-const shared = migrationNames.find((n) => n.endsWith('_shared_settings')) // the newest
+const files = migrationNames.find((n) => n.endsWith('_files')) // newer than the bodies
+const shared = migrationNames.find((n) => n.endsWith('_shared_settings')) // newer than the files
+const members = migrationNames.filter((n) => n.includes('_members_')) // newer than the shared settings
+const presence = migrationNames.find((n) => n.endsWith('_presence'))
+const auditRank = migrationNames.find((n) => n.endsWith('_audit_visible_rank'))
+const uploads = migrationNames.find((n) => n.endsWith('_files_uploads')) // the newest
 const site = updateSite()
 const aged = (state) => ({ ...state, heartbeat: new Date(Date.now() - 120_000).toISOString() })
 before(() => site.open())
@@ -61,10 +66,11 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     return result
   }
   const takeOutJobs = async (d) => {
-    await downgradeBodies((sql) => d.db.query(sql), postgres) // the newest migration goes first
+    await downgradePresence((sql) => d.db.query(sql), postgres) // the newest migration goes first
+    await downgradeBodies((sql) => d.db.query(sql), postgres)
     for (const table of ['jobs', 'users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']) await d.db.query(`drop table if exists ${table}${postgres ? ' cascade' : ''}`)
     await d.db.query('alter table audit_entries drop column subject_office_id') // the offices migration is taken out too, so its column goes with it
-    for (const name of [jobs, signIn, offices, look, bodies, shared]) await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [name])
+    for (const name of [jobs, signIn, offices, look, bodies, files, shared, ...members, presence, auditRank, uploads]) await d.db.query(`delete from mikro_orm_migrations where name = ${postgres ? '$1' : '?'}`, [name])
   }
   const addRecord = (d, kind) => d.db.query(postgres ? "insert into pilot_events (id, kind, process_id, detail, created_at) values (gen_random_uuid(), $1, 'p', '{}', now())" : "insert into pilot_events (id, kind, process_id, detail, created_at) values (uuid(), ?, 'p', '{}', now(3))", [kind])
   const kinds = async (d) => (await d.db.query('select kind from pilot_events')).map((r) => r.kind)
@@ -285,10 +291,12 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     assert.equal((await app.act(1)).status, 200)
     assert.equal((await app.act(2)).status, 200)
     await backupAction(app) // the oldest: the one that gets restored
+    const [oldName] = await listed(app), oldData = readFileSync(path.join(backupsFolder(app), oldName))
     await addRecord(d, 'later')
-    for (let i = 0; i < 2; i++) { await sleep(20); await backupAction(app) } // three in all: the next backup would prune the oldest
+    await sleep(20); await backupAction(app) // only the newest is kept, so the older one goes
+    writeFileSync(path.join(backupsFolder(app), oldName), oldData) // and is put back, as a backup the person still holds
     const files = (await listed(app)).sort()
-    assert.equal(files.length, 3, "the next backup would prune the oldest, which is why the chosen one must be pinned")
+    assert.equal(files.length, 2, "the next backup would prune the oldest, which is why the chosen one must be pinned")
     app = await restart(d, app, options)
     return { d, app }
   }
@@ -383,8 +391,8 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       assert.ok(!existsSync(stateFile(app)))
       assert.ok(!(await tables(d)).includes('jobs'), 'the older schema is back, and the change was not applied silently')
       const page = (await app.request('GET', '/backups', auth)).text.replaceAll('<!-- -->', '')
-      assert.match(page, new RegExp(`${[jobs, signIn, offices, look, bodies, shared].length} database changes are waiting`), page.match(/The last restore.*?<\/p>/s)?.[0])
-      assert.deepEqual((await app.report()).database.pendingMigrations, [jobs, signIn, offices, look, bodies, shared])
+      assert.match(page, new RegExp(`${[jobs, signIn, offices, look, bodies, files, shared, ...members, presence, auditRank, uploads].length} database changes are waiting`), page.match(/The last restore.*?<\/p>/s)?.[0])
+      assert.deepEqual((await app.report()).database.pendingMigrations, [jobs, signIn, offices, look, bodies, files, shared, ...members, presence, auditRank, uploads])
       assert.equal((await app.act(1)).status, 200)
       assert.ok((await tables(d)).includes('jobs'), 'applied only when a person pressed the pilot button')
     } finally { await app.stop() }

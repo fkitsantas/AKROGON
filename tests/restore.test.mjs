@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -84,8 +84,8 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
-// The tables of the newest migrations (sign-in, offices, installation settings, bodies): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']
+// The tables of the newest migrations (sign-in, offices, installation settings, bodies, files): a backup of the release before them has none of them.
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
@@ -114,7 +114,10 @@ const NEWEST_COLUMNS = {
   offices: ['description', 'responsibilities', 'seats', 'sort_order', 'archived_at', 'body', 'role'],
   lodge_settings: ['closed_at'],
   office_assignments: ['capacity', 'seat', 'transfer_id'],
-  audit_entries: ['subject_office_id', 'body'],
+  audit_entries: ['subject_office_id', 'body', 'visible_rank'],
+  users: ['appear_offline'],
+  sessions: ['contact_at'],
+  installation_settings: ['files_quota_bytes'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -227,6 +230,9 @@ for (const server of databases) {
 
     test('a restore gives back exactly the backed up data and schema, and a second backup is the same as the first', async () => {
       first = await backup()
+      copyFileSync(first, path.join(context.shared, 'first.gz')) // only the newest backup is kept, and later tests need this one
+      rmSync(first)
+      first = path.join(context.shared, 'first.gz')
       const one = await snapshotData(first)
       await damage()
       assert.ok((await columnsOf('pilot_events')).includes('half'))
@@ -265,7 +271,6 @@ for (const server of databases) {
         const rows = await query(`select id, used_at, ${postgres ? "expires_at <= now()" : 'expires_at <= utc_timestamp(3)'} as expired from invitations where id in (?, ?) order by id`, ids)
         assert.equal(rows.length, 2, 'the rows are kept')
         assert.ok(rows.every((r) => r.used_at === null && (r.expired === true || Number(r.expired) === 1)), 'neither can be used again')
-        rmSync(file, { force: true }) // the backups are pruned to the newest three: leave the later tests their own
       } finally {
         await query('delete from invitations where id in (?, ?)', ids)
         assert.equal((await restore(first)).code, 0)

@@ -1,0 +1,34 @@
+import 'server-only'
+import type { Actor } from '../audit/service'
+import { forbidden, requirePermission } from '../offices/guard'
+import { isBody, type Body } from '../offices/permissions'
+
+// What the members services share (docs/research/plan-members-and-files.md, sections 4 and 5). Kept out of service.ts and status.ts so that no helper is a service function.
+export const refuse = (code: string) => Object.assign(new Error(code), { code })
+export const STATUSES = ['active', 'suspended', 'resigned', 'ceased', 'excluded', 'deceased', 'transferred_out', 'honorary'] as const
+// Why a status was changed: a code, never free text. The words are in src/app/members/messages.ts.
+export const REASONS = ['own_request', 'non_payment', 'lodge_decision', 'grand_lodge_decision', 'not_known', 'other'] as const
+// Which status may follow which. A deceased member's membership is closed for good; the others that ended may come back (a new status row on the same membership).
+const ENDED = ['resigned', 'ceased', 'excluded', 'deceased', 'transferred_out']
+export const MOVES: Record<string, readonly string[]> = {
+  active: ['honorary', 'suspended', ...ENDED], honorary: ['active', 'suspended', ...ENDED], suspended: ['active', ...ENDED],
+  resigned: ['active'], ceased: ['active'], excluded: ['active'], transferred_out: ['active'], deceased: [],
+}
+export const ENDS_ACCESS = ENDED
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
+// A day that exists, 'YYYY-MM-DD', not in the future and not before the first lodge of the English constitution (1717).
+export const day = (value: unknown, today: string): string => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value || value > today || value < '1717-01-01') throw refuse('BAD_INPUT')
+  return value
+}
+
+// A person who acts: the pilot secret passes the guard while nobody is Administrator, and it may not run members.
+export type Officer = Actor & { id: string }
+export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'levels.set' | 'files.manage', body: Body): Promise<Officer> {
+  if (!isBody(body)) throw forbidden()
+  const actor = await requirePermission(permission, body)
+  if (actor.kind !== 'person' || !actor.id) throw forbidden()
+  return actor as Officer
+}
+

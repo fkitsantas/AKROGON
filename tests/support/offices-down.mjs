@@ -2,6 +2,7 @@
 // key and check back, and its row out of the migrations table. `run(sql)` executes one statement. A real older copy lacks every NEWER migration too.
 export async function downgradeOffices(run, postgres) {
   const q = (name) => (postgres ? `"${name}"` : `\`${name}\``)
+  await downgradePresence(run)
   await downgradeBodies(run, postgres)
   await run(`drop table ${q('installation_settings')}`) // the look's table is newer than all of these: a copy without the offices has not got it either
   await run(`delete from mikro_orm_migrations where name like '%\\_installation_settings'`)
@@ -24,14 +25,26 @@ export async function downgradeSignIn(run, postgres) {
   for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']) await run(`drop table ${q(table)}${postgres ? ' cascade' : ''}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_sign_in'`)
 }
-// The shared settings migration out (the newest): the four columns it dropped from lodge_settings come back, empty, and its row goes.
+// The shared settings migration out (older than the members ones): the four columns it dropped from lodge_settings come back, empty, and its row goes.
 export async function downgradeSharedSettings(run) {
   await run('alter table lodge_settings add currency varchar(3) null, add date_format varchar(16) null, add language varchar(8) null, add timezone varchar(64) null')
   await run(`delete from mikro_orm_migrations where name like '%\\_shared_settings'`)
 }
-// The bodies migration out: its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here. The shared settings migration is newer, so it goes first.
+// The four members migrations out (the newest but presence): their tables and their rows.
+export async function downgradeMembers(run, postgres) {
+  for (const table of ['person_titles', 'person_levels', 'membership_statuses', 'memberships', 'people']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
+  await run(`delete from mikro_orm_migrations where name like '%\\_members\\_%'`)
+}
+// The files migration out (older than the shared settings and the members ones): its two tables and its row.
+export async function downgradeFiles(run, postgres) {
+  for (const table of ['files']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
+  await run(`delete from mikro_orm_migrations where name like '%\\_files'`)
+}
+// The bodies migration out, after the shared settings and the files ones (they are newer): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
 export async function downgradeBodies(run, postgres) {
+  await downgradeMembers(run, postgres)
   await downgradeSharedSettings(run)
+  await downgradeFiles(run, postgres)
   await run('alter table audit_entries drop column body')
   await run('delete from lodge_settings where slot <> 1')
   await run('alter table lodge_settings drop constraint lodge_settings_slots')
@@ -44,4 +57,15 @@ export async function downgradeBodies(run, postgres) {
   await run(postgres ? 'alter table offices add constraint offices_name_unique unique (name)' : 'alter table offices add unique offices_name_unique (name)')
   await run('alter table transfer_groups drop column body')
   await run(`delete from mikro_orm_migrations where name like '%\\_bodies'`)
+}
+// The presence migration out, and the audit_visible_rank and files_uploads ones that follow it (the newest three): their columns, tables and rows. Call it before downgradeBodies.
+export async function downgradePresence(run) {
+  for (const table of ['file_upload_parts', 'file_uploads']) await run(`drop table ${table}`) // the files_uploads migration is the newest of all: out first
+  await run('alter table installation_settings drop column files_quota_bytes')
+  await run(`delete from mikro_orm_migrations where name like '%\\_files\\_uploads'`)
+  await run('alter table audit_entries drop column visible_rank') // the audit_visible_rank migration is newer still: out first
+  await run(`delete from mikro_orm_migrations where name like '%\\_audit\\_visible\\_rank'`)
+  await run('alter table sessions drop column contact_at')
+  await run('alter table users drop column appear_offline')
+  await run(`delete from mikro_orm_migrations where name like '%\\_presence'`)
 }

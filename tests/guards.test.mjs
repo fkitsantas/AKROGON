@@ -16,6 +16,7 @@ const GUARDS = {
   requirePermissionIn: 'modules/offices/guard',
   requireMaintenanceAccess: 'modules/maintenance/access', maintenanceAllowed: 'modules/maintenance/access',
   requireSetup: 'modules/setup/access',
+  requireMemberOf: 'modules/members/access', // a member of the body
   requirePerson: 'modules/auth/session', // a person's own pages: a valid session, no office
 }
 // Deliberate exceptions, each with its own check: health answers anyone, the scope switch keeps a display preference in a cookie, the tick needs its secret, sign-in is how a person gets a session

@@ -24,17 +24,19 @@ export async function seedStartingSet(d) {
   }
 }
 
-// What setup leaves in office_permissions, from the owner's list and not from the code: 26 rows, none for deputies, transfers.manage only for the Master, and
+// What setup leaves in office_permissions, from the owner's list and not from the code: 37 rows, none for deputies, transfers.manage only for the Master, and
 // the sets of the Secretary and the Assistant Secretary. `d` is a database of tests/support/sign-in.mjs.
 export async function assertStartingPermissions(assert, d) {
   const rows = await d.q('select o.name, p.capacity, p.permission from office_permissions p join offices o on o.id = p.office_id')
-  assert.equal(rows.length, 26, 'the Master 4, the Secretary 2, every other office 1')
+  assert.equal(rows.length, 37, 'the Master 6, the Secretary 7, the Membership Officer 5, every other office 1')
   assert.equal(rows.filter((r) => r.capacity !== 'holder').length, 0, 'nobody has a deputy set')
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
-  assert.deepEqual(of('Worshipful Master'), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-  assert.deepEqual(of('Secretary'), ['settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Worshipful Master'), ['levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual(of('Secretary'), ['levels.set', 'members.create', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Membership Officer'), ['levels.set', 'members.create', 'members.invite', 'members.view', 'tasks.manage'])
+  assert.deepEqual(rows.filter((r) => r.permission.startsWith('members.') || r.permission === 'levels.set').map((r) => `${r.name} ${r.permission}`).sort(), ['Membership Officer levels.set', 'Membership Officer members.create', 'Membership Officer members.invite', 'Membership Officer members.view', 'Secretary levels.set', 'Secretary members.create', 'Secretary members.invite', 'Secretary members.status', 'Secretary members.view', 'Worshipful Master levels.set', 'Worshipful Master members.view'], 'only the Master, the Secretary and the Membership Officer, never the Administrator')
   assert.deepEqual(of('Assistant Secretary'), ['tasks.manage'])
   assert.equal(rows.filter((r) => r.permission === 'tasks.manage').length, 22, 'every office has tasks.manage')
-  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['levels.set', 'members.create', 'members.invite', 'members.status', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
 }

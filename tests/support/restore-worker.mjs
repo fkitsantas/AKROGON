@@ -21,6 +21,12 @@ try {
     say('RESULT', { tables: Object.fromEntries(await knownSchema()), migrations: await releaseMigrations(), retired: RETIRED_TABLES })
   } else if (action === 'backup') {
     say('RESULT', await (await src('backup.ts')).createBackup())
+  } else if (action === 'files-gate') { // the part of the pre-update gate that concerns files, on a backup made here
+    const { checkBackupFiles } = await src('migration.ts'), { manifest } = await src('backup-files.ts'), { verifyBackup } = await src('verify-backup.ts')
+    const found = manifest()
+    const { rows } = await verifyBackup(args.file, { onLine: found.onLine })
+    await checkBackupFiles(found.entries, args.file, rows)
+    say('RESULT', found.entries.length)
   } else if (action === 'clear') { // the way out of a failed first installation: Akrogon's own tables only
     const { clearOwn } = await src('restore.ts')
     await clearOwn({ onProgress: async (progress) => { say('PHASE', progress); if (progress.phase === args.pauseAt) while (!existsSync(args.go)) await new Promise((r) => setTimeout(r, 20)) } })

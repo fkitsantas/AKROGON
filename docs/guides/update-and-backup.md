@@ -13,7 +13,7 @@ You need to be signed in as the Administrator. After signing in at `/sign-in`, t
 
 You should see "The backup ... was made and checked", and the new backup at the top of the list, with its date and time (UTC), the Akrogon version and its size. If you see "A backup or an update is already being made", wait a few minutes and try again. If you see "There is not enough free disk space", free some space in cPanel File Manager. If you see "The backup took too long for this hosting", try again later, and if it keeps happening write to support@akrogon.org.
 
-Akrogon keeps the last three backups on the hosting account, in `shared/backups`. Older ones are removed. So a backup there is not a safe copy: if the hosting account is lost, so are they.
+Akrogon keeps one backup on the hosting account, in `shared/backups`. A new backup is made beside it and, only when it is complete and checked, replaces it, like the two slots of a deploy: a backup that fails or is cut off leaves the current one as it was. The backup an update or a failed migration waits on is kept as well until that is over. A backup there is not a safe copy: if the hosting account is lost, so is it. Download one now and then: that download is your copy away from the server.
 
 ## Downloading a backup and where to keep it
 

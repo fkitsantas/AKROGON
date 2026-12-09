@@ -10,6 +10,7 @@ const UserSchema = defineEntity({
     id: p.uuid().primary().onCreate(() => randomUUID()),
     email: p.string().length(254).unique(), // normalised: trimmed, lower case
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    appearOffline: p.boolean().default(false), // the person's choice (#115): everyone is visible in "who is online" until they turn it on
   },
 })
 export class User extends UserSchema.class {}
@@ -48,6 +49,7 @@ const SessionSchema = defineEntity({
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     lastSeenAt: p.datetime().length(3),
     expiresAt: p.datetime().length(3),
+    contactAt: p.datetime().length(3).nullable(), // the last time a page of this session asked who is online (#115): overwritten, never a history; null once the page was left
   },
 })
 export class Session extends SessionSchema.class {}

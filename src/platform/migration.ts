@@ -2,9 +2,11 @@ import 'server-only'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { UPDATE_LIMIT_MS, backupPath, createBackup } from './backup'
+import { checkLinks, filesFolder, manifest, type Listed } from './backup-files'
 import { home } from './config'
 import { appliedMigrations, migrateUnderLock, pendingMigrations, snapshot } from './db'
 import { clashingTables } from './db/created'
+import { damagedLiveFiles } from './db/files'
 import { UPDATE_HISTORY, countRows } from './db/dump'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { currentVersion, updateState } from './updates'
@@ -22,6 +24,12 @@ const code = (error: unknown) => { const c = (error as { code?: unknown })?.code
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const pointer = () => { const file = path.join(home(), 'current.txt'); return existsSync(file) ? readFileSync(file, 'utf8').trim() : null }
 const pending = () => updateState()?.state === 'pending' && updateState()?.to === currentVersion()
+
+// Every file is in the backup the update waits on: a link of the right size for each, and none of them known to be damaged, because a link to damaged bytes is no copy (#126).
+export async function checkBackupFiles(entries: Listed[], file: string, rows: Record<string, number>): Promise<void> {
+  try { checkLinks(entries, filesFolder(file)) } catch { throw fail('NO_BACKUP') }
+  if ('files' in rows && 'audit_entries' in rows && (await snapshot(damagedLiveFiles)) > 0) throw fail('FILE_DAMAGED')
+}
 
 // Callers check permission first.
 export async function applyDatabaseChanges(): Promise<string[]> {
@@ -66,11 +74,14 @@ export async function applyDatabaseChanges(): Promise<string[]> {
           if (!file) throw fail('NO_BACKUP')
           // The entries the update itself adds to the history are counted out of the file as they go past (see UPDATE_HISTORY).
           let table = '', actionAt = -1, own = 0
+          const found = manifest()
           const { rows } = await verifyBackup(file, { deadline: Date.now() + UPDATE_LIMIT_MS, onLine: (text) => {
+            found.onLine(text)
             if (text[0] === '{') { const head = JSON.parse(text) as { table?: string; columns?: { name: string }[] }; if (head.table) { table = head.table; actionAt = table === 'audit_entries' ? (head.columns?.findIndex((c) => c.name === 'action') ?? -1) : -1 } }
             else if (actionAt >= 0 && UPDATE_HISTORY.includes((JSON.parse(text) as string[])[actionAt]!)) own++
           } }).catch(() => { throw fail('NO_BACKUP') })
           if ('audit_entries' in rows) rows['audit_entries']! -= own
+          await checkBackupFiles(found.entries, file, rows)
           // On a connection of its own, never on the one that holds the lock: that transaction stays open while the migrations run, and it would keep a
           // shared lock on every table it has read, so a migration that alters one of them would wait for ever.
           if (JSON.stringify(await snapshot((read) => countRows(read, Object.keys(rows)))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')

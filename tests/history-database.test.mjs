@@ -91,6 +91,29 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
     } finally { await app.stop(); await d.drop() }
   })
 
+  // NOT YET RUN (written with the code, no database was started): the whole-backup download has the same permission and entry as the database-only one.
+  test('the whole-backup download: a stranger gets nothing, each allowed request writes one entry, a range answers 206, an unknown name writes nothing', async () => {
+    const { d, app, a } = await fresh()
+    try {
+      await a.submit('/backups', 'Make a backup now')
+      const [file] = files(app)
+      const url = `/api/backups/${file}/bundle`
+      assert.ok((await browser(app).get(url, { range: 'bytes=0-9' })).status >= 400, 'a stranger gets nothing, even with a Range')
+      assert.equal(await count(d, "action = 'backup.downloaded'"), 0)
+      const whole = await a.get(url)
+      assert.equal(whole.status, 200)
+      assert.equal(whole.headers['content-type'], 'application/x-tar')
+      assert.equal(Number(whole.headers['content-length']) % 512, 0)
+      const part = await a.get(url, { range: 'bytes=512-1023' })
+      assert.equal(part.status, 206)
+      assert.equal(part.headers['content-range'], `bytes 512-1023/${whole.headers['content-length']}`)
+      assert.equal((await a.get(url, { range: 'bytes=99999999999-' })).status, 416)
+      assert.equal((await a.get(`/api/backups/akrogon-20200101T000000000Z-0.0.6.ndjson.gz/bundle`)).status, 404)
+      const downloaded = await entries(d, "action = 'backup.downloaded'")
+      assert.deepEqual(downloaded.map((e) => [e.actor_name, e.record_id]), [[ADMIN, file], [ADMIN, file], [ADMIN, file]], 'whole, ranged and unsatisfiable: one entry each; the unknown name none')
+    } finally { await app.stop(); await d.drop() }
+  })
+
   test('a restore replaces the history, then writes one entry: the person (who is not in the restored data), the file and the time', async () => {
     const { d, app, a, user } = await fresh()
     try {
@@ -157,7 +180,7 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       assert.equal((await app.act(1)).status, 200)
       // The schema of a copy that had none of the newer changes (the history and settings, jobs, sign-in).
       await downgradeOffices((sql) => d.q(sql), postgres) // (it takes the look's table out too) a copy older than the sign-in change is older than the offices change too
-      const gone = ['_offices', '_sign_in', '_jobs', '_lodge_settings_audit', '_installation_settings', '_bodies', '_shared_settings'].map((end) => migrationNames.find((n) => n.endsWith(end)))
+      const gone = ['_offices', '_sign_in', '_jobs', '_lodge_settings_audit', '_installation_settings', '_bodies', '_shared_settings', '_files', '_members_people', '_members_memberships', '_members_statuses', '_members_levels', '_members_linked', '_presence'].map((end) => migrationNames.find((n) => n.endsWith(end)))
       const tables = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'jobs', 'audit_entries', 'lodge_settings']
       for (const table of tables) await d.q(`drop table ${table}${postgres ? ' cascade' : ''}`)
       for (const name of gone) await d.q('delete from mikro_orm_migrations where name = ?', [name])

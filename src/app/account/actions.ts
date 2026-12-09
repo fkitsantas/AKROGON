@@ -1,7 +1,7 @@
 'use server'
 import { cookies } from 'next/headers'
 import { answering, type Answer } from '../_ui/answer'
-import { endOtherSessions, endOwnSession } from '../../modules/auth/sessions'
+import { endOtherSessions, endOwnSession, setAppearOffline } from '../../modules/auth/sessions'
 import { SESSION_COOKIE, requirePerson } from '../../modules/auth/session'
 
 // No redirect() here (it can leak the session cookie on shared hosts): the answer says what happened, and the page is drawn again, so the list is as it is now.
@@ -19,5 +19,13 @@ export async function endAction(_: Result, form: FormData): Promise<Result> {
   const { current } = await endOwnSession(form.get('id'))
   if (current) (await cookies()).set(SESSION_COOKIE, '', { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 0 })
   return { ok: 'Signed out of that browser. It can no longer use your account.' }
+  })
+}
+
+export async function presenceAction(_: Result, form: FormData): Promise<Result> {
+  return answering('Changing whether you appear online', MESSAGES, async () => {
+    const offline = form.get('offline') === '1'
+    await setAppearOffline(offline)
+    return { ok: offline ? 'You now appear offline to everyone else.' : 'You now appear online to everyone else.' }
   })
 }

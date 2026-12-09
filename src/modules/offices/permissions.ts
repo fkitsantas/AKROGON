@@ -27,6 +27,12 @@ export const BODY_PERMISSIONS = [
   'offices.manage', // create, edit, reorder and archive offices; set their permissions; assign people
   'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
   'transfers.manage', // start, send, resend, cancel and complete handovers of offices, and Installations of them
+  'members.view', // the list and the page of the members of the body
+  'members.create', // add a person as a member of the body
+  'members.status', // resign, suspend, exclude, mark deceased or restore a member of the body
+  'members.invite', // invite a person to link their sign-in to their record, and unlink it
+  'levels.set', // record or void the degree of another member of the body, and set their title (never their own)
+  'files.manage', // add, move and remove the files of the body, at or below the person's own degree in it (never above)
 ] as const
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
@@ -69,7 +75,7 @@ export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermissio
 
 // What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
 export const PLANNED_PERMISSIONS = [
-  'members.view', 'members.edit', 'meetings.view', 'meetings.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
+  'members.edit', 'meetings.view', 'meetings.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
   'welfare.manage', 'candidates.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
 ] as const
 
@@ -85,6 +91,12 @@ export const LABELS: Record<Permission, string> = {
   'offices.manage': 'Create and change offices, their permissions and who holds them',
   'tasks.manage': 'See and change the tasks of the office',
   'transfers.manage': 'Start, send, cancel and complete handovers of offices',
+  'members.view': 'See the members and their status',
+  'members.create': 'Add a member',
+  'members.status': 'Change a member’s status: resignation, suspension, exclusion, death, return',
+  'members.invite': 'Invite a member to link their sign-in to their record, and unlink it',
+  'levels.set': 'Record a member’s degree and set their title',
+  'files.manage': 'Add, move and remove the files of the body, up to the officer’s own degree',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -99,29 +111,29 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage',
 ]
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = []
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'levels.set', 'files.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026)
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
 // Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in
 // authentication-and-permissions.md is planned). Every holder gets tasks.manage and nothing more, except what the Master and the Secretary had before:
-// the Master sees the offices and the settings and manages handovers, the Secretary sees the settings. The Administrator is not here: the first Administrator's action makes it.
+// the Master sees the offices and the settings and manages handovers, the Secretary sees the settings; and the members: the Master sees them, the Secretary sees, adds, changes the status of and links them, the Membership Officer sees, adds and links them. The Master, the Secretary and the Membership Officer also set degrees (owner's decision, 8 December 2026: the Master sets the Secretary's own). The Administrator is not here: the first Administrator's action makes it.
 // `role` is stored on the office (offices.role), for features that must find it whatever it is called later; a lookup never uses a name.
 export type DefaultOffice = { role: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
 const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder, deputy: [] })
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
-  office('master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
+  office('master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'members.view', 'levels.set']),
   office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),
   office('junior-warden', 'Junior Warden', 'Third in the lodge; looks after the lodge’s order and its refreshment.'),
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
   office('chaplain', 'Chaplain', 'Leads the lodge’s prayers.'),
   office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.'),
-  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage']),
+  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'levels.set', 'files.manage']),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the lodge.'),
   office('almoner', 'Almoner', 'Looks after the welfare of members, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the lodge’s giving to charity.'),
-  office('membership-officer', 'Membership Officer', 'Looks after enquiries and candidates.'),
-  office('mentor', 'Mentor', 'Helps new members learn and settle into the lodge.'),
+  office('membership-officer', 'Membership Officer', 'Looks after enquiries and candidates.', 1, ['tasks.manage', 'members.view', 'members.create', 'members.invite', 'levels.set']),
+  office('mentor', 'Mentor', 'Helps new members learn and settle into the lodge.', 1, ['tasks.manage', 'files.manage']),
   office('senior-deacon', 'Senior Deacon', 'Assists the Master and the Senior Warden, and guides candidates.'),
   office('junior-deacon', 'Junior Deacon', 'Assists the Senior Warden and the Junior Warden, and carries messages.'),
   office('assistant-director-of-ceremonies', 'Assistant Director of Ceremonies', 'Helps the Director of Ceremonies.'),
@@ -141,10 +153,10 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
 // levels.set), and installation.elect (the Master Elect's setting) for the First Principal and Scribe E., the equivalent of the Master and the Secretary. They are not invented here.
 // The offices of a private chapter and their precedence, as in Royal Arch Regulation 48 (UGLE, July 2026 edition): the Principals, Scribes, Treasurer, Principal Sojourner and two Assistant Sojourners are regular; the rest are additional ("if any"). Checked by the owner on 9 December 2026.
 export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
-  office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
+  office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'levels.set']),
   office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),
   office('third-principal', 'Third Principal', 'Third in the chapter; helps the First and Second Principals.'),
-  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage']),
+  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'levels.set', 'files.manage']),
   office('scribe-n', 'Scribe N.', 'Keeps the chapter’s second record and helps the Scribe E.'),
   office('treasurer', 'Treasurer', 'Keeps the chapter’s accounts and its money.'),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the chapter.'),

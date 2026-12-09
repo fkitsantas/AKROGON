@@ -57,17 +57,18 @@ for (const database of databases) {
 
 // Backups. These run after the test above, on the same database, and put it back as they found it.
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+// No binary column in these: a backup refuses a table with a binary column (dump-rules.ts), and files keep their bytes on disk, not in a table.
 const last = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
 const types = {
   mysql: {
-    add: ['t_big bigint null', 't_ubig bigint unsigned null', 't_dec decimal(30,10) null', 't_json json null', 't_bool tinyint(1) null', 't_bin varbinary(16) null', 't_ts timestamp(3) null', 't_dt datetime(3) null', 't_txt text null', 't_dbl double null', 't_flt float null'],
-    a: { t_big: '9223372036854775807', t_ubig: '18446744073709551615', t_dec: '12345678901234567890.1234567891', t_bool: 1, t_bin: Buffer.from('00ff10', 'hex'), t_ts: '2026-03-01 12:00:00.123', t_dt: '2026-03-01 12:00:00.123', t_dbl: 0.1, t_flt: 123456.789 },
-    expected: { t_big: '9223372036854775807', t_ubig: '18446744073709551615', t_dec: '12345678901234567890.1234567891', t_bool: '1', t_bin: '00ff10', t_ts: '2026-03-01 10:00:00.123', t_dt: '2026-03-01 12:00:00.123', t_dbl: '0.1', t_flt: '123456.7890625' },
+    add: ['t_big bigint null', 't_ubig bigint unsigned null', 't_dec decimal(30,10) null', 't_json json null', 't_bool tinyint(1) null', 't_ts timestamp(3) null', 't_dt datetime(3) null', 't_txt text null', 't_dbl double null', 't_flt float null'],
+    a: { t_big: '9223372036854775807', t_ubig: '18446744073709551615', t_dec: '12345678901234567890.1234567891', t_bool: 1, t_ts: '2026-03-01 12:00:00.123', t_dt: '2026-03-01 12:00:00.123', t_dbl: 0.1, t_flt: 123456.789 },
+    expected: { t_big: '9223372036854775807', t_ubig: '18446744073709551615', t_dec: '12345678901234567890.1234567891', t_bool: '1', t_ts: '2026-03-01 10:00:00.123', t_dt: '2026-03-01 12:00:00.123', t_dbl: '0.1', t_flt: '123456.7890625' },
   },
   postgres: {
-    add: ['t_big bigint', 't_dec numeric(30,10)', 't_json jsonb', 't_bool boolean', 't_bin bytea', 't_ts timestamptz(3)', 't_txt text', 't_dbl double precision', 't_flt real', 't_date date', 't_int interval'],
-    a: { t_big: '9223372036854775807', t_dec: '12345678901234567890.1234567891', t_bool: true, t_bin: Buffer.from('00ff10', 'hex'), t_ts: '2026-03-01 12:00:00.123+02', t_dbl: 0.1, t_flt: 123456.789, t_date: '2026-12-07', t_int: '1 year 2 mons 3 days 04:05:06' },
-    expected: { t_big: '9223372036854775807', t_dec: '12345678901234567890.1234567891', t_bool: 'true', t_bin: '00ff10', t_ts: '2026-03-01 10:00:00.123+00', t_dbl: '0.1', t_flt: '123456.79', t_date: '2026-12-07', t_int: 'P1Y2M3DT4H5M6S' },
+    add: ['t_big bigint', 't_dec numeric(30,10)', 't_json jsonb', 't_bool boolean', 't_ts timestamptz(3)', 't_txt text', 't_dbl double precision', 't_flt real', 't_date date', 't_int interval'],
+    a: { t_big: '9223372036854775807', t_dec: '12345678901234567890.1234567891', t_bool: true, t_ts: '2026-03-01 12:00:00.123+02', t_dbl: 0.1, t_flt: 123456.789, t_date: '2026-12-07', t_int: '1 year 2 mons 3 days 04:05:06' },
+    expected: { t_big: '9223372036854775807', t_dec: '12345678901234567890.1234567891', t_bool: 'true', t_ts: '2026-03-01 10:00:00.123+00', t_dbl: '0.1', t_flt: '123456.79', t_date: '2026-12-07', t_int: 'P1Y2M3DT4H5M6S' },
   },
 }
 const json = { a: [1, 2, { b: 'Ακρογωνιαίος 🏛' }], n: null }
@@ -190,11 +191,20 @@ for (const database of databases) {
       assert.ok(tables.includes('jobs'), 'the job queue is in the backup')
     })
 
-    test('only the newest three are kept', async () => {
-      const made = [(await listed(app))[0]]
-      for (let i = 0; i < 4; i++) made.push(await backup())
-      assert.deepEqual(names(), made.slice(-3))
-      assert.deepEqual(await listed(app), made.slice(-3).reverse())
+    test('only the newest backup is kept: the new one replaces the old once it is checked, and a pinned one stays', async () => {
+      const old = (await listed(app))[0]
+      const made = await backup()
+      assert.notEqual(made, old)
+      assert.deepEqual(names(), [made], 'the old one went when the new one was checked')
+      assert.deepEqual(await listed(app), [made])
+      const marker = path.join(path.dirname(folder), 'maintenance.json'), now = new Date().toISOString()
+      writeFileSync(marker, JSON.stringify({ id: 'a', state: 'failed', from: null, to: '9.9.9', backup: made, applied: [], migration: null, completed: [], failure: 'MIGRATION', startedAt: now, heartbeat: now }))
+      try {
+        const newer = await backup()
+        assert.deepEqual(names(), [made, newer].sort(), 'the pinned backup survives a newer one')
+      } finally { rmSync(marker, { force: true }) }
+      const last = await backup()
+      assert.deepEqual(names(), [last], 'once nothing is pinned, only the newest remains')
     })
 
     test('leftovers of a killed backup are removed by the next one', async () => {
@@ -268,11 +278,13 @@ for (const database of databases) {
 
       test('a connection lost halfway leaves no file and the next backup works', async () => {
         const before = names()
+        assert.equal(before.length, 1, 'there is a backup to keep')
         const running = backupAction(app)
         await waitForData(folder)
         await killBackup(db)
         assert.match((await running).text, /could not be made/)
-        assert.deepEqual(names(), before)
+        assert.deepEqual(names(), before, 'the current backup is untouched and nothing partial is left')
+        assert.equal((await download(app, before[0])).status, 200, 'and it can still be downloaded')
         assert.equal(await lockHolder(db), undefined, 'the lock is free')
         assert.ok(await backup())
       })

@@ -126,7 +126,7 @@ jobs:
           name: dist
       - run: tar -xzf dist.tar.gz
       - run: node --test --test-timeout=600000 tests/quoting.mjs # alone, because it changes a setting of the whole server
-      - run: node --test --test-timeout=1200000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs tests/sign-in.test.mjs tests/sessions.test.mjs tests/updates.test.mjs tests/ui-database.test.mjs
+      - run: node --test --test-timeout=1200000 tests/database.test.mjs tests/jobs.test.mjs tests/restore.test.mjs tests/sign-in.test.mjs tests/sessions.test.mjs tests/presence-database.test.mjs tests/updates.test.mjs tests/ui-database.test.mjs
 
   # The update tests start many copies of the app, so each server gets a runner of its own, and the tests run one after another.
   maintenance:
@@ -189,6 +189,30 @@ jobs:
       # Two bodies in one installation: every service refuses the other body's records, the Administrator office is not a chapter officer's, the shared settings.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/bodies-database.test.mjs
+      # Members of a body: people, memberships and statuses, the permissions that guard them, and the history entry of an add.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/members-database.test.mjs
+      # Linking a signed-in user to a person, and the one door that decides member access.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/members-link-database.test.mjs
+      # Degrees and titles of members: who may set them, never one's own, the rank the one door returns.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/levels-database.test.mjs
+      # Files by degree, the read path: list, count, search and download see only what the person's degree in that body opens.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-access-database.test.mjs
+      # Files by degree, moving, describing and removing: permission and the officer's own degree, the bytes going with the file, and the history hiding file entries below their degree.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-write-database.test.mjs
+      # Files on disk, the sweep and the scrub: orphans, removed files, unfinished uploads, verified_at, and a damaged file reported once.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-sweep-database.test.mjs
+      # Files on disk, backups: every file in every backup by hard links, a removed file kept until the backup is replaced, a failed backup, restore into an empty store, and the pre-update gate.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/backup-files-database.test.mjs
+      # Files on disk, uploads in parts: resume, a part sent twice, wrong hash and length, two finishes, the quota, a lowered degree, maintenance and a file that is not what its name says.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-upload-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

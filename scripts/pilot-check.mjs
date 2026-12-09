@@ -48,6 +48,13 @@ await act(2)
 report = await getReport()
 result('database write and Greek text', report.events?.some?.((e) => e.kind === 'write' && e.detail.text === 'Ακρογωνιαίος λίθος'))
 
+// The store of files (src/platform/filestore.ts): usable, on the disk of the backups, able to hard-link, with room.
+const store = report.fileStore
+result('file store is writable', store?.writable === true, store?.path ?? JSON.stringify(store))
+result('file store is on the disk of the backups', store?.sameDevice === true, 'backups link every file, which needs one disk')
+result('file store can hard-link', store?.link === true)
+note('file store free space', store?.freeBytes == null ? 'not known' : `${Math.round(store.freeBytes / 1048576)} MB`)
+
 const cookieTarget = report.process.nextInternalOrigin
 result('internal address cannot receive cookies', cookieTarget === 'http://127.0.0.1:1', cookieTarget)
 const redirected = await act(4)

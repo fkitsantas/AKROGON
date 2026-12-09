@@ -179,6 +179,9 @@ export async function load(live: Map<string, Column[]>, expected: Record<string,
       // A link that was used or cancelled after the backup was made would work again: every invitation not yet used expires now. The rows stay, for an officer to see.
       const now = pg ? 'now()' : 'utc_timestamp(3)'
       if (live.has('invitations')) await run(`update invitations set expires_at = ${now} where used_at is null and expires_at > ${now}`)
+      // An upload in parts that was open at the backup has lost its bytes (incoming/ is not in a backup): it ends now, the space it reserved is free, and the person starts it again.
+      if (live.has('file_uploads')) await run(`update file_uploads set state = 'aborted', reserved = 0, updated_at = ${now} where state in ('open', 'finishing')`)
+      if (live.has('file_upload_parts')) await run('delete from file_upload_parts')
       // Every handover still open is paused until a person continues or cancels it: what was done after the backup (approvals, replies, a completion) is gone,
       // and the people involved were told by email what the lost world said. Nothing moves while held_at is set. No notice is written here.
       if (live.has('office_transfers')) await run(`update office_transfers set held_at = ${now} where open_marker = 1 and held_at is null`)

@@ -150,7 +150,7 @@ export async function world(server, { mail = true } = {}) {
   // The link in the newest message to an address, and the token in it.
   // The mail is quoted-printable: a long line is cut with "=" and a line break, which is taken out first.
   const plain = (m) => m.body.replace(/=\r?\n/g, '')
-  w.linkFor = (address) => { for (const m of [...smtp.messages].reverse()) { const hit = m.to.includes(address) && plain(m).match(/\/invite\/([0-9a-f]{64})/); if (hit) return hit[1] } }
+  w.linkFor = (address, path = 'invite') => { for (const m of [...smtp.messages].reverse()) { const hit = m.to.includes(address) && plain(m).match(new RegExp(`/${path}/([0-9a-f]{64})`)); if (hit) return hit[1] } }
   // Runs the jobs that are due (the invitation emails, the notice emails, the due job).
   // The tick's job is keyed by the minute, so a second one in the same minute is the same job: a finished one is removed first, as a new minute would.
   w.enqueueDue = async () => { await d.q("delete from jobs where kind = 'transfers.due' and status <> 'queued'"); return w.ok(null, 'enqueueDue') }

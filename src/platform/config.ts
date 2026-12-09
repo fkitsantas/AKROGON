@@ -21,6 +21,7 @@ export function parseSecret(file: string): unknown {
   try { return JSON.parse(text) } catch { throw new Error(`${file} is not valid JSON`) }
 }
 export const shared = () => process.env.AKROGON_SHARED ?? path.join(home(), 'shared')
+export const backupsFolder = () => path.join(shared(), 'backups')
 
 // Read again when the file changes (its size, time or inode), so that a setting saved by the wizard is picked up by every process
 // without a restart. A write is always a rename or a link, which changes the inode even when the clock is coarse.
