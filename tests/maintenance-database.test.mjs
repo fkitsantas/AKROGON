@@ -1,10 +1,10 @@
 // Updates and migrations in maintenance mode, with real processes and real databases: needs a built release and TEST_DATABASES
 // (see tests/database.test.mjs). Each test gets a database of its own, so this file can run beside the others.
 //
-// The "old release" is the release under test with the last migration or two taken back out of the database, as a copy of 0.0.6 would
+// The "old release" is the release under test with the last migration or two taken back out of the database, as an earlier copy would
 // have it; the "new release" is the same build under the version number 99.0.0.
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -340,13 +340,13 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     } finally { await app.stop() }
   })
 
-  test('a copy without an update marker makes its own checked backup before it migrates (FTPS, or an update from 0.0.6)', async () => {
+  test('a copy without an update marker makes its own checked backup before it migrates (FTPS)', async () => {
     const d = await newDatabase()
     let app = await start(d)
     try {
       assert.equal((await app.act(1)).status, 200)
       await app.act(2)
-      await takeOut(d, 2) // a database as 0.0.6 leaves it: two migrations are new to this release, and their tables do not exist
+      await takeOut(d, 2) // a database of an earlier release: two migrations are new to this release, and their tables do not exist
       app = await restart(d, app)
       assert.equal((await app.act(1)).status, 200) // the pilot button
       assert.deepEqual((await app.report()).database.pendingMigrations, [])
@@ -387,14 +387,11 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     } finally { await app.stop() }
   })
 
-  test('the new release refuses to migrate until the launcher has accepted it, and a late launcher write is repaired', async () => {
-    const fixture = path.join(import.meta.dirname, 'fixtures/launcher-deccd8f.js')
-    const oldLauncher = (home) => { site.trustOurKey(home); for (const file of [path.join(home, 'app.js'), path.join(home, 'releases', current, 'launcher.js')]) writeFileSync(file, readFileSync(fixture)) }
-    let { d, app } = await oldCopy({ zip: slow(), options: { prepare: oldLauncher } })
+  test('the new release refuses to migrate until the launcher has accepted it', async () => {
+    let { d, app } = await oldCopy({ zip: slow() })
     try {
       let b
-      ;({ app, b } = await updated(d, app)) // the new release runs under the launcher that 0.0.6 copies have
-      assert.equal(readFileSync(path.join(app.home, 'app.js'), 'utf8'), readFileSync(fixture, 'utf8'))
+      ;({ app, b } = await updated(d, app))
       const again = await b.form(app, '/maintenance', 'Apply the database changes')
       const pending = { ...updateJson(app), state: 'pending' }
       writeFileSync(path.join(app.home, 'update.json'), JSON.stringify(pending))
@@ -405,20 +402,6 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
 
       const running = b.post(app, '/maintenance', again).catch(() => null)
       await wait(() => readState(app)?.state === 'migrating', 'the migration to start')
-      await wait(() => updateJson(app)?.state === 'done' && updateJson(app).from === next, 'going back to be made harmless: from is the version itself')
-      // A copy of the old launcher that had read the file before wrote it again, long after: `pending`, with the old `from`.
-      writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...pending, firstStart: Date.now() - 120_000, starts: 4 }))
-      await wait(() => updateJson(app).state === 'done' && updateJson(app).from === next, 'the heartbeat to repair it')
-      // Now 15 copies of that launcher start at once, while the migration runs.
-      const copies = Array.from({ length: 15 }, (_, i) => spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, `c${i}`) } }))
-      await sleep(4000)
-      for (const one of copies) one.kill('SIGKILL')
-      assert.equal(pointer(app), next)
-      // And the worst case, a launcher that acts on the stale write before the repair: it writes the pointer it already has.
-      writeFileSync(path.join(app.home, 'update.json'), JSON.stringify({ ...pending, from: next, firstStart: Date.now() - 120_000 }))
-      const one = spawn(process.execPath, ['-r', loader, path.join(app.home, 'app.js')], { stdio: 'ignore', env: { PATH: process.env.PATH, TEST_SOCKET: path.join(app.base, 'last') } })
-      await sleep(2500); one.kill('SIGKILL')
-      assert.equal(pointer(app), next)
       await app.stop({ keep: true }); await running
       if (await lockHolder(d.db) !== undefined) await killBackup(d.db)
     } finally { await app.stop() }

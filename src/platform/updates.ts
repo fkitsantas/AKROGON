@@ -40,15 +40,8 @@ export const newer = (a: string, b: string) => {
 export const settings = () => ({ channel: 'stable' as const, automatic: false, url: 'https://akrogon.org/releases', ...config().updates })
 export const lastCheck = () => readJson<Check>(checkFile())
 export const updateState = () => readJson<State>(stateFile())
-// A launcher that is not ours (0.0.6 and every copy deployed before this one) goes back to `from` while the update is `pending`, and it can
-// write `pending` again over `done` if it read the file just before. Once a migration may be running, make going back harmless: `done`,
-// and `from` equal to `to`, so that even a launcher that acts on a stale read writes the pointer it already has. Called again with every heartbeat.
-export function pinUpdate(version: string) {
-  const state = updateState()
-  if (state?.to === version && (state.state !== 'done' || state.from !== version)) write(stateFile(), JSON.stringify({ ...state, state: 'done', from: version }))
-}
 // After a restore that undid an update: `failed` with its own reason, so that the scheduled task never installs the same version again by
-// itself, and a launcher (which acts only on `pending`) leaves it alone. `from` comes from the maintenance marker: pinUpdate() overwrote this file's.
+// itself, and a launcher (which acts only on `pending`) leaves it alone. `from` comes from the maintenance marker.
 export function markRestored(m: { from: string | null; to: string; startedAt: string }) {
   const state = updateState()
   write(stateFile(), JSON.stringify({ ...(state?.to === m.to ? state : { startedAt: m.startedAt, starts: 0 }), state: 'failed', from: m.from, to: m.to, reason: 'restored' }))

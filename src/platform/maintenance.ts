@@ -112,11 +112,11 @@ export function leave(id: string, expect: MaintenanceState[]): boolean {
 // Keeps the heartbeat fresh while long work runs in this process. If the process dies, it goes stale and settle() decides.
 // It beats only for the states it was started for (and, for a restore, only for that run), and stops for good the first time the file is
 // in another state, gone or someone else's: a frozen process that wakes later must not make another run look alive.
-export function beat(id: string, extra: () => void = () => {}, { states = ['preparing', 'prepared', 'migrating'], run }: { states?: MaintenanceState[]; run?: string } = {}): () => void {
+export function beat(id: string, { states = ['preparing', 'prepared', 'migrating'], run }: { states?: MaintenanceState[]; run?: string } = {}): () => void {
   const timer = setInterval(() => {
     try {
       if (run !== undefined && readMaintenance()?.restore?.run !== run) throw fail('LOST')
-      change(id, {}, states); extra()
+      change(id, {}, states)
     } catch (error) { if ((error as { code?: string }).code === 'LOST') clearInterval(timer) /* any other failure: a stale heartbeat is how the others find out */ }
   }, BEAT_MS)
   timer.unref()
