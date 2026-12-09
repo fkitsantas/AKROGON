@@ -2,24 +2,21 @@ import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
 import { dayKey } from '../../platform/zone'
-import { audited, type Actor } from '../audit/service'
+import { audited } from '../audit/service'
 import { lodgeZone } from '../lodge/zone'
 import { openBodies } from '../offices/bodies'
-import { forbidden, heldHere, holdings, requirePermission } from '../offices/guard'
-import { isBody, type Body } from '../offices/permissions'
+import { forbidden, heldHere, holdings } from '../offices/guard'
+import type { Body } from '../offices/permissions'
 import { Membership, MembershipStatus, Person } from './entities'
+import { day, officer, refuse, STATUSES, uuid } from './shared'
 
 // The members of a body (docs/research/plan-members-and-files.md, section 4). Every function checks its permission itself, in the body the page names, and nothing
 // here reads a person's status or name for any body but that one: a membership of the other body is "no such member". A person is one row and has one membership
 // for each body; the first status ('active') and the audit entry are written with it in one transaction. A person who is already a member of the body is refused
 // (ALREADY_MEMBER), after the person's row is locked, so two officers adding the same person at once get one winner. Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT,
 // ALREADY_MEMBER and CHANGED (someone else got there first). The audit entry names the fields that were filled in and keeps no value (no name, no number).
-const refuse = (code: string) => Object.assign(new Error(code), { code })
-export const STATUSES = ['active', 'suspended', 'resigned', 'ceased', 'excluded', 'deceased', 'transferred_out', 'honorary'] as const
 export const LIST_LIMIT = 200
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
 const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
 const text = (value: unknown, max: number, required: boolean): string | null => {
   if (value === undefined || value === null || value === '') { if (required) throw refuse('BAD_INPUT'); return null }
@@ -27,21 +24,6 @@ const text = (value: unknown, max: number, required: boolean): string | null => 
   if (!clean || clean.length > max || !TEXT.test(clean)) throw refuse('BAD_INPUT')
   return clean
 }
-// A day that exists, 'YYYY-MM-DD', not in the future and not before the first lodge of the English constitution (1717).
-const day = (value: unknown, today: string): string => {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value || value > today || value < '1717-01-01') throw refuse('BAD_INPUT')
-  return value
-}
-
-// A person who acts: the pilot secret passes the guard while nobody is Administrator, and it may not run members.
-type Officer = Actor & { id: string }
-async function officer(permission: 'members.view' | 'members.create', body: Body): Promise<Officer> {
-  if (!isBody(body)) throw forbidden()
-  const actor = await requirePermission(permission, body)
-  if (actor.kind !== 'person' || !actor.id) throw forbidden()
-  return actor as Officer
-}
-
 export type MemberRow = { id: string; name: string; knownAs: string | null; number: string | null; status: string }
 const nameOf = (p: Pick<Person, 'firstName' | 'lastName'>) => `${p.firstName} ${p.lastName}`
 const same = (a: string, b: string) => a.toLocaleLowerCase('en').includes(b.toLocaleLowerCase('en'))

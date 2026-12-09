@@ -14,7 +14,7 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create']
+const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
 const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'people', 'memberships', 'membership_statuses']
 const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', currency: 'GBP', financialYearStartMonth: '1', financialYearStartDay: '1', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
@@ -79,7 +79,7 @@ for (const server of databases) {
         ['startChoices', other], ['draftPlan', theirs.draft], ['approve', theirs.open, theirs.office], ['refuseApproval', theirs.open, theirs.office, 'no'], ['replaceHolderApproval', theirs.open, 'cannot act'],
         ['tickItem', theirs.item, true], ['acceptHandoverRisk', theirs.item, 'we accept'],
         ['listTasks', theirs.office], ['addTask', theirs.office, { title: 'x' }], ['completeTask', theirs.office, theirs.task], ['reopenTask', theirs.office, theirs.task], ['editTask', theirs.office, theirs.task, { title: 'y', version: 'x' }],
-        ['listMembers', other], ['memberPage', other, randomUUID()], ['addMember', other, { firstName: 'Cross', lastName: `Person ${n}` }],
+        ['listMembers', other], ['memberPage', other, randomUUID()], ['addMember', other, { firstName: 'Cross', lastName: `Person ${n}` }], ['changeStatus', other, randomUUID(), 'resigned', {}],
         ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],

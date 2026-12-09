@@ -1,7 +1,8 @@
 import { Members } from '../_ui/Members'
 import { Empty, LinkButton, PageHeading, SignedOut } from '../_ui/parts'
 import { personMay } from '../../modules/offices/guard'
-import { listMembers, STATUSES } from '../../modules/members/service'
+import { listMembers } from '../../modules/members/service'
+import { STATUSES } from '../../modules/members/shared'
 import { STATUS_WORDS } from './messages'
 
 export const dynamic = 'force-dynamic'

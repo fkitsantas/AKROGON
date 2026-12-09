@@ -17,12 +17,13 @@ export const WORDS: Record<Permission, Words> = {
   'transfers.manage': { label: 'Hand over offices', does: 'Start, send, cancel and complete the handover of an office to a new person.' },
   'members.view': { label: 'See the members', does: 'Open the list of members and see each one’s name, number and status.' },
   'members.create': { label: 'Add a member', does: 'Add a person to the lodge’s members.' },
+  'members.status': { label: 'Change a member’s status', does: 'Record a resignation, a suspension, an exclusion or a death, and bring a member back.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
   { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage'] },
-  { title: 'Members', items: ['members.view', 'members.create'] },
+  { title: 'Members', items: ['members.view', 'members.create', 'members.status'] },
   { title: 'Tasks', items: ['tasks.manage'] },
 ]
 

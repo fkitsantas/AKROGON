@@ -1,6 +1,7 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
 import { addMember } from '../../modules/members/service'
+import { changeStatus } from '../../modules/members/status'
 import { MESSAGES } from './messages'
 
 // Each action only passes the form on: the service checks the permission itself, so hiding a button decides nothing. The body is the page's, written here and never read
@@ -9,5 +10,13 @@ export async function addMemberAction(_: Answer, form: FormData): Promise<Answer
   return answering('Members', MESSAGES, async () => {
     await addMember('lodge', Object.fromEntries(form))
     return { ok: 'The member was added. They are on the list of members.' }
+  })
+}
+
+// The member and the new status come from the form (the service checks both); the body is the page's.
+export async function changeStatusAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    const { chapter } = await changeStatus('lodge', form.get('personId'), form.get('status'), Object.fromEntries(form))
+    return { ok: `The status was changed.${chapter === 'changed' ? ' The member is suspended in the chapter too.' : chapter === 'not-permitted' ? ' The chapter’s own officer must change the status there.' : ''}` }
   })
 }

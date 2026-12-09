@@ -61,6 +61,7 @@ const SAYINGS: Record<string, Say> = {
   'transfer.group.completed': () => 'completed a group of handovers',
   'transfer.group.cancelled': () => 'cancelled a group of handovers',
   'member.added': () => 'added a member',
+  'member.status': () => 'changed the status of a member',
   'task.added': () => 'added a task',
   'task.completed': () => 'marked a task done',
   'task.reopened': () => 'reopened a task',

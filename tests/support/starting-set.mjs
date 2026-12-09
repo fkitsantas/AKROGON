@@ -33,10 +33,10 @@ export async function assertStartingPermissions(assert, d) {
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
   assert.deepEqual(of('Worshipful Master'), ['members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-  assert.deepEqual(of('Secretary'), ['members.create', 'members.view', 'settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Secretary'), ['members.create', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
   assert.deepEqual(of('Membership Officer'), ['members.create', 'members.view', 'tasks.manage'])
-  assert.deepEqual(rows.filter((r) => r.permission.startsWith('members.')).map((r) => `${r.name} ${r.permission}`).sort(), ['Membership Officer members.create', 'Membership Officer members.view', 'Secretary members.create', 'Secretary members.view', 'Worshipful Master members.view'], 'only the Master, the Secretary and the Membership Officer, never the Administrator')
+  assert.deepEqual(rows.filter((r) => r.permission.startsWith('members.')).map((r) => `${r.name} ${r.permission}`).sort(), ['Membership Officer members.create', 'Membership Officer members.view', 'Secretary members.create', 'Secretary members.status', 'Secretary members.view', 'Worshipful Master members.view'], 'only the Master, the Secretary and the Membership Officer, never the Administrator')
   assert.deepEqual(of('Assistant Secretary'), ['tasks.manage'])
   assert.equal(rows.filter((r) => r.permission === 'tasks.manage').length, 22, 'every office has tasks.manage')
-  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['members.create', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['members.create', 'members.status', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
 }
