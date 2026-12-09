@@ -72,6 +72,7 @@ npm run deploy -- <name> https://site    # FTPS, two slots, automatic rollback
 **Working**
 - Work in small increments with tests alongside. Run type check, lint, tests and build, and report real results.
 - No mock standing in for a required feature.
+- No backwards compatibility during development (owner's decision, 9 December 2026): the only installation is the owner's test site, and it may be rebuilt. Remove old paths, and keep no button, fallback or upgrade step for copies or backups of earlier development versions. This ends when the first real lodge installs Akrogon. Updates, migrations, backup and restore are still required features.
 - Use the status words in `docs/acceptance-criteria.md`. Planned is not implemented.
 - Work on `Development` and target it with every change. `main` holds only production-ready work, plus the README, licence and community files that GitHub reads from there. When one of those files changes, update both branches. `main` is protected and changes only through a pull request.
 - Every fix and known gap has a GitHub issue. Open it before fixing, name it in the commit (`Refs #12`), and close it only once the fix is checked, with a comment giving the commit and how it was checked. Commits on `Development` do not close issues by themselves. An unfixed vulnerability goes in a private security advisory instead.
