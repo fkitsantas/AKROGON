@@ -24,7 +24,14 @@ const work = tmpFolder('akrogon-updates-')
 const hang = path.join(work, 'hang.cjs')
 const loader = path.join(import.meta.dirname, 'support/host-loader.cjs')
 const files = new Map()
-const site = http.createServer((req, res) => { const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body) })
+// `redirect`: [path prefix, address to send it to]; the target counts the requests it gets.
+let redirect = null
+const asked = []
+const target = http.createServer((req, res) => { asked.push(req.url); res.writeHead(200); res.end('elsewhere') })
+const site = http.createServer((req, res) => {
+  if (redirect && req.url.startsWith(redirect[0])) { res.writeHead(302, { location: redirect[1] + req.url }); return res.end() }
+  const body = files.get(req.url); res.writeHead(body ? 200 : 404); res.end(body)
+})
 let url, good, broken, hollow, errors
 
 const trustOurKey = (home) => {
@@ -77,13 +84,14 @@ before(async () => {
   if (databases.length) { own = await ownDatabase(databases[0], 'updates'); database = own.database }
   writeFileSync(hang, "require('node:http').Server.prototype.listen = function () { setInterval(() => {}, 1000) }")
   await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
+  await new Promise((resolve) => target.listen(0, '127.0.0.1', resolve))
   url = `http://127.0.0.1:${site.address().port}`
   good = makeZip('good', next)
   broken = makeZip('broken', next, (release) => writeFileSync(path.join(release, 'server.js'), "throw new Error('broken release')"))
   errors = makeZip('errors', next, (release) => writeFileSync(path.join(release, 'server.js'), "require('node:http').createServer((q, r) => { r.statusCode = 500; r.end() }).listen(1)"))
   hollow = makeZip('hollow', next, (release) => rmSync(path.join(release, 'server.js')))
 })
-after(async () => { site.close(); rmSync(work, { recursive: true, force: true }); await own?.drop() })
+after(async () => { site.close(); target.close(); rmSync(work, { recursive: true, force: true }); await own?.drop() })
 
 test('an Administrator checks, updates and gets the new version', async () => {
   publish(good)
@@ -319,6 +327,23 @@ test('altered, unsigned, older and unsuitable releases are refused', async () =>
     await submit(app, 'Check for updates')
     assert.match(await page(app), /Akrogon is up to date/)
   } finally { await app.stop() }
+})
+
+test('a redirect from the download site is refused, and its target is never asked', async () => {
+  publish(good)
+  const app = await start()
+  try {
+    const elsewhere = `http://127.0.0.1:${target.address().port}`
+    for (const [prefix, button] of [['/latest/', 'Check for updates'], ['/download/', 'Update now']]) {
+      if (button === 'Update now') await submit(app, 'Check for updates') // the list is served; only the zip is redirected
+      redirect = [prefix, elsewhere]
+      assert.match((await submit(app, button)).text, /sent the request somewhere else/)
+      assert.deepEqual(asked, [])
+      redirect = null
+    }
+    assert.equal(state(app), null)
+    assert.deepEqual(readdirSync(path.join(app.home, 'releases')), [current])
+  } finally { redirect = null; await app.stop() }
 })
 
 test('updates can be switched off', async () => {

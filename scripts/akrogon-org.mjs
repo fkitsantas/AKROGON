@@ -23,8 +23,10 @@ export function ftpEnv(file) {
 }
 
 // Only the upload step gets the password: it is never put in this process's own environment, so npm ci, the build and the tests do not see it.
-export function ftpRemote(env) {
-  const run = (...args) => execFileSync('bash', [deploy, ...args], { env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+// DEPLOY_FTP_INSECURE (plain FTP, for the local test server) is dropped from the maintainer's shell: only a caller that says so (a test) sets it.
+export const childEnv = (env, { insecure = false } = {}) => { const { DEPLOY_FTP_INSECURE: _, ...rest } = process.env; return { ...rest, ...env, ...(insecure && { DEPLOY_FTP_INSECURE: '1' }) } }
+export function ftpRemote(env, options) {
+  const run = (...args) => execFileSync('bash', [deploy, ...args], { env: childEnv(env, options), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
   return {
     // A failed listing throws. An empty one means that nothing is published.
     versions: async () => run('release-list').split('\n').map((l) => /(?:^|\/)v(\d{1,5}\.\d{1,5}\.\d{1,5})\/?$/.exec(l.trim())?.[1]).filter(Boolean),

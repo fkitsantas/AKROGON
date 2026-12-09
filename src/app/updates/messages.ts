@@ -9,6 +9,7 @@ const messages: Record<string, string> = {
   BUSY: 'A backup or an update is already being made. Please wait a few minutes and try again.',
   DISK_FULL: 'There is not enough free disk space. Nothing was changed.',
   UNREACHABLE: 'The download site could not be reached. Nothing was changed.',
+  REDIRECTED: 'The download site sent the request somewhere else, so it was refused. Nothing was changed.',
   NOT_PUBLISHED: 'The download is not available yet. Nothing was changed.',
   BAD_SIGNATURE: 'The update is not signed by the Akrogon project, so it was refused.',
   BAD_DOWNLOAD: 'The download was damaged or altered, so it was refused.',

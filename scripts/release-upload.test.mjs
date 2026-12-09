@@ -6,7 +6,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, re
 import { tmpFolder } from '../tests/support/tmp.mjs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
-import { ftpEnv } from './akrogon-org.mjs'
+import { childEnv, ftpEnv } from './akrogon-org.mjs'
 import { staticSite } from '../tests/support/update-site.mjs'
 import { publishToSite } from './release-upload.mjs'
 
@@ -167,4 +167,15 @@ test('the FTP account file must be private and complete', () => {
   assert.deepEqual(ftpEnv(file), { FTP_SERVER: 'ftp.example.test', FTP_USERNAME: 'user', FTP_PASSWORD: 'pa=ss' })
   writeFileSync(file, 'FTP_SERVER=x\n')
   assert.throws(() => ftpEnv(file), /must be in/)
+})
+
+test('a DEPLOY_FTP_INSECURE left in the shell never reaches a real publish; only a test can ask for it', () => {
+  process.env.DEPLOY_FTP_INSECURE = '1'
+  try {
+    const account = { FTP_SERVER: 's', FTP_USERNAME: 'u', FTP_PASSWORD: 'p' }
+    assert.equal(childEnv(account).DEPLOY_FTP_INSECURE, undefined)
+    assert.equal(childEnv(account, {}).DEPLOY_FTP_INSECURE, undefined)
+    assert.equal(childEnv(account, { insecure: true }).DEPLOY_FTP_INSECURE, '1')
+    assert.equal(childEnv(account).FTP_PASSWORD, 'p')
+  } finally { delete process.env.DEPLOY_FTP_INSECURE }
 })
