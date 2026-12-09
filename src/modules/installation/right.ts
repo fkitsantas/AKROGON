@@ -30,8 +30,8 @@ export async function mayElectNow(em: EntityManager, userId: string, body: Body,
 }
 
 // The narrow right to arrange the officers (the plan must be the locked, fresh row). It is the head chair's Elect (the Master Elect; the First Principal Elect), while the plan is open,
-// and it gives nothing else. Nobody else, except that a holder of installation.elect may, with a reason, when no Elect has been recorded for the head chair and the head's seat is empty:
-// the same condition as setting the Elect (an owner question: is that what "the Master Elect's place is empty" means?). Returns who acted, 'elect' or 'admin'.
+// and it gives nothing else. Nobody else, except that a holder of installation.elect (the Secretary too, since 9 December 2026; an owner question: should only the Administrator?) may, with a
+// reason, when no Elect has been recorded for the head chair and the head's seat is empty (an owner question: is that what "the Master Elect's place is empty" means?). Returns who acted, 'elect' or 'admin'.
 export async function mayArrange(em: EntityManager, plan: InstallationPlan, userId: string, reason: string | null): Promise<'elect' | 'admin'> {
   if (plan.openMarker !== 1) throw forbidden()
   const body = plan.body as Body

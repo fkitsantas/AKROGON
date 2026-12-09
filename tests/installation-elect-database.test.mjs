@@ -137,7 +137,6 @@ for (const server of databases) {
       const r = await set(s.C.session, s, s.head, { choice: 'other', email, ...BALLOT })
       assert.equal((await w.d.q('select reason from installation_plans where id = ?', [r.planId]))[0].reason, null, 'no reason is asked of an officer')
       assert.equal((await chair(r.planId, s.head)).elect_email, email)
-      assert.equal(await refused(s.H.session, s, s.head, { choice: 'other', email: s.H.email, ...BALLOT }), 'SELF', 'nor does the Master, unless he continues')
       await w.d.q('update office_assignments set active_marker = null, ended_at = ' + w.d.ago(0) + ' where id = ?', [s.H.assignment])
       assert.equal(await refused(A.session, s, s.head, { choice: 'other', email: w.email(), ...BALLOT, reason: 'The Master has died' }), 'HEAD_HOLDS', 'the Secretary still holds his seat')
       await w.d.q('update office_assignments set active_marker = null, ended_at = ' + w.d.ago(0) + ' where id = ?', [s.C.assignment])

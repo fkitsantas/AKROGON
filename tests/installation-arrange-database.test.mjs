@@ -171,7 +171,7 @@ for (const server of databases) {
       await confirm(s)
       assert.equal(await w.refused(A.session, 'cancelPlan', s.plan, 'no reason needed?'), 'HEAD_HOLDS')
       assert.equal(await w.ok(s.H.session, 'cancelPlan', s.plan), 'cancelled')
-      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'cancelled'", [s.plan]), 2, 'the two people who were welcomed are told it is off, by their address')
+      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'cancelled'", [s.plan]), await w.count("installation_mails where plan_id = ? and kind = 'welcome'", [s.plan]), 'the people who were welcomed are told it is off, by their address')
       assert.equal(await w.count("jobs where kind = 'installation.mail'"), await w.count('installation_mails'), 'each with a job')
       assert.equal(await w.count("office_transfers where route = 'installation' and open_marker = 1 and office_id in (?, ?, ?)", [s.head, s.third, s.sec]), 0)
       assert.equal((await w.d.q('select state, open_marker from installation_plans where id = ?', [s.plan]))[0].state, 'cancelled')

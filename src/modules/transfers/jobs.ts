@@ -72,7 +72,7 @@ export async function findDue(em: EntityManager): Promise<Due> {
   const open = await openBodies(em)
   for (const plan of await em.find(InstallationPlan, { state: 'confirmed', groupId: null, effectiveAt: { $ne: null } })) if (dateCame(plan.effectiveAt, now) && open.includes(plan.body as Body)) due.plans.push(plan.id)
   // A confirmed Installation an hour past its time that has not taken effect: told once (meeting.ts). Found after the others, which are run first, so only one that is stuck is late.
-  for (const plan of await em.find(InstallationPlan, { state: 'confirmed', effectiveAt: { $ne: null, $lte: new Date(now.getTime() - LATE_MS) } })) if (!(await em.count(Notice, { kind: 'installation.late', recordId: plan.id }))) due.late.push(plan.id)
+  for (const plan of await em.find(InstallationPlan, { state: 'confirmed', effectiveAt: { $ne: null, $lte: new Date(now.getTime() - LATE_MS) } })) if (open.includes(plan.body as Body) && !(await em.count(Notice, { kind: 'installation.late', recordId: plan.id }))) due.late.push(plan.id)
   return due
 }
 export async function transfersDue(): Promise<boolean> {

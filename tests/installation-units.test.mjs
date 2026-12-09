@@ -27,3 +27,18 @@ test('a Master who continues is warned of a third year only, never of the year o
   assert.deepEqual(w.second, [])
   assert.deepEqual(w.continuesNoYear, [])
 })
+
+// The moment of an Installation from its meeting (issue 124, step B5): the planned end; the time it was marked held when earlier; none while cancelled; and whether it has come.
+test('the moment of an Installation follows its meeting: planned end, held time when earlier, none when cancelled', () => {
+  const done = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', path.join(root, 'tests/support/ts-hooks.mjs'), '--input-type=module', '-e', `
+    import { dateCame, momentOf } from './src/modules/transfers/policy.ts'
+    const now = new Date('2030-05-01T20:00:00Z'), later = new Date('2030-05-01T22:00:00Z'), earlier = new Date('2030-05-01T18:00:00Z')
+    const t = (x) => x && x.toISOString()
+    console.log(JSON.stringify({
+      planned: t(momentOf({ status: 'planned', endsAt: later }, now)), held: t(momentOf({ status: 'held', endsAt: later }, now)), heldLate: t(momentOf({ status: 'held', endsAt: earlier }, now)),
+      cancelled: momentOf({ status: 'cancelled', endsAt: later }, now), cameLater: dateCame(later, now), cameHeld: dateCame(momentOf({ status: 'held', endsAt: later }, now), new Date(now.getTime() + 1)), cameNone: dateCame(null, now),
+    }))
+  `], { cwd: root, encoding: 'utf8' })
+  assert.equal(done.status, 0, done.stderr)
+  assert.deepEqual(JSON.parse(done.stdout), { planned: '2030-05-01T22:00:00.000Z', held: '2030-05-01T20:00:00.000Z', heldLate: '2030-05-01T18:00:00.000Z', cancelled: null, cameLater: false, cameHeld: true, cameNone: false })
+})

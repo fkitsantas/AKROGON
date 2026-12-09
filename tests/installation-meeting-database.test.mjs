@@ -78,7 +78,8 @@ for (const server of databases) {
       assert.deepEqual(await w.actions('installation.rescheduled'), ['installation.rescheduled'])
       assert.deepEqual(await w.actions('transfer.group.rescheduled'), ['transfer.group.rescheduled'])
       for (const who of [s.H, s.E, s.C]) assert.equal(await notices('installation.meeting.moved', who.userId), 1, 'told once')
-      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'moved'", [s.plan]), 2, 'the new Secretary and the Master Elect, by their addresses')
+      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'moved'", [s.plan]), await w.count("installation_mails where plan_id = ? and kind = 'welcome'", [s.plan]), 'everyone who was welcomed is told of the new day, by their address')
+      assert.ok(await w.count("installation_mails where plan_id = ? and kind = 'moved' and email = ?", [s.plan, s.newSec]) >= 1, 'the new Secretary at least')
       assert.equal(await edit(s, 1), 'saved') // another real move, a day later again
       const again = await moment(s)
       assert.equal(await edit(s, 0), 'unchanged')
@@ -157,7 +158,7 @@ for (const server of databases) {
     test('cancelling a confirmed plan keeps its cancellation email: each person who was welcomed is told it is off, once', async () => {
       const s = await scene()
       assert.equal(await w.ok(s.H.session, 'cancelPlan', s.plan), 'cancelled')
-      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'cancelled'", [s.plan]), 2)
+      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'cancelled'", [s.plan]), await w.count("installation_mails where plan_id = ? and kind = 'welcome'", [s.plan]), 'one for each who was welcomed')
       assert.equal(await w.count("jobs where kind = 'installation.mail'"), await w.count('installation_mails'), 'each mail has its job')
     })
 

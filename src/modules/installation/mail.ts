@@ -11,7 +11,8 @@ import { InstallationItem, InstallationMail, InstallationPlan } from './entities
 
 // The emails of the Master Elect's route besides the Elect's own, all to an address the Master Elect typed, by the address and not by an account. Never a code, a token or a name typed by
 // anybody; never repeated by itself (a second send is worse than none).
-//  - welcome: the person arranged takes over the office on the day of the Installation. Not sent when the arrangement changed since (another address) or the plan is no longer confirmed.
+//  - welcome: the person arranged takes over the office on the day of the Installation. It says "from its present holder": naming the holder by styled name when they are a linked member
+//    needs the members module, which this branch does not have (owner's call on B4; wire it where `holder` is read below when the branches meet). Not sent when the arrangement changed since (another address) or the plan is no longer confirmed.
 //  - moved: the Installation moved with its meeting; the day is read when it is sent, and an older "moved" for the same address is not sent when a newer one exists.
 //  - cancelled: KEPT when a confirmed plan is cancelled. A person who was told they take over must be told it is off, and nobody else knows: the notice in the app reaches only those with an account.
 // The state is read with jobStateByKey (the page shows "not sent yet").

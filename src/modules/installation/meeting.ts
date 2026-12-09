@@ -7,10 +7,11 @@ import { Meeting } from '../meetings/entities'
 import type { MeetingState } from '../meetings/hooks'
 import { addNotices } from '../notices/service'
 import { Notice, Office, OfficeAssignment, TransferGroup } from '../offices/entities'
+import { openBodies } from '../offices/bodies'
 import { scheduleActor } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { completeTransfers, finishPlan, sendNow } from '../transfers/complete'
-import { refuse } from '../transfers/policy'
+import { momentOf, refuse } from '../transfers/policy'
 import { change, lockGroup, managersOf } from '../transfers/service'
 import { afterInstallation } from './apply'
 import { InstallationChair, InstallationItem, InstallationMail, InstallationPlan } from './entities'
@@ -20,9 +21,9 @@ import { HEAD } from './right'
 // the meeting's planned end; the time the meeting was marked held, when that is earlier; none while the meeting is cancelled (so that the tick skips it, and the officers do not change).
 // The owner's decision on Q2: the Installation takes effect by itself at the planned end; the Secretary marking the meeting held applies it at once; moving the meeting moves the moment.
 // LOCK ORDER: the meeting first (when the change starts from it, as here, or from a plan that names it), then the offices, the group, the plan, the transfers (transfers/service.ts).
-// The hook asks for no office: it changes no seat, and the locks it takes are in the same order as everyone's.
+// The hook asks for no office: it changes no seat. KNOWN LIMIT: the calendar's own door (meetings/service.ts mutate) share-locks the editor's seat rows before this runs, and a completion
+// write-locks them after the group, so an edit by an officer who is leaving can meet a completion in a deadlock. One of them is the victim and is run again (retrying, three times, then BUSY): nothing is half done.
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
-export const momentOf = (m: Pick<MeetingState, 'status' | 'endsAt'>, now: Date): Date | null => (m.status === 'cancelled' ? null : m.status === 'held' ? new Date(Math.min(m.endsAt.getTime(), now.getTime())) : m.endsAt)
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null
 const log = (what: string, error: unknown) => console.error(`${what} failed:`, (error as { code?: string }).code ?? (error as Error).name)
 
@@ -117,15 +118,15 @@ export async function applyHeldInstallation(meetingId: string): Promise<void> {
 // A confirmed plan whose moment passed an hour ago and which has not taken effect: the Master, the chairs and the managers are told once, with where to look.
 export const LATE_MS = 3_600_000
 export async function lateOne(planId: string): Promise<void> {
+  const known = await (await entityManager()).findOne(InstallationPlan, { id: planId }, { fields: ['groupId'] }) // read before the transaction, only to know what to lock
   await change(scheduleActor, async (em) => {
-    const group = (await em.findOne(InstallationPlan, { id: planId }, { fields: ['groupId'] }))?.groupId
-    if (group) await lockGroup(em, group)
-    const plan = await em.findOne(InstallationPlan, { id: planId }, write)
+    if (known?.groupId) await lockGroup(em, known.groupId)
+    const plan = await em.findOne(InstallationPlan, { id: planId }, write) // a locking read first: what is read after it is as the last committer left it
     const now = Date.now()
-    if (!plan || plan.state !== 'confirmed' || !plan.effectiveAt || plan.effectiveAt.getTime() + LATE_MS > now) throw refuse('CHANGED')
+    if (!plan || plan.state !== 'confirmed' || (plan.groupId ?? null) !== (known?.groupId ?? null) || !plan.effectiveAt || plan.effectiveAt.getTime() + LATE_MS > now) throw refuse('CHANGED')
+    if (!(await openBodies(em)).includes(plan.body as Body) || (await em.count(Notice, { kind: 'installation.late', recordId: plan.id }))) throw refuse('CHANGED') // a closed body is told nothing; once only
     const { head, masters, chairs } = await audience(em, plan)
-    if (!head || (await em.count(Notice, { kind: 'installation.late', recordId: plan.id }))) throw refuse('CHANGED')
-    await addNotices(em, [...masters, ...chairs, ...(await managersOf(em, plan.body as Body))], { kind: 'installation.late', officeId: head.id, officeName: head.name, recordType: 'installation_plan', recordId: plan.id })
+    await addNotices(em, [...masters, ...chairs, ...(await managersOf(em, plan.body as Body))], { kind: 'installation.late', officeId: head?.id ?? null, officeName: head?.name ?? null, recordType: 'installation_plan', recordId: plan.id })
     return { result: null, entry: { action: 'installation.late', recordType: 'installation_plan', recordId: plan.id, body: plan.body as Body } }
   })
 }

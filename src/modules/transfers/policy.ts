@@ -41,6 +41,8 @@ export const afterSubmit = (policy: Policy): 'awaiting_approval' | 'invited' => 
 // at the meeting's planned end, or at the time the meeting was marked held when that was earlier. `at` is that moment as the plan and the group carry it (installation/meeting.ts keeps it
 // in step with the meeting, and clears it while the meeting is cancelled, so it never comes). The tick, "Complete all now", the Elect's button and readiness ask here.
 export const dateCame = (at: Date | null | undefined, now: Date): boolean => !!at && at.getTime() <= now.getTime()
+// The moment an Installation takes effect, from its meeting: the planned end; the time it was marked held, when that is earlier; none while the meeting is cancelled.
+export const momentOf = (m: { status: string; endsAt: Date }, now: Date): Date | null => (m.status === 'cancelled' ? null : m.status === 'held' ? new Date(Math.min(m.endsAt.getTime(), now.getTime())) : m.endsAt)
 
 // Why a transfer cannot be completed now, in plain words, or null when it can. `approvals`: the decision of each row (null while undecided).
 export function notReady(t: { status: string; heldAt?: Date | null; incomingUserId?: string | null; effectiveAt?: Date | null }, approvals: (string | null | undefined)[], opts: { ignoreDate: boolean; now: Date }): string | null {
