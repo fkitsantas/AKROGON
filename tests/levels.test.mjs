@@ -25,9 +25,9 @@ test('four ranks in each body, with words for each, and 0 or anything else is no
   assert.equal(r.none, 'No degree recorded')
 })
 test('a chosen title must be on the list of its own body', () => {
-  assert.deepEqual(r.overrides.lodge, ['Bro.', 'W.Bro.', 'V.W.Bro.', 'R.W.Bro.'])
-  assert.deepEqual(r.overrides.chapter, ['Comp.', 'E.Comp.', 'V.E.Comp.', 'R.E.Comp.'])
-  assert.deepEqual(r.isOverride, [true, false, true, false, false, false])
+  assert.deepEqual(r.overrides.lodge, ['Bro.', 'W.Bro.', 'V.W.Bro.', 'R.W.Bro.', 'M.W.Bro.'])
+  assert.deepEqual(r.overrides.chapter, ['Comp.', 'E.Comp.', 'V.E.Comp.', 'R.E.Comp.', 'M.E.Comp.'])
+  assert.deepEqual(r.isOverride, [true, false, true, false, true, false])
 })
 test('levels.set is a permission of a body, held by the Master, the Secretary and the Membership Officer, and never by the Administrator office', () => {
   assert.deepEqual(r.set, ['Membership Officer', 'Secretary', 'Worshipful Master'])
