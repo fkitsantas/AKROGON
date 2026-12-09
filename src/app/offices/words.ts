@@ -19,6 +19,7 @@ export const WORDS: Record<Permission, Words> = {
   'members.create': { label: 'Add a member', does: 'Add a person to the lodge’s members.' },
   'members.invite': { label: 'Link a member’s sign-in', does: 'Invite a member to link their sign-in to their record, so that they can use the members’ area, and unlink it.' },
   'levels.set': { label: 'Set members’ degrees', does: 'Record the degree of a member and set their title. Nobody can do this for themselves, and the history shows who did it.', heavy: 'A member’s degree decides which files they can open.' },
+  'files.manage': { label: 'Manage the files', does: 'Move, describe and remove the files kept for the body, up to the officer’s own degree and never above it. Adding files is not possible yet.', heavy: 'A file is opened by every member of that degree and above.' },
   'members.status': { label: 'Change a member’s status', does: 'Record a resignation, a suspension, an exclusion or a death, and bring a member back.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
@@ -26,6 +27,7 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
   { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage'] },
   { title: 'Members', items: ['members.view', 'members.create', 'members.status', 'members.invite', 'levels.set'] },
+  { title: 'Files', items: ['files.manage'] },
   { title: 'Tasks', items: ['tasks.manage'] },
 ]
 

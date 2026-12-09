@@ -4,9 +4,10 @@ import { entityManager } from '../../platform/db'
 import { requireMemberOf } from '../members/access'
 import { forbidden } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
-import { File, FileData } from './entities'
+import { File } from './entities'
+import { readBytes } from './storage'
 
-// The only module that reads the File and FileData entities (lint: nothing else may import them), and the only reader of the files table. A person sees the files of a body only
+// With service.ts (the writes) and storage.ts (the bytes), the only code that touches the File and FileData entities (lint: nothing outside src/modules/files may import them). This file is the only reader that lists or opens files for a person. A person sees the files of a body only
 // when they are a linked, active or honorary member of it (members/access.ts, the single door), and then only those whose minimum degree is at or below their own degree in that
 // body. Offices, titles, the Administrator office and a verified email add nothing. Every number, date and name returned is computed over the files the person may open and no other,
 // so nothing here can say that a hidden file exists. Nothing here logs, and no message carries a title or a name. The degree is read from the database on every call.
@@ -59,6 +60,6 @@ export async function openFile(id: unknown): Promise<{ name: string; data: Buffe
   let rank = 0
   try { rank = (await requireMemberOf((row?.body ?? 'lodge') as Body)).access.rank } catch (error) { if ((error as Error).message !== 'FORBIDDEN') throw error }
   if (!row || rank < row.minRank) return null
-  const bytes = await em.findOne(FileData, { fileId: row.id })
-  return bytes ? { name: row.fileName, data: Buffer.from(bytes.data as Uint8Array) } : null
+  const data = await readBytes(em, row.id)
+  return data ? { name: row.fileName, data } : null
 }

@@ -32,6 +32,7 @@ export const BODY_PERMISSIONS = [
   'members.status', // resign, suspend, exclude, mark deceased or restore a member of the body
   'members.invite', // invite a person to link their sign-in to their record, and unlink it
   'levels.set', // record or void the degree of another member of the body, and set their title (never their own)
+  'files.manage', // add, move and remove the files of the body, at or below the person's own degree in it (never above)
 ] as const
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
@@ -95,6 +96,7 @@ export const LABELS: Record<Permission, string> = {
   'members.status': 'Change a member’s status: resignation, suspension, exclusion, death, return',
   'members.invite': 'Invite a member to link their sign-in to their record, and unlink it',
   'levels.set': 'Record a member’s degree and set their title',
+  'files.manage': 'Add, move and remove the files of the body, up to the officer’s own degree',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -109,7 +111,7 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage',
 ]
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'levels.set'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026)
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'levels.set', 'files.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026)
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
@@ -126,12 +128,12 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
   office('chaplain', 'Chaplain', 'Leads the lodge’s prayers.'),
   office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.'),
-  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'levels.set']),
+  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'levels.set', 'files.manage']),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the lodge.'),
   office('almoner', 'Almoner', 'Looks after the welfare of members, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the lodge’s giving to charity.'),
   office('membership-officer', 'Membership Officer', 'Looks after enquiries and candidates.', 1, ['tasks.manage', 'members.view', 'members.create', 'members.invite', 'levels.set']),
-  office('mentor', 'Mentor', 'Helps new members learn and settle into the lodge.'),
+  office('mentor', 'Mentor', 'Helps new members learn and settle into the lodge.', 1, ['tasks.manage', 'files.manage']),
   office('senior-deacon', 'Senior Deacon', 'Assists the Master and the Senior Warden, and guides candidates.'),
   office('junior-deacon', 'Junior Deacon', 'Assists the Senior Warden and the Junior Warden, and carries messages.'),
   office('assistant-director-of-ceremonies', 'Assistant Director of Ceremonies', 'Helps the Director of Ceremonies.'),

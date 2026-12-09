@@ -35,7 +35,7 @@ test('the Administrator office holds no member permission, fixed or declared: th
   assert.deepEqual(m.admin.filter((x) => x.startsWith('members.')), [])
   assert.deepEqual(m.fixed.filter((x) => x.startsWith('members.')), [])
   assert.deepEqual(m.adminHeld.filter((x) => x.startsWith('members.')), [])
-  assert.deepEqual([...m.notForAdmin].sort(), ['levels.set', 'members.create', 'members.invite', 'members.status', 'members.view'])
+  assert.deepEqual([...m.notForAdmin].sort(), ['files.manage', 'levels.set', 'members.create', 'members.invite', 'members.status', 'members.view'])
 })
 
 test('the lodge\'s starting offices: the Master sees the members; the Secretary and the Membership Officer see and add them; no other office, and no deputy', () => {

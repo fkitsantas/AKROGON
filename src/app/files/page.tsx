@@ -1,6 +1,9 @@
+import { ActionForm } from '../_ui/ActionForm'
 import { Members } from '../_ui/Members'
 import { Empty, PageHeading, SignedOut } from '../_ui/parts'
 import { listFiles } from '../../modules/files/access'
+import { filingView } from '../../modules/files/service'
+import { editFileAction, moveFileAction, removeFileAction } from './actions'
 import { rankName } from '../../modules/levels/ladder'
 import { openBodies } from '../../modules/offices/bodies'
 import { isBody, type Body } from '../../modules/offices/permissions'
@@ -21,6 +24,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Re
   const want = first(query.body), body: Body = isBody(want) && bodies.includes(want) ? want : (bodies[0] ?? 'lodge')
   const q = first(query.q).slice(0, 100), cursor = first(query.cursor)
   const list = await listFiles(body, { query: q, cursor }).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
+  const filing = await filingView(body) // display only: every change checks the permission and the degree again
   const nothing = !list || (list.count === 0 && !q)
   return <Members title={TITLE} current="/files">
     <PageHeading title={TITLE} lead="The files kept for your degree." />
@@ -35,7 +39,20 @@ export default async function Files({ searchParams }: { searchParams: Promise<Re
         <p role="status" className="quiet">{list.count} {list.count === 1 ? 'file' : 'files'}{q ? ' match' : ''}.</p>
         {list.items.length === 0 ? <Empty>No file matches. Clear the search.</Empty> : [...new Set(list.items.map((f) => f.minRank))].sort((a, b) => a - b).map((rank) => <div key={rank}>
           <h2>{rankName(body, rank)} and above</h2>
-          <ul className="rows">{list.items.filter((f) => f.minRank === rank).map((f) => <li key={f.id}><span><a href={`/files/${f.id}/download`}><b>{f.title}</b></a>{f.description && <span className="quiet">{f.description}</span>}</span><span className="state">{size(f.size)}</span></li>)}</ul>
+          <ul className="rows">{list.items.filter((f) => f.minRank === rank).map((f) => <li key={f.id}><span><a href={`/files/${f.id}/download`}><b>{f.title}</b></a>{f.description && <span className="quiet">{f.description}</span>}</span><span className="state">{size(f.size)}</span>
+          {filing && f.minRank <= filing.rank && <details>
+            <summary>Change this file</summary>
+            <ActionForm action={moveFileAction} label="Move">
+              <input type="hidden" name="body" value={body} /><input type="hidden" name="id" value={f.id} />
+              <div className="field"><label htmlFor={`m-${f.id}`}>Open to</label><select id={`m-${f.id}`} name="minRank" defaultValue={f.minRank}>{[1, 2, 3, 4].filter((r) => r <= filing.rank).map((r) => <option key={r} value={r}>{rankName(body, r)} and above</option>)}</select></div>
+            </ActionForm>
+            <ActionForm action={editFileAction} label="Save the title and description">
+              <input type="hidden" name="body" value={body} /><input type="hidden" name="id" value={f.id} />
+              <div className="field"><label htmlFor={`t-${f.id}`}>Title</label><input id={`t-${f.id}`} name="title" defaultValue={f.title} required maxLength={150} /></div>
+              <div className="field"><label htmlFor={`d-${f.id}`}>Description</label><input id={`d-${f.id}`} name="description" defaultValue={f.description ?? ''} maxLength={500} /></div>
+            </ActionForm>
+            <ActionForm action={removeFileAction} label="Remove the file" tone="danger"><input type="hidden" name="body" value={body} /><input type="hidden" name="id" value={f.id} /></ActionForm>
+          </details>}</li>)}</ul>
         </div>)}
         {list.next && <p><a className="btn plain" href={`/files?${new URLSearchParams({ body, ...(q ? { q } : {}), cursor: list.next })}`}>Older files</a></p>}
       </section>

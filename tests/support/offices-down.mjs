@@ -52,8 +52,10 @@ export async function downgradeBodies(run, postgres) {
   await run('alter table transfer_groups drop column body')
   await run(`delete from mikro_orm_migrations where name like '%\\_bodies'`)
 }
-// The presence migration out (the newest): its two columns, and its row. Call it before downgradeBodies.
+// The presence migration out, and the audit_visible_rank one that follows it (the newest two): its two columns, and its row. Call it before downgradeBodies.
 export async function downgradePresence(run) {
+  await run('alter table audit_entries drop column visible_rank') // the audit_visible_rank migration is newer still: out first
+  await run(`delete from mikro_orm_migrations where name like '%\\_audit\\_visible\\_rank'`)
   await run('alter table sessions drop column contact_at')
   await run('alter table users drop column appear_offline')
   await run(`delete from mikro_orm_migrations where name like '%\\_presence'`)

@@ -14,7 +14,7 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'levels.set']
+const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'levels.set', 'files.manage']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
 const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles']
 const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', currency: 'GBP', financialYearStartMonth: '1', financialYearStartDay: '1', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
@@ -64,7 +64,7 @@ for (const server of databases) {
     const outcome = async (session, name, ...args) => {
       const answer = await w.call(0, session, name, ...args)
       if (!answer.ok) return answer.error.code ?? answer.error.message
-      return answer.result === false || (answer.result === null && ['officeAdmin', 'openFile'].includes(name)) ? 'FORBIDDEN' : 'OK'
+      return answer.result === false || (answer.result === null && ['officeAdmin', 'openFile', 'filingView'].includes(name)) ? 'FORBIDDEN' : 'OK'
     }
 
     // One call of every exported service function, as a person of `mine` makes it, about the records of `theirs`.
@@ -81,7 +81,7 @@ for (const server of databases) {
         ['tickItem', theirs.item, true], ['acceptHandoverRisk', theirs.item, 'we accept'],
         ['listTasks', theirs.office], ['addTask', theirs.office, { title: 'x' }], ['completeTask', theirs.office, theirs.task], ['reopenTask', theirs.office, theirs.task], ['editTask', theirs.office, theirs.task, { title: 'y', version: 'x' }],
         ['listMembers', other], ['memberPage', other, randomUUID()], ['addMember', other, { firstName: 'Cross', lastName: `Person ${n}` }], ['suggestMembers', other], ['changeStatus', other, randomUUID(), 'resigned', {}], ['inviteToLink', other, randomUUID(), 'x@example.org'], ['unlink', other, randomUUID()], ['requireMemberOf', other], ['setLevel', other, randomUUID(), 3], ['voidLevel', other, randomUUID(), 'mistake'], ['setTitle', other, randomUUID(), 'W.Bro.'], ['memberDegree', other, randomUUID()],
-        ['listFiles', other], ['openFile', randomUUID()], ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
+        ['listFiles', other], ['openFile', randomUUID()], ['addFile', other, { title: 'x', minRank: 1 }], ['moveFile', other, randomUUID(), 1], ['editFile', other, randomUUID(), { title: 'y' }], ['removeFile', other, randomUUID()], ['filingView', other], ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],

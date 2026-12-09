@@ -201,6 +201,9 @@ jobs:
       # Files by degree, the read path: list, count, search and download see only what the person's degree in that body opens.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/files-access-database.test.mjs
+      # Files by degree, moving, describing and removing: permission and the officer's own degree, the bytes going with the file, and the history hiding file entries below their degree.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-write-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

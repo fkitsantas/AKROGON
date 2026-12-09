@@ -241,6 +241,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "visible_rank": {
+          "name": "visible_rank",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
         }
       },
       "indexes": [

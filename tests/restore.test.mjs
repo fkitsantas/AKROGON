@@ -105,7 +105,7 @@ const NEWEST_COLUMNS = {
   offices: ['description', 'responsibilities', 'seats', 'sort_order', 'archived_at', 'body', 'role'],
   lodge_settings: ['closed_at'],
   office_assignments: ['capacity', 'seat', 'transfer_id'],
-  audit_entries: ['subject_office_id', 'body'],
+  audit_entries: ['subject_office_id', 'body', 'visible_rank'],
   users: ['appear_offline'],
   sessions: ['contact_at'],
 }

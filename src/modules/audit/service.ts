@@ -5,6 +5,7 @@ import { entityManager, transaction } from '../../platform/db'
 import { columnExists, tableExists } from '../../platform/db/restore'
 import { lodgeZone } from '../lodge/zone'
 import { asBody, bodyOfOffice } from '../offices/bodies'
+import { memberAccess } from '../members/access'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
 import { heldHere, holdings, requirePermission } from '../offices/guard'
 import type { Body } from '../offices/permissions'
@@ -18,7 +19,7 @@ export type Actor = { kind: string; id: string | null; name: string; officeId: s
 // `result` is 'success' unless the entry says what it is instead (an update that has started has not succeeded).
 // `body` is the body the entry is about. It is worked out from `officeId` when there is one (an entry about the Administrator office has none: it concerns the whole
 // installation); an entry that is about a body but names no office (its settings, an Installation) says it.
-export type Entry = { action: string; recordType: string; recordId: string; officeId?: string; body?: Body; changes?: Record<string, { from: unknown; to: unknown }>; result?: string }
+export type Entry = { action: string; recordType: string; recordId: string; officeId?: string; body?: Body; changes?: Record<string, { from: unknown; to: unknown }>; result?: string; visibleRank?: number }
 
 // The only way for a module to change data. The work returns what it did as well as its result, and the entry is written in the
 // same transaction: if either fails, neither happens. Lint stops other modules importing transaction(), so this is the only door.
@@ -36,7 +37,7 @@ export async function audited<T>(actor: Actor, work: (em: EntityManager) => Prom
       // Only when known: an entry that concerns no body (a backup, an update, the first Administrator) is written without the column, as it is without subject_office_id.
       if (!e.body && e.officeId && !bodies.has(e.officeId)) { const scope = await bodyOfOffice(em, e.officeId); bodies.set(e.officeId, scope && scope !== 'installation' ? asBody(scope) : null) }
       const body = e.body ?? (e.officeId ? bodies.get(e.officeId) : null)
-      em.create(AuditEntry, { action: e.action, recordType: e.recordType, recordId: e.recordId, ...(e.officeId ? { subjectOfficeId: e.officeId } : {}), ...(body ? { body } : {}), changes: e.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: e.result ?? 'success' })
+      em.create(AuditEntry, { action: e.action, recordType: e.recordType, recordId: e.recordId, ...(e.officeId ? { subjectOfficeId: e.officeId } : {}), ...(body ? { body } : {}), ...(e.visibleRank ? { visibleRank: e.visibleRank } : {}), changes: e.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: e.result ?? 'success' })
     }
     await em.flush()
     return result
@@ -66,7 +67,11 @@ const ofBody = async (body: Body, actorId: string | null): Promise<FilterQuery<A
   if (!(await columnExists('audit_entries', 'body'))) return {} // a copy whose bodies change is still waiting has one body and no such columns: all the history is the lodge's, as before
   const em = await entityManager()
   const mine: FilterQuery<AuditEntry> = body === 'lodge' ? { $or: [{ body: 'lodge' }, { body: null }] } : { body }
-  return actorId && (await heldHere(em, await holdings(em, actorId), 'installation')).has('audit.view') ? mine : { $and: [mine, { $or: [{ subjectOfficeId: null }, { subjectOfficeId: { $ne: ADMIN_OFFICE_ID } }] }] }
+  // An entry about a file carries the degree that opens the file (visibleRank): the viewer's own degree in this body, read from the database now, decides, whatever they hold. The Administrator office
+  // alone has none. It is in the query, so the page sizes and the cursors are as if the entry did not exist. While the column's migration is still waiting no entry carries it, and the query leaves it out.
+  const rank = actorId ? ((await memberAccess(em, actorId, body))?.rank ?? 0) : 0
+  const seen: FilterQuery<AuditEntry> = (await columnExists('audit_entries', 'visible_rank')) ? { $or: [{ visibleRank: null }, { visibleRank: { $lte: rank } }] } : {}
+  return actorId && (await heldHere(em, await holdings(em, actorId), 'installation')).has('audit.view') ? { $and: [mine, seen] } : { $and: [mine, seen, { $or: [{ subjectOfficeId: null }, { subjectOfficeId: { $ne: ADMIN_OFFICE_ID } }] }] }
 }
 
 export async function recentEntries(body: Body, limit = 100) {
