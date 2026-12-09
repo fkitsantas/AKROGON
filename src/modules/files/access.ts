@@ -34,14 +34,21 @@ export async function listFiles(body: Body, filter: { query?: string; cursor?: s
   if (access.rank < 1) return { items: [], next: null, count: 0 }
   const em = await entityManager()
   const and: FilterQuery<File>[] = [{ body, removedAt: null, minRank: { $lte: access.rank } }]
-  const text = (filter.query ?? '').trim().slice(0, 100)
-  if (text) { const like = { $like: `%${text.replace(/[\\%_]/g, '\\$&')}%` }; and.push({ $or: [{ title: like }, { description: like }] }) }
+  const text = (filter.query ?? '').trim().slice(0, 100).toLocaleLowerCase()
   const after = position(filter.cursor)
-  const paged = after ? [...and, { $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] }] : and
-  const [rows, count] = await Promise.all([
-    em.find(File, { $and: paged }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: PAGE + 1, fields: ['id', 'title', 'description', 'size', 'minRank', 'createdAt'] }),
-    em.count(File, { $and: and }),
-  ])
+  const fields = ['id', 'title', 'description', 'size', 'minRank', 'createdAt'] as const
+  const orderBy = { createdAt: 'desc', id: 'desc' } as const
+  type Row = Pick<File, 'id' | 'title' | 'description' | 'size' | 'minRank' | 'createdAt'>
+  let rows: Row[], count: number
+  if (text) {
+    // A search ignores case, which LIKE does not on a database with a binary collation (every lodge's has one): the few files a person may see are read and matched here.
+    const found = (await em.find(File, { $and: and }, { orderBy, fields })).filter((r) => r.title.toLocaleLowerCase().includes(text) || (r.description ?? '').toLocaleLowerCase().includes(text))
+    count = found.length
+    rows = found.filter((r) => !after || r.createdAt.getTime() < after.at.getTime() || (r.createdAt.getTime() === after.at.getTime() && r.id < after.id)).slice(0, PAGE + 1)
+  } else {
+    const paged = after ? [...and, { $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] }] : and
+    ;[rows, count] = await Promise.all([em.find(File, { $and: paged }, { orderBy, limit: PAGE + 1, fields }), em.count(File, { $and: and })])
+  }
   const last = rows[PAGE - 1]
   return {
     count,
