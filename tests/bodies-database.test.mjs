@@ -22,7 +22,7 @@ const SHARED = { currency: 'GBP', timezone: 'Europe/London', dateFormat: 'd MMMM
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
 const NOT_BY_A_CALLER = {
-  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
+  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'lockGate', 'changeOffices', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone', 'bodyName', 'lodgeName'],
@@ -64,7 +64,7 @@ for (const server of databases) {
     const outcome = async (session, name, ...args) => {
       const answer = await w.call(0, session, name, ...args)
       if (!answer.ok) return answer.error.code ?? answer.error.message
-      return answer.result === false || (answer.result === null && name === 'officeAdmin') ? 'FORBIDDEN' : 'OK'
+      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView'].includes(name)) ? 'FORBIDDEN' : 'OK'
     }
 
     // One call of every exported service function, as a person of `mine` makes it, about the records of `theirs`.
@@ -84,6 +84,7 @@ for (const server of databases) {
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['getShared', other], ['saveShared', other, SHARED, 0], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
+        ['addBody', other, { lodgeName: `Cross ${++n}`, lodgeNumber: '1' }], ['closeBody', other], ['reopenBody', other], ['bodiesAdminView'],
       ]
     }
 
@@ -457,5 +458,194 @@ for (const server of databases) {
       const third = await w.office(`Chapter target ${++n}`, { body: 'chapter' }); await w.holder(third)
       assert.deepEqual(await approvalsOf((await w.ok(chapter.P.session, 'startTransfer', { officeId: third, email: w.email() })).id), [renamed, third].sort(), 'the role is found before the name')
     })
+  })
+}
+
+// Adding a chapter, closing it and bringing it back (issue 123, part of 93). Its own database for each test: closing changes what the other tests stand on. NOT YET RUN on any server
+// when it was written (the one slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and the worker's log) first.
+for (const server of databases) {
+  const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`
+  describe(`adding and closing a body on ${where}`, { concurrency: 1 }, () => {
+    // A lodge and a chapter, the Administrator, and in the chapter: an office of two seats (two holders), one with a holder who also holds a lodge seat, one with no holder, one archived by hand earlier.
+    async function build(w) {
+      await w.openBodies(1, 2)
+      const A = await w.administrator()
+      const first = await w.office('Chapter First', { body: 'chapter', seats: 2, permissions: ['offices.manage', 'transfers.manage', 'settings.view', 'tasks.manage'] })
+      const second = await w.office('Chapter Second', { body: 'chapter', permissions: ['settings.view'] })
+      const empty = await w.office('Chapter Empty', { body: 'chapter' })
+      const old = await w.office('Chapter Old', { body: 'chapter' })
+      await w.d.q(`update offices set archived_at = ${w.d.ago(86400)} where id = ?`, [old])
+      const lodgeSeat = await w.office('Lodge Seat', { permissions: ['settings.view', 'offices.view'] })
+      const P1 = await w.holder(first)
+      const P2 = { userId: await w.user() }; P2.assignment = await w.assign(first, P2.userId, { seat: 2 }); P2.session = await w.session(P2.userId)
+      const P3 = await w.holder(second); await w.assign(lodgeSeat, P3.userId)
+      const task = randomUUID()
+      await w.d.q(`insert into office_tasks (id, office_id, title, status, created_by, created_at, updated_at) values (?, ?, 'A task', 'open', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [task, first, P1.userId])
+      return { A, first, second, empty, old, lodgeSeat, P1, P2, P3 }
+    }
+    const CHAPTER = "office_id in (select id from offices where body = 'chapter')"
+    // Everything a close may change, in one value.
+    const state = async (w) => JSON.stringify([
+      await w.count(`office_assignments where active_marker = 1 and ${CHAPTER}`), await w.count("offices where body = 'chapter' and archived_at is not null"),
+      (await w.d.q('select closed_at from lodge_settings where slot = 2'))[0].closed_at === null, await w.count('sessions'), await w.count('audit_entries'),
+      (await w.d.q('select version from lodge_settings where slot = 2'))[0].version,
+    ])
+    const using = async (fn) => {
+      const server_ = server
+      const w = await world(server_, { mail: false })
+      try { return await fn(w) } finally { await w.close() }
+    }
+
+    test('only the Administrator may add, close or bring back, with a code from the last 15 minutes, and a refusal writes nothing', () => using(async (w) => {
+      await w.openBodies(1)
+      const A = await w.administrator()
+      const full = await w.office('Everything', { permissions: ['offices.manage', 'offices.view', 'settings.edit', 'settings.view', 'audit.view', 'transfers.manage', 'tasks.manage', 'backups.manage', 'updates.manage'] })
+      const officer = await w.holder(full)
+      const deputy = await w.person(); await w.assign(ADMIN_OFFICE, deputy.userId, { capacity: 'deputy' })
+      await w.d.q("insert into office_permissions (id, office_id, capacity, permission) values (?, ?, 'deputy', 'offices.manage')", [randomUUID(), ADMIN_OFFICE])
+      const stale = await w.session(A.userId, 20)
+      const input = { lodgeName: 'Chapter of Fidelity', lodgeNumber: 'No. 3', joinStyle: 'soft' }
+      const tables = ['lodge_settings', 'installation_settings', 'offices', 'audit_entries', 'office_assignments']
+      const counts = async () => Promise.all(tables.map((t) => w.count(t)))
+      const before_ = await counts()
+      for (const [who, session, expected] of [['nobody', null, 'FORBIDDEN'], ['an officer with every permission', officer.session, 'FORBIDDEN'], ['the Administrator\'s deputy', deputy.session, 'FORBIDDEN'], ['the Administrator, signed in 20 minutes ago', stale, 'SIGN_IN_AGAIN']]) {
+        assert.equal(await w.refused(session, 'addBody', 'chapter', input), expected, `add by ${who}`)
+        assert.equal(await w.refused(session, 'closeBody', 'lodge'), expected, `close by ${who}`)
+        assert.equal(await w.refused(session, 'reopenBody', 'chapter'), expected, `reopen by ${who}`)
+      }
+      assert.deepEqual(await counts(), before_, 'nothing was written')
+      assert.equal(await w.ok(officer.session, 'bodiesAdminView'), null, 'the page offers nothing to anyone else')
+      assert.equal(await w.refused(A.session, 'addBody', 'sideways', input), 'BAD_INPUT')
+      assert.equal(await w.refused(A.session, 'addBody', 'chapter', { ...input, lodgeName: '' }), 'BAD_INPUT')
+      assert.equal(await w.refused(A.session, 'addBody', 'chapter', { ...input, joinStyle: 'zigzag' }), 'BAD_INPUT')
+      assert.deepEqual(await counts(), before_)
+    }))
+
+    test('adding a chapter makes its row and its starting offices (none yet) and one entry with no body, and gives nobody access', () => using(async (w) => {
+      await w.openBodies(1)
+      const A = await w.administrator()
+      const officer = await w.holder(await w.office('Lodge officer', { permissions: ['settings.view', 'settings.edit', 'offices.manage', 'offices.view'] }))
+      assert.deepEqual(await w.ok(A.session, 'bodiesAdminView'), { open: ['lodge'], closed: [], addable: ['chapter'] })
+      assert.equal(await w.ok(A.session, 'addBody', 'chapter', { lodgeName: 'Chapter of Fidelity', lodgeNumber: 'No. 3', joinStyle: 'line' }), 'added')
+      const row = (await w.d.q('select * from lodge_settings where slot = 2'))[0]
+      assert.deepEqual([row.lodge_name, row.lodge_number, row.closed_at, Number(row.version)], ['Chapter of Fidelity', 'No. 3', null, 1])
+      assert.equal((await w.d.q("select join_style from installation_settings"))[0].join_style, 'line')
+      const entries = await w.d.q("select action, body, subject_office_id, actor_id from audit_entries where action like 'body.%'")
+      assert.deepEqual(entries.map((e) => [e.action, e.body, e.subject_office_id, e.actor_id]), [['body.added', null, null, A.userId]])
+      assert.equal(await w.count("offices where body = 'chapter'"), 0, 'the Royal Arch starting set is the next step: no office is made for it yet')
+      assert.equal(await w.count(`office_assignments where active_marker = 1 and office_id <> '${ADMIN_OFFICE}'`), 1, 'nobody was given a seat')
+      assert.equal(await w.refused(officer.session, 'getSettings', 'chapter'), 'FORBIDDEN', 'a lodge officer gains nothing of the chapter')
+      assert.equal(await w.refused(officer.session, 'createOffice', 'chapter', { name: 'Treasurer' }), 'FORBIDDEN')
+      assert.equal((await w.ok(A.session, 'getSettings', 'chapter')).values.lodgeName, 'Chapter of Fidelity')
+      assert.equal(await w.refused(A.session, 'addBody', 'chapter', { lodgeName: 'Again', lodgeNumber: '2' }), 'ALREADY_OPEN')
+      assert.deepEqual(await w.ok(A.session, 'bodiesAdminView'), { open: ['lodge', 'chapter'], closed: [], addable: [] })
+    }))
+
+    test('adding the lodge to a chapter alone fills in the empty closed row that setup made, and writes the lodge\'s starting set; that row is not something to bring back', () => using(async (w) => {
+      await w.d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at, closed_at) values (1, 1, '', '', '', 1, 1, ${w.d.ago(0)}, ${w.d.ago(0)})`)
+      await w.d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (2, 1, 'Chapter of Fidelity', 'No. 3', '', 1, 1, ${w.d.ago(0)})`)
+      const A = await w.administrator()
+      assert.deepEqual(await w.ok(A.session, 'bodiesAdminView'), { open: ['chapter'], closed: [], addable: ['lodge'] })
+      assert.equal(await w.refused(A.session, 'reopenBody', 'lodge'), 'NOT_CLOSED')
+      assert.equal(await w.refused(A.session, 'closeBody', 'chapter'), 'LAST_BODY', 'the only body is never closed')
+      assert.equal(await w.ok(A.session, 'addBody', 'lodge', { lodgeName: 'Lodge of Fidelity', lodgeNumber: 'No. 3' }), 'added')
+      const row = (await w.d.q('select lodge_name, closed_at, version from lodge_settings where slot = 1'))[0]
+      assert.deepEqual([row.lodge_name, row.closed_at, Number(row.version)], ['Lodge of Fidelity', null, 2])
+      assert.equal(await w.count("offices where body = 'lodge'") - 1, 22, 'the lodge\'s starting set, besides the Administrator office')
+      assert.equal(await w.count("audit_entries where action = 'office.defaults.added' and body = 'lodge'"), 1)
+    }))
+
+    test('closing refuses with an open handover or Installation and for the last body, and then ends the seats, archives the offices and closes the body at one moment; the Administrator office is untouched', () => using(async (w) => {
+      const { A, old, lodgeSeat, P1, P2, P3 } = await build(w)
+      const target = await w.office('Chapter Target', { body: 'chapter' })
+      const open = await w.seed({ office: target, outgoing: null, incoming: await w.person(), createdBy: P1.userId, status: 'draft' })
+      const before_ = await state(w)
+      assert.equal(await w.refused(A.session, 'closeBody', 'chapter'), 'OPEN_HANDOVER')
+      await w.d.q("update office_transfers set status = 'cancelled', open_marker = null where id = ?", [open])
+      const group = await w.group('Chapter night', A.userId, { body: 'chapter' })
+      assert.equal(await w.refused(A.session, 'closeBody', 'chapter'), 'OPEN_HANDOVER', 'an open Installation stops it too')
+      await w.d.q("update transfer_groups set status = 'cancelled' where id = ?", [group])
+      assert.equal(await state(w), before_, 'a refusal changed nothing')
+      // The Administrator office is a row of the lodge by default, and belongs to neither body: closing the chapter never touches it.
+      assert.equal(await w.count(`offices where id = '${ADMIN_OFFICE}' and archived_at is null`), 1)
+      const tasks = await w.count('office_tasks'), history = await w.count('audit_entries')
+      assert.equal(await w.ok(A.session, 'closeBody', 'chapter'), 'closed')
+      assert.equal(await w.count(`office_assignments where active_marker = 1 and ${CHAPTER}`), 0, 'every seat of the chapter ended')
+      assert.equal(await w.count(`office_assignments where active_marker is null and ended_at is not null and ${CHAPTER}`), 3, 'the three seats are history')
+      assert.equal(await w.count(`office_assignments where active_marker = 1 and office_id = '${ADMIN_OFFICE}'`), 1, 'the Administrator\'s seat is untouched')
+      assert.equal(await w.count('office_assignments where active_marker = 1 and office_id = ?', [lodgeSeat]), 1, 'the lodge\'s seats are untouched')
+      assert.equal(await w.count("offices o join lodge_settings s on s.slot = 2 where o.body = 'chapter' and o.archived_at = s.closed_at and o.id <> ?", [old]), 4, 'the offices were archived at the very moment the body was closed')
+      assert.equal(await w.count("offices where id = ? and archived_at is not null", [old]), 1)
+      assert.notEqual(new Date((await w.d.q('select archived_at from offices where id = ?', [old]))[0].archived_at).getTime(), new Date((await w.d.q('select closed_at from lodge_settings where slot = 2'))[0].closed_at).getTime(), 'the one archived by hand keeps its own time')
+      assert.equal(await w.count(`offices where body = 'lodge' and archived_at is not null`), 0, 'no lodge office is archived')
+      assert.equal(await w.count('office_tasks'), tasks, 'its tasks stay')
+      assert.ok((await w.count('audit_entries')) > history, 'its history stays and grows')
+      const ended = await w.d.q("select count(*) as n from audit_entries where action = 'office.assignment.ended' and body = 'chapter'")
+      assert.equal(Number(ended[0].n), 3, 'one entry per seat that was held (three people)')
+      assert.equal(await w.count("audit_entries where action = 'body.closed' and body is null and actor_id = ?", [A.userId]), 1)
+      // Nobody of the chapter has anything of it, in an open tab or not; the Administrator has nothing there either.
+      for (const who of [P1, P2, P3, A]) assert.equal(await w.refused(who.session, 'listOffices', 'chapter'), 'FORBIDDEN')
+      assert.equal(await w.count('sessions where user_id = ?', [P1.userId]), 0, 'a person left with no seat is signed out')
+      assert.equal(await w.count('sessions where user_id = ?', [P3.userId]), 1, 'a person who still holds a lodge seat is not')
+      assert.equal(await w.count('sessions where user_id = ?', [A.userId]) > 0, true, 'the Administrator stays signed in')
+      assert.equal(await w.refused(A.session, 'closeBody', 'chapter'), 'NOT_OPEN')
+      assert.deepEqual(await w.ok(A.session, 'bodiesAdminView'), { open: ['lodge'], closed: ['chapter'], addable: [] })
+      assert.equal(await w.refused(A.session, 'closeBody', 'lodge'), 'LAST_BODY')
+      assert.equal(await w.refused(A.session, 'addBody', 'chapter', { lodgeName: 'X', lodgeNumber: '1' }), 'CLOSED', 'a closed chapter is brought back, not added again')
+    }))
+
+    test('bringing it back unarchives exactly what the closing archived, restores no seat and records it', () => using(async (w) => {
+      const { A, first, old, P1 } = await build(w)
+      assert.equal(await w.refused(A.session, 'reopenBody', 'chapter'), 'NOT_CLOSED')
+      await w.ok(A.session, 'closeBody', 'chapter')
+      assert.equal(await w.ok(A.session, 'reopenBody', 'chapter'), 'reopened')
+      assert.equal((await w.d.q('select closed_at from lodge_settings where slot = 2'))[0].closed_at, null)
+      assert.equal(await w.count("offices where body = 'chapter' and archived_at is null"), 3)
+      assert.equal(await w.count('offices where id = ? and archived_at is not null', [old]), 1, 'what was archived by hand stays archived')
+      assert.equal(await w.count(`office_assignments where active_marker = 1 and ${CHAPTER}`), 0, 'no seat comes back')
+      assert.equal(await w.count("audit_entries where action = 'body.reopened' and body is null"), 1)
+      assert.equal(await w.refused(P1.session, 'listOffices', 'chapter'), 'FORBIDDEN', 'its old holders have nothing until they are seated again')
+      const rows = await w.ok(A.session, 'listOffices', 'chapter')
+      assert.deepEqual(rows.filter((o) => !o.archived).map((o) => o.name).sort(), ['Chapter Empty', 'Chapter First', 'Chapter Second'])
+      assert.ok((await w.ok(A.session, 'assignPerson', first, w.email(), 'holder', 1)).id, 'the Administrator seats someone again')
+    }))
+
+    test('closing that fails after the seats ended and the offices were archived leaves everything as it was', () => using(async (w) => {
+      const { A } = await build(w)
+      const before_ = await state(w)
+      for (const action of ['body.closed', 'office.assignment.ended']) {
+        await w.d.q(`alter table audit_entries add constraint no_close check (action <> '${action}')`)
+        try {
+          const answer = await w.refused(A.session, 'closeBody', 'chapter')
+          assert.notEqual(answer, 'OK', `the entry ${action} cannot be written`)
+          assert.equal(await state(w), before_, `nothing stayed of a close that failed at ${action}`)
+        } finally { await w.d.q('alter table audit_entries drop constraint no_close') }
+      }
+      assert.equal(await w.ok(A.session, 'closeBody', 'chapter'), 'closed', 'and it can be done once the fault is gone')
+    }))
+
+    test('two closes at once: one wins and the seats end once; a close and an assignment at once leave no seat in a closed body; a close and a handover at once never leave an open handover in it', () => using(async (w) => {
+      const { A } = await build(w)
+      const [a, b] = await Promise.all([w.call(0, A.session, 'closeBody', 'chapter'), w.call(1, A.session, 'closeBody', 'chapter')])
+      assert.deepEqual([a, b].filter((r) => r.ok).length, 1, `exactly one closes: ${JSON.stringify([a, b])}`)
+      assert.ok(['NOT_OPEN', 'CHANGED'].includes([a, b].find((r) => !r.ok).error.code), 'the other is told')
+      assert.equal(await w.count("audit_entries where action = 'body.closed'"), 1)
+      assert.equal(await w.count("audit_entries where action = 'office.assignment.ended' and body = 'chapter'"), 3, 'each seat ended once')
+      // Close against an assignment.
+      await w.ok(A.session, 'reopenBody', 'chapter')
+      const empty = (await w.d.q("select id from offices where name = 'Chapter Empty'"))[0].id
+      const [closed, assigned] = await Promise.all([w.call(0, A.session, 'closeBody', 'chapter'), w.call(1, A.session, 'assignPerson', empty, w.email(), 'holder', 1)])
+      assert.ok(closed.ok || ['OPEN_HANDOVER', 'CHANGED'].includes(closed.error.code), JSON.stringify(closed))
+      if (closed.ok) assert.equal(await w.count(`office_assignments where active_marker = 1 and ${CHAPTER}`), 0, `no seat is left in a closed body (the assignment answered ${JSON.stringify(assigned)})`)
+      // Close against a handover started by the chapter's own manager.
+      if (closed.ok) await w.ok(A.session, 'reopenBody', 'chapter')
+      const seat = await w.office('Chapter Handover Seat', { body: 'chapter' }); await w.holder(seat)
+      const mgr = await w.holder(await w.office('Chapter Manager', { body: 'chapter', permissions: ['transfers.manage'] }))
+      const [c, s] = await Promise.all([w.call(0, A.session, 'closeBody', 'chapter'), w.call(1, mgr.session, 'startTransfer', { officeId: seat, email: w.email() })])
+      const closedNow = (await w.d.q('select closed_at from lodge_settings where slot = 2'))[0].closed_at !== null
+      const openHandovers = await w.count(`office_transfers where open_marker = 1 and ${CHAPTER}`)
+      assert.ok(!(closedNow && openHandovers), `a closed chapter has no open handover: close ${JSON.stringify(c)}, start ${JSON.stringify(s)}`)
+      assert.ok(c.ok || c.error.code === 'OPEN_HANDOVER' || c.error.code === 'CHANGED', JSON.stringify(c))
+    }))
   })
 }
