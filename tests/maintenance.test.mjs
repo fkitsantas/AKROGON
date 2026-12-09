@@ -21,7 +21,7 @@ test('visitors get a plain 503 page without scripts, assets or details, and the 
     assert.equal(response.status, 503, url)
     assert.equal(response.headers['retry-after'], '900', 'one retry-after in every state')
     assert.doesNotMatch(response.text, /minutes|stopped|failed/i, 'a stranger is told neither a few minutes nor that an update stopped')
-    assert.equal(response.headers['cache-control'], 'no-store')
+    assert.equal(response.headers['cache-control'], 'no-store, no-transform')
     assert.match(response.headers['content-type'], /^text\/html/)
     assert.doesNotMatch(response.text, /<script|<img|src=|Migration1_secretname|ER_SECRETCODE|0\.0\.7/i)
     // The only file the page names is the stylesheet, from the static folder that stays open while the site is closed.

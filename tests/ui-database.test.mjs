@@ -29,6 +29,28 @@ for (const server of databases) {
     })
     after(async () => { await app?.stop(); smtp?.close(); await d?.drop() })
 
+    // Issue 101: Cloudflare's Email Address Obfuscation rewrites addresses in a page into a script unless the page says no-transform.
+    test('a page with addresses is sent with no-transform and no-store, and a static file keeps its own header', async () => {
+      const admin = unique('admin')
+      await noOffices()
+      await makeAdministrator(d, admin)
+      const b = await signInAs(admin)
+      for (const url of ['/offices', '/audit', '/handovers', '/sign-in']) {
+        const r = await b.get(url)
+        assert.equal(r.status, 200, url)
+        const cache = r.headers['cache-control'] ?? ''
+        assert.match(cache, /(^|, )no-transform(,|$)/, url)
+        assert.match(cache, /(^|, )no-store(,|$)/, url)
+      }
+      assert.match((await b.get('/offices')).text, new RegExp(admin.replace(/[.+]/g, '\\$&')), 'the page does show an address')
+      const sheet = (await b.get('/sign-in')).text.match(/href="(\/_next\/static\/[^"]+\.css)"/)?.[1]
+      assert.ok(sheet, 'the page names its stylesheet')
+      const file = await app.request('GET', sheet)
+      assert.equal(file.status, 200)
+      assert.doesNotMatch(file.headers['cache-control'] ?? '', /no-transform|no-store/, 'a static file keeps the header Next gives it')
+      assert.match(file.headers['cache-control'] ?? '', /immutable/)
+    })
+
     test('the invitation page is never stored, never indexed and sends no referrer, whatever the token', async () => {
       for (const url of ['/invite/not-a-token', '/invite/' + 'a'.repeat(43)]) {
         const r = await app.request('GET', url)
