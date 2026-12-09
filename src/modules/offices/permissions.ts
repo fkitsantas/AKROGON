@@ -139,23 +139,23 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
 // Every holder has tasks.manage. The First Principal is the chapter's head, as the Master is the lodge's, so gets the same four. Scribe E. gets the Secretary's.
 // NOTE for the branches that add more permissions: members and levels permissions (members.view, levels.set, adding a member) are for Scribe E. (and the First Principal for
 // levels.set), and installation.elect (the Master Elect's setting) for the First Principal and Scribe E., the equivalent of the Master and the Secretary. They are not invented here.
-// [CHECK] marks what the owner must check against the Royal Arch Regulations: the names, the order, the seats, and the descriptions.
+// The offices of a private chapter and their precedence, as in Royal Arch Regulation 48 (UGLE, July 2026 edition): the Principals, Scribes, Treasurer, Principal Sojourner and two Assistant Sojourners are regular; the rest are additional ("if any"). Checked by the owner on 9 December 2026.
 export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
   office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
   office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),
   office('third-principal', 'Third Principal', 'Third in the chapter; helps the First and Second Principals.'),
-  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage']), // [CHECK] the name "Scribe E."
-  office('scribe-n', 'Scribe N.', 'Keeps the chapter’s second record and helps the Scribe E.'), // [CHECK] the name "Scribe N." and the description
+  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage']),
+  office('scribe-n', 'Scribe N.', 'Keeps the chapter’s second record and helps the Scribe E.'),
   office('treasurer', 'Treasurer', 'Keeps the chapter’s accounts and its money.'),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the chapter.'),
   office('almoner', 'Almoner', 'Looks after the welfare of companions, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the chapter’s giving to charity.'),
-  office('mentor', 'Mentor', 'Helps new companions learn and settle into the chapter.'), // [CHECK] that Regulation 48 lists a Mentor, and its place in the order
-  office('principal-sojourner', 'Principal Sojourner', 'Guides and presents the candidates in the ceremony of exaltation.'), // [CHECK] description and precedence
-  office('assistant-sojourner', 'Assistant Sojourner', 'Helps the Principal Sojourner.', 2), // [CHECK] two seats
-  office('assistant-director-of-ceremonies', 'Assistant Director of Ceremonies', 'Helps the Director of Ceremonies.'), // [CHECK] that the chapter has one
-  office('organist', 'Organist', 'Plays the music for the chapter.'), // [CHECK] that the chapter has one
-  office('assistant-scribe-e', 'Assistant Scribe E.', 'Helps the Scribe E.'), // [CHECK] the name and the order
-  office('steward', 'Steward', 'Helps with the arrangements and the refreshment of the chapter.', 2), // [CHECK] two seats (the design's own assumption)
-  office('janitor', 'Janitor', 'Guards the outside of the door of the chapter.'), // [CHECK] precedence: last
+  office('mentor', 'Mentor', 'Helps new companions learn and settle into the chapter.'),
+  office('principal-sojourner', 'Principal Sojourner', 'Guides and presents the candidates in the ceremony of exaltation.'),
+  office('assistant-sojourner', 'Assistant Sojourner', 'Helps the Principal Sojourner.', 2),
+  office('assistant-director-of-ceremonies', 'Assistant Director of Ceremonies', 'Helps the Director of Ceremonies.'),
+  office('organist', 'Organist', 'Plays the music for the chapter.'),
+  office('assistant-scribe-e', 'Assistant Scribe E.', 'Helps the Scribe E.'),
+  office('steward', 'Steward', 'Helps with the arrangements and the refreshment of the chapter.', 2), // Regulation 48 names Stewards without a number: two seats is our default
+  office('janitor', 'Janitor', 'Guards the outside of the door of the chapter.'),
 ]
