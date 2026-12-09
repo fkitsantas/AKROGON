@@ -43,7 +43,9 @@ export type HeldOffice = { id: string; office: string; permissions: readonly Per
 const TASKS_ICON = 'M5 6h2M5 12h2M5 18h2M10 6h9M10 12h9M10 18h9'
 // `where.scopes` says which body each list of `allowed` belongs to ('installation': the Administrator's, which grants in every open body; default 'lodge', as before bodies), and
 // `where.open` the bodies to make a section for (default the lodge). A person in both bodies gets both sections, each with the links that body's seats allow.
-export type Where = { scopes?: readonly Scope[]; open?: readonly Body[] }
+// `belongs`: the bodies the person is in (an office there, or a linked membership); Members, Files, Meetings and Installation are shown only for those (default: every open body).
+export type Where = { scopes?: readonly Scope[]; open?: readonly Body[]; belongs?: readonly Body[] }
+const OF_BELONGING = ['/members', '/files', '/meetings', '/installation']
 export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = [], where: Where = {}, elect: boolean | readonly Body[] = false): Menu {
   const scopeOf = (i: number): Scope => where.scopes?.[i] ?? 'lodge'
   const permissionsIn = (body: Body | null) => allowed.filter((_, i) => body === null || scopeOf(i) === body || scopeOf(i) === 'installation')
@@ -52,7 +54,7 @@ export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: b
   for (const item of items.filter((i) => i.scope !== 'body')) if (wants(item, permissionsIn(null))) shown.push(item)
   for (const body of BODIES.filter((b) => (where.open ?? ['lodge']).includes(b))) {
     const seats = permissionsIn(body)
-    for (const item of items.filter((i) => i.scope === 'body' && wants(i, seats, body))) shown.push({ ...item, section: BODY_SECTION[body], href: body === 'lodge' ? item.href : `${item.href}?body=${body}` })
+    for (const item of items.filter((i) => i.scope === 'body' && wants(i, seats, body) && (!OF_BELONGING.includes(i.href) || (where.belongs ?? where.open ?? ['lodge']).includes(body)))) shown.push({ ...item, section: BODY_SECTION[body], href: body === 'lodge' ? item.href : `${item.href}?body=${body}` })
   }
   const seen = new Set<string>()
   for (const h of held) {

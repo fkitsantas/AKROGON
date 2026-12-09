@@ -100,7 +100,7 @@ export function AddFile({ body, degrees }: { body: string; degrees: { value: num
     <div className="field"><label htmlFor="add-title">Title</label><input id="add-title" name="title" required maxLength={150} disabled={busy} /></div>
     <div className="field"><label htmlFor="add-description">Description (optional)</label><input id="add-description" name="description" maxLength={500} disabled={busy} /></div>
     <div className="field"><label htmlFor="add-rank">Open to</label><select id="add-rank" name="minRank" defaultValue={degrees[0]?.value} disabled={busy}>{degrees.map((d) => <option key={d.value} value={d.value}>{d.label} and above</option>)}</select></div>
-    {total > 0 && <div className="field"><label htmlFor="add-progress">Sent</label><progress id="add-progress" max={total} value={done} style={{ width: '100%' }} /><span className="quiet" style={{ fontVariantNumeric: 'tabular-nums' }}>{percent}% ({MB(sent)} of {MB(bytes.size)})</span></div>}
+    {total > 0 && <div className="field"><label htmlFor="add-progress">Sent</label><progress id="add-progress" max={total} value={done} /><span className="quiet sent">{percent}% ({MB(sent)} of {MB(bytes.size)})</span></div>}
     <p role="status" aria-live="polite" className="quiet">{message}</p>
     <p ref={err} role="alert" tabIndex={-1} className="state warn" hidden={!error}>{error}</p>
     <div className="acts">

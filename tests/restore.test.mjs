@@ -84,8 +84,9 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
-// The tables of the newest migrations (sign-in, offices, installation settings, bodies, files, members, meetings, the Master Elect): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts', 'meetings', 'meeting_items', 'meeting_work_types']
+// "Newest" is every migration from the sign-in one on: the release before it had only the pilot, the lodge's settings and audit, and the jobs. A backup of that release has none of their tables and columns.
+const NEWEST = migrationNames.length - migrationNames.findIndex((n) => n.endsWith('_sign_in'))
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
@@ -369,15 +370,15 @@ for (const server of databases) {
 
     test('an older backup restores that release\'s schema, and the remaining migrations then apply', async () => {
       const older = forge(first, path.join(context.shared, 'older.gz'), (lines) => {
-        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -5) })
+        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -NEWEST) })
       })
       const done = await restore(older)
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
-      assert.deepEqual(done.result.pending, migrationNames.slice(-5))
+      assert.deepEqual(done.result.pending, migrationNames.slice(-NEWEST))
       assert.ok(!(await tablesNow()).includes('users') && (await tablesNow()).includes('jobs'))
-      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-5))
+      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-NEWEST))
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
-      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-5))
+      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-NEWEST))
       assert.ok((await tablesNow()).includes('users'))
       assert.equal((await query('select count(*) as n from installation_settings'))[0].n.toString(), '0', 'an older backup has no look: no row, and the pages use Full colour')
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back

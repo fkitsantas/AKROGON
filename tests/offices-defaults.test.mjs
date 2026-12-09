@@ -59,11 +59,12 @@ test('the chapter set is the 17 offices of the design in order, with their seats
   assert.equal(new Set(sets.CHAPTER_OFFICES.map((o) => o.description)).size, 17)
 })
 
-test('in the chapter the First Principal has the Master\'s permissions and Scribe E. the Secretary\'s; every other holder only tasks.manage; nobody a deputy set', () => {
+test('in the chapter the First Principal has the Master\'s permissions and Scribe E. the Secretary\'s (with meetings.edit, as in the lodge); every other holder only tasks.manage; nobody a deputy set', () => {
   for (const o of sets.CHAPTER_OFFICES) {
     assert.deepEqual(o.deputy, [], o.name)
+    assert.equal(o.holder.includes('meetings.edit'), ['first-principal', 'scribe-e', 'director-of-ceremonies'].includes(o.role), o.name)
     const rest = o.holder.filter((x) => !x.startsWith('meetings.')).sort()
-    if (o.role === 'first-principal') assert.deepEqual(rest, ['installation.elect', 'levels.set', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+    if (o.role === 'first-principal') assert.deepEqual(rest, ['installation.elect', 'levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
     else if (o.role === 'scribe-e') assert.deepEqual(rest, ['files.manage', 'installation.elect', 'levels.set', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
     else assert.deepEqual(rest, ['tasks.manage'], o.name)
   }

@@ -130,7 +130,7 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
 export type DefaultOffice = { role: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
 // Every officer sees the calendar; the Master, the Secretary and the Director of Ceremonies also make it.
 const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(role) ? ['meetings.edit' as const] : [])], deputy: [] })
-const CALENDAR_MAKERS = ['master', 'secretary', 'director-of-ceremonies']
+const CALENDAR_MAKERS = ['master', 'secretary', 'director-of-ceremonies', 'first-principal', 'scribe-e']
 // The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
 export const HEAD_ROLES: readonly string[] = ['master', 'first-principal']
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
@@ -161,10 +161,10 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
 // The chapter's starting set: the offices of the Royal Arch and nothing else (owner's decision, 8 December 2026), in the order of Regulation 48 as the design lists it
 // (docs/research/craft-and-royal-arch-design.md, section 5). No Membership Officer: Scribe E. does that work. No past-principals office, and none of the letters Z, H, J.
 // Every holder has tasks.manage. The First Principal is the chapter's head, as the Master is the lodge's, so gets the same four. Scribe E. gets the Secretary's.
-// The members and levels permissions are Scribe E.'s (and the First Principal's levels.set), and installation.elect (the Principals Elect's setting) is the First Principal's and Scribe E.'s, the equivalent of the Master's and the Secretary's.
+// The members and levels permissions are Scribe E.'s (and the First Principal's members.view and levels.set), and installation.elect (the Principals Elect's setting) is the First Principal's and Scribe E.'s, the equivalent of the Master's and the Secretary's.
 // The offices of a private chapter and their precedence, as in Royal Arch Regulation 48 (UGLE, July 2026 edition): the Principals, Scribes, Treasurer, Principal Sojourner and two Assistant Sojourners are regular; the rest are additional ("if any"). Checked by the owner on 9 December 2026.
 export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
-  office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect', 'levels.set']),
+  office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect', 'members.view', 'levels.set']),
   office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),
   office('third-principal', 'Third Principal', 'Third in the chapter; helps the First and Second Principals.'),
   office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set', 'files.manage']),

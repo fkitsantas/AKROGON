@@ -5,6 +5,7 @@ import { bodyName } from '../lodge/identity'
 import { sharedSettings } from '../lodge/shared'
 import { entityManager } from '../../platform/db'
 import { openBodies } from './bodies'
+import { memberBodies } from '../members/access'
 import { Office, OfficeAssignment } from './entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
 import { electWork } from '../installation/mine'
@@ -63,13 +64,16 @@ export const shellView = cache(async (): Promise<ShellView> => {
       const held = await officesHeld(person.id)
       const bodies = await visibleBodies(person.id)
       const [lodge, chapter, shared] = await Promise.all([bodyName('lodge'), bodyName('chapter'), sharedSettings().catch(() => null)]) // never an error: before an update's migration is applied the table is not there, and the menu is how the Administrator reaches it
+      const em = await entityManager()
+      const members = (await memberBodies(em, [person.id], await openBodies(em))).get(person.id)?.bodies ?? []
+      const seated = (await bodiesOf(person.id)).bodies, belongs = BODIES.filter((b) => seated.includes(b) || members.includes(b))
       const who = bodies.length > 1 ? 'both' : (bodies[0] ?? 'lodge')
       const live = held.filter((h) => h.open) // a seat of a closed body is no seat for the menu
       return {
         lodge: who === 'chapter' ? chapter : who === 'both' ? (shared?.sharedName ?? lodge) : lodge, bodies, who,
         names: { lodge: lodge ?? 'the lodge', chapter: chapter ?? 'the chapter' },
         person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false,
-        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { scopes: live.map((h) => h.body), open: bodies }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)),
+        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { scopes: live.map((h) => h.body), open: BODIES.filter((b) => bodies.includes(b) || belongs.includes(b)), belongs }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)),
       }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }

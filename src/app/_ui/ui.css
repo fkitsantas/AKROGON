@@ -500,3 +500,4 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
 /* The step line of an update sits under what is offered, with room above and below */
 .stage .steps.line,.panel>.steps.line{margin:1.5rem 0 1rem}
 @container (max-width:48rem){.stage .steps.line,.panel>.steps.line{grid-template-columns:repeat(3,1fr);gap:.5rem}.stage .steps.line li,.panel>.steps.line li{font-size:.875rem}}
+.field progress{width:100%}.sent{font-variant-numeric:tabular-nums}
