@@ -62,11 +62,11 @@ export const shellView = cache(async (): Promise<ShellView> => {
     const person = await currentPerson().catch(() => null)
     if (person) {
       const held = await officesHeld(person.id)
-      const bodies = await visibleBodies(person.id)
-      const [lodge, chapter, shared] = await Promise.all([bodyName('lodge'), bodyName('chapter'), sharedSettings().catch(() => null)]) // never an error: before an update's migration is applied the table is not there, and the menu is how the Administrator reaches it
+      const bodies = await visibleBodies(person.id).catch(() => ['lodge' as Body]) // a copy not yet updated has no bodies: it is the one lodge it was, and the menu is still drawn
+      const [lodge, chapter, shared] = await Promise.all([bodyName('lodge').catch(() => null), bodyName('chapter').catch(() => null), sharedSettings().catch(() => null)]) // never an error: before an update's migration is applied the table is not there, and the menu is how the Administrator reaches it
       const em = await entityManager()
       const members = (await memberBodies(em, [person.id], await openBodies(em)).catch(() => null))?.get(person.id)?.bodies ?? [] // before the members' migration is applied there are no tables: the menu must still be drawn, as it is how the Administrator reaches Updates
-      const seated = (await bodiesOf(person.id)).bodies, belongs = BODIES.filter((b) => seated.includes(b) || members.includes(b))
+      const seated = (await bodiesOf(person.id).catch(() => ({ bodies: bodies }))).bodies, belongs = BODIES.filter((b) => seated.includes(b) || members.includes(b))
       const who = bodies.length > 1 ? 'both' : (bodies[0] ?? 'lodge')
       const live = held.filter((h) => h.open) // a seat of a closed body is no seat for the menu
       return {
