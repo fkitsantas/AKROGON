@@ -59,6 +59,10 @@ export async function manager(scope: RecordScope, byRecord = true): Promise<Mana
   if (person.id !== actor.id) throw forbidden()
   return { actor: actor as Actor & { id: string }, person }
 }
+// The same, for a record the person was not told is another body's: refused for the want of the right in its body, it is answered as a record that does not exist.
+export async function mayOrNotFound(em: EntityManager, userId: string, permission: BodyPermission, scope: RecordScope): Promise<void> {
+  try { await mayNow(em, userId, permission, scope) } catch (error) { throw (error as Error).message === 'FORBIDDEN' ? refuse('NOT_FOUND') : error }
+}
 // After the locks: does the person still hold an office that grants it in this scope? (A shared locking read: it sees the latest committed rows.)
 export async function mayNow(em: EntityManager, userId: string, permission: BodyPermission, scope: RecordScope): Promise<void> {
   if (!(await heldHere(em, await holdings(em, userId, LockMode.PESSIMISTIC_READ), scope)).has(permission)) throw forbidden()
@@ -144,6 +148,7 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
   const scope = scopeOf(office)
   if (v.groupId) {
     const group = await lockGroup(em, v.groupId)
+    await mayOrNotFound(em, who.person.id, 'transfers.manage', group.body as Body) // an Installation of a body the person has no right in does not exist for them
     if (group.status !== 'open') throw refuse('CHANGED')
     if (group.createdBy !== who.person.id) throw refuse('NOT_YOUR_INSTALLATION') // "Only the person who made this Installation can add to it."
     if (scope !== 'installation' && group.body !== scope) throw refuse('BODY_MISMATCH') // an Installation holds the offices of its own body, and the Administrator's

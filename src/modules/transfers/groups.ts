@@ -3,13 +3,13 @@ import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import type { Entry } from '../audit/service'
 import { scopeOf, scopeOfOffice } from '../offices/bodies'
-import { Office, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
-import { forbidden, requireForRecord } from '../offices/guard'
-import { isBody, type Body } from '../offices/permissions'
+import { Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
+import { forbidden, heldHere, holdings, requireForRecord } from '../offices/guard'
+import { ADMIN_OFFICE_ID, isBody, type Body } from '../offices/permissions'
 import { completeTransfers, sendNow, type Done } from './complete'
 import { lodgeZone } from '../lodge/zone'
 import { notReady, refuse, text, uuid, when } from './policy'
-import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, nameOf, officeOfTransfer, scopeOfGroup, scopeOfTransfer, startTransfer, type StartInput } from './service'
+import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, mayOrNotFound, nameOf, officeOfTransfer, scopeOfGroup, scopeOfTransfer, startTransfer, type StartInput } from './service'
 
 // An Installation: handovers that are sent, and completed, all together (docs/office-and-handover-model.md: "Installation night"). ALL OR NOTHING.
 // Lock order is the one of service.ts: offices, then the Installation, then its handovers in id order. Removing one handover is cancelling it, which
@@ -41,7 +41,7 @@ export async function addToInstallation(groupValue: unknown, input: StartInput |
     const group = await lockGroup(em, groupId)
     const t = await lockTransfer(em, transferId)
     await mayNow(em, who.person.id, 'transfers.manage', scopeOf(office))
-    await mayNow(em, who.person.id, 'transfers.manage', group.body as Body)
+    await mayOrNotFound(em, who.person.id, 'transfers.manage', group.body as Body) // an Installation of another body does not exist for the person
     if (scopeOf(office) !== 'installation' && group.body !== scopeOf(office)) throw refuse('BODY_MISMATCH') // an Installation holds the offices of its own body, and the Administrator's
     if (t.createdBy !== who.person.id || group.createdBy !== who.person.id) throw refuse(t.createdBy !== who.person.id ? 'NOT_YOUR_DRAFT' : 'NOT_YOUR_INSTALLATION') // the Installation's date and company are part of what the starter chose
     if (group.status !== 'open' || t.officeId !== officeId || t.status !== 'draft' || t.groupId || t.heldAt) throw refuse('CHANGED')
@@ -106,9 +106,13 @@ export async function installationView(groupValue: unknown) {
   const members = await em.find(OfficeTransfer, { groupId }, { orderBy: { createdAt: 'asc', id: 'asc' } })
   const names = new Map((await em.find(Office, { id: { $in: members.map((m) => m.officeId) } })).map((o) => [o.id, o.name]))
   const now = new Date()
+  // The Administrator office's handovers, with their addresses, only for who may manage them as the whole installation's, or is a party to that handover.
+  const manageAll = (await heldHere(em, await holdings(em, actor.id!), 'installation')).has('transfers.manage')
+  const outgoing = new Map((await em.find(OfficeAssignment, { id: { $in: members.flatMap((m) => (m.outgoingAssignmentId ? [m.outgoingAssignmentId] : [])) } }, { fields: ['id', 'userId'] })).map((a) => [a.id, a.userId]))
+  const shown = members.filter((t) => t.officeId !== ADMIN_OFFICE_ID || manageAll || t.createdBy === actor.id || t.incomingUserId === actor.id || (!!t.outgoingAssignmentId && outgoing.get(t.outgoingAssignmentId) === actor.id))
   return {
     id: group.id, name: group.name, status: group.status, effectiveAt: group.effectiveAt?.toISOString() ?? null,
-    members: await Promise.all(members.map(async (t) => ({
+    members: await Promise.all(shown.map(async (t) => ({
       id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, held: !!t.heldAt, open: t.openMarker === 1,
       waiting: t.openMarker === 1 ? notReady({ status: t.status, heldAt: t.heldAt, incomingUserId: t.incomingUserId, effectiveAt: null }, (await em.find(TransferApproval, { transferId: t.id })).map((a) => a.decision), { ignoreDate: true, now }) : null,
     }))),

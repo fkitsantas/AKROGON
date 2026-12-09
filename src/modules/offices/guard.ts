@@ -45,7 +45,8 @@ export async function pilotMayAdminister(): Promise<boolean> {
 // of an office cannot be read: each is then the lodge's, so that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after
 // that migration (a failed query ends a PostgreSQL transaction).
 // `body` is the scope of the seat's office: its body, or 'installation' for the Administrator's.
-export type Holding = { officeId: string; capacity: Capacity; body: Scope; permissions: Permission[] }
+// `open` is false for a seat of a closed body: it grants nothing (permissions is empty) and the person does not hold the office for any purpose.
+export type Holding = { officeId: string; capacity: Capacity; body: Scope; open: boolean; permissions: Permission[] }
 export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
   const options = lockMode ? { lockMode, refresh: true } : {}
   const seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
@@ -60,10 +61,16 @@ export async function holdings(em: EntityManager, userId: string, lockMode?: Loc
     }
   }
   // An office the read did not find (a copy made by hand) is the lodge's: it can only be less than the Administrator's, which is known by its id.
-  return seats.map(({ officeId, capacity }) => ({
-    officeId, capacity, body: officeId === ADMIN_OFFICE_ID ? 'installation' : (scopes.get(officeId) ?? 'lodge'),
-    permissions: [...new Set([...fixedPermissions(officeId, capacity), ...rows.filter((r) => r.officeId === officeId && r.capacity === capacity).map((r) => r.permission).filter(isPermission)])],
-  }))
+  // A closed body gives no right: if the open bodies cannot be read, only the Administrator's seat counts.
+  const open: readonly string[] = seats.length ? await openBodies(em).catch(() => []) : []
+  return seats.map(({ officeId, capacity }) => {
+    const body: Scope = officeId === ADMIN_OFFICE_ID ? 'installation' : (scopes.get(officeId) ?? 'lodge')
+    const live = body === 'installation' || open.includes(body)
+    return {
+      officeId, capacity, body, open: live,
+      permissions: live ? [...new Set([...fixedPermissions(officeId, capacity), ...rows.filter((r) => r.officeId === officeId && r.capacity === capacity).map((r) => r.permission).filter(isPermission)])] : [],
+    }
+  })
 }
 
 // What the seats grant in a scope, given the bodies that are open NOW (permissions.ts, heldIn, has the rule). An error in reading them is an error, never a yes.
@@ -168,7 +175,7 @@ export async function requireSession(fresh = false): Promise<Person> {
 // The signed-in person holds, right now, an active assignment in this office (holder or deputy). Read from the database on every call, never from the session.
 export async function requireHolder(officeId: string): Promise<Actor> {
   const person = await attempt(() => currentPerson())
-  const found = person && (await attempt(async () => (await holdings(await entityManager(), person.id)).find((h) => h.officeId === officeId)))
+  const found = person && (await attempt(async () => (await holdings(await entityManager(), person.id)).find((h) => h.officeId === officeId && h.open)))
   if (!person || !found) throw forbidden()
   const office = await (await entityManager()).findOne(Office, { id: officeId }, { fields: ['name'] })
   return personActor(person, officeId, office?.name ?? ADMIN_OFFICE_NAME)

@@ -21,7 +21,7 @@ const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Change
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
 const NOT_BY_A_CALLER = {
-  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
+  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone'],
@@ -256,6 +256,73 @@ for (const server of databases) {
       assert.equal((await w.ok(chapter.P.session, 'getSettings', 'chapter')).values.timezone, 'Asia/Tokyo', 'the chapter shows the installation\'s')
       await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 2`)
       try { assert.equal((await own(lodge.P.session, 'lodge', await current('lodge'), { timezone: 'Europe/London', currency: 'GBP' })).status, 'saved', 'with only the lodge open, today\'s behaviour') } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+    })
+
+    test('a lodge that never saved its settings is open when only the chapter has a row; a closed lodge is closed', async () => {
+      await w.d.q('delete from lodge_settings where slot = 1')
+      try {
+        assert.equal(await w.refused(lodge.P.session, 'requirePermission', 'settings.view', 'lodge'), 'OK', 'no row for the lodge: it is open')
+        assert.equal(await w.refused(chapter.P.session, 'requirePermission', 'settings.view', 'chapter'), 'OK')
+        await w.openBodies(1)
+        await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 1`)
+        assert.equal(await w.refused(lodge.P.session, 'requirePermission', 'settings.view', 'lodge'), 'FORBIDDEN', 'its row says closed')
+        assert.equal(await w.refused(chapter.P.session, 'requirePermission', 'settings.view', 'chapter'), 'OK')
+        await w.d.q('update lodge_settings set closed_at = null where slot = 1')
+      } finally {
+        await w.d.q('update lodge_settings set closed_at = null')
+        if (!(await w.count('lodge_settings where slot = 1'))) await w.openBodies(1)
+      }
+    })
+
+    test('a closed body gives no right at all: the host\'s permissions, the seat\'s tasks and holding, the decision on an approval, and the completion of a handover; the Administrator\'s seat still works', async () => {
+      const host = await w.holder(await w.office('Closing host', { body: 'chapter', permissions: ['backups.manage', 'tasks.manage'] }))
+      const hostOffice = (await w.d.q('select office_id from office_assignments where id = ?', [host.assignment]))[0].office_id
+      assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'OK')
+      await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 2`)
+      try {
+        assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'FORBIDDEN', 'a host permission from a seat of a closed body')
+        assert.equal(await w.refused(host.session, 'requirePermissionIn', 'tasks.manage', hostOffice), 'FORBIDDEN')
+        assert.equal(await w.refused(host.session, 'requireHolder', hostOffice), 'FORBIDDEN', 'the seat is not held for any purpose')
+        assert.equal(await w.refused(A.session, 'requirePermission', 'backups.manage'), 'OK', 'the Administrator\'s seat always counts for the host\'s permissions')
+        assert.ok(REFUSED.includes(await w.refused(chapter.P.session, 'approve', chapter.open, chapter.target)), 'approval')
+        assert.ok(REFUSED.includes(await w.refused(chapter.P.session, 'completeNow', chapter.accepted)), 'completion by a person')
+        assert.equal(await w.status(chapter.accepted), 'accepted', 'nothing was completed')
+      } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+    })
+
+    test('the members of an Installation that are the Administrator office\'s are left out for a person who may not manage them as the whole installation\'s', async () => {
+      const group = await w.group('View night', A.userId, { body: 'lodge' })
+      const admin = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: await w.person(), createdBy: A.userId, status: 'draft', group })
+      const own = await w.seed({ office: lodge.target, outgoing: null, incoming: await w.person(), createdBy: A.userId, status: 'draft', group })
+      const ids = async (s) => (await w.ok(s, 'installationView', group)).members.map((m) => m.id)
+      assert.deepEqual((await ids(lodge.P.session)).sort(), [own], 'no member of the Administrator office, and no address of it')
+      assert.deepEqual((await ids(A.session)).sort(), [admin, own].sort())
+      const address = (await w.d.q('select incoming_email from office_transfers where id = ?', [admin]))[0].incoming_email
+      assert.ok(!JSON.stringify(await w.ok(lodge.P.session, 'installationView', group)).includes(address), 'the address is not in the page')
+    })
+
+    test('the settings of a body are refused to a person who has just lost the office, and nothing is written', async () => {
+      const gone = await w.holder(await w.office('Gone settings', { body: 'chapter', permissions: ['settings.view', 'settings.edit'] }))
+      await w.d.q('update office_assignments set active_marker = null, ended_at = ' + w.d.ago(0) + ' where id = ?', [gone.assignment])
+      const before_ = await counts()
+      assert.equal(await w.refused(gone.session, 'saveSettings', 'chapter', { ...SETTINGS, lodgeName: 'Late' }, 1), 'FORBIDDEN')
+      assert.deepEqual(await counts(), before_)
+    })
+
+    test('an id of the other body is answered as an id that does not exist: an Installation, a handover started into one, an item, an approval', async () => {
+      const gone = randomUUID()
+      const same = async (session, name, theirs, ...rest) => {
+        const real = await w.refused(session, name, theirs, ...rest), none = await w.refused(session, name, gone, ...rest)
+        assert.equal(real, none, `${name}: the other body's id and a missing one differ`)
+        assert.equal(real, 'NOT_FOUND', name)
+      }
+      const draft = await w.seed({ office: lodge.target, outgoing: null, incoming: await w.person(), createdBy: lodge.P.userId, status: 'draft' })
+      await same(lodge.P.session, 'addToInstallation', chapter.group, { transferId: draft })
+      await same(lodge.P.session, 'tickItem', chapter.item, true)
+      const start = (group) => ({ officeId: lodge.target, email: w.email(), groupId: group })
+      assert.equal(await w.refused(lodge.P.session, 'startTransfer', start(chapter.group)), await w.refused(lodge.P.session, 'startTransfer', start(gone)))
+      assert.equal(await w.refused(LM.session, 'approve', chapter.open, master), 'NOT_FOUND', 'the lodge\'s Master and a chapter\'s handover')
+      assert.equal(await w.refused(LM.session, 'approve', gone, master), 'NOT_FOUND')
     })
 
     test('a permission of the whole installation works from any body, a permission of a body does not cross, and a closed body gives the Administrator nothing', async () => {

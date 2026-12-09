@@ -4,7 +4,7 @@ import { entityManager } from '../../platform/db'
 import type { Handlers } from '../../platform/jobs'
 import { noticeHandlers } from '../notices/jobs'
 import { Invitation, Notice, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
-import { scopeOfOffice } from '../offices/bodies'
+import { openBodies, scopeOfOffice } from '../offices/bodies'
 import { heldHere, holdings, scheduleActor } from '../offices/guard'
 import { completeTransfers } from './complete'
 import { inviteHandlers } from './invite'
@@ -23,6 +23,8 @@ export type Due = { expire: string[]; single: string[]; groups: string[]; stalle
 const starterManages = async (em: EntityManager, t: OfficeTransfer) => (await heldHere(em, await holdings(em, t.createdBy), await scopeOfOffice(t.officeId, em))).has('transfers.manage')
 const alreadyTold = async (em: EntityManager, id: string) => (await em.count(Notice, { kind: 'transfer.stalled', recordId: id })) > 0
 async function ready(em: EntityManager, t: OfficeTransfer): Promise<boolean> {
+  const scope = await scopeOfOffice(t.officeId, em) // a handover of a closed body is held: nothing is completed, nobody is told, until the body is open again
+  if (scope !== 'installation' && !(await openBodies(em)).includes(scope)) return false
   if (t.status !== 'accepted' || t.heldAt || !t.incomingUserId) return false
   if ((await em.find(TransferApproval, { transferId: t.id })).some((a) => a.decision !== 'approved')) return false
   const seat = t.outgoingAssignmentId ? { id: t.outgoingAssignmentId } : { officeId: t.officeId, capacity: t.capacity, seat: t.seat }

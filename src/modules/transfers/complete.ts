@@ -7,7 +7,7 @@ import type { Actor, Entry } from '../audit/service'
 import { Session } from '../auth/entities'
 import { noticeHandlers } from '../notices/jobs'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
-import { officeByHead, scopeOf } from '../offices/bodies'
+import { officeByHead, openBodies, scopeOf } from '../offices/bodies'
 import { heldHere, holdings } from '../offices/guard'
 import { NOT_COVERED, standsBehind } from './cover'
 import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
@@ -83,6 +83,8 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
     if (!members.length) throw refuse('NOT_READY', [{ reason: 'The Installation has no handovers.' }])
   } else members = [await lockTransfer(em, known.members[0]!.id)]
   // The person may have lost the permission while they waited. An Installation is asked in its own body, one transfer in its office's (the scope of each office is the locked row's).
+  const open = await openBodies(em)
+  for (const officeId of new Set(members.map((m) => m.officeId))) { const scope = scopeOf(offices.get(officeId)!); if (scope !== 'installation' && !open.includes(scope)) throw refuse('CHANGED') } // a closed body completes nothing, the schedule included
   if (by.userId) {
     if (group) await mayNow(em, by.userId, 'transfers.manage', group.body as Body)
     for (const officeId of new Set(members.map((m) => m.officeId))) await mayNow(em, by.userId, 'transfers.manage', scopeOf(offices.get(officeId)!)) // an Installation may hold the Administrator's handover

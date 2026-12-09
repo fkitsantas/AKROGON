@@ -5,7 +5,7 @@ import { columnExists } from '../../platform/db/restore'
 import { LodgeSettings } from '../lodge/entities'
 import { Office } from './entities'
 import { MASTER_OFFICE_NAME } from '../transfers/policy'
-import { ADMIN_OFFICE_ID, isBody, type Body, type Scope } from './permissions'
+import { ADMIN_OFFICE_ID, isBody, openFrom, type Body, type Scope } from './permissions'
 
 // The one place that says which body an office is in (docs/research/craft-and-royal-arch-design.md). The body of an office is read only through here, so that the
 // Administrator office, which belongs to the whole installation and not to the body its row says, is never taken for a lodge office. A body never changes once
@@ -13,7 +13,6 @@ import { ADMIN_OFFICE_ID, isBody, type Body, type Scope } from './permissions'
 
 // Slot 1 of lodge_settings is the lodge's, slot 2 the chapter's.
 export const slotOf = (body: Body): 1 | 2 => (body === 'lodge' ? 1 : 2)
-const bodyOfSlot = (slot: number): Body => (slot === 2 ? 'chapter' : 'lodge')
 
 // The scope of an office already read: the Administrator office is 'installation' by its fixed id, any other is its body.
 export const scopeOf = (office: Pick<Office, 'id' | 'body'>): Scope => (office.id === ADMIN_OFFICE_ID ? 'installation' : isBody(office.body) ? office.body : 'lodge')
@@ -49,7 +48,7 @@ export async function openBodies(em?: EntityManager): Promise<Body[]> {
     if (await columnExists('lodge_settings', 'closed_at')) throw error
     return ['lodge']
   }
-  return rows.length ? rows.filter((r) => !r.closedAt).map((r) => bodyOfSlot(r.slot)) : ['lodge']
+  return openFrom(rows)
 }
 
 // The head of a body, for the one office whose approval a handover asks for: the Master of the lodge. The chapter has none until its offices have roles, so it

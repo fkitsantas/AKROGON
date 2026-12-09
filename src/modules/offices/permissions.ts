@@ -42,20 +42,27 @@ export const isInstallationPermission = (permission: Permission): permission is 
 //    of the whole installation from any seat, and a permission of a body only when it is held in EVERY open body. A lodge's officer, or a chapter's, alone does not
 //    count for what belongs to both. With one body open this is that body's;
 //  - 'any' (a record that does not exist): what is held in at least one open body, so that nobody learns anything from the answer.
-// With no body open, or none that can be read, nothing is held.
+// With no body open, or none that can be read, only the Administrator's seat holds anything, and only the host's permissions.
 export type RecordScope = Scope | 'any'
 type Seat = { body: Scope; permissions: readonly Permission[] }
 export function heldIn(holds: readonly Seat[], scope: RecordScope, open: readonly Body[]): Set<Permission> {
-  const inBody = (body: Body): Permission[] => (open.includes(body) ? holds.filter((h) => h.body === body || h.body === 'installation').flatMap((h) => h.permissions) : [])
-  if (!open.length) return new Set()
+  // A closed body gives no right, whatever the permission: its seats do not count, the Administrator's always does.
+  const live = holds.filter((h) => h.body === 'installation' || open.includes(h.body as Body))
+  const inBody = (body: Body): Permission[] => (open.includes(body) ? live.filter((h) => h.body === body || h.body === 'installation').flatMap((h) => h.permissions) : [])
+  const host = (seats: readonly Seat[]) => seats.flatMap((h) => h.permissions).filter((p) => (INSTALLATION_PERMISSIONS as readonly string[]).includes(p))
   if (scope === 'lodge' || scope === 'chapter') return new Set(inBody(scope))
   if (scope === 'any') return new Set(open.flatMap(inBody))
+  const admin = holds.filter((h) => h.body === 'installation')
+  if (!open.length) return new Set(host(admin)) // the bodies cannot be read, or none is open: only the Administrator's seat, and only for the host's permissions
   const everywhere = open.map((body) => new Set(inBody(body)))
-  return new Set([
-    ...holds.filter((h) => h.body === 'installation').flatMap((h) => h.permissions),
-    ...holds.flatMap((h) => h.permissions).filter((p) => (INSTALLATION_PERMISSIONS as readonly string[]).includes(p)),
-    ...BODY_PERMISSIONS.filter((p) => everywhere.every((set) => set.has(p))),
-  ])
+  return new Set([...admin.flatMap((h) => h.permissions), ...host(live), ...BODY_PERMISSIONS.filter((p) => everywhere.every((set) => set.has(p)))])
+}
+
+// The bodies that are open, from the rows of lodge_settings (slot 1 the lodge, slot 2 the chapter). The lodge is open unless its row exists and is closed (a lodge that never
+// saved its settings has no row); the chapter is open only if its row exists and is not closed. An installation with only a chapter says so by a closed row for the lodge.
+export const openFrom = (rows: readonly { slot: number; closedAt?: Date | null }[]): Body[] => {
+  const lodge = rows.find((r) => r.slot === 1), chapter = rows.find((r) => r.slot === 2)
+  return [...(lodge?.closedAt ? [] : ['lodge' as const]), ...(chapter && !chapter.closedAt ? ['chapter' as const] : [])]
 }
 
 export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermission] ? [] : [RecordScope] // not spread over a union: a permission that might be a body's needs a scope

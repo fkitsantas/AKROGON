@@ -222,6 +222,9 @@ By hand: on a dev copy with both bodies made by hand in the database, sign in as
 
 No migration (C9 and the schema are done in PR 1).
 
+**The open bodies (written in PR 1, `openFrom()` in `permissions.ts`).** The lodge is open unless slot 1 of `lodge_settings` exists and is closed; the chapter is open only if slot 2 exists and is not closed. So an installation that has only a chapter must write a CLOSED slot 1 for the lodge when the setup question makes it (a missing slot 1 means an open lodge, because a lodge that never saved its settings has no row). When PR 3 adds a chapter to a lodge that has no slot 1, it writes slot 1 as well, open.
+
+
 3.1 Stage: `modules/setup/stage.ts`: `Stage` gains `'bodies'`; `isOpen` includes it. Keep the existing order of checks. After the migrations check (lines 26-27): if the Administrator count is not 0, the result is `closed` as today (lines 28-30), so a lodge with an Administrator, no saved settings and a missing marker never sees the question. Only when nobody has ever held the office: `bodies` if `lodge_settings` has no rows, otherwise `administrator`. A copy set up by hand that has settings rows skips the step; a fresh installation, or one that stopped at `administrator` before this release, is asked once.
 
 3.2 Setup action `saveBodiesStep` in `app/setup/actions.ts` (no `redirect()`; result says done and the page navigates) calling `saveBodies(form)` in `modules/setup/service.ts`: `requireSetup(['bodies'])` first (its own check, not the page's). Input: `run` = `lodge` | `chapter` | `both`; name and number of each open body (same limits as `lodge/schemas.ts`: name up to 120, number up to 16, plain text); optional `sharedName`; `joinStyle` (`soft` default, `line`) read only when `both`. One transaction through `audited(setupActor, ...)`: writes `lodge_settings` rows for the chosen slots (`version` 1, jurisdiction `''`, legacy shared columns null), the `installation_settings` row (defaults from `schemas.defaults`: Europe/London, GBP, d MMMM yyyy, en-GB, `join_style`), and one entry `setup.bodies.saved` with `body: null`. The existing first-Administrator action (`offices/bootstrap.ts`) is unchanged but for the loop over `openBodies()` (1.4), so each open body gets its starting set. Two people at once: the primary-key insert fails for one; the loser is told, like `MOVED` in `setup/service.ts:24`.
@@ -257,6 +260,9 @@ By hand: run the wizard on a fresh dev install for each of the three answers; on
 
 No migration.
 
+**Handover of the Administrator office (left out of PR 1 on purpose).** A completed handover of that office tells only the lodge's Master (`officeByHead(em, 'lodge')`). With a chapter open it must also tell the chapter's head, once `officeByRole(em, 'chapter', 'head')` can find that office. Today it cannot, so PR 4 adds it, with a test.
+
+
 4.1 `permissions.ts`: `DEFAULT_OFFICES` becomes `STARTING_SETS: Record<Body, readonly DefaultOffice[]>`; `DefaultOffice` gains `role`. `lodge` keeps the 22 in order, each with `role = key` (the stored `key` becomes the stored role). `chapter` is the 17 of D section 5, in Regulation 48 order, with the seats and starting permissions of that table (First Principal: tasks, `offices.view`, `settings.view`, `transfers.manage`; Scribe E.: tasks, `settings.view`; every other: tasks). Descriptions in our own words, one plain sentence each; do not copy the Regulations. No Membership Officer, no past-principals office, no letters Z, H, J. A test checks the list against D's table by role and seats.
 
 4.2 `offices/roles.ts` (new): the concept table of D section 5, last paragraph (`records`, `money`, `head`, `door`, `welfare`, `mentor`, `assistant-records`, each with a role per body). `officeByRole(em, body, concept)` reads `offices.role`, then for the lodge only, while `role` is null, falls back to the old name (`sameName` against the lodge starting set). The chapter has no name fallback, as D says ("a lookup never uses a name"); the feature says so when it finds nothing. `officeByHead` (1.5) is `officeByRole(em, body, 'head')`. This is the only use of `role` in PR 4; later features (clearance, mailbox, dues) use it.
@@ -284,6 +290,9 @@ By hand: on a dev copy of the lodge, add the chapter, press the match button on 
 ## 7. PR 5: the red, the blended look, the switch, the sign-in page, emails
 
 No migration. Design source: the mockup `docs/research/craft-and-royal-arch-mockup/index.html`; colours from D's "The look".
+
+**The lodge's name in emails to chapter officers (left out of PR 1 on purpose).** `lodgeNameForMail()` still gives the lodge's name (or the shared one). PR 5 gives mail to a chapter's officers the chapter's name through `bodyName(body)`.
+
 
 5.1 Tokens in `app/_ui/ui.css`: three sets, `--c-*` (blue `#13325E`), `--r-*` (red `#AF2D24`), `--m-*` (blended), selected by `html[data-who="lodge"|"chapter"|"both"]`; light and dark already come from `@media (prefers-color-scheme: dark)` at `ui.css:12`, so no `data-mode` attribute is added, and the reduced-transparency and contrast rules at `ui.css:162` keep applying. A lodge-only installation never defines or serves the red: the CSS selector for `chapter` and `both` is present, but nothing sets the attribute unless the chapter is open. Errors and "Overdue" become amber with an icon and a word when `who` is not `lodge` (D: "where the chapter can be on screen"). Gold line `#A89968` for `data-join="line"`, a soft edge gradient for `soft`. Check the existing glass and floor rules still apply.
 

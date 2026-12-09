@@ -33,7 +33,11 @@ const p = run(`
       noBody: held([admin, lodgeAll], 'installation', []), noBodyInBody: held([admin, lodgeAll], 'lodge', []),
       hostFromChapterSeat: held([chapterHost], 'installation', both), hostFromChapterSeatInChapter: held([chapterHost], 'chapter', both),
       any: held([lodge], 'any', both), anyNobody: held([], 'any', both),
+      hostFromClosedChapterSeat: held([chapterHost], 'installation', ['lodge']), hostFromClosedChapterSeatNoBody: held([chapterHost, admin], 'installation', []),
+      hostFromLodgeSeatWhenChapterOnlyOpen: held([seat('lodge', 'backups.manage')], 'installation', ['chapter']),
     },
+    // The open bodies from the rows of lodge_settings: [slot, closed]. No row for the lodge is an open lodge; the chapter is open only if its row exists and is open.
+    open: [[], [[1, false]], [[1, true]], [[2, false]], [[2, true]], [[1, false], [2, false]], [[1, true], [2, false]], [[1, false], [2, true]], [[1, true], [2, true]]].map((rows) => m.openFrom(rows.map(([slot, closed]) => ({ slot, closedAt: closed ? new Date() : null })))),
     isBody: [m.isBody('lodge'), m.isBody('chapter'), m.isBody('installation'), m.isBody(undefined), m.isBody('Lodge')],
   }))
 `)
@@ -71,12 +75,19 @@ test('for the Administrator office and the whole installation, a lodge\'s office
   assert.deepEqual(p.scope.bothSeats, body, 'held in every open body')
   assert.deepEqual(p.scope.closedChapter, body, 'a closed chapter is not asked: the lodge\'s is the only one that counts')
   assert.deepEqual(p.scope.closedChapterInBody, none, 'a closed body counts for nothing, the Administrator\'s seat included')
-  assert.deepEqual(p.scope.noBody, none, 'no body that can be read: no, even for the Administrator')
+  assert.deepEqual(p.scope.noBody, [...p.installation].sort(), 'no body that can be read: only the Administrator\'s seat, and only the host\'s permissions')
+  assert.deepEqual(p.scope.hostFromClosedChapterSeat, none, 'a closed body gives no right, the host\'s permissions included')
+  assert.deepEqual(p.scope.hostFromClosedChapterSeatNoBody, [...p.installation].sort())
+  assert.deepEqual(p.scope.hostFromLodgeSeatWhenChapterOnlyOpen, none, 'the lodge is closed here, so its seat gives nothing')
   assert.deepEqual(p.scope.noBodyInBody, none)
   assert.deepEqual(p.scope.hostFromChapterSeat, ['backups.manage', 'updates.manage'], 'the permissions of the host count from any seat')
   assert.deepEqual(p.scope.hostFromChapterSeatInChapter, ['backups.manage', 'updates.manage'])
   assert.deepEqual(p.scope.any, ['backups.manage', 'offices.manage', 'settings.edit'], 'an id that does not exist is asked of any open body')
   assert.deepEqual(p.scope.anyNobody, none)
+})
+
+test('which bodies are open: the lodge unless its row says closed, the chapter only with a row that is open', () => {
+  assert.deepEqual(p.open, [['lodge'], ['lodge'], [], ['lodge', 'chapter'], ['lodge'], ['lodge', 'chapter'], ['chapter'], ['lodge'], []])
 })
 
 test('only lodge and chapter are bodies', () => {

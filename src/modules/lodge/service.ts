@@ -52,16 +52,19 @@ export async function saveSettings(body: Body, input: Record<string, unknown>, v
   // A shared value changed by a person who may not change it refuses the whole save, with nothing written.
   const sharedChanged = SHARED.filter((f) => values[f] !== shared[f])
   const sharedRefused = (): SaveResult => ({ status: 'invalid', values, errors: Object.fromEntries(sharedChanged.map((f) => [f, SHARED_REFUSED])) })
-  const maySetShared = async (em: Parameters<typeof holdings>[0]) => actor.kind === 'pilot-administrator' || (!!actor.id && (await heldHere(em, await holdings(em, actor.id), 'installation')).has('settings.edit'))
+  // Inside the transaction the offices are read with a shared lock (as mayNow does), so a person who has just lost the office does not pass on a plain read.
+  const mayNow = async (em: Parameters<typeof holdings>[0], scope: 'installation' | Body, locked: boolean) => actor.kind === 'pilot-administrator' || (!!actor.id && (await heldHere(em, await holdings(em, actor.id, locked ? LockMode.PESSIMISTIC_READ : undefined), scope)).has('settings.edit'))
+  const maySetShared = (em: Parameters<typeof holdings>[0], locked = false) => mayNow(em, 'installation', locked)
   if (sharedChanged.length && !(await maySetShared(await entityManager()))) return sharedRefused()
 
   if (current && current.version === version && !Object.keys(changed(toValues(current, shared), values, fields)).length) return { status: 'unchanged', values, version }
   try {
     const newVersion = await audited(actor, async (em) => {
       const before = await em.findOne(LodgeSettings, { slot })
+      if (!(await mayNow(em, body, true))) throw forbidden() // the right of the body itself, asked again with the lock
       if ((before?.version ?? 0) !== version) throw Object.assign(new Error('STALE'), { code: 'STALE' })
       if (sharedChanged.length) {
-        if (!(await maySetShared(em))) throw Object.assign(new Error('SHARED'), { code: 'SHARED' }) // asked again, in the transaction
+        if (!(await maySetShared(em, true))) throw Object.assign(new Error('SHARED'), { code: 'SHARED' }) // asked again, in the transaction
         // All four are written, so that none falls back to an old copy in the lodge's row.
         const row = await em.findOne(InstallationSettings, { slot: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE })
         const four = { currency: values.currency, timezone: values.timezone, dateFormat: values.dateFormat, language: values.language, updatedAt: new Date() }

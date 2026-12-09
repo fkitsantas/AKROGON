@@ -41,7 +41,8 @@ export async function tickItem(itemValue: unknown, done: unknown, noteValue?: un
     const manages = (await heldHere(em, held, await scopeOfOffice(t.officeId, em))).has('transfers.manage') // in the body of the handover's office
     const outgoing = !!t.outgoingAssignmentId && isOpen(t.status) && t.status !== 'draft' && !!(await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId, userId: person.id, activeMarker: 1 }, shared))
     const incoming = t.status === 'completed' && t.incomingUserId === person.id && held.some((h) => h.officeId === t.officeId)
-    if (!manages && !outgoing && !incoming) throw forbidden()
+    // A person who manages handovers somewhere, refused for the want of the body, is told what is told for an item that does not exist.
+    if (!manages && !outgoing && !incoming) throw (await heldHere(em, held, 'any')).has('transfers.manage') ? refuse('NOT_FOUND') : forbidden()
     // Opening an item again is allowed only while the handover is not finished.
     if (!done && (await em.find(HandoverItem, { transferId: t.id, required: true }, shared)).every((i) => i.completedAt || i.acceptedRiskBy)) throw refuse('FINISHED')
     const now = new Date()

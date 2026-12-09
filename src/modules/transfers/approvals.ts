@@ -3,7 +3,7 @@ import { LockMode, type EntityManager } from '@mikro-orm/core'
 import type { Entry } from '../audit/service'
 import type { Person } from '../auth/session'
 import { OfficeAssignment, OfficeTransfer, TransferApproval } from '../offices/entities'
-import { scopeOfOffice } from '../offices/bodies'
+import { openBodies, scopeOfOffice } from '../offices/bodies'
 import { forbidden, holdings, requireHolder, requireSession } from '../offices/guard'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
 import { NOT_COVERED, holdsEvery, seatNeeds, standsBehind } from './cover'
@@ -72,7 +72,9 @@ async function decide(verb: 'approved' | 'refused', id: unknown, requiredOffice:
     if (!mine.length) throw forbidden()
     // The office that approves is of the handover's own body, or the Administrator's: a chapter handover is never decided by a lodge office.
     const [of, by] = [await scopeOfOffice(t.officeId, em), await scopeOfOffice(requiredOfficeId, em)]
-    if (of !== 'installation' && by !== 'installation' && of !== by) throw forbidden()
+    if (of !== 'installation' && by !== 'installation' && of !== by) throw refuse('NOT_FOUND') // another body's handover does not exist for this person
+    const open = await openBodies(em)
+    if ([of, by].some((scope) => scope !== 'installation' && !(open as readonly string[]).includes(scope))) throw refuse('CHANGED') // a closed body decides nothing
     if (!DECIDING.includes(t.status) || t.heldAt) throw refuse('CHANGED')
     const row = await em.findOne(TransferApproval, { transferId, requiredOfficeId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
     if (!row) throw refuse('NOT_FOUND')
