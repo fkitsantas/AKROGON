@@ -11,6 +11,7 @@ import { actionId, startApp } from './support/app.mjs'
 import { connect } from './support/backups.mjs'
 import { Browser } from './support/maintenance.mjs'
 import { browser, makeAdministrator, ownDatabase, recover, smtpServer } from './support/sign-in.mjs'
+import { assertStartingPermissions } from './support/starting-set.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('setup tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -339,6 +340,7 @@ for (const server of databases) {
         assert.equal(await rows(db, 'audit_entries', "action = 'office.administrator.first'"), 1)
         assert.equal(await rows(db, 'offices'), 23, 'the Administrator office and the 22 of the starting set')
         assert.equal(await rows(db, 'audit_entries', "action = 'office.defaults.added'"), 1)
+        await assertStartingPermissions(assert, db.d)
         assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), false, 'the code is deleted')
         assert.equal(statSync(path.join(app.shared, 'setup-done')).mode & 0o777, 0o600, 'the marker is private')
         assert.doesNotMatch(readFileSync(path.join(app.shared, 'setup-done'), 'utf8'), /[0-9a-f]{32}/, 'and holds no secret')

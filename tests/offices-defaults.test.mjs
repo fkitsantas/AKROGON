@@ -2,7 +2,6 @@
 // The code is read as it is in src/ (Node strips the types), in a process of its own so that this works on Node 22.17 as well.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { STARTING_SET } from './support/starting-set.mjs'
@@ -37,12 +36,4 @@ test('every holder gets tasks.manage; only the Master and the Secretary get more
     else if (o.name === 'Secretary') assert.deepEqual([...o.holder].sort(), ['settings.view', 'tasks.manage'])
     else assert.deepEqual(o.holder, ['tasks.manage'], o.name)
   }
-})
-
-test('setup makes the Administrator and all 22 offices in one transaction, in the order of the list, with one entry for the set', () => {
-  const source = readFileSync(path.join(root, 'src/modules/offices/bootstrap.ts'), 'utf8')
-  const body = source.slice(source.indexOf('await audited('), source.indexOf('markSetupDone()'))
-  assert.match(body, /DEFAULT_OFFICES\.forEach\(\(preset, i\) =>[^]*sortOrder: i \+ 1/, 'the order is the list\'s')
-  assert.match(body, /office\.administrator\.first[^]*office\.defaults\.added/, 'both entries are written by the same call as the offices')
-  assert.doesNotMatch(source, /addDefaultOffices/, 'no second step after the commit')
 })

@@ -1,4 +1,5 @@
 import 'server-only'
+import { LockMode } from '@mikro-orm/core'
 import { changedByOther } from '../../platform/db'
 import { audited, type Entry } from '../audit/service'
 import { currentPerson, requireRecentCode } from '../auth/session'
@@ -27,7 +28,8 @@ export async function becomeAdministrator(email: string): Promise<Become> {
   await requireRecentCode(person) // one rule for a sensitive action: a code entered in the last 15 minutes
   try {
     await audited(personActor(person, ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME), async (em) => {
-      if (!(await em.findOne(Office, { id: ADMIN_OFFICE_ID }))) em.create(Office, { id: ADMIN_OFFICE_ID, name: ADMIN_OFFICE_NAME, seats: 1, sortOrder: 0 })
+      // The first statement, as the gate of the offices service is: two setups at once are taken one after the other. When the office does not exist yet they meet on its key below.
+      if (!(await em.findOne(Office, { id: ADMIN_OFFICE_ID }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true }))) em.create(Office, { id: ADMIN_OFFICE_ID, name: ADMIN_OFFICE_NAME, seats: 1, sortOrder: 0 })
       await em.flush() // two at once meet on the office's key or the assignment's: one waits, then fails
       // Through setup, any assignment at all counts: an ended one means setup was over long ago.
       if (await em.count(OfficeAssignment, setup ? { officeId: ADMIN_OFFICE_ID } : { officeId: ADMIN_OFFICE_ID, activeMarker: 1 })) throw refuse('TAKEN')

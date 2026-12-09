@@ -8,6 +8,7 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { actionId, secret, startApp } from './support/app.mjs'
 import { CHALLENGE, SESSION, browser, mailSettings, makeAdministrator, ownDatabase, pilot, smtpServer } from './support/sign-in.mjs'
+import { assertStartingPermissions } from './support/starting-set.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('sign-in tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -231,7 +232,9 @@ for (const server of databases) {
       await Promise.all([a.submit('/sign-in', 'Administrator</button>', { email: first }), b.submit('/sign-in', 'Administrator</button>', { email: second })])
       assert.equal(await count('offices'), 23, 'the Administrator office and the 22 of the starting set, added once by the one who won'); assert.equal(await count('offices', 'id = ?', [ADMIN_OFFICE]), 1)
       assert.equal(await count('audit_entries', "action = 'office.defaults.added'"), 1)
-      assert.equal(await count('office_permissions', "permission = 'tasks.manage'"), 22)
+      await assertStartingPermissions(assert, d) // and nothing twice
+      assert.equal(await count('office_assignments'), 1, 'the one who lost left no seat')
+      assert.equal(await count('audit_entries', "action like 'office.%'"), 2, 'one entry for the first Administrator and one for the offices, none from the loser')
       assert.equal(await count('office_assignments', 'active_marker = 1'), 1)
       assert.equal(await count('audit_entries', "action = 'office.administrator.first'"), 1)
       const winner = (await d.q('select u.email as email from office_assignments a join users u on u.id = a.user_id'))[0].email

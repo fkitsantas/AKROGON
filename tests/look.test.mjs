@@ -1,13 +1,10 @@
-// The two looks of the installation (issue 97) and the small corrections of issue 99, the parts that need no build and no database: the rules of the values,
-// where the look is put in the page, what the service and the form promise, and the style. The pages, the saving and the backup are in tests/look-database.test.mjs.
+// The two looks of the installation (issue 97) and a correction of issue 99, tried by running the code, with no build and no database. The pages, the saving, the
+// history entry and the backup are in tests/look-database.test.mjs. The code is TypeScript with erasable types only: a child process loads it with type stripping.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 
 const root = new URL('..', import.meta.url).pathname
-const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')
-// TypeScript with erasable types only, loaded by a child process with type stripping.
 const run = (code) => JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', code], { cwd: root, encoding: 'utf8' }))
 
 test('only the two known looks are accepted: nothing else, whatever it looks like', () => {
@@ -18,79 +15,69 @@ test('only the two known looks are accepted: nothing else, whatever it looks lik
   assert.ok(said.refused.every((v) => v === false))
 })
 
-test('the look is in the first HTML: on the html element, from the database, made for each request, and Full colour when it cannot be read', () => {
-  const layout = read('src/app/layout.tsx')
-  assert.match(layout, /<html lang="en-GB" data-look=\{await currentLook\(\)\}>/)
-  assert.match(layout, /await connection\(\)/, 'a page is made for each request, so a build never fixes the look in a page')
-  const service = read('src/modules/lodge/service.ts')
-  const read_ = service.slice(service.indexOf('export const currentLook'), service.indexOf('export async function saveLook'))
-  assert.match(read_, /setTimeout\(resolve, 1000, null\)/, 'a slow database never makes a page slow')
-  assert.match(read_, /catch \{ return 'full' \}/, 'a table that is not there, or a database that is down, gives Full colour')
-  assert.match(read_, /isLook\(row\?\.look\) \? row\.look : 'full'/, 'a stored value that is not known gives Full colour')
-  assert.doesNotMatch(read_, /requirePermission/, 'every page may know the look, signed in or not')
+// A fake reader that counts its calls and answers, fails or hangs as it is told.
+const reader = `
+  import { sharedLook } from './src/modules/lodge/look.ts'
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const fake = (mode) => { const f = () => { f.calls++; return f.mode === 'hang' ? new Promise((r) => { f.release = r }) : f.mode === 'fail' ? Promise.reject(new Error('down')) : sleep(5).then(() => f.value) }; f.calls = 0; f.mode = mode; f.value = 'original'; return f }
+`
+
+test('many requests at once make one read, and the answer is the stored look', () => {
+  const said = run(`${reader}
+    const read = fake('ok'), look = sharedLook(read, { wait: 200, rest: 100 })
+    const answers = await Promise.all(Array.from({ length: 50 }, () => look()))
+    console.log(JSON.stringify({ calls: read.calls, answers: [...new Set(answers)] }))`)
+  assert.deepEqual(said, { calls: 1, answers: ['original'] })
 })
 
-test('the service checks the permission itself, accepts the two values, and writes the change and its entry together', () => {
-  const service = read('src/modules/lodge/service.ts')
-  const save = service.slice(service.indexOf('export async function saveLook'))
-  assert.ok(save.indexOf("requirePermission('settings.edit')") < save.indexOf('isLook(input)'), 'the permission comes first')
-  assert.match(save, /if \(!isLook\(input\)\) return 'invalid'/)
-  assert.match(save, /return audited\(actor,/, 'one transaction for the change and the entry')
-  assert.doesNotMatch(save, /entityManager\(\)\)\.(flush|nativeUpdate|persist)/, 'nothing is written outside audited()')
-  assert.match(save, /action: 'lodge\.look\.set'/)
-  const action = read('src/app/settings/actions.ts')
-  assert.doesNotMatch(action, /redirect\(/, 'a Server Action never redirects')
-  assert.match(action, /saveLook\(form\.get\('look'\)\)/, 'the posted value goes to the service as it is, and the service decides')
+test('a read that succeeded is not kept: the next request reads again, so a saved look shows at once', () => {
+  const said = run(`${reader}
+    const read = fake('ok'), look = sharedLook(read, { wait: 200, rest: 100 })
+    const first = await look(); read.value = 'full'; const second = await look()
+    console.log(JSON.stringify({ calls: read.calls, first, second }))`)
+  assert.deepEqual(said, { calls: 2, first: 'original', second: 'full' })
 })
 
-test('the form is a radio group of two choices with a picture each, in a plain form, and offers no colour, code or file', () => {
-  const form = read('src/app/settings/look.tsx')
-  assert.match(form, /<fieldset className="pick looks"><legend>/)
-  assert.match(form, /<input type="radio" name="look" value=\{c\.id\} defaultChecked=\{c\.id === current\} \/>/)
-  assert.match(form, /data-look=\{c\.id\} aria-hidden="true"/, 'the picture is drawn from the look\'s own colours and is not read out')
-  assert.equal([...form.matchAll(/\bid: '/g)].length, 2)
-  assert.doesNotMatch(form, /type="(color|file|text)"|textarea|dangerouslySetInnerHTML/)
-  assert.doesNotMatch(form, /use client/, 'the group itself needs no script')
-  assert.match(read('src/app/settings/page.tsx'), /<LookChoice current=\{await currentLook\(\)\} readOnly=\{!mayEdit\} \/>/)
+test('a read that hangs: one read, every answer is Full colour within the limit, no second read while it is pending, and it recovers afterwards', () => {
+  const said = run(`${reader}
+    const read = fake('hang'), look = sharedLook(read, { wait: 60, rest: 80 })
+    const t0 = Date.now()
+    const first = await Promise.all(Array.from({ length: 20 }, () => look()))
+    const slow = Date.now() - t0
+    const t1 = Date.now(); const quick = await look(); const quickMs = Date.now() - t1 // in the quiet time: no wait at all
+    await sleep(120) // the quiet time is over, the old read is still pending: still no new read, and still no waiting beyond the limit
+    const t2 = Date.now(); const after = await look(); const afterMs = Date.now() - t2
+    const callsWhilePending = read.calls
+    read.release('original'); await sleep(10) // the old read ends (its answer is not used)
+    read.mode = 'ok'; await sleep(100)
+    const recovered = await look()
+    console.log(JSON.stringify({ callsWhilePending, calls: read.calls, first: [...new Set(first)], slowOk: slow < 400, quick, quickFast: quickMs < 20, after, afterFast: afterMs < 20, recovered }))`)
+  assert.deepEqual(said, { callsWhilePending: 1, calls: 2, first: ['full'], slowOk: true, quick: 'full', quickFast: true, after: 'full', afterFast: true, recovered: 'original' })
 })
 
-test('the table is in both migration families, with its two checks, and the backup walks it', () => {
-  for (const family of ['mysql', 'postgres']) {
-    const file = readdirSync(new URL(`../src/migrations/${family}`, import.meta.url)).find((f) => f.endsWith('_installation_settings.ts'))
-    assert.ok(file, `${family} has the migration`)
-    const sql = read(`src/migrations/${family}/${file}`)
-    assert.match(sql, /create table \\?.installation_settings/)
-    assert.match(sql, /check \(slot = 1\)/)
-    assert.match(sql, /check \(look in \('full', 'original'\)\)/)
-    assert.match(read('src/migrations/index.ts'), new RegExp(`${file.slice(0, -3)} as ${family}6`))
-  }
-  assert.match(read('src/platform/orm-options.ts'), /LodgeSettings, InstallationSettings, Job/, 'registered with the other entities: the backup walks the models')
+test('a read that fails gives Full colour for a while without another read, then reads again', () => {
+  const said = run(`${reader}
+    const read = fake('fail'), look = sharedLook(read, { wait: 200, rest: 60 })
+    const a = await look(), b = await look(), c = await Promise.all([look(), look()])
+    const during = read.calls
+    await sleep(90); read.mode = 'ok'
+    const recovered = await look()
+    console.log(JSON.stringify({ a, b, c, during, calls: read.calls, recovered }))`)
+  assert.deepEqual(said, { a: 'full', b: 'full', c: ['full', 'full'], during: 1, calls: 2, recovered: 'original' })
 })
 
-test('the style: the second look is tokens only, in light and dark, and the file is under 48 KB', () => {
-  const css = read('src/app/_ui/ui.css')
-  assert.ok(Buffer.byteLength(css) < 48 * 1024)
-  assert.match(css, /@media \(prefers-color-scheme:light\)\{\[data-look=original\]\{--page:#d3e1f2;--sheet:#fff;--tile-a:#13325e;--tile-b:#e5edf7;--floor:\.62;/)
-  assert.match(css, /@media \(prefers-color-scheme:dark\)\{\[data-look=original\]\{--page:#021631;--sheet:#0c2444;--tile-a:#0f294e;--tile-b:#4a6c9c;--floor:\.55\}/)
-  assert.match(css, /--lg:blur\(9px\) saturate\(1\.5\) brightness\(1\.06\)/, 'the lighter glass of the approved mockup')
-  for (const block of css.match(/\[data-look=original\]\{[^}]*\}/g)) assert.doesNotMatch(block, /display|position|margin|padding|transition|animation/, 'only colours change: the layout and the movement are the same')
-  assert.match(css, /:root,\[data-look=full\]\{/, 'a picture of Full colour inside the Original page keeps its own colours')
+test('the history can be narrowed to the look, and says it in words', () => {
+  const said = run(`import { KINDS } from './src/modules/audit/kinds.ts'
+    import { sentence, changeLine } from './src/app/audit/words.ts'
+    const e = { actor: 'A', office: null, action: 'lodge.look.set', changes: { look: { from: 'full', to: 'original' } } }
+    console.log(JSON.stringify({ prefixes: KINDS.settings.prefixes, said: sentence(e), line: changeLine('look', e.changes.look) }))`)
+  assert.ok(said.prefixes.includes('lodge.look.'))
+  assert.deepEqual(said.said, { text: 'A changed the look of the pages to Original', known: true })
+  assert.equal(said.line, 'Look: full to original')
 })
 
 test('issue 99: a status is said in words, never as the code that is stored', () => {
   const said = run(`import { changeLine } from './src/app/audit/words.ts'
-    console.log(JSON.stringify([changeLine('status', { from: 'draft', to: 'awaiting_approval' }), changeLine('status', { from: 'awaiting_approval', to: 'invited' }), changeLine('look', { from: 'full', to: 'original' })]))`)
-  assert.deepEqual(said, ['Status: draft to waiting for approval', 'Status: waiting for approval to waiting for the new holder', 'Look: full to original'])
-})
-
-test('issue 99: the pages have no small loose boxes, and the rows and cards have their own rules', () => {
-  const notices = read('src/app/notices/page.tsx')
-  assert.match(notices, /<div className="acts">\s*\{open && <a href=\{`\/handovers\/\$\{n\.recordId\}`\}>Open the handover<\/a>\}/, 'the link and the button of a notice stand together')
-  assert.doesNotMatch(read('src/app/handovers/page.tsx'), /className="links"/, 'the link to the notices is in the heading, not in a box of its own')
-  assert.match(read('src/app/handovers/page.tsx'), /<a href="\/notices">notices<\/a>/)
-  const audit = read('src/app/audit/page.tsx')
-  assert.ok(audit.indexOf('<p role="status"') < audit.indexOf('</section>') && audit.indexOf('<p role="status"') > audit.indexOf('</Fold>'), 'the count of changes stands inside the sheet')
-  const css = read('src/app/_ui/ui.css')
-  assert.match(css, /\.main>\.fromto\{[^}]*width:auto;padding:1\.1rem 1\.5rem;border-radius:1\.5rem/, 'From and To is a card as wide as the others')
-  assert.match(css, /\.notice\{[^}]*0 0 0 3px var\(--sheet\),inset \.375rem 0 0 var\(--e,var\(--info\)\)\}/, 'a ring in the colour of the sheet keeps the edge off the page')
+    console.log(JSON.stringify([changeLine('status', { from: 'draft', to: 'awaiting_approval' }), changeLine('status', { from: 'awaiting_approval', to: 'invited' })]))`)
+  assert.deepEqual(said, ['Status: draft to waiting for approval', 'Status: waiting for approval to waiting for the new holder'])
 })

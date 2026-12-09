@@ -23,3 +23,18 @@ export async function seedStartingSet(d) {
     for (const capacity of ['holder', 'deputy']) for (const permission of o[capacity]) await d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), id, capacity, permission])
   }
 }
+
+// What setup leaves in office_permissions, from the owner's list and not from the code: 26 rows, none for deputies, transfers.manage only for the Master, and
+// the sets of the Secretary and the Assistant Secretary. `d` is a database of tests/support/sign-in.mjs.
+export async function assertStartingPermissions(assert, d) {
+  const rows = await d.q('select o.name, p.capacity, p.permission from office_permissions p join offices o on o.id = p.office_id')
+  assert.equal(rows.length, 26, 'the Master 4, the Secretary 2, every other office 1')
+  assert.equal(rows.filter((r) => r.capacity !== 'holder').length, 0, 'nobody has a deputy set')
+  const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
+  assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
+  assert.deepEqual(of('Worshipful Master'), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual(of('Secretary'), ['settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Assistant Secretary'), ['tasks.manage'])
+  assert.equal(rows.filter((r) => r.permission === 'tasks.manage').length, 22, 'every office has tasks.manage')
+  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+}
