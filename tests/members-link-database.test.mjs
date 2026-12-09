@@ -245,6 +245,14 @@ for (const server of databases) {
       assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', randomUUID(), address), 'NOT_FOUND', 'the limit is for one person, not for the officer')
     })
 
+    test('a person whose only body is closed cannot be linked: nothing to check is not a pass', async () => {
+      const s = await keeper(), r = await road(s)
+      await w.d.q('update lodge_settings set closed_at = ' + w.d.ago(0) + ' where slot = 1')
+      try { assert.equal(await w.refused(r.P.session, 'acceptLink', r.token), 'INVITATION') } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 1') }
+      assert.equal(await linked(r.id), null)
+      assert.equal((await w.call(0, r.P.session, 'acceptLink', r.token)).ok, true, 'open again: the same link works')
+    })
+
     test('a suspended member sees their own record and nothing else', async () => {
       const s = await keeper(), { id, P } = await link(s)
       assert.equal((await w.call(0, s.session, 'changeStatus', 'lodge', id, 'suspended', {})).ok, true)

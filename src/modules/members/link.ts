@@ -31,10 +31,13 @@ export const PER_HOUR = 5 // invitations to one person in an hour
 const GOOD = ['active', 'honorary']
 const bodiesOfMemberships = async (em: EntityManager, personId: string, good = false) =>
   (await em.find(Membership, { personId, ...(good ? { currentStatus: { $in: GOOD } } : {}) })).map((m) => m.body as Body).filter((b) => BODIES.includes(b))
-// The link is one for the person, so whoever makes or uses it must hold members.invite in EVERY open body the person belongs to (a closed body gives no right and counts for nothing).
+// The link is one for the person, so whoever makes or uses it must hold members.invite in EVERY open body the person belongs to (a closed body gives no right and counts for nothing), and the person must be in good standing in at least one of them.
 async function everywhere(em: EntityManager, userId: string, personId: string, lock?: LockMode.PESSIMISTIC_READ): Promise<boolean> {
   const held = await holdings(em, userId, lock), open = await openBodies(em)
-  for (const b of (await bodiesOfMemberships(em, personId)).filter((x) => open.includes(x))) if (!(await heldHere(em, held, b)).has('members.invite')) return false
+  const mine = (await bodiesOfMemberships(em, personId)).filter((x) => open.includes(x))
+  // Nothing to check is not a pass: a person with no membership in good standing in an open body cannot be linked.
+  if (!(await bodiesOfMemberships(em, personId, true)).some((x) => open.includes(x))) return false
+  for (const b of mine) if (!(await heldHere(em, held, b)).has('members.invite')) return false
   return true
 }
 const kill = (em: EntityManager, personId: string) => em.nativeUpdate(Invitation, { purpose: 'link_membership', subjectId: personId, usedAt: null, expiresAt: { $gt: new Date() } }, { expiresAt: new Date() })
