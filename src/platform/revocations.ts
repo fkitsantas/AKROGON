@@ -1,6 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { appendFileSync, closeSync, constants, fsyncSync, openSync, readFileSync } from 'node:fs'
+import { appendFileSync, closeSync, constants, fsyncSync, openSync, readFileSync, readSync, fstatSync } from 'node:fs'
 import path from 'node:path'
 import { shared } from './config'
 
@@ -15,8 +15,14 @@ import { shared } from './config'
 const file = () => path.join(shared(), 'revocations.jsonl')
 
 function append(line: object): void {
-  const fd = openSync(file(), constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT, 0o600)
-  try { appendFileSync(fd, `${JSON.stringify(line)}\n`); fsyncSync(fd) } finally { closeSync(fd) }
+  const fd = openSync(file(), constants.O_RDWR | constants.O_APPEND | constants.O_CREAT, 0o600)
+  try {
+    // A torn last write leaves no newline: start a new line, so the new fact is not glued to the torn one.
+    const { size } = fstatSync(fd)
+    const last = Buffer.alloc(1)
+    const torn = size > 0 && (readSync(fd, last, 0, 1, size - 1), last[0] !== 0x0a)
+    appendFileSync(fd, `${torn ? '\n' : ''}${JSON.stringify(line)}\n`); fsyncSync(fd)
+  } finally { closeSync(fd) }
 }
 
 // Returns the attempt's id, to be given to withdrawErasure if the erasure does not commit. Throws if the line cannot be written: then the erasure must not go on.
@@ -27,11 +33,21 @@ export function recordErasure(personId: string): string {
 }
 export function withdrawErasure(n: string): void { append({ kind: 'withdrawn', n }) }
 
+// For the catch around an erasure: an error at or after COMMIT does not say whether the erasure committed. The line is withdrawn only if `isErased` answers false (asked in a new short
+// transaction). If it answers true, or cannot answer, the line stays: an erasure that happened must survive a restore, and a line for one that did not is the harmless leftover above.
+export async function withdrawIfNotErased(n: string, isErased: () => Promise<boolean>): Promise<boolean> {
+  try { if (await isErased()) return false; withdrawErasure(n); return true } catch { return false }
+}
+
 // The people whose erasure committed (or may have), once each.
 export function erasedPeople(): string[] {
   let text: string
   try { text = readFileSync(file(), 'utf8') } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error }
-  const lines = text.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { kind: string; id?: string; n: string })
+  const lines: { kind: string; id?: string; n: string }[] = []
+  for (const l of text.split('\n')) {
+    if (!l) continue
+    try { const v = JSON.parse(l); if (v && typeof v === 'object' && typeof v.kind === 'string' && typeof v.n === 'string') lines.push(v); else throw new Error() } catch { console.warn('revocations.jsonl: a malformed line was skipped') }
+  }
   const withdrawn = new Set(lines.filter((l) => l.kind === 'withdrawn').map((l) => l.n))
   return [...new Set(lines.filter((l) => l.kind === 'anonymised' && !withdrawn.has(l.n)).map((l) => l.id!))]
 }

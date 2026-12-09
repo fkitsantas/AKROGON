@@ -10,7 +10,7 @@ import { OfficeTransfer } from '../offices/entities'
 import { openBodies } from '../offices/bodies'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
-import { recordErasure, withdrawErasure } from '../../platform/revocations'
+import { recordErasure, withdrawIfNotErased } from '../../platform/revocations'
 import { anonymisePerson, FORMER } from './anonymise'
 import { Membership, MembershipStatus, Person } from './entities'
 import { ENDS_ACCESS, officer, refuse, uuid } from './shared'
@@ -92,7 +92,8 @@ export async function eraseMember(body: Body, personId: unknown): Promise<{ eras
       return { result: { erased: true as const }, entry }
     })
   } catch (error) {
-    if (line) { try { withdrawErasure(line) } catch { /* the line stays: it names a person an officer meant to erase */ } } // the commit did not happen: the line must not erase a person who was not erased
+    // An error at or after COMMIT is ambiguous: the line is withdrawn only if the person is not anonymised (looked at in a new transaction). If that cannot be told, the line stays.
+    if (line) await withdrawIfNotErased(line, async () => !!(await (await entityManager()).findOne(Person, { id }, { refresh: true }))?.anonymisedAt)
     if (changedByOther(error)) throw refuse('CHANGED')
     throw error
   }

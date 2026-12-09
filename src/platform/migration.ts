@@ -93,6 +93,9 @@ export async function applyDatabaseChanges(): Promise<string[]> {
         change(id, { completed: [...(readMaintenance()?.completed ?? []), name] }, ['migrating'])
       },
     })
+    // A backup of an older release that was restored had to wait for its schema (recovery.ts, finish): the erasures made since are applied now, while the site is still closed. If this fails the
+    // update is `failed` and the site stays closed, because a person who is not erased must not be let in.
+    if (names.length) await reapplyErasures({ kind: 'system', id: null, name: 'Akrogon', officeId: null, officeName: null })
   } catch (error) {
     // Before the first migration the marker only goes back to `prepared`, and nothing needs repair. Later it is `failed`, for good.
     try {
@@ -104,7 +107,5 @@ export async function applyDatabaseChanges(): Promise<string[]> {
   } finally { stop() }
   // Not started: nothing was left to apply once the lock was ours, so the site opens again. Otherwise LOST: marked `failed` meanwhile, and it stays closed.
   if (!leave(id, [started ? 'migrating' : 'prepared'])) throw fail('LOST')
-  // A backup of an older release that was restored had to wait for its schema (recovery.ts, finish): the erasures made since are applied now. A failure is logged and the lines stay for the next time.
-  if (names.length) await reapplyErasures({ kind: 'system', id: null, name: 'Akrogon', officeId: null, officeName: null }).catch((error) => console.error('Applying erasures again failed:', code(error)))
   return names
 }

@@ -186,6 +186,18 @@ for (const server of databases) {
       assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
     })
 
+    test('after a restore, cutAccess alone closes the door of an erased person (sessions, codes, invitations, link) before any migration or re-erasure; their name waits for the erasure', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      await command(w.shared, { action: 'restore', file })
+      await command(w.shared, { action: 'cut' })
+      const p = await person(a.id)
+      assert.equal(p.user_id, null); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
+      assert.equal(await w.count('sign_in_challenges where email = ?', [a.P.email]), 0); assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
+      assert.equal(p.first_name, 'Ann', 'the name is erased by the step that follows')
+    })
+
     test('an erasure that did not happen leaves nothing that a restore applies: refused attempts write no line, and a withdrawn line is ignored', async () => {
       const s = await keeper(), a = await linked(s) // still a member: refused
       const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
