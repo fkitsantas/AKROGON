@@ -87,7 +87,7 @@ export async function lockGroup(em: EntityManager, id: string): Promise<Transfer
   if (!group) throw refuse('NOT_FOUND')
   return group
 }
-// A handover of the Master Elect's route (route 'installation') belongs to its plan: no one-transfer function may touch it (cancel, resend, approve, continue,
+// A handover of the Master Elect's route (route 'installation') belongs to its plan: no one-transfer function may touch it (cancel, resend, approve,
 // complete now, edit, send, accept, decline), only the plan's own path, which locks the plan and reads its state and passes `viaPlan`.
 export async function lockTransfer(em: EntityManager, id: string, opts: { viaPlan?: boolean } = {}): Promise<OfficeTransfer> {
   const transfer = await em.findOne(OfficeTransfer, { id }, lockWrite)
@@ -292,7 +292,7 @@ export async function continueHeld(id: unknown): Promise<'continued'> {
   const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
   return change(who.actor, async (em) => {
-    const t = await lockTransfer(em, transferId)
+    const t = await lockTransfer(em, transferId, { viaPlan: true }) // a restore holds the Installation's handovers too, and only this lets them go on; it changes nothing else of them
     await mayNow(em, who.person.id, 'transfers.manage', await scopeOfOffice(t.officeId, em))
     if (!t.heldAt || !isOpen(t.status)) throw refuse('CHANGED')
     if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, heldAt: { $ne: null }, openMarker: 1 }, { heldAt: null, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')

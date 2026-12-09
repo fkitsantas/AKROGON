@@ -183,7 +183,7 @@ for (const server of databases) {
     test('the old route is not reached from here: an arranged handover is completed, sent or cancelled only with its Installation, and takes no handover of the other route into its group', async () => {
       const x = await installation({ later: true })
       assert.equal(await w.refused(A.session, 'completeNow', x.transfer), 'IN_INSTALLATION')
-      assert.equal(await w.refused(A.session, 'submitTransfer', x.transfer), 'CHANGED')
+      assert.equal(await w.refused(A.session, 'submitTransfer', x.transfer), 'IN_INSTALLATION')
       const office = await w.office(`Other Route ${++n}`)
       assert.equal(await w.refused(A.session, 'startTransfer', { officeId: office, email: w.email(), groupId: x.group }), 'ROUTE_MISMATCH')
       const draft = (await w.ok(A.session, 'startTransfer', { officeId: office, email: w.email() })).id
