@@ -1013,7 +1013,7 @@ for (const server of databases) {
       })
 
       test('the Master is found by role, not by name: when no office has the role, the Administrator approves instead; an approval nobody can give says so', async () => {
-        await w.d.q("update offices set role = null where id = ?", [master])
+        await w.d.q("update offices set role = null, head_marker = null where id = ?", [master])
         const name = `Seat ${++n}`
         try {
           const office = await w.office(name)
@@ -1022,7 +1022,7 @@ for (const server of databases) {
           await w.ok(A.session, 'submitTransfer', id)
           assert.deepEqual((await w.ok(A.session, 'transferView', id)).approvals.map((a) => a.office).sort(), ['Administrator', name].sort())
           await w.ok(A.session, 'cancelTransfer', id)
-        } finally { await w.d.q("update offices set role = 'master' where id = ?", [master]) }
+        } finally { await w.d.q("update offices set role = 'master', head_marker = 1 where id = ?", [master]) }
         // Renamed, it is still the Master: the name decides nothing.
         await w.d.q("update offices set name = 'Master of the Lodge' where id = ?", [master])
         try {

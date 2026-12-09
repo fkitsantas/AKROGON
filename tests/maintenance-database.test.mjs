@@ -354,7 +354,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       const [file] = readdirSync(backupsFolder(app))
       const backup = readBackup(path.join(backupsFolder(app), file))
       assert.ok(backup.hashMatches)
-      assert.deepEqual(backup.header.migrations, migrationNames.filter((n) => n !== jobs && n !== settingsAudit && !n.endsWith('_sign_in') && !n.endsWith('_offices') && !n.endsWith('_installation_settings') && !n.endsWith('_bodies')), 'it saw the database as it was before')
+      assert.deepEqual(backup.header.migrations, migrationNames.filter((n) => n !== jobs && n !== settingsAudit && !n.endsWith('_sign_in') && !n.endsWith('_offices') && !n.endsWith('_installation_settings') && !n.endsWith('_bodies') && !n.endsWith('_elect_tables')), 'it saw the database as it was before')
       assert.ok(backup.tables.pilot_events.rows.length >= 1 && !('jobs' in backup.tables) && !('audit_entries' in backup.tables))
       assert.equal(readdirSync(backupsFolder(app)).length, 1)
       assert.equal((await app.act(1)).status, 200) // nothing pending: no second backup, no maintenance

@@ -13,8 +13,8 @@ const run = (code) => {
   return JSON.parse(done.stdout)
 }
 const sets = run(`
-  import { DEFAULT_OFFICES } from './src/modules/offices/permissions.ts'
-  console.log(JSON.stringify({ DEFAULT_OFFICES }))
+  import { DEFAULT_OFFICES, HEAD_ROLES } from './src/modules/offices/permissions.ts'
+  console.log(JSON.stringify({ DEFAULT_OFFICES, HEAD_ROLES }))
 `)
 const NAMES = STARTING_SET
 
@@ -43,4 +43,5 @@ test('the starting set marks the offices that features look for by role, and the
   assert.equal(roles['worshipful-master'], 'master')
   assert.deepEqual(Object.keys(roles).sort(), ['director-of-ceremonies', 'immediate-past-master', 'junior-warden', 'secretary', 'senior-warden', 'treasurer', 'tyler', 'worshipful-master'])
   assert.ok(sets.DEFAULT_OFFICES.every((o) => !o.role || o.role.length <= 32))
+  assert.deepEqual(sets.DEFAULT_OFFICES.filter((o) => sets.HEAD_ROLES.includes(o.role)).map((o) => o.key), ['worshipful-master'], 'one head in the lodge starting set (bootstrap gives it head_marker)')
 })

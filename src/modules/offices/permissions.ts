@@ -114,6 +114,8 @@ const ROLES: Readonly<Record<string, string>> = {
   'worshipful-master': 'master', 'senior-warden': 'senior-warden', 'junior-warden': 'junior-warden', 'immediate-past-master': 'immediate-past-master',
   treasurer: 'treasurer', secretary: 'secretary', 'director-of-ceremonies': 'director-of-ceremonies', tyler: 'tyler',
 }
+// The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
+export const HEAD_ROLES: readonly string[] = ['master', 'first-principal']
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = ([
   office('worshipful-master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
   office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),

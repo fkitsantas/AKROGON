@@ -9,7 +9,7 @@ import { setupCookieValid } from '../setup/access'
 import { stage } from '../setup/stage'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
 import { personActor, pilotMayAdminister } from './guard'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, DEFAULT_OFFICES } from './permissions'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, DEFAULT_OFFICES, HEAD_ROLES } from './permissions'
 
 // The first Administrator and the usual offices of a Craft lodge (DEFAULT_OFFICES, in their order): the last step of the setup wizard, and still the pilot pages' button. The person has signed in (which proves the
 // address and gives no access) and has either the pilot secret (while nobody holds the office now) or the setup code's cookie (while nobody has
@@ -38,7 +38,7 @@ export async function becomeAdministrator(email: string): Promise<Become> {
       // A pilot page may give the seat again to a site that has its offices already: then only the seat is given.
       if (!(await em.count(Office, { id: { $ne: ADMIN_OFFICE_ID } }))) {
         DEFAULT_OFFICES.forEach((preset, i) => {
-          const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: i + 1, role: preset.role ?? null })
+          const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: i + 1, role: preset.role ?? null, headMarker: preset.role && HEAD_ROLES.includes(preset.role) ? 1 : null })
           for (const capacity of CAPACITIES) for (const permission of preset[capacity]) em.create(OfficePermission, { officeId: office.id, capacity, permission })
         })
         entry.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', body: 'lodge', changes: { offices: { from: null, to: DEFAULT_OFFICES.map((o) => o.name).join(', ') } } })

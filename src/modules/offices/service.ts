@@ -201,6 +201,7 @@ export async function archiveOffice(id: unknown): Promise<'saved'> {
     if (office.archivedAt) throw refuse('CHANGED')
     if (await em.count(OfficeAssignment, { officeId, activeMarker: 1 })) throw refuse('HAS_HOLDERS')
     office.archivedAt = new Date()
+    office.headMarker = null // an archived head frees the place for another (offices_head_marker)
     await em.flush()
     return { result: 'saved' as const, entry: { action: 'office.archived', recordType: 'office', recordId: officeId, officeId } }
   })
