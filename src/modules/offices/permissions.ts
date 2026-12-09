@@ -28,6 +28,8 @@ export const BODY_PERMISSIONS = [
   'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
   'transfers.manage', // start, send, resend, cancel and complete handovers of offices, and Installations of them
   'installation.elect', // set, or change, the Master Elect (the Principals Elect of a chapter); an Administrator only while the head's seat is empty
+  'meetings.view', // the body's calendar of meetings and the work to be done at each
+  'meetings.edit', // make, change, cancel and plan the work of the body's meetings
 ] as const
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
@@ -70,7 +72,7 @@ export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermissio
 
 // What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
 export const PLANNED_PERMISSIONS = [
-  'members.view', 'members.edit', 'meetings.view', 'meetings.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
+  'members.view', 'members.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
   'welfare.manage', 'candidates.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
 ] as const
 
@@ -87,6 +89,8 @@ export const LABELS: Record<Permission, string> = {
   'tasks.manage': 'See and change the tasks of the office',
   'transfers.manage': 'Start, send, cancel and complete handovers of offices',
   'installation.elect': 'Set the Master Elect (the Principals Elect in a chapter)',
+  'meetings.view': 'See the calendar of meetings and the work to be done',
+  'meetings.edit': 'Make and change meetings and the work to be done at them',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -96,21 +100,23 @@ export const isPermission = (value: unknown): value is Permission => (PERMISSION
 // The holder of the Administrator office always has these, whatever the table says: it is the floor that cannot be lost, and the only way to get into a copy whose
 // permission table is empty or missing (a restored older backup, or an update not yet applied). The office is for looking after the website, so its set is a WRITTEN
 // list, not "every permission": a permission added later is not in it unless somebody adds it here, or says in NOT_FOR_ADMINISTRATOR that it is not for the office
-// (a test fails until one of the two is done). Today the list holds every permission there is. Every other grant is a row.
+// (a test fails until one of the two is done). Today the list holds every permission there is except the calendar's. Every other grant is a row.
 export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = []
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['meetings.view', 'meetings.edit'] // the calendar is the lodge's own: the Administrator looks after the website
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
 // Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in
-// authentication-and-permissions.md is planned). Every holder gets tasks.manage and nothing more, except what the Master and the Secretary had before:
+// authentication-and-permissions.md is planned). Every holder gets tasks.manage and the calendar to see (the Master, the Secretary and the Director of Ceremonies also edit it), and nothing more, except what the Master and the Secretary had before:
 // the Master sees the offices and the settings and manages handovers, the Secretary sees the settings. The Administrator is not here: the first Administrator's action makes it.
 // `key` is stable, for features that must find an office whatever it is called later; it is not stored (no column), so such a feature finds it by name.
 export type DefaultOffice = { key: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[]; role?: string }
-const office = (key: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ key, name, description, seats, holder, deputy: [] })
+// Every officer sees the calendar; the Master, the Secretary and the Director of Ceremonies also make it.
+const office = (key: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ key, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(key) ? ['meetings.edit' as const] : [])], deputy: [] })
+const CALENDAR_MAKERS = ['worshipful-master', 'secretary', 'director-of-ceremonies']
 // What an office is, for the features that must find it whatever it is called (offices.role). Only the offices a feature looks for have one.
 const ROLES: Readonly<Record<string, string>> = {
   'worshipful-master': 'master', 'senior-warden': 'senior-warden', 'junior-warden': 'junior-warden', 'immediate-past-master': 'immediate-past-master',

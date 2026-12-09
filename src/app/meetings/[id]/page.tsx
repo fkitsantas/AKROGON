@@ -1,0 +1,68 @@
+import { currentPerson } from '../../../modules/auth/session'
+import { lodgeZone } from '../../../modules/lodge/zone'
+import { getMeeting, listWorkTypes } from '../../../modules/meetings/service'
+import { isBody } from '../../../modules/offices/permissions'
+import { personMay } from '../../../modules/offices/guard'
+import { clockIn, dayKey, longDay } from '../../../platform/zone'
+import { ActionForm } from '../../_ui/ActionForm'
+import { Members } from '../../_ui/Members'
+import { Field, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
+import { addItemAction, moveItemAction, removeItemAction, statusAction } from '../actions'
+import { MeetingForm, Warnings } from '../parts'
+import { BODY_WORDS, KIND_WORDS, STATUS_WORDS } from '../words'
+
+export const dynamic = 'force-dynamic'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const MOVES: Record<string, [string, string, boolean?][]> = { planned: [['held', 'Mark as held'], ['cancelled', 'Cancel the meeting', true]], held: [['planned', 'Mark as planned again']], cancelled: [['planned', 'Plan it again']] }
+
+export default async function Meeting({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const person = await currentPerson().catch(() => null)
+  const gone = (label: string, text: string) => <Members title="Meeting" current="/meetings"><PageHeading title="Meeting" back={<a href="/meetings">The calendar</a>} /><Notice tone="warn" label={label}>{text}</Notice></Members>
+  if (!person) return <Members title="Meeting" current="/meetings"><PageHeading title="Meeting" /><SignedOut /></Members>
+  if (!UUID.test(id)) return gone('Not found.', 'There is no such meeting. Go back to the calendar.')
+  let m: Awaited<ReturnType<typeof getMeeting>>
+  try { m = await getMeeting(id) } catch (error) {
+    const { code, message } = error as { code?: string; message?: string }
+    if (code === 'NOT_FOUND' || message === 'FORBIDDEN') return gone('Not found.', 'This meeting cannot be found, or you may not see it. Go back to the calendar.')
+    console.error('Meetings failed:', code ?? (error as Error).name)
+    return gone('Not available now.', 'The meeting cannot be read at the moment. Try again in a minute.')
+  }
+  const body = isBody(m.body) ? m.body : 'lodge'
+  const canEdit = await personMay('meetings.edit', body).catch(() => false)
+  const types = canEdit ? await listWorkTypes(body).catch(() => null) : null
+  const zone = await lodgeZone()
+  const name = m.title ?? KIND_WORDS[m.kind] ?? 'Meeting'
+  const hidden = <><input type="hidden" name="id" value={m.id} /><input type="hidden" name="version" value={m.version} /></>
+  return <Members title={`Meeting: ${name}`} current="/meetings">
+    <PageHeading title={name} back={<a href={`/meetings?body=${body}`}>{BODY_WORDS[body]} calendar</a>}
+      lead={<>{longDay(dayKey(m.startsAt, m.zone))}, {clockIn(m.startsAt, m.zone)} to {clockIn(m.endsAt, m.zone)}{m.place && <>, {m.place}</>}. {STATUS_WORDS[m.status]}.</>} />
+    {m.warnings.length > 0 && <Notice tone="warn" label="Check this.">The meeting stands; these only ask you to look at it again. <Warnings list={m.warnings} /></Notice>}
+    {m.notes && <Sheet title="Notes" id="notes"><p>{m.notes}</p></Sheet>}
+    {canEdit && <Sheet title="State" id="state"><div className="acts">{MOVES[m.status]?.map(([to, label, danger]) =>
+      <ActionForm key={to} action={statusAction} label={label} working="Saving…" tone={danger ? 'danger' : 'plain'}>{hidden}<input type="hidden" name="status" value={to} /></ActionForm>)}</div></Sheet>}
+    <Sheet title="Work to be done" id="work">
+      {!m.items.length && <p className="empty">Nothing is planned for this meeting yet.{canEdit && ' Add the work below, for example a degree ceremony.'}</p>}
+      {m.items.length > 0 && <ol className="rows">{m.items.map((it, i) => <li key={it.id}>
+        <span><b>{it.title}</b>{it.detail && <span className="quiet">{it.detail}</span>}</span>
+        {canEdit && <div className="acts" role="group" aria-label={`Actions for ${it.title}`}>
+          {i > 0 && <ActionForm action={moveItemAction} label="Up" working="Moving…" tone="plain" toastText="Moved up."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /><input type="hidden" name="direction" value="up" /></ActionForm>}
+          {i < m.items.length - 1 && <ActionForm action={moveItemAction} label="Down" working="Moving…" tone="plain" toastText="Moved down."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /><input type="hidden" name="direction" value="down" /></ActionForm>}
+          <ActionForm action={removeItemAction} label="Remove" working="Removing…" tone="danger" toastText="Removed."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /></ActionForm>
+        </div>}
+      </li>)}</ol>}
+    </Sheet>
+    {canEdit && types && <Sheet title="Add work" id="add">
+      <ActionForm action={addItemAction} label="Add to the meeting" working="Adding…">
+        <div className="form"><input type="hidden" name="id" value={m.id} />
+          <Field label="From the list"><select name="pick" defaultValue=""><option value="">Choose from the list</option>
+            {types.standard.map((s) => <option key={s} value={s}>{s}</option>)}{types.own.map((t) => <option key={t.id} value={`t:${t.id}`}>{t.name}</option>)}</select></Field>
+          <Field label="Or write your own" hint="Used instead of the list when you write here."><input name="own" maxLength={150} /></Field>
+          <Field label="Detail" hint="Optional: who, which candidate, anything to remember."><textarea name="detail" rows={2} maxLength={2000} /></Field>
+        </div>
+      </ActionForm>
+    </Sheet>}
+    {canEdit && <Sheet title="Change the meeting" id="edit"><MeetingForm body={body} zone={zone} meeting={m} /></Sheet>}
+    {!canEdit && <p className="quiet">You can see this meeting. Changing it is for the offices that plan meetings.</p>}
+  </Members>
+}

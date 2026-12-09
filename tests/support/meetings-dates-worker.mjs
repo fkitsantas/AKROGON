@@ -32,6 +32,13 @@ check('no fifth Friday is invented', () => {
   assert.deepEqual(d.expandPattern(pattern({ nth: 5, months: [2, 5], toYear: 2026 })).map((o) => o.day), ['2026-05-29'])
   assert.equal(z.nthWeekdayOf(2026, 2, FRIDAY, 4), '2026-02-27')
 })
+check('a season runs from its first month: months before it fall in the next calendar year', () => {
+  const season = (over) => ({ nth: 3, weekday: FRIDAY, months: [9, 11, 1, 3], startYear: 2026, firstMonth: 9, start: '19:00', end: '22:00', zone: 'Europe/London', ...over })
+  assert.deepEqual(d.expandSeason(season({})).map((o) => o.day), ['2026-09-18', '2026-11-20', '2027-01-15', '2027-03-19'])
+  assert.deepEqual(d.expandSeason(season({ firstMonth: 1 })).map((o) => o.day), ['2026-01-16', '2026-03-20', '2026-09-18', '2026-11-20'], 'a season that starts in January is the calendar year')
+  assert.deepEqual(d.expandSeason(season({ months: [9] })).map((o) => o.day), ['2026-09-18'])
+  assert.throws(() => d.expandSeason(season({ firstMonth: 13 })), RangeError)
+})
 check('a pattern that covers more than two years, or a bad month, is refused', () => {
   assert.throws(() => d.expandPattern(pattern({ toYear: 2028 })), RangeError)
   assert.throws(() => d.expandPattern(pattern({ toYear: 2025 })), RangeError)

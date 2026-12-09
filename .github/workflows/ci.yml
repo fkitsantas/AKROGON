@@ -204,6 +204,12 @@ jobs:
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs
+      # The calendar's tables: what the database itself refuses (checks, the slot key), and the migration taken out and applied again.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/meetings-tables-database.test.mjs
+      # The calendar's services: permission in the body of the record, one transaction with its history, versions, a season by pattern, order of the work.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/meetings-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

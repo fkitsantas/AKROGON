@@ -24,9 +24,15 @@ export async function downgradeSignIn(run, postgres) {
   for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']) await run(`drop table ${q(table)}${postgres ? ' cascade' : ''}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_sign_in'`)
 }
-// The bodies migration out (the newest): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
+// The meetings migration out (the newest): its three tables, and its row. downgradeBodies calls it first, so every older downgrade starts from a copy without it.
+export async function downgradeMeetings(run, postgres) {
+  for (const table of ['meetings', 'meeting_items', 'meeting_work_types']) await run(`drop table ${postgres ? `"${table}"` : `\`${table}\``}`)
+  await run(`delete from mikro_orm_migrations where name like '%\\_meetings'`)
+}
+// The bodies migration out: its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
 export async function downgradeBodies(run, postgres) {
-  await downgradeElect(run, postgres) // newer than the bodies
+  await downgradeElect(run, postgres) // newer than the meetings, which refer to nothing of it, but its plans refer to a meeting
+  await downgradeMeetings(run, postgres)
   await run('alter table audit_entries drop column body')
   await run('delete from lodge_settings where slot <> 1')
   await run('alter table lodge_settings drop constraint lodge_settings_slots')

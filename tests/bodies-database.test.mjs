@@ -14,9 +14,10 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'installation.elect']
+const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'installation.elect', 'meetings.view', 'meetings.edit']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
-const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']
+const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']
+const PATTERN = { nth: 3, weekday: 5, months: [9, 11], startYear: 2030, firstMonth: 9, start: '19:00', end: '22:00' }
 const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', currency: 'GBP', financialYearStartMonth: '1', financialYearStartDay: '1', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
@@ -56,9 +57,13 @@ for (const server of databases) {
       const item = randomUUID(), task = randomUUID()
       await w.d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, ?, 1)', [item, draft.id, 'Keys', true])
       await w.d.q(`insert into office_tasks (id, office_id, title, status, created_by, created_at, updated_at) values (?, ?, 'A task', 'open', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [task, office, P.userId])
+      const meeting = randomUUID(), meetingItem = randomUUID(), workType = randomUUID(), at = (hours) => (w.postgres ? `now() + interval '${hours} hours'` : `now() + interval ${hours} hour`)
+      await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', 'planned', ${at(50)}, ${at(53)}, 'Europe/London', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [meeting, body, P.userId])
+      await w.d.q(`insert into meeting_items (id, meeting_id, position, title, created_at, updated_at) values (?, ?, 1, 'First Degree Ceremony', ${w.d.ago(60)}, ${w.d.ago(60)})`, [meetingItem, meeting])
+      await w.d.q('insert into meeting_work_types (id, body, name, sort_order) values (?, ?, ?, 0)', [workType, body, `Supper ${body}`])
       const plan = randomUUID() // an open plan of this body, with no Elect recorded
       await w.d.q(`insert into installation_plans (id, body, state, open_marker, principals_appoint, set_by, created_at, updated_at) values (?, ?, 'elect', 1, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [plan, body, P.userId])
-      return { plan, body, office, P, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
+      return { plan, body, office, P, meeting, meetingItem, workType, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
     }
     const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await w.count(t)])))
     // 'FORBIDDEN' for anything that says no without an error: a false, a null for a person who may not see.
@@ -84,6 +89,10 @@ for (const server of databases) {
         ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
+        ['listMeetings', other], ['getMeeting', theirs.meeting], ['createMeeting', other, { day: '2030-01-04', start: '19:00', end: '22:00' }], ['previewPattern', other, PATTERN], ['createFromPattern', other, PATTERN, []],
+        ['editMeeting', theirs.meeting, 'x', { day: '2030-01-04', start: '19:00', end: '22:00' }], ['setMeetingStatus', theirs.meeting, 'held', 'x'], ['addItem', theirs.meeting, { title: 'x' }],
+        ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
+        ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
         ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { effectiveAt: '2099-01-01' }], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],

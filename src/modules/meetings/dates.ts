@@ -38,6 +38,16 @@ export function expandPattern(p: Pattern): Occurrence[] {
   return out
 }
 
+export type SeasonPattern = Omit<Pattern, 'fromYear' | 'toYear'> & { startYear: number; firstMonth: number }
+/**
+ * The meetings of a pattern in one season: the twelve months from `firstMonth` of `startYear`. A lodge meets in a season (September to May), not in a calendar year,
+ * so a listed month before `firstMonth` falls in the next calendar year: September, November, January, March from September 2026 is 2026-09, 2026-11, 2027-01, 2027-03.
+ */
+export function expandSeason(p: SeasonPattern): Occurrence[] {
+  if (!Number.isInteger(p.firstMonth) || p.firstMonth < 1 || p.firstMonth > 12) throw new RangeError('Not a month.')
+  return expandPattern({ ...p, fromYear: p.startYear, toYear: p.startYear + 1 }).filter((o) => (Number(o.day.slice(5, 7)) >= p.firstMonth) === (Number(o.day.slice(0, 4)) === p.startYear))
+}
+
 export type Warning = { code: 'SUNDAY' | 'CHRISTMAS_DAY' | 'GOOD_FRIDAY' | 'SAME_DAY' | 'EMERGENCY_NO_DISPENSATION'; rule: string; text: string }
 export type MeetingForWarnings = { id?: string; kind: string; startsAt: Date | string; zone: string; dispensationNote?: string | null }
 export type OtherMeeting = { id?: string; body?: Body; status: string; startsAt: Date | string; zone?: string }
