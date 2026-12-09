@@ -104,24 +104,31 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
   const leaving = new Map<string, string | null>() // transfer -> the person who held the seat
   const master = await em.findOne(Office, { name: MASTER_OFFICE_NAME, archivedAt: null })
   const masterHolders = master ? await holdersOf(em, master.id) : []
+  // Two passes, so that people who exchange seats of one office (or any chain of them) do not meet their own old seat: first every outgoing assignment is locked,
+  // checked and ended, then every incoming one is checked and started. All in this one transaction, so the order shows to nobody.
+  const outgoingOf = new Map<string, OfficeAssignment | null>()
   for (const t of members) {
-    const office = offices.get(t.officeId)!
     // 4. The outgoing assignment is still the active one (or the vacant seat is still vacant).
     let outgoing: OfficeAssignment | null = null
     if (t.outgoingAssignmentId) {
       outgoing = await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId }, write)
       if (!outgoing || outgoing.activeMarker !== 1 || outgoing.officeId !== t.officeId) throw refuse('HOLDER_CHANGED')
     } else if ((await em.find(OfficeAssignment, { officeId: t.officeId, capacity: t.capacity, seat: t.seat, activeMarker: 1 }, write)).length) throw refuse('HOLDER_CHANGED')
+    outgoingOf.set(t.id, outgoing)
     // 5. The last Administrator is never lost: the successor is made in this same transaction, so the office is never empty at a commit.
-    // 6. End the outgoing assignment, then flush.
+    // 6. End the outgoing assignment (all of them, then one flush).
     if (outgoing) {
       if ((await em.nativeUpdate(OfficeAssignment, { id: outgoing.id, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== 1) throw refuse('HOLDER_CHANGED')
       left.add(outgoing.userId)
       leaving.set(t.id, outgoing.userId)
     }
-    await em.flush()
+  }
+  await em.flush()
+  for (const t of members) {
+    const office = offices.get(t.officeId)!
+    const outgoing = outgoingOf.get(t.id) ?? null
     if ((await em.find(OfficeAssignment, { officeId: t.officeId, userId: t.incomingUserId!, activeMarker: 1 }, write)).length) throw refuse('ALREADY_HOLDS') // not both capacities, not two seats
-    // 7. The new assignment, then flush. A person appointed again has no gap: both are in this one commit.
+    // 7. Then, the incoming ones: the new assignment, then flush. A person appointed again has no gap: both are in this one commit.
     const started = em.create(OfficeAssignment, { officeId: t.officeId, userId: t.incomingUserId!, capacity: t.capacity, seat: t.seat, startedAt: now, endedAt: null, activeMarker: 1, transferId: t.id })
     await em.flush()
     // 8. The handover itself.
