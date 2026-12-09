@@ -121,7 +121,7 @@ for (const server of databases) {
 
     test('the audit entry of an add holds field names, no values, the body and the record id of the membership', async () => {
       const r = await add(lodge.session, 'lodge', { firstName: 'Secretname', lastName: 'Hiddenvalue', membershipNumber: 'N-4711' })
-      const [entry] = await w.d.q("select * from audit_entries where action = 'member.added' and record_id in (select id from memberships where person_id = ?)", [r.result.id])
+      const [entry] = await w.d.q(`select * from audit_entries where action = 'member.added' and record_id in (select ${w.postgres ? 'cast(id as text)' : 'id'} from memberships where person_id = ?)`, [r.result.id])
       assert.ok(entry)
       assert.equal(entry.body, 'lodge')
       const text = JSON.stringify(entry)
@@ -158,7 +158,7 @@ for (const server of databases) {
       assert.deepEqual(history.map((x) => [x.status, x.active_marker === null ? null : Number(x.active_marker), x.reason_code]), [['active', null, null], ['resigned', 1, 'own_request']])
       assert.equal(history[0].ends_on, history[1].starts_on)
       assert.equal((await w.ok(s.session, 'memberPage', 'lodge', id)).status, 'resigned')
-      const [entry] = await w.d.q("select * from audit_entries where action = 'member.status' and record_id in (select id from memberships where person_id = ?)", [id])
+      const [entry] = await w.d.q(`select * from audit_entries where action = 'member.status' and record_id in (select ${w.postgres ? 'cast(id as text)' : 'id'} from memberships where person_id = ?)`, [id])
       assert.equal(entry.body, 'lodge')
       assert.ok(!JSON.stringify(entry).includes('resigned') && !JSON.stringify(entry).includes('own_request'), 'names the fields, not the values')
     })
@@ -239,7 +239,7 @@ for (const server of databases) {
       const r = await change(l.session, 'lodge', id, 'suspended', { reasonCode: 'lodge_decision' })
       assert.deepEqual(r.result, { chapter: 'changed' }, JSON.stringify(r))
       assert.deepEqual([await current(id, 'lodge'), await current(id, 'chapter')], ['suspended', 'suspended'])
-      assert.equal(await w.count("audit_entries where action = 'member.status' and record_id in (select id from memberships where person_id = ?)", [id]), 2)
+      assert.equal(await w.count(`audit_entries where action = 'member.status' and record_id in (select ${w.postgres ? 'cast(id as text)' : 'id'} from memberships where person_id = ?)`, [id]), 2)
       const alone = await member(l.session)
       await w.call(0, c.session, 'addMember', 'chapter', { personId: alone })
       assert.equal((await change(c.session, 'chapter', alone, 'suspended')).ok, true)

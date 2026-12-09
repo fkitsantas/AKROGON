@@ -52,6 +52,8 @@ export async function downgradeBodies(run, postgres) {
   await downgradeMembers(run, postgres)
   await downgradeSharedSettings(run)
   await downgradeFiles(run, postgres)
+  await run('alter table installation_settings drop constraint installation_settings_join')
+  await run('alter table installation_settings drop column version, drop column shared_name, drop column join_style, drop column timezone, drop column currency, drop column date_format, drop column language')
   await run('alter table audit_entries drop column body')
   await run('delete from lodge_settings where slot <> 1')
   await run('alter table lodge_settings drop constraint lodge_settings_slots')

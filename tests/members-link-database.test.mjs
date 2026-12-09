@@ -271,7 +271,7 @@ for (const server of databases) {
       const s = await keeper(), id = await member(s), address = w.email()
       assert.equal((await invite(s, 'lodge', id, address)).ok, true)
       assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', id, address), 'TOO_SOON')
-      assert.equal(await w.count('jobs where payload like ?', [`%${id}%`]), 1, 'the refused one queued nothing')
+      assert.equal(await w.count(`jobs where ${w.postgres ? 'cast(payload as text)' : 'payload'} like ?`, [`%${id}%`]), 1, 'the refused one queued nothing')
       for (let i = 0; i < 4; i++) await w.d.q(`insert into audit_entries (id, action, record_type, record_id, body, actor_kind, actor_id, actor_name, result, created_at) values (?, 'member.link.invited', 'person', ?, 'lodge', 'person', ?, 'x', 'success', ${w.d.ago(120 + i)})`, [randomUUID(), id, s.userId])
       await w.d.q('update audit_entries set created_at = ' + w.d.ago(100) + " where action = 'member.link.invited' and record_id = ? and actor_name <> 'x'", [id]) // the first is past the minute, so that it is the hour that counts
       assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', id, address), 'LIMIT')
