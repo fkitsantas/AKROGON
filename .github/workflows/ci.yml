@@ -210,6 +210,9 @@ jobs:
       # The calendar's services: permission in the body of the record, one transaction with its history, versions, a season by pattern, order of the work.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/meetings-database.test.mjs
+      # The Installation follows its meeting: confirm takes the meeting, a move, a cancel and "held" move or apply the moment, an hour late is told once, a cancelled plan mails its people.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/installation-meeting-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

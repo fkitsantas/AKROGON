@@ -7,12 +7,12 @@
 // tick moves every office together, renews a kept seat, ends an empty one, and the Elect's button works only once the day has come.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
+import { installationMeeting } from './support/installation-meeting.mjs'
 import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('arranging tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const FUTURE = '2099-01-01'
 
 for (const server of databases) {
   const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`
@@ -30,6 +30,7 @@ for (const server of databases) {
       await w.d.q(`update offices set archived_at = ${w.d.ago(0)}, head_marker = null where body = 'lodge' and id <> ?`, [ADMIN_OFFICE])
       await w.d.q("update installation_plans set state = 'cancelled', open_marker = null where body = 'lodge' and open_marker = 1")
       const s = { n: ++n }
+      s.meeting = await installationMeeting(w, A.userId)
       s.head = await w.office(`Master ${n}`, { role: 'master', permissions: ['installation.elect'] })
       s.second = await w.office(`Senior Warden ${n}`, { role: 'senior-warden' })
       s.third = await w.office(`Immediate Past Master ${n}`, { role: 'immediate-past-master' })
@@ -52,7 +53,7 @@ for (const server of databases) {
       await w.ok(s.E.session, 'keepAllUndecided', s.plan)
       await set(s, s.sec, { outcome: 'person', email: (s.newSec = w.email('secretary')) })
     }
-    const confirm = (s, session = s.E.session) => w.ok(session, 'confirm', s.plan, { effectiveAt: FUTURE })
+    const confirm = (s, session = s.E.session) => w.ok(session, 'confirm', s.plan, { meeting: s.meeting })
     const due = (s) => w.d.q(`update installation_plans set effective_at = ${w.d.ago(60)} where id = ?`, [s.plan]).then(() => w.d.q(`update transfer_groups set effective_at = ${w.d.ago(60)} where id = (select group_id from installation_plans where id = ?)`, [s.plan]))
 
     test('the Master Elect arranges and nothing else: the Master, the Senior Warden and a stranger cannot, and the Elect can start no handover, change no office, and complete no other group', async () => {
@@ -85,13 +86,20 @@ for (const server of databases) {
 
     test('confirm makes one group and one handover for each seat whose person changes, none for a kept or empty seat, and pressing it again makes nothing twice; the new people are welcomed once', async () => {
       const s = await scene()
-      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, { effectiveAt: FUTURE }), 'UNDECIDED')
+      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, { meeting: s.meeting }), 'UNDECIDED')
       await arrange(s)
-      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, { effectiveAt: '2001-01-01' }), 'PAST_DATE')
+      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, { meeting: await installationMeeting(w, A.userId, -5) }), 'PAST_DATE', 'a meeting that has ended')
+      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, {}), 'NO_MEETING', 'the Installation is on the calendar first')
+      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, { meeting: await installationMeeting(w, A.userId, 60, { kind: 'regular' }) }), 'BAD_MEETING')
+      assert.equal(await w.refused(s.E.session, 'confirm', s.plan, { meeting: await installationMeeting(w, A.userId, 61, { body: 'chapter' }) }), 'NOT_FOUND', 'a meeting of the other body')
       assert.equal((await confirm(s)).transfers, 3, 'the Master, the Immediate Past Master and the Secretary')
       const t = await transfers(s)
       assert.deepEqual(t.map((x) => x.status), ['arranged', 'arranged', 'arranged'])
       assert.equal(await w.count('transfer_groups where id = (select group_id from installation_plans where id = ?)', [s.plan]), 1)
+      const [planRow] = await w.d.q('select p.meeting_id, p.effective_at, g.effective_at as group_at, m.ends_at from installation_plans p join transfer_groups g on g.id = p.group_id join meetings m on m.id = p.meeting_id where p.id = ?', [s.plan])
+      assert.equal(planRow.meeting_id, s.meeting)
+      assert.equal(new Date(planRow.effective_at).getTime(), new Date(planRow.ends_at).getTime(), 'the moment is the meeting\'s planned end')
+      assert.equal(new Date(planRow.group_at).getTime(), new Date(planRow.ends_at).getTime(), 'and the group\'s date')
       assert.equal((await confirm(s)).transfers, 0)
       assert.equal((await transfers(s)).length, 3)
       assert.equal(await w.count('installation_mails where plan_id = ? and kind = ?', [s.plan, 'welcome']), 2, 'the Master Elect and the new Secretary; the Immediate Past Master is told nothing by email')
@@ -139,7 +147,7 @@ for (const server of databases) {
       assert.equal(await w.holders(s.tre), 0, 'the empty seat has no holder')
       assert.deepEqual((await w.d.q('select state, open_marker from installation_plans where id = ?', [s.plan]))[0].state, 'done')
       assert.ok((await w.actions('office.assignment.renewed')).length >= 1)
-      for (const [name, ...args] of [['keepAllUndecided', s.plan], ['confirm', s.plan, { effectiveAt: FUTURE }], ['planView', 'lodge'], ['completeNowByElect', s.plan]]) assert.equal(await w.refused(s.E.session, name, ...args), 'FORBIDDEN', `${name} after the plan is done`)
+      for (const [name, ...args] of [['keepAllUndecided', s.plan], ['confirm', s.plan, { meeting: s.meeting }], ['planView', 'lodge'], ['completeNowByElect', s.plan]]) assert.equal(await w.refused(s.E.session, name, ...args), 'FORBIDDEN', `${name} after the plan is done`)
     })
 
     test('the Elect\'s own button completes once the day has come, and a plan with every office kept is finished with no handover', async () => {
@@ -148,7 +156,7 @@ for (const server of databases) {
       s.plan = kept.planId
       s.E = { ...s.H }
       await w.ok(s.H.session, 'keepAllUndecided', s.plan)
-      await w.ok(s.H.session, 'confirm', s.plan, { effectiveAt: FUTURE })
+      await w.ok(s.H.session, 'confirm', s.plan, { meeting: s.meeting })
       assert.equal(await w.count('transfer_groups where id = (select group_id from installation_plans where id = ?)', [s.plan]), 0, 'no handover, no group')
       assert.equal(await w.refused(s.H.session, 'completeNowByElect', s.plan), 'FORBIDDEN', 'the day has not come')
       await w.d.q(`update installation_plans set effective_at = ${w.d.ago(60)} where id = ?`, [s.plan])
@@ -163,6 +171,8 @@ for (const server of databases) {
       await confirm(s)
       assert.equal(await w.refused(A.session, 'cancelPlan', s.plan, 'no reason needed?'), 'HEAD_HOLDS')
       assert.equal(await w.ok(s.H.session, 'cancelPlan', s.plan), 'cancelled')
+      assert.equal(await w.count("installation_mails where plan_id = ? and kind = 'cancelled'", [s.plan]), 2, 'the two people who were welcomed are told it is off, by their address')
+      assert.equal(await w.count("jobs where kind = 'installation.mail'"), await w.count('installation_mails'), 'each with a job')
       assert.equal(await w.count("office_transfers where route = 'installation' and open_marker = 1 and office_id in (?, ?, ?)", [s.head, s.third, s.sec]), 0)
       assert.equal((await w.d.q('select state, open_marker from installation_plans where id = ?', [s.plan]))[0].state, 'cancelled')
       assert.equal(await w.holders(s.head), 1)

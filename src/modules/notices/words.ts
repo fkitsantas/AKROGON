@@ -21,6 +21,9 @@ export const NOTICE_KINDS = {
   'installation.elect.removed': { email: false, text: (office: string) => `You are no longer chosen as the next ${office}.` },
   'installation.confirmed': { email: false, text: (office: string) => `The officers for next year have been arranged, including ${office}. They take effect on the day of the Installation.` },
   'installation.cancelled': { email: false, text: (office: string) => `The Installation has been cancelled, and the arrangements for ${office} with it. Nothing changes.` },
+  'installation.meeting.moved': { email: false, text: (office: string) => `The Installation has been moved to another time, and ${office} changes hands then. Open the Installation page for the new time.` },
+  'installation.meeting.cancelled': { email: false, text: (office: string) => `The Installation meeting was cancelled. Nothing changes, including ${office}, until the Installation is on the calendar again.` },
+  'installation.late': { email: false, text: (office: string) => `The Installation has not taken effect. Open the Installation page to see why. (${office})` },
   'installation.done': { email: false, text: (office: string) => `The Installation is complete, and the officers for next year hold their offices. (${office})` },
 } as const
 export type NoticeKind = keyof typeof NOTICE_KINDS
@@ -46,6 +49,9 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'installation.elect.removed': (o) => `You are no longer chosen as the next ${o}`,
   'installation.confirmed': () => 'The officers for next year have been arranged',
   'installation.cancelled': () => 'The Installation has been cancelled',
+  'installation.meeting.moved': () => 'The Installation has been moved',
+  'installation.meeting.cancelled': () => 'The Installation meeting was cancelled',
+  'installation.late': () => 'The Installation has not taken effect',
   'installation.done': () => 'The Installation is complete',
 }
 export const noticeSubject = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? SUBJECTS[kind](office ?? 'an office') : 'A notice from your lodge')

@@ -22,7 +22,7 @@ const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Change
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
 const NOT_BY_A_CALLER = {
-  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'finishPlan', 'lockOrder', 'mayArrange', 'mayCompleteNow', 'mayElectNow', 'afterInstallation', 'createTransfer', 'cancelGroupLocked', 'endAssignmentRow', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
+  'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'secretaryOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'finishPlan', 'lockOrder', 'mayArrange', 'mayCompleteNow', 'mayElectNow', 'afterInstallation', 'createTransfer', 'cancelGroupLocked', 'endAssignmentRow', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone'],
@@ -94,7 +94,7 @@ for (const server of databases) {
         ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
         ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
-        ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { effectiveAt: '2099-01-01' }], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
+        ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
       ]
     }

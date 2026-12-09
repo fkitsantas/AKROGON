@@ -10,7 +10,7 @@ import { ADMIN_OFFICE_ID, isBody, type Body, type BodyPermission } from '../offi
 import { refuse, text, uuid, when } from '../transfers/policy'
 import { STANDARD_WORK, expandSeason, warningsFor, type Occurrence } from './dates'
 import { Meeting, MeetingItem, MeetingWorkType } from './entities'
-import { onMeetingChanged, type MeetingState } from './hooks'
+import { afterMeetingCommitted, onMeetingChanged, type MeetingState } from './hooks'
 
 // The calendar of meetings (issue 89, step A3). THE RULES EVERY FUNCTION HERE FOLLOWS:
 //  - It checks its own permission first, in the body of the record (a meeting of the chapter is a record that does not exist for a person who holds meetings.view or
@@ -135,8 +135,8 @@ export async function createMeeting(bodyValue: unknown, value: unknown): Promise
     if (await em.count(Meeting, { body, startsAt, kind })) throw refuse('EXISTS')
     const m = em.create(Meeting, { body, kind, status: 'planned', startsAt, endsAt, zone, ...details, createdBy: actor.id, createdByOffice: actor.officeId })
     await em.flush()
-    await onMeetingChanged(em, null, stateOf(m))
-    return { result: { id: m.id }, entry: entry('meeting.created', 'meeting', m.id, body, { kind: { from: null, to: kind }, startsAt: { from: null, to: iso(startsAt) } }) }
+    const more = await onMeetingChanged(em, null, stateOf(m))
+    return { result: { id: m.id }, entry: [entry('meeting.created', 'meeting', m.id, body, { kind: { from: null, to: kind }, startsAt: { from: null, to: iso(startsAt) } }), ...more] }
   })
 }
 
@@ -161,8 +161,8 @@ export async function editMeeting(idValue: unknown, expectedVersion: unknown, va
       }
       Object.assign(m, { kind, startsAt, endsAt, zone, ...details })
       await em.flush()
-      await onMeetingChanged(em, before, stateOf(m))
-      return { result: 'saved' as const, entry: entry('meeting.edited', 'meeting', id, body, { ...changed(was, { kind, startsAt: iso(startsAt), endsAt: iso(endsAt), zone }, ['kind', 'startsAt', 'endsAt', 'zone']), fields: { from: null, to: fields.join(', ') } }) }
+      const more = await onMeetingChanged(em, before, stateOf(m))
+      return { result: 'saved' as const, entry: [entry('meeting.edited', 'meeting', id, body, { ...changed(was, { kind, startsAt: iso(startsAt), endsAt: iso(endsAt), zone }, ['kind', 'startsAt', 'endsAt', 'zone']), fields: { from: null, to: fields.join(', ') } }), ...more] }
     })
   } catch (error) {
     if ((error as { code?: string }).code === 'UNCHANGED') return 'unchanged'
@@ -175,16 +175,21 @@ const MOVES: Record<string, readonly string[]> = { planned: ['held', 'cancelled'
 export async function setMeetingStatus(idValue: unknown, statusValue: unknown, expectedVersion: unknown): Promise<'saved'> {
   const { actor, id, body } = await ofMeeting('meetings.edit', idValue)
   if (typeof statusValue !== 'string' || !(STATUSES as readonly string[]).includes(statusValue) || typeof expectedVersion !== 'string') throw refuse('BAD_INPUT')
-  return mutate(actor, 'meetings.edit', body, id, async (em, m) => {
+  const seen: { before?: MeetingState; after?: MeetingState } = {}
+  const result = await mutate(actor, 'meetings.edit', body, id, async (em, m) => {
     if (!m) throw refuse('NOT_FOUND')
     if (iso(m.updatedAt) !== expectedVersion) throw refuse('CHANGED')
     if (!MOVES[m.status]?.includes(statusValue)) throw refuse('BAD_INPUT')
     const before = stateOf(m), from = m.status
     m.status = statusValue
     await em.flush()
-    await onMeetingChanged(em, before, stateOf(m))
-    return { result: 'saved' as const, entry: entry('meeting.status', 'meeting', id, body, { status: { from, to: statusValue } }) }
+    const more = await onMeetingChanged(em, before, stateOf(m))
+    seen.before = before; seen.after = stateOf(m)
+    return { result: 'saved' as const, entry: [entry('meeting.status', 'meeting', id, body, { status: { from, to: statusValue } }), ...more] }
   })
+  // After the commit, and only the last attempt's state: a meeting marked held applies a confirmed Installation now. Best effort: the tick does it otherwise, and says so when it cannot.
+  if (seen.before && seen.after) await afterMeetingCommitted(seen.before, seen.after).catch((error) => console.error('Applying the Installation failed:', (error as { code?: string }).code ?? (error as Error).name))
+  return result
 }
 
 // ---------- a pattern: "the third Friday of September, November, January and March" for one season ----------

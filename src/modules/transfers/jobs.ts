@@ -11,6 +11,7 @@ import { heldHere, holdings, scheduleActor } from '../offices/guard'
 import { completeTransfers, finishPlan } from './complete'
 import { afterInstallation } from '../installation/apply'
 import { mailHandlers } from '../installation/mail'
+import { LATE_MS, lateOne } from '../installation/meeting'
 import { inviteHandlers } from './invite'
 import { dateCame, refuse } from './policy'
 import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from './service'
@@ -19,7 +20,7 @@ import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from 
 // says: nothing here is the authority for anything. The invitation's expiry is decided by its own row (accepting tests expires_at), so a late tick
 // changes only a label. A completion by date is the same function as "Complete now", run with the schedule as actor: it checks the approvals and
 // the acceptance again inside its transaction, and a refusal leaves everything as it was.
-export type Due = { expire: string[]; single: string[]; groups: string[]; stalled: string[]; plans: string[] }
+export type Due = { expire: string[]; single: string[]; groups: string[]; stalled: string[]; plans: string[]; late: string[] }
 
 // The cheap question: is there anything to do? The tick makes a job only when there is, and a handover that cannot be completed (the holder changed,
 // an approval missing) never makes one, so it does not fill the queue every minute.
@@ -43,7 +44,7 @@ async function ready(em: EntityManager, t: OfficeTransfer): Promise<boolean> {
 
 export async function findDue(em: EntityManager): Promise<Due> {
   const now = new Date()
-  const due: Due = { expire: [], single: [], groups: [], stalled: [], plans: [] }
+  const due: Due = { expire: [], single: [], groups: [], stalled: [], plans: [], late: [] }
   for (const t of await em.find(OfficeTransfer, { status: 'invited', heldAt: null })) {
     // Only when an invitation was made for the current send and none of its links can be used any more. A send that is still queued has no row yet.
     const rows = await em.find(Invitation, { purpose: 'office_transfer', subjectId: t.id })
@@ -70,11 +71,13 @@ export async function findDue(em: EntityManager): Promise<Due> {
   }
   const open = await openBodies(em)
   for (const plan of await em.find(InstallationPlan, { state: 'confirmed', groupId: null, effectiveAt: { $ne: null } })) if (dateCame(plan.effectiveAt, now) && open.includes(plan.body as Body)) due.plans.push(plan.id)
+  // A confirmed Installation an hour past its time that has not taken effect: told once (meeting.ts). Found after the others, which are run first, so only one that is stuck is late.
+  for (const plan of await em.find(InstallationPlan, { state: 'confirmed', effectiveAt: { $ne: null, $lte: new Date(now.getTime() - LATE_MS) } })) if (!(await em.count(Notice, { kind: 'installation.late', recordId: plan.id }))) due.late.push(plan.id)
   return due
 }
 export async function transfersDue(): Promise<boolean> {
   const due = await findDue(await entityManager())
-  return !!(due.expire.length || due.single.length || due.groups.length || due.stalled.length || due.plans.length)
+  return !!(due.expire.length || due.single.length || due.groups.length || due.stalled.length || due.plans.length || due.late.length)
 }
 
 // Row 7: invited to expired, by the system.
@@ -114,6 +117,7 @@ const due = {
     for (const id of found.single) await completeTransfers({ transferId: id }, by, { ignoreDate: false }).catch((error) => log('A scheduled handover', error))
     for (const id of found.plans) await finishPlan(id, by, { ignoreDate: false, after: afterInstallation }).catch((error) => log('A scheduled plan', error))
     for (const id of found.groups) await completeTransfers({ groupId: id }, by, { ignoreDate: false, after: afterInstallation }).catch((error) => log('A scheduled Installation', error))
+    for (const id of found.late) await lateOne(id).catch((error) => log('Telling of a late Installation', error)) // refuses (CHANGED) when the completions above took effect
   },
 }
 export const transferHandlers: Handlers = { ...inviteHandlers, ...noticeHandlers, ...mailHandlers, 'transfers.due': due }

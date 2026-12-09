@@ -9,14 +9,16 @@ import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
 import { lodgeZone } from '../lodge/zone'
 import { addNotices } from '../notices/service'
+import { Meeting } from '../meetings/entities'
 import { Office, OfficeAssignment, OfficeTransfer, TransferGroup } from '../offices/entities'
 import { officesOfBody, scopeOf } from '../offices/bodies'
 import { ADMIN_OFFICE_ID, isBody, type Body } from '../offices/permissions'
 import { completeTransfers, finishPlan, lockOrder, sendNow, type Done } from '../transfers/complete'
 import { cancelGroupLocked } from '../transfers/groups'
-import { refuse, text, uuid, when } from '../transfers/policy'
+import { refuse, text, uuid } from '../transfers/policy'
 import { cancelLocked, change, createTransfer, lockGroup, lockOffice, lockTransfer } from '../transfers/service'
 import { afterInstallation } from './apply'
+import { checkInstallationMeeting, lockMeeting, queueMail, setMoment } from './meeting'
 import { InstallationChair, InstallationItem, InstallationMail, InstallationPlan } from './entities'
 import { CHAIRS, HEAD, mayArrange, mayElectNow, secretaryOf } from './right'
 
@@ -27,8 +29,8 @@ import { CHAIRS, HEAD, mayArrange, mayElectNow, secretaryOf } from './right'
 //  - A Master who continues is still the Master Elect, and his own seat is `kept`.
 // Every function here asks for the signed-in person (within 15 minutes) and asks the right again after the locks. LOCK ORDER (transfers/service.ts): the offices of the body ascending
 // (the Administrator's first, which no body holds), then the group, then the plan, then the transfers in id order.
-// Left out: the meeting (#89, step A2): the day of the Installation is typed at confirm and is not coupled to a meeting (B5); the emails for a changed or cancelled arrangement (the owner
-// asked for the welcome only); screens (B7); the warning of too many offices for one person (question Q5 of the plan); no "keep every office" button for the chair seats.
+// The day of the Installation is the end of its meeting (B5, issue 124): confirm takes the meeting, and meeting.ts keeps the date in step. Left out: the emails for a changed arrangement (the owner
+// asked for the welcome only; a cancelled plan keeps its cancellation email); screens (B7); the warning of too many offices for one person (question Q5 of the plan); no "keep every office" button for the chair seats.
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const OUTCOMES = ['person', 'kept', 'vacant']
 const seatOf = (value: unknown): number => {
@@ -46,32 +48,37 @@ type Ctx = { em: EntityManager; plan: InstallationPlan; group: TransferGroup | n
 const viaChange = (c: Ctx): Entry['changes'] => (c.via === 'admin' ? { reason: { from: null, to: c.reason } } : {})
 
 // The skeleton of every change: the person, the locks in order, the plan re-read, the right asked again, the items read under the plan's lock.
-async function inPlan<T>(planValue: unknown, reasonValue: unknown, work: (c: Ctx) => Promise<{ result: T; entry: Entry[] }>): Promise<T> {
+// `meetingValue`, when a change names a meeting, is locked FIRST (before the offices): the meeting's own changes start from that lock, so both go in the same order.
+async function inPlan<T>(planValue: unknown, reasonValue: unknown, work: (c: Ctx, meeting: Meeting | null) => Promise<{ result: T; entry: Entry[] }>, meetingValue: unknown = null): Promise<T> {
   const person = await requireSession(true)
-  const planId = uuid(planValue), reason = text(reasonValue, 200, false)
+  const planId = uuid(planValue), reason = text(reasonValue, 200, false), meetingGiven = meetingValue === null || meetingValue === undefined || meetingValue === '' || meetingValue === 'linked' ? null : uuid(meetingValue)
   const pre = await entityManager()
-  const known = await pre.findOne(InstallationPlan, { id: planId }, { fields: ['id', 'body', 'groupId'] })
+  const known = await pre.findOne(InstallationPlan, { id: planId }, { fields: ['id', 'body', 'groupId', 'meetingId', 'state'] })
   if (!known || !isBody(known.body)) throw refuse('NOT_FOUND')
+  const meetingId = meetingGiven ?? (meetingValue === 'linked' ? known.meetingId : null)
   const wanted = [...(await officesOfBody(pre, known.body, { archived: false })).map((o) => o.id), ...(await pre.find(InstallationItem, { planId }, { fields: ['officeId'] })).map((i) => i.officeId)]
   const ids = await lockOrder(pre, wanted)
   const actor = personActor(person, null, null) as Actor & { id: string }
   return change(actor, async (em) => {
+    const now = new Date()
+    const locked = meetingId ? await lockMeeting(em, meetingId) : null
     const offices = new Map<string, Office>()
     for (const id of ids) offices.set(id, await lockOffice(em, id))
     const group = known.groupId ? await lockGroup(em, known.groupId) : null
     const plan = await em.findOne(InstallationPlan, { id: planId }, write)
-    if (!plan || (plan.groupId ?? null) !== (known.groupId ?? null)) throw refuse('CHANGED')
+    if (!plan || (plan.groupId ?? null) !== (known.groupId ?? null) || (meetingId && (plan.state !== known.state || (meetingGiven === null && plan.meetingId !== meetingId)))) throw refuse('CHANGED') // what was locked for is what is there
     const via = await mayArrange(em, plan, person.id, reason) // asked again now that the locks are held
+    const meeting = meetingId ? checkInstallationMeeting(locked, known.body, now, known.state === 'elect' || meetingGiven !== null) : null // after the right is asked: nobody who may not learns of a meeting
     const items = await em.find(InstallationItem, { planId }, { ...write, orderBy: { id: 'asc' } })
     if (items.some((i) => !offices.has(i.officeId))) throw refuse('CHANGED') // an item appeared for an office that was not locked: begin again
-    return work({ em, plan, group, offices, items, via, actor, now: new Date(), reason })
+    return work({ em, plan, group, offices, items, via, actor, now, reason }, meeting)
   })
 }
 
 // The group of the confirmed plan, made when the first handover is needed.
 async function groupOf(c: Ctx, entries: Entry[]): Promise<TransferGroup> {
   if (c.group) return c.group
-  const name = `Installation ${dayKey(c.plan.effectiveAt!, await lodgeZone())}`
+  const name = c.plan.effectiveAt ? `Installation ${dayKey(c.plan.effectiveAt, await lodgeZone())}` : 'Installation' // no moment while its meeting is cancelled
   const group = c.em.create(TransferGroup, { name, effectiveAt: c.plan.effectiveAt, body: c.plan.body, status: 'open', createdBy: c.actor.id })
   await c.em.flush()
   if ((await c.em.nativeUpdate(InstallationPlan, { id: c.plan.id, state: 'confirmed', groupId: null }, { groupId: group.id, updatedAt: c.now })) !== 1) throw refuse('CHANGED')
@@ -199,16 +206,17 @@ export async function keepAllUndecided(planValue: unknown, reasonValue?: unknown
   })
 }
 
-// Confirm: the day of the Installation (typed here until the meetings are built: it must be in the future), every seat decided, every chair recorded. One group, one arranged handover
-// per seat whose person changes, one welcome each. A kept or empty seat is applied on the day by the completion (apply.ts). Pressing it again, or after a restore, makes only what is missing.
-export async function confirm(planValue: unknown, input: { effectiveAt?: unknown; reason?: unknown } = {}): Promise<{ transfers: number }> {
-  const date = when(input?.effectiveAt, await lodgeZone())
-  return inPlan(planValue, input?.reason, async (c) => {
+// Confirm: the Installation meeting (given, or the one already linked), every seat decided, every chair recorded. The moment is the meeting's planned end, copied to the plan and its group
+// and kept there by meeting.ts when the meeting moves; the meeting is locked first and must be planned and still to come. One group, one arranged handover per seat whose person changes, one
+// welcome each. A kept or empty seat is applied on the day by the completion (apply.ts). Pressing it again, or after a restore, makes only what is missing, whatever the meeting is by then.
+export async function confirm(planValue: unknown, input: { meeting?: unknown; reason?: unknown } = {}): Promise<{ transfers: number }> {
+  return inPlan(planValue, input?.reason, async (c, meeting) => {
     const body = c.plan.body as Body
     if (c.plan.state !== 'elect' && c.plan.state !== 'confirmed') throw refuse('CHANGED')
     const first = c.plan.state === 'elect'
-    const effectiveAt = first ? (date ?? c.plan.effectiveAt) : c.plan.effectiveAt
-    if (!effectiveAt || (first && effectiveAt.getTime() <= c.now.getTime())) throw refuse('PAST_DATE')
+    if (first && !meeting) throw refuse('NO_MEETING') // the Installation is on the calendar first
+    if (!first && meeting && meeting.id !== c.plan.meetingId) throw refuse('BAD_INPUT') // another meeting is linked by linkMeeting
+    const effectiveAt = first ? meeting!.endsAt : c.plan.effectiveAt
     const chairs = await c.em.find(InstallationChair, { planId: c.plan.id }, write)
     for (const office of c.offices.values()) if (!office.archivedAt && scopeOf(office) === body && office.role && CHAIRS[body].includes(office.role) && !chairs.some((x) => x.officeId === office.id)) throw refuse('NO_ELECT')
     const undecided = seatsOf(c).filter(({ office, seat }) => !c.items.find((i) => i.officeId === office.id && i.seat === seat)?.outcome)
@@ -217,9 +225,9 @@ export async function confirm(planValue: unknown, input: { effectiveAt?: unknown
     if (open.length) throw refuse('UNDECIDED', open)
     const entries: Entry[] = []
     if (first) {
-      if ((await c.em.nativeUpdate(InstallationPlan, { id: c.plan.id, state: 'elect' }, { state: 'confirmed', effectiveAt, confirmedBy: c.actor.id, confirmedAt: c.now, updatedAt: c.now })) !== 1) throw refuse('CHANGED')
-      c.plan.state = 'confirmed'; c.plan.effectiveAt = effectiveAt
-      entries.push({ action: 'installation.confirmed', recordType: 'installation_plan', recordId: c.plan.id, body, changes: { effectiveAt: { from: null, to: effectiveAt.toISOString() }, ...viaChange(c) } })
+      if ((await c.em.nativeUpdate(InstallationPlan, { id: c.plan.id, state: 'elect' }, { state: 'confirmed', meetingId: meeting!.id, effectiveAt, confirmedBy: c.actor.id, confirmedAt: c.now, updatedAt: c.now })) !== 1) throw refuse('CHANGED')
+      c.plan.state = 'confirmed'; c.plan.effectiveAt = effectiveAt; c.plan.meetingId = meeting!.id
+      entries.push({ action: 'installation.confirmed', recordType: 'installation_plan', recordId: c.plan.id, body, changes: { effectiveAt: { from: null, to: effectiveAt!.toISOString() }, meeting: { from: null, to: meeting!.id }, ...viaChange(c) } })
     }
     let made = 0
     const leaving = new Set<string>()
@@ -234,7 +242,23 @@ export async function confirm(planValue: unknown, input: { effectiveAt?: unknown
       if (head) await addNotices(c.em, chairs.map((x) => x.electUserId), { kind: 'installation.confirmed', officeId: head.id, officeName: head.name, recordType: 'installation_plan', recordId: c.plan.id })
     }
     return { result: { transfers: made }, entry: entries }
-  })
+  }, input?.meeting ?? 'linked')
+}
+
+// "Link another meeting": the Installation meeting was cancelled or is wrong. The Elect (or the Administrator, with a reason, when no Elect is recorded) names a planned Installation meeting of the
+// body still to come; a confirmed plan and its group take its end at once, and the people are told it moved, as when the meeting moves.
+export async function linkMeeting(planValue: unknown, meetingValue: unknown, reasonValue?: unknown): Promise<'linked'> {
+  const meetingId = uuid(meetingValue)
+  return inPlan(planValue, reasonValue, async (c, meeting) => {
+    if (c.plan.openMarker !== 1 || !meeting) throw refuse('CHANGED')
+    if (meeting.id === c.plan.meetingId) return { result: 'linked' as const, entry: [] }
+    const before = c.plan.meetingId
+    if ((await c.em.nativeUpdate(InstallationPlan, { id: c.plan.id, openMarker: 1 }, { meetingId: meeting.id, updatedAt: c.now })) !== 1) throw refuse('CHANGED')
+    c.plan.meetingId = meeting.id
+    const entries: Entry[] = [{ action: 'installation.meeting.linked', recordType: 'installation_plan', recordId: c.plan.id, body: c.plan.body as Body, changes: { meeting: { from: before, to: meeting.id }, ...viaChange(c) } }]
+    if (c.plan.state === 'confirmed') entries.push(...(await setMoment(c.em, c.plan, c.group, meeting.endsAt, 'linked', c.now)))
+    return { result: 'linked' as const, entry: entries }
+  }, meetingId)
 }
 
 // Cancelling the whole Installation: the Master (or an Administrator while the Master's seat is empty, with a reason). The present officers stay; the arrangements and the handovers are cancelled.
@@ -262,6 +286,7 @@ export async function cancelPlan(planValue: unknown, reasonValue?: unknown): Pro
     const entries: Entry[] = []
     if (group) entries.push(...(await cancelGroupLocked(em, group, await em.find(OfficeTransfer, { groupId: group.id, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } }))).entries)
     if ((await em.nativeUpdate(InstallationPlan, { id: planId, openMarker: 1 }, { state: 'cancelled', openMarker: null, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
+    if (plan.state === 'confirmed') for (const item of await em.find(InstallationItem, { planId, outcome: 'person' })) await queueMail(em, plan, item, 'cancelled') // told by their address that it is off
     const told = [...(await em.find(InstallationChair, { planId })).map((x) => x.electUserId), ...(await em.find(User, { email: { $in: (await em.find(InstallationItem, { planId, outcome: 'person' })).flatMap((i) => (i.email ? [i.email] : [])) } }, { fields: ['id'] })).map((u) => u.id)]
     await addNotices(em, told.filter((id) => id !== person.id), { kind: 'installation.cancelled', officeId: head.id, officeName: head.name, recordType: 'installation_plan', recordId: planId })
     entries.push({ action: 'installation.cancelled', recordType: 'installation_plan', recordId: planId, body, changes: { state: { from: plan.state, to: 'cancelled' }, ...(!asHead ? { reason: { from: null, to: reason } } : {}) } })

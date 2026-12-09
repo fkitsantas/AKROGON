@@ -38,7 +38,8 @@ export const readPolicy = (value: unknown): Policy => {
 export const afterSubmit = (policy: Policy): 'awaiting_approval' | 'invited' => (policy.timing === 'before_invitation' && policy.approvals.length ? 'awaiting_approval' : 'invited')
 
 // Has the day of an Installation come? The ONE place of the rule (owner's decision on Q2 of docs/research/plan-calendar-and-master-elect.md): the Installation takes effect by itself
-// at the planned instant (the meeting's planned end). B5 adds that the Secretary marking the meeting held applies it at once. The tick, "Complete all now", the Elect's button and readiness ask here.
+// at the meeting's planned end, or at the time the meeting was marked held when that was earlier. `at` is that moment as the plan and the group carry it (installation/meeting.ts keeps it
+// in step with the meeting, and clears it while the meeting is cancelled, so it never comes). The tick, "Complete all now", the Elect's button and readiness ask here.
 export const dateCame = (at: Date | null | undefined, now: Date): boolean => !!at && at.getTime() <= now.getTime()
 
 // Why a transfer cannot be completed now, in plain words, or null when it can. `approvals`: the decision of each row (null while undecided).
