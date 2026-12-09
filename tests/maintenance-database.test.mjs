@@ -110,7 +110,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       assert.doesNotMatch(response.text, /could not be installed|already running/)
       const marker = readState(app)
       assert.deepEqual([marker.state, marker.from, marker.to, marker.migration], ['prepared', current, next, null])
-      assert.equal(marker.applied.length, migrationNames.length - 12, 'the backup saw the schema as it was')
+      assert.equal(marker.applied.length, migrationNames.indexOf(jobs), 'the backup saw the schema as it was (the migrations before the jobs one)')
       assert.equal(mode(stateFile(app)), 0o600)
       assert.equal(mode(codeFile(app)), 0o600)
       assert.equal(updateJson(app).state, 'pending')

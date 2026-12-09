@@ -387,9 +387,11 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
       app = await restart(d, app)
       await backupAction(app) // made by the release as it was: no `jobs` table
       const [old] = await listed(app)
-      assert.equal((await app.act(1)).status, 200) // the guarded path: maintenance, its own backup, then the change
+      assert.equal((await app.act(1)).status, 200) // the guarded path: maintenance, its own backup (which replaces the first: one is kept, and it too holds the older schema), then the change
       assert.ok((await tables(d)).includes('jobs'))
-      await restoreForm(app, old)
+      const [kept] = await listed(app)
+      assert.notEqual(kept, old)
+      await restoreForm(app, kept)
       assert.ok(!existsSync(stateFile(app)))
       assert.ok(!(await tables(d)).includes('jobs'), 'the older schema is back, and the change was not applied silently')
       const page = (await app.request('GET', '/backups', auth)).text.replaceAll('<!-- -->', '')
