@@ -1,6 +1,6 @@
 # Releases and updates
 
-Installed copies of Akrogon update themselves from akrogon.org (owner's decision of 8 December 2026, [#96](https://github.com/fkitsantas/AKROGON/issues/96)), so that updates do not depend on the repository staying public. **Status: *Implemented*, not *Tested* on a real host: the website and the publishing script exist and their order of work is tested locally, but nothing has been published to akrogon.org yet, and the first copy to update from it has not been tried on a real host. Updating itself is *Implemented* for the pilot, and maintenance mode with the backup before a database change in Phase 1 step 5.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds, from GitHub). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
+Installed copies of Akrogon update themselves from akrogon.org (owner's decision of 8 December 2026, [#96](https://github.com/fkitsantas/AKROGON/issues/96)), so that updates do not depend on the repository staying public. **Status: *Implemented*, not *Tested* on a real host: the website and the publishing script exist and their order of work is tested locally, but nothing has been published to akrogon.org yet, and the first copy to update from it has not been tried on a real host. Updating itself is *Implemented* for the pilot, and maintenance mode with the backup before a database change in Phase 1 step 5.** One real update has worked, from 0.0.5 to 0.0.6 on cPanel with Passenger and Node 24 (7 December 2026, 9 seconds). Going back after a bad version is tested locally only. It comes before backup and sign-in, so see the limits below.
 
 ## What an Administrator sees
 
@@ -30,16 +30,14 @@ In `shared/config.json`, all optional (an installed copy updating into a version
 |---|---|
 | `channel` | `stable` (default): finished releases from `main`. `preview`: test versions too. `off`: never contacts akrogon.org |
 | `automatic` | `true` installs new versions by itself, checked once a day by the scheduled task. Never a version that changes the database |
-| `url` | Where the files are (default `https://akrogon.org/releases`). A copy of 0.0.6 or older looks at GitHub's releases page; see the limits below |
+| `url` | Where the files are (default `https://akrogon.org/releases`). |
 
 ## Limits
 
 - **A version that changes the database** is installed in maintenance mode, after a checked backup that the old release makes, and its changes are applied from `/maintenance` ([deployment-strategy.md](../deployment-strategy.md#upgrades)). The old "I have backed up" tick box is gone. Going back to the previous release does not undo database changes: after a migration has begun only a restore does, and the maintenance page offers it.
-- A copy updating from 0.0.6 uses the old Updates page, which has no maintenance and no backup. The new version starts open; the pilot page's Apply migrations button then makes the backup itself.
-- An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later. Versions up to 0.0.6 do not do this: there, replace `app.js` by hand or with a deployment.
+- An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later.
 - Docker: the same updates and the same return to the previous version work there; see [docker.md](../docker.md). The image is not replaced by an update.
 - Someone controlling akrogon.org or the network could hide new versions from a site, but not install anything.
-- **Copies of 0.0.6 and older look at GitHub**, whose default address is in their code. They keep working only while the repository's releases stay public. To move one over, put `"updates": { "url": "https://akrogon.org/releases" }` in its `shared/config.json` (0.0.6 reads the same file names there), or install a newer release by hand. If the repository goes private first, such a copy gets "not found", which it reads as "up to date": it is never told that an update exists.
 - If the signing key is lost, installed copies cannot be updated and lodges must install a release by hand. If it is stolen, the same applies after a new key is made. Keep an offline backup of it.
 
 ## Publishing a version
