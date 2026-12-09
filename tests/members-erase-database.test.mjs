@@ -186,7 +186,7 @@ for (const server of databases) {
       assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
     })
 
-    test('after a restore, cutAccess alone closes the door of an erased person (sessions, codes, invitations, link) before any migration or re-erasure; their name waits for the erasure', async () => {
+    test('after a restore, cutAccess alone closes the door of an erased person (sessions, codes, invitations, link) before any migration or re-erasure; the copies of their name wait for the erasure', async () => {
       const s = await keeper(), a = await linked(s); await end(s, a.id)
       const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
       await w.ok(s.session, 'eraseMember', 'lodge', a.id)
@@ -196,7 +196,7 @@ for (const server of databases) {
       assert.equal(p.user_id, a.P.userId, 'the link to the sign-in stays, so the erasure can still find it'); assert.equal(p.email, null)
       assert.equal(await w.count('users where id = ? and email = ?', [a.P.userId, `erased-${a.P.userId}@erased.invalid`]), 1); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
       assert.equal(await w.count('sign_in_challenges where email = ?', [a.P.email]), 0); assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
-      assert.equal(p.first_name, 'Ann', 'the name is erased by the step that follows'); assert.equal(p.anonymised_at, null)
+      assert.deepEqual([p.first_name, p.last_name, p.known_as], ['Former member', `#${a.id.slice(0, 8)}`, null], 'the person\'s own name is replaced at once'); assert.equal(p.anonymised_at, null)
       assert.equal(await command(w.shared, { action: 'reapply' }), 1, 'and it still runs in full')
     })
 

@@ -1,14 +1,14 @@
 import 'server-only'
 import { LockMode } from '@mikro-orm/core'
 // oxlint-disable-next-line no-restricted-imports -- applying the erasures again is part of a restore, which the platform runs, and the code that erases is the one eraseMember uses (as in history.ts)
-import { anonymisePerson } from '../../modules/members/anonymise.ts'
+import { FORMER, anonymisePerson } from '../../modules/members/anonymise.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { Person } from '../../modules/members/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { AuditEntry } from '../../modules/audit/entities.ts'
 import { orm, transaction } from '../db'
 import { erasedPeople } from '../revocations'
-import { tableExists } from './restore'
+import { columnExists, tableExists } from './restore'
 import type { HistoryActor } from './history'
 
 // After a restore: every person whose erasure is in <shared>/revocations.jsonl is erased again, with the same code as the first time, one transaction each, and one history entry each.
@@ -33,7 +33,7 @@ export async function reapplyErasures(actor: HistoryActor): Promise<number> {
 
 // Before the site opens after a restore: whatever schema the restored data has, every listed person loses the means to sign in. Plain statements on tables and columns that have existed
 // since the first release (people.user_id/email, users.email, sessions.user_id, notices.user_id, sign_in_challenges.email, invitations.email, memberships.linked_at), each one only if its table is there, and
-// each repeatable. people.user_id stays, so that reapplyErasures can still find the sign-in; anonymised_at is not set, so it still runs in full. The person's name and the rest are erased by reapplyErasures once the schema is current; this only closes the door meanwhile. Errors are not caught.
+// each repeatable. The person's own name fields on people (first_name, last_name, known_as, the ones anonymisePerson writes) are replaced here too, each only if its column is there, so the record shows "Former member" at once; what stays visible until the update is only the names copied into the history, files, degrees and statuses. people.user_id stays, so that reapplyErasures can still find the sign-in; anonymised_at is not set, so it still runs in full. The person's name and the rest are erased by reapplyErasures once the schema is current; this only closes the door meanwhile. Errors are not caught.
 export async function cutAccess(): Promise<void> {
   const ids = erasedPeople()
   if (!ids.length || !(await tableExists('people'))) return
@@ -53,5 +53,9 @@ export async function cutAccess(): Promise<void> {
     if (has.memberships) await db.execute('update memberships set linked_at = null where person_id = ?', [id])
     if (p.user_id && has.users) await db.execute('update users set email = ? where id = ?', [`erased-${p.user_id}@erased.invalid`, p.user_id])
     await db.execute('update people set email = null where id = ?', [id])
+    // Same values as anonymisePerson (FORMER and #<first 8 of the id>).
+    if (await columnExists('people', 'first_name')) await db.execute('update people set first_name = ? where id = ?', [FORMER, id])
+    if (await columnExists('people', 'last_name')) await db.execute('update people set last_name = ? where id = ?', [`#${id.slice(0, 8)}`, id])
+    if (await columnExists('people', 'known_as')) await db.execute('update people set known_as = null where id = ?', [id])
   }
 }
