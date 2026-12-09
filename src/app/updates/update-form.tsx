@@ -59,7 +59,7 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
     <div className="acts"><ActionButton working={changesDatabase ? 'Making the backup…' : 'Downloading…'}>Update now</ActionButton></div>
   </form>
   return <>
-    <Stepper names={stageNames(changesDatabase)} at={view.at} all={view.all} line label="What happens in this update" />
+    <div className="stage"><Stepper names={stageNames(changesDatabase)} at={view.at} all={view.all} line label="What happens in this update" /></div>
     <div hidden={changesDatabase ? wait : installing}>{changesDatabase
       ? <Dialog id="update" title={`Update to ${version}?`} opener={`Update to ${version}`} open={open} done={wait}>
         <p>The lodge’s site will be <strong>closed to visitors until you have applied the database changes</strong>, which usually takes a few minutes. They see a “Back soon” page. Akrogon first downloads the update and makes a checked backup, which can take a few minutes. Nothing in the records changes until you apply the changes on the maintenance page.</p>
