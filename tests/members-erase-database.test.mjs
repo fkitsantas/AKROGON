@@ -1,0 +1,225 @@
+// Issue 94, step P8 (see the issue opened for it): a person's own data and the erasure of a former member, on a real database, through the real services and guards in worker
+// processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was
+// taken): if a test fails, read the first failure before judging the code or the test. The permission cases for eraseMember and exportOwnData in both bodies are in tests/bodies-database.test.mjs.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
+import { after, before, describe, test } from 'node:test'
+import { world } from './support/transfers.mjs'
+
+const root = path.resolve(import.meta.dirname, '..')
+// One command of the restore worker (tests/support/restore-worker.mjs), run to its end: the engine, from the source.
+async function command(shared, body) {
+  const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', path.join(root, 'tests/support/ts-hooks.mjs'), path.join(root, 'tests/support/restore-worker.mjs'), JSON.stringify(body)], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared, AKROGON_VERSION: '9.9.9' }, cwd: root })
+  let out = '', err = ''
+  child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (err += d))
+  const code = await new Promise((resolve) => child.once('exit', resolve))
+  assert.equal(code, 0, `${out}${err}`)
+  const result = out.match(/^RESULT (.*)$/m)
+  return result && JSON.parse(result[1])
+}
+
+const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
+if (!databases.length) test('members erase tests', { skip: 'TEST_DATABASES is not set' }, () => {})
+const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
+const KEEPER = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set']
+
+for (const server of databases) {
+  const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`
+  describe(`members erase on ${where}`, { concurrency: 1 }, () => {
+    let w, n = 0
+    before(async () => { w = await world(server); await w.openBodies(1, 2) })
+    after(async () => { await w?.close() })
+    const keeper = async (body = 'lodge', permissions = KEEPER, minutes = 1) => w.holder(await w.office(`${body} Secretary ${++n}`, { body, permissions }), { minutes })
+    // A linked member with a degree, an invitation and a code on their address, a session that was asked who is online, and a name copied into a status row, a degree and a file.
+    const linked = async (s, body = 'lodge') => {
+      const id = (await w.ok(s.session, 'addMember', body, { firstName: 'Ann', lastName: `Smith${++n}`, knownAs: 'Annie', membershipNumber: `${n}` })).id
+      const P = await w.person()
+      await w.d.q('update people set user_id = ?, email = ? where id = ?', [P.userId, P.email, id])
+      await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = ?`, [id, body])
+      await w.d.q(`update sessions set contact_at = ${w.d.ago(5)} where user_id = ?`, [P.userId])
+      await w.d.q('update users set appear_offline = ? where id = ?', [true, P.userId])
+      await w.d.q(`insert into invitations (id, token_hash, email, purpose, expires_at, created_by, created_at) values (?, ?, ?, 'link_membership', ${w.d.ago(-3600)}, ?, ${w.d.ago(0)})`, [randomUUID(), randomUUID().replaceAll('-', '').padEnd(64, '0'), P.email, s.userId])
+      return { id, P }
+    }
+    const end = (s, id, to = 'resigned') => w.ok(s.session, 'changeStatus', 'lodge', id, to, {})
+    const person = async (id) => (await w.d.q('select * from people where id = ?', [id]))[0]
+
+    test('exportOwnData gives the person their own record, sign-in and presence, and nobody else\'s', async () => {
+      const s = await keeper(), a = await linked(s), b = await linked(s)
+      const mine = await w.ok(a.P.session, 'exportOwnData')
+      assert.deepEqual([mine.person.firstName, mine.person.knownAs, mine.person.email], ['Ann', 'Annie', a.P.email])
+      assert.equal(mine.signIn.email, a.P.email); assert.equal(mine.signIn.appearOffline, true)
+      assert.ok(mine.signIn.sessions[0].lastAskedWhoIsOnlineAt, 'what who-is-online kept is included')
+      assert.deepEqual(mine.memberships.map((m) => [m.body, m.status, m.linked]), [['lodge', 'active', true]])
+      const text = JSON.stringify(mine)
+      assert.ok(!text.includes(b.P.email) && !text.includes(b.id), 'only their own')
+      assert.ok(!text.includes(s.email), 'no officer\'s address')
+    })
+
+    test('exportOwnData: nobody signed in, a person with no record and a sign-in older than 15 minutes are refused', async () => {
+      const P = await w.person(), a = await linked(await keeper()), old = await w.session(a.P.userId, 30)
+      assert.equal(await w.refused(null, 'exportOwnData'), 'FORBIDDEN')
+      assert.equal(await w.refused(P.session, 'exportOwnData'), 'NOT_FOUND')
+      assert.equal(await w.refused(old, 'exportOwnData'), 'SIGN_IN_AGAIN')
+    })
+
+    test('eraseMember needs members.delete in the body: the Secretary without it, the other body\'s officer and nobody are refused and nothing changes', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const without = await keeper('lodge', ['members.view', 'members.status']), chapter = await keeper('chapter')
+      const before_ = [await w.count('audit_entries'), (await person(a.id)).first_name]
+      for (const who of [without, chapter, null]) assert.ok(REFUSED.includes(await w.refused(who?.session ?? null, 'eraseMember', 'lodge', a.id)))
+      assert.deepEqual([await w.count('audit_entries'), (await person(a.id)).first_name], before_)
+    })
+
+    test('eraseMember needs a sign-in from the last 15 minutes', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const stale = await keeper('lodge', KEEPER, 30)
+      assert.equal(await w.refused(stale.session, 'eraseMember', 'lodge', a.id), 'SIGN_IN_AGAIN')
+      assert.equal((await person(a.id)).anonymised_at, null)
+    })
+
+    test('a member who has not ended, and a sign-in that holds an office, are not erased', async () => {
+      const s = await keeper(), active = await linked(s)
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', active.id), 'STILL_MEMBER')
+      await end(s, active.id)
+      await w.assign(await w.office(`Seat ${++n}`), active.P.userId)
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', active.id), 'HOLDS_OFFICE')
+      assert.equal((await person(active.id)).anonymised_at, null)
+    })
+
+    test('an open handover that names the person, by sign-in or by address, stops the erasure; once it is closed the erasure goes through', async () => {
+      for (const byAddress of [false, true]) {
+        const s = await keeper(), a = await linked(s); await end(s, a.id)
+        const target = await w.office(`Seat ${++n}`)
+        const transfer = await w.seed({ office: target, outgoing: await w.holder(target), incoming: a.P, createdBy: s.userId, status: byAddress ? 'invited' : 'accepted' }) // accepted names the sign-in, invited only the address
+        assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'IN_HANDOVER', byAddress ? 'by address' : 'by sign-in')
+        assert.equal((await person(a.id)).anonymised_at, null)
+        await w.d.q("update office_transfers set status = 'cancelled', open_marker = null where id = ?", [transfer])
+        assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
+      }
+    })
+
+    test('no officer erases themselves', async () => {
+      const s = await keeper(), other = await keeper(), id = (await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Self', lastName: `Eraser${++n}` })).id
+      await w.d.q('update people set user_id = ? where id = ?', [s.userId, id])
+      await end(other, id)
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', id), 'FORBIDDEN')
+    })
+
+    test('erasing keeps the history meaningful: the name, email, link, sessions, codes and presence are gone; memberships, statuses, degrees and the actors\' ids stay, with no name; one entry holds the id and nothing else', async () => {
+      const s = await keeper(), a = await linked(s)
+      await w.ok(s.session, 'setLevel', 'lodge', a.id, 2, {})
+      await end(s, a.id)
+      await w.d.q(`insert into audit_entries (id, actor_kind, actor_id, actor_name, action, record_type, record_id, result, created_at) values (?, 'person', ?, 'Ann Smith', 'member.added', 'membership', ?, 'success', ${w.d.ago(0)})`, [randomUUID(), a.P.userId, randomUUID()]) // she once acted
+      await w.d.q('update membership_statuses set set_by_user_id = ?, set_by_name = ? where membership_id in (select id from memberships where person_id = ?)', [a.P.userId, 'Ann Smith', a.id])
+      const before_ = { memberships: await w.count('memberships where person_id = ?', [a.id]), statuses: await w.count('membership_statuses'), levels: await w.count('person_levels where person_id = ?', [a.id]), audit: await w.count('audit_entries') }
+      assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
+      const p = await person(a.id)
+      assert.equal(p.first_name, 'Former member'); assert.match(p.last_name, /^#[0-9a-f]{8}$/)
+      assert.deepEqual([p.known_as, p.email, p.user_id], [null, null, null]); assert.ok(p.anonymised_at)
+      assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0, 'and with them what who-is-online kept')
+      assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
+      const user = (await w.d.q('select email, appear_offline from users where id = ?', [a.P.userId]))[0]
+      assert.ok(!user.email.includes(a.P.email.split('@')[0])); assert.ok(!user.appear_offline)
+      assert.equal(await w.count('memberships where person_id = ? and linked_at is null', [a.id]), before_.memberships)
+      assert.deepEqual([await w.count('memberships where person_id = ?', [a.id]), await w.count('membership_statuses'), await w.count('person_levels where person_id = ?', [a.id])], [before_.memberships, before_.statuses, before_.levels])
+      assert.equal(await w.count("membership_statuses where set_by_name = 'Ann Smith'"), 0)
+      assert.equal(await w.count("audit_entries where actor_name = 'Ann Smith'"), 0)
+      assert.equal(await w.count('audit_entries where actor_id = ?', [a.P.userId]) >= 1, true, 'the id of who acted stays')
+      assert.equal(await w.count('audit_entries'), before_.audit + 1)
+      const entry = (await w.d.q("select * from audit_entries where action = 'member.erased'")).at(-1)
+      assert.equal(entry.record_id, a.id)
+      assert.ok(!JSON.stringify(entry).includes('Ann') && !JSON.stringify(entry).includes(a.P.email))
+      const again = await w.session(a.P.userId)
+      assert.equal(await w.refused(again, 'requireMemberOf', 'lodge'), 'FORBIDDEN', 'an erased account opens nothing')
+      assert.equal(await w.refused(again, 'exportOwnData'), 'NOT_FOUND')
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'NOT_FOUND', 'once')
+      const page = JSON.stringify(await w.ok(s.session, 'memberPage', 'lodge', a.id))
+      assert.ok(!page.includes('Annie') && !page.includes('Smith'))
+      assert.ok(!w.worker(0).log().includes(a.P.email))
+    })
+
+    test('the names copied onto files this person added become Former member, and the officer who added them is still known by id and office', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const file = randomUUID()
+      await w.d.q(`insert into files (id, body, min_rank, title, file_name, size, kind, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, 'lodge', 1, 't', 'f.pdf', 10, 'pdf', ?, ?, 'Ann Smith', 'Secretary', ${w.d.ago(0)})`, [file, 'a'.repeat(64), a.P.userId])
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      const row = (await w.d.q('select added_by_user_id, added_by_name, added_by_office from files where id = ?', [file]))[0]
+      assert.deepEqual([row.added_by_user_id, row.added_by_name, row.added_by_office], [a.P.userId, 'Former member', 'Secretary'])
+    })
+
+    test('a person of both bodies is erased only by an officer who holds members.delete in both, and only when both memberships have ended', async () => {
+      const s = await keeper(), c = await keeper('chapter'), a = await linked(s)
+      await w.ok(c.session, 'addMember', 'chapter', { personId: a.id })
+      await end(s, a.id)
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'FORBIDDEN', 'the chapter\'s officer must act too')
+      const both = await keeper('lodge'); await w.assign(await w.office(`Chapter ${++n}`, { body: 'chapter', permissions: KEEPER }), both.userId)
+      assert.equal(await w.refused(both.session, 'eraseMember', 'lodge', a.id), 'STILL_MEMBER', 'the chapter membership is still active')
+      await w.ok(c.session, 'changeStatus', 'chapter', a.id, 'resigned', {})
+      assert.deepEqual(await w.ok(both.session, 'eraseMember', 'lodge', a.id), { erased: true })
+    })
+
+    test('two erasures at once: one wins, the other is told it is gone, one entry is written', async () => {
+      const s = await keeper(), t = await keeper(), a = await linked(s); await end(s, a.id)
+      const before_ = await w.count("audit_entries where action = 'member.erased'")
+      const answers = await Promise.all([w.call(0, s.session, 'eraseMember', 'lodge', a.id), w.call(1, t.session, 'eraseMember', 'lodge', a.id)])
+      assert.equal(answers.filter((x) => x.ok).length, 1, JSON.stringify(answers))
+      assert.equal(await w.count("audit_entries where action = 'member.erased'"), before_ + 1)
+    })
+    // What recovery.ts does after a restore, with the restore engine itself: a backup, then the erasure, then the older data back, then the step.
+    test('a restore of a backup made before the erasure brings the person back, and the step that follows it erases them again; the file holds the id and no name', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      const lines = readFileSync(path.join(w.shared, 'revocations.jsonl'), 'utf8')
+      assert.ok(lines.includes(a.id) && !lines.includes('Ann') && !lines.includes(a.P.email), 'ids and times only')
+      await command(w.shared, { action: 'restore', file })
+      assert.equal((await person(a.id)).first_name, 'Ann', 'the restore alone brings the person back')
+      assert.equal(await command(w.shared, { action: 'reapply' }), 1)
+      const p = await person(a.id)
+      assert.deepEqual([p.first_name, p.known_as, p.email, p.user_id], ['Former member', null, null, null]); assert.ok(p.anonymised_at)
+      assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
+      assert.equal(await command(w.shared, { action: 'reapply' }), 0, 'repeating writes nothing more')
+      assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
+    })
+
+    test('after a restore, cutAccess alone closes the door of an erased person (sessions, codes, invitations, link) before any migration or re-erasure; the copies of their name wait for the erasure', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      await command(w.shared, { action: 'restore', file })
+      await command(w.shared, { action: 'cut' })
+      const p = await person(a.id)
+      assert.equal(p.user_id, a.P.userId, 'the link to the sign-in stays, so the erasure can still find it'); assert.equal(p.email, null)
+      assert.equal(await w.count('users where id = ? and email = ?', [a.P.userId, `erased-${a.P.userId}@erased.invalid`]), 1); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
+      assert.equal(await w.count('sign_in_challenges where email = ?', [a.P.email]), 0); assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
+      assert.deepEqual([p.first_name, p.last_name, p.known_as], ['Former member', `#${a.id.slice(0, 8)}`, null], 'the person\'s own name is replaced at once'); assert.equal(p.anonymised_at, null)
+      assert.equal(await command(w.shared, { action: 'reapply' }), 1, 'and it still runs in full')
+    })
+
+    test('an erasure that did not happen leaves nothing that a restore applies: refused attempts write no line, and a withdrawn line is ignored', async () => {
+      const s = await keeper(), a = await linked(s) // still a member: refused
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'STILL_MEMBER')
+      assert.ok(!existsSync(path.join(w.shared, 'revocations.jsonl')) || !readFileSync(path.join(w.shared, 'revocations.jsonl'), 'utf8').includes(a.id))
+      await command(w.shared, { action: 'restore', file })
+      assert.equal(await command(w.shared, { action: 'reapply' }), 0)
+      assert.equal((await person(a.id)).first_name, 'Ann')
+    })
+
+    test('the name copies of a person who was unlinked before the erasure become Former member too, found by the sign-in their link was made with', async () => {
+      const s = await keeper(), a = await linked(s)
+      await w.d.q(`insert into audit_entries (id, actor_kind, actor_id, actor_name, action, record_type, record_id, result, created_at) values (?, 'person', ?, 'Ann Smith', 'member.linked', 'person', ?, 'success', ${w.d.ago(0)})`, [randomUUID(), a.P.userId, a.id])
+      await w.d.q('update membership_statuses set set_by_user_id = ?, set_by_name = ? where membership_id in (select id from memberships where person_id = ?)', [a.P.userId, 'Ann Smith', a.id])
+      await end(s, a.id)
+      await w.ok(s.session, 'unlink', 'lodge', a.id)
+      assert.equal((await person(a.id)).user_id, null, 'unlinked first')
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      assert.equal(await w.count("membership_statuses where set_by_name = 'Ann Smith'"), 0)
+      assert.equal(await w.count("audit_entries where actor_name = 'Ann Smith'"), 0)
+    })
+  })
+}

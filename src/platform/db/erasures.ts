@@ -1,0 +1,61 @@
+import 'server-only'
+import { LockMode } from '@mikro-orm/core'
+// oxlint-disable-next-line no-restricted-imports -- applying the erasures again is part of a restore, which the platform runs, and the code that erases is the one eraseMember uses (as in history.ts)
+import { FORMER, anonymisePerson } from '../../modules/members/anonymise.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
+import { Person } from '../../modules/members/entities.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
+import { AuditEntry } from '../../modules/audit/entities.ts'
+import { orm, transaction } from '../db'
+import { erasedPeople } from '../revocations'
+import { columnExists, tableExists } from './restore'
+import type { HistoryActor } from './history'
+
+// After a restore: every person whose erasure is in <shared>/revocations.jsonl is erased again, with the same code as the first time, one transaction each, and one history entry each.
+// Safe to repeat (a person who is already erased is skipped, so a repeat writes nothing more) and safe for a person who is not in the restored data. Returns how many were erased now.
+// Call it when the restored data has this release's schema: right after the restore if no migration is pending, otherwise after they are applied. Its errors are not caught.
+export async function reapplyErasures(actor: HistoryActor): Promise<number> {
+  const ids = erasedPeople()
+  if (!ids.length || !(await tableExists('people'))) return 0
+  let done = 0
+  for (const id of ids) {
+    await transaction(async (em) => {
+      const person = await em.findOne(Person, { id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
+      if (!person || person.anonymisedAt) return
+      await anonymisePerson(em, person)
+      em.create(AuditEntry, { action: 'member.erased', recordType: 'person', recordId: id, changes: { details: { from: null, to: 'personal data, again after a restore' } }, actorKind: actor.kind, actorId: actor.id, actorName: actor.name.slice(0, 120), officeId: actor.officeId, officeName: actor.officeName, result: 'success' })
+      await em.flush()
+      done++
+    })
+  }
+  return done
+}
+
+// Before the site opens after a restore: whatever schema the restored data has, every listed person loses the means to sign in. Plain statements on tables and columns that have existed
+// since the first release (people.user_id/email, users.email, sessions.user_id, notices.user_id, sign_in_challenges.email, invitations.email, memberships.linked_at), each one only if its table is there, and
+// each repeatable. The person's own name fields on people (first_name, last_name, known_as, the ones anonymisePerson writes) are replaced here too, each only if its column is there, so the record shows "Former member" at once; what stays visible until the update is only the names copied into the history, files, degrees and statuses. people.user_id stays, so that reapplyErasures can still find the sign-in; anonymised_at is not set, so it still runs in full. The person's name and the rest are erased by reapplyErasures once the schema is current; this only closes the door meanwhile. Errors are not caught.
+export async function cutAccess(): Promise<void> {
+  const ids = erasedPeople()
+  if (!ids.length || !(await tableExists('people'))) return
+  const db = (await orm()).em.getConnection()
+  const has = { sessions: await tableExists('sessions'), challenges: await tableExists('sign_in_challenges'), invitations: await tableExists('invitations'), users: await tableExists('users'), memberships: await tableExists('memberships'), notices: await tableExists('notices') }
+  for (const id of ids) {
+    const [p] = (await db.execute('select email, user_id from people where id = ?', [id])) as { email: string | null; user_id: string | null }[]
+    if (!p) continue
+    const emails = [p.email]
+    if (p.user_id && has.users) emails.push(...((await db.execute('select email from users where id = ?', [p.user_id])) as { email: string }[]).map((u) => u.email))
+    if (p.user_id && has.sessions) await db.execute('delete from sessions where user_id = ?', [p.user_id])
+    if (p.user_id && has.notices) await db.execute('delete from notices where user_id = ?', [p.user_id])
+    for (const email of emails.filter((e): e is string => !!e)) {
+      if (has.challenges) await db.execute('delete from sign_in_challenges where email = ?', [email])
+      if (has.invitations) await db.execute('delete from invitations where email = ?', [email])
+    }
+    if (has.memberships) await db.execute('update memberships set linked_at = null where person_id = ?', [id])
+    if (p.user_id && has.users) await db.execute('update users set email = ? where id = ?', [`erased-${p.user_id}@erased.invalid`, p.user_id])
+    await db.execute('update people set email = null where id = ?', [id])
+    // Same values as anonymisePerson (FORMER and #<first 8 of the id>).
+    if (await columnExists('people', 'first_name')) await db.execute('update people set first_name = ? where id = ?', [FORMER, id])
+    if (await columnExists('people', 'last_name')) await db.execute('update people set last_name = ? where id = ?', [`#${id.slice(0, 8)}`, id])
+    if (await columnExists('people', 'known_as')) await db.execute('update people set known_as = null where id = ?', [id])
+  }
+}

@@ -7,8 +7,8 @@ import { LADDER, RANKS } from '../../../modules/levels/ladder'
 import { OVERRIDES } from '../../../modules/levels/titles'
 import { memberDegree } from '../../../modules/levels/service'
 import { memberPage } from '../../../modules/members/service'
-import { MOVES, REASONS } from '../../../modules/members/shared'
-import { inviteAction, changeStatusAction, setLevelAction, setTitleAction, unlinkAction, voidLevelAction } from '../actions'
+import { ENDS_ACCESS, MOVES, REASONS } from '../../../modules/members/shared'
+import { eraseMemberAction, inviteAction, changeStatusAction, setLevelAction, setTitleAction, unlinkAction, voidLevelAction } from '../actions'
 import { REASON_WORDS, STATUS_WORDS } from '../messages'
 
 export const dynamic = 'force-dynamic'
@@ -20,6 +20,7 @@ export default async function MemberPageView({ params }: { params: Promise<{ id:
   if (!m) return <Members title="Member" current="/members"><PageHeading title="Member" /><SignedOut>This member does not exist, or you may not see the members.</SignedOut></Members>
   // Display only: changeStatus() checks the permission again, whatever this page shows.
   const moves = (await personMay('members.status', 'lodge')) ? MOVES[m.status] ?? [] : []
+  const mayErase = (await personMay('members.delete', 'lodge')) && ENDS_ACCESS.includes(m.status)
   const mayLink = await personMay('members.invite', 'lodge')
   const degree = await memberDegree('lodge', id).catch(() => null)
   const maySet = !!degree?.mayVoid // display only: setLevel() and setTitle() check levels.set again
@@ -66,6 +67,10 @@ export default async function MemberPageView({ params }: { params: Promise<{ id:
         <Field label="From (optional)" hint="Leave empty for today."><input name="on" type="date" /></Field>
         <Field label="The chapter"><select name="chapter" defaultValue="with"><option value="with">Suspend in the chapter too</option><option value="authority_declared">Leave the chapter out: its authority has declared otherwise</option></select></Field>
       </ActionForm>
+    </Sheet>}
+    {mayErase && <Sheet title="Erase personal data">
+      <p className="quiet">Replaces the name and removes the email, the sign-in and its sessions, and what shows when the person was online. The membership, its dates, the degrees and the history stay, with no name. It cannot be undone, needs a sign-in from the last 15 minutes, and you cannot do it for yourself. The data stays in the one backup the server keeps until a newer backup replaces it, and in any backup copy somebody has downloaded: Akrogon cannot reach those.</p>
+      <ActionForm action={eraseMemberAction} label="Erase the personal data" tone="danger"><input type="hidden" name="personId" value={m.id} /></ActionForm>
     </Sheet>}
   </Members>
 }

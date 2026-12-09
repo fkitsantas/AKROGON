@@ -213,6 +213,9 @@ jobs:
       # Files on disk, uploads in parts: resume, a part sent twice, wrong hash and length, two finishes, the quota, a lowered degree, maintenance and a file that is not what its name says.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/files-upload-database.test.mjs
+      # A person's own data and the erasure of a former member: what goes, what stays, who may.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/members-erase-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

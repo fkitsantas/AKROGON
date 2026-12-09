@@ -14,6 +14,9 @@ export const MESSAGES: Record<string, string> = {
   NOT_LINKED: 'This record has no sign-in linked to it.',
   INVITATION: 'This link cannot be used with this address, or it has ended. Ask the officer who invited you to send it again, or sign out and sign in with the other address.',
   CONFIRM: 'This is the highest degree, and it opens the files of that degree. Tick the box to say you mean it.',
+  STILL_MEMBER: 'Only a person whose every membership has ended can be erased. Record the resignation or the death first.',
+  HOLDS_OFFICE: 'This person’s sign-in still holds an office. Hand the office over first.',
+  IN_HANDOVER: 'A handover of an office, or an Installation, still names this person. Finish or cancel it first.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',
 }
 export const STATUS_WORDS: Record<string, string> = {

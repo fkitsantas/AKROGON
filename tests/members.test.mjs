@@ -27,7 +27,7 @@ const m = run(`
 `)
 
 test('members.view and members.create are permissions of a body, with words, and no longer only planned', () => {
-  for (const name of ['members.view', 'members.create', 'members.status', 'members.invite']) { assert.ok(m.body.includes(name)); assert.ok(m.labels.includes(name)) }
+  for (const name of ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete']) { assert.ok(m.body.includes(name)); assert.ok(m.labels.includes(name)) }
   assert.ok(!m.planned.includes('members.view'))
 })
 
@@ -35,7 +35,7 @@ test('the Administrator office holds no member permission, fixed or declared: th
   assert.deepEqual(m.admin.filter((x) => x.startsWith('members.')), [])
   assert.deepEqual(m.fixed.filter((x) => x.startsWith('members.')), [])
   assert.deepEqual(m.adminHeld.filter((x) => x.startsWith('members.')), [])
-  assert.deepEqual([...m.notForAdmin].sort(), ['files.manage', 'levels.set', 'members.create', 'members.invite', 'members.status', 'members.view'])
+  assert.deepEqual([...m.notForAdmin].sort(), ['files.manage', 'levels.set', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view'])
 })
 
 test('the lodge\'s starting offices: the Master sees the members; the Secretary and the Membership Officer see and add them; no other office, and no deputy', () => {

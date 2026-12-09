@@ -62,6 +62,9 @@ export async function editFile(body: Body, fileId: unknown, input: Record<string
   } catch (error) { retry(error) }
 }
 
+// Erasure of a person (members/personal.ts, inside its transaction): the name copied onto the files these users added becomes `name`. The user id and the office stay, so the history still says who added a file.
+export const renameAdder = (em: EntityManager, userIds: string[], name: string) => em.nativeUpdate(File, { addedByUserId: { $in: userIds } }, { addedByName: name })
+
 // Remove a file: hidden at once; its bytes are marked for the sweep (an hour later, storage.ts) in the same transaction, and its row stays (who added it, when, and who removed it).
 export async function removeFile(body: Body, fileId: unknown): Promise<void> {
   const actor = await officer('files.manage', body)

@@ -6,6 +6,7 @@ import { UPDATE_LIMIT_MS, backupPath, createBackup, listBackups } from './backup
 import { home, shared } from './config'
 import { appliedMigrations, exclusive, pendingMigrations } from './db'
 import { clashingTables } from './db/created'
+import { cutAccess, reapplyErasures } from './db/erasures'
 import { writeRestoreEntry, type HistoryActor } from './db/history'
 import { beat, change, enter, leave, readMaintenance, settle, stale, type Maintenance, type MaintenanceState, type Restore } from './maintenance'
 import { clearOwn, restoreBackup, type Progress } from './restore'
@@ -88,6 +89,11 @@ async function finish(id: string) {
   // Nobody can have read the history of a restore that has not finished, and a backup from before the history table existed has none to add to.
   if (m.restore.kind === 'backup' && m.backup) {
     await writeRestoreEntry({ id: id, actor: m.restore.actor ?? MAINTENANCE_ACTOR, file: m.backup, fresh: m.restore.fresh && m.restore.fresh !== m.backup ? m.restore.fresh : null })
+    // A person erased after this backup was made must not come back (src/platform/revocations.ts). Their access is cut now, always and whatever the schema (cutAccess); the erasure itself
+    // follows here if no migration is pending, otherwise in migration.ts once they are applied (while the site is still closed). Not caught: if it fails the site stays closed and
+    // "Run it again" repeats it, because a person who is not erased must not be let in. Chosen over keeping the site closed until the migrations ran: that would need a person to press Update first.
+    await cutAccess()
+    if (!(await pendingMigrations()).length) await reapplyErasures(m.restore.actor ?? MAINTENANCE_ACTOR)
   }
   // Decided at the first claim and kept in the marker: removing the pointer (a slot) would change the answer on a repeat.
   if (m.restore.update) {

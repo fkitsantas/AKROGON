@@ -8,6 +8,7 @@ import { appliedMigrations, migrateUnderLock, pendingMigrations, snapshot } from
 import { clashingTables } from './db/created'
 import { damagedLiveFiles } from './db/files'
 import { UPDATE_HISTORY, countRows } from './db/dump'
+import { reapplyErasures } from './db/erasures'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { currentVersion, updateState } from './updates'
 import { verifyBackup } from './verify-backup'
@@ -103,6 +104,9 @@ export async function applyDatabaseChanges(): Promise<string[]> {
         change(id, { completed: [...(readMaintenance()?.completed ?? []), name] }, ['migrating'])
       },
     })
+    // A backup of an older release that was restored had to wait for its schema (recovery.ts, finish): the erasures made since are applied now, while the site is still closed. If this fails the
+    // update is `failed` and the site stays closed, because a person who is not erased must not be let in.
+    if (names.length) await reapplyErasures({ kind: 'system', id: null, name: 'Akrogon', officeId: null, officeName: null })
   } catch (error) {
     // Before the first migration the marker only goes back to `prepared`, and nothing needs repair. Later it is `failed`, for good.
     try {

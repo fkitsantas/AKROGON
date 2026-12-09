@@ -79,6 +79,7 @@ const SAYINGS: Record<string, Say> = {
   'member.level.voided': () => 'withdrew a recorded degree of a member',
   'member.title.set': (e) => e.changes?.title?.to === 'cleared' ? 'removed a member’s chosen title' : 'chose a member’s title',
   'member.status': () => 'changed the status of a member',
+  'member.erased': () => 'erased the personal data of a former member',
   'task.added': () => 'added a task',
   'task.completed': () => 'marked a task done',
   'task.reopened': () => 'reopened a task',
