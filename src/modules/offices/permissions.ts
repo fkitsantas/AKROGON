@@ -27,7 +27,7 @@ export const BODY_PERMISSIONS = [
   'offices.manage', // create, edit, reorder and archive offices; set their permissions; assign people
   'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
   'transfers.manage', // start, send, resend, cancel and complete handovers of offices, and Installations of them
-  'installation.elect', // set, or change, the Master Elect (the Principals Elect of a chapter); an Administrator only while the head's seat is empty
+  'installation.elect', // set, or change, the Master Elect (the Principals Elect of a chapter); held by the Master and the Secretary, and an Administrator only while both seats are empty
   'meetings.view', // the body's calendar of meetings and the work to be done at each
   'meetings.edit', // make, change, cancel and plan the work of the body's meetings
 ] as const
@@ -131,7 +131,8 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = ([
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
   office('chaplain', 'Chaplain', 'Leads the lodge’s prayers.'),
   office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.'),
-  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage']),
+  // The chapter's Scribe E. gets installation.elect too when the chapter's starting set exists (issue 93, PR 4).
+  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'installation.elect']),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the lodge.'),
   office('almoner', 'Almoner', 'Looks after the welfare of members, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the lodge’s giving to charity.'),

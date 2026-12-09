@@ -12,13 +12,13 @@ import { cancelGroupLocked } from '../transfers/groups'
 import { refuse, text, uuid } from '../transfers/policy'
 import { change, lockGroup, lockOffice } from '../transfers/service'
 import { InstallationChair, InstallationItem, InstallationPlan } from './entities'
-import { CHAIRS, HEAD, mayElectNow } from './right'
+import { CHAIRS, HEAD, mayElectNow, secretaryOf } from './right'
 import { electWarnings, type ElectWarning } from './warnings'
 
 // Setting the Master Elect (lodge) and the Principals Elect (chapter), step B3 of #90 (docs/research/plan-calendar-and-master-elect.md). The rules, from the owner:
-//  - The head of the body (the Worshipful Master, or the First Principal) sets the elect. Anyone may be chosen; the acting Senior Warden (Second Principal for the First,
+//  - The head of the body (the Worshipful Master, or the First Principal) or the Secretary (Scribe E.), either, sets the elect. Anyone may be chosen; the acting Senior Warden (Second Principal for the First,
 //    Third for the Second) is only the suggestion; the present holder may be chosen again ("continues").
-//  - When the head's seat is empty (a death), an Administrator, or whoever else holds installation.elect, may set it, with a reason: they are refused while the head holds the seat.
+//  - The Administrator office alone may set it only while the seats of both are empty (a death), with a reason (right.ts, mayElectNow).
 //  - Nobody chooses themself, except the head who continues in his own chair.
 //  - The elect route skips the seat rule (the election recorded here is the authority), and the Elect is welcomed by one notice email; nothing else is emailed.
 // Offices are found by role, never by name. A body whose head has no role gets NO_ROLE: the feature says so and does nothing.
@@ -84,10 +84,11 @@ export async function setElect(bodyValue: unknown, chairOfficeValue: unknown, in
   const chairRole = chairRow.role
   const head = await roleOffice(first, body, HEAD[body])
   if (!head) throw refuse('NO_ROLE') // "the head of this body has no role: nothing is guessed from its name"
+  const secretary = await secretaryOf(first, body)
   const ipm = body === 'lodge' ? await roleOffice(first, body, 'immediate-past-master') : null
   const from = SUGGESTED_FROM[chairRole] ? await roleOffice(first, body, SUGGESTED_FROM[chairRole]!) : null
   const known = await first.findOne(InstallationPlan, { body, openMarker: 1 }, { fields: ['id', 'groupId'] })
-  const officeIds = [...new Set([chairId, head.id, ...(ipm ? [ipm.id] : []), ...(from ? [from.id] : [])])].sort()
+  const officeIds = [...new Set([chairId, head.id, ...(secretary ? [secretary.id] : []), ...(ipm ? [ipm.id] : []), ...(from ? [from.id] : [])])].sort()
 
   return change(actor, async (em) => {
     const offices = new Map<string, Office>()

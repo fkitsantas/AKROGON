@@ -2,7 +2,7 @@ import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { OfficeAssignment } from '../offices/entities'
 import { forbidden, heldHere, holdings } from '../offices/guard'
-import type { Body } from '../offices/permissions'
+import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
 import { Office } from '../offices/entities'
 import { dateCame, refuse } from '../transfers/policy'
 import { InstallationChair, type InstallationPlan } from './entities'
@@ -14,12 +14,17 @@ export const HEAD: Record<Body, string> = { lodge: 'master', chapter: 'first-pri
 
 const heldNow = (em: EntityManager, officeId: string) => em.count(OfficeAssignment, { officeId, capacity: 'holder', activeMarker: 1 })
 
-// The head sets the Elect; when the head's seat is empty (a death) whoever else holds installation.elect, an Administrator, may, with a reason; never while the head holds it.
-// Called after the locks. Returns whether the person is the head.
+// The Elect is set by either of the two officers who hold installation.elect by default: the Master (First Principal) or the Secretary (Scribe E.), owner's decision of 9 December 2026.
+// The Administrator office alone may set it only while BOTH of those seats are empty (a death), with a reason. Called after the locks (the Secretary's office is locked by the caller,
+// secretaryOf). Returns whether it was one of the lodge's officers (true) or the Administrator with a reason (false).
+export const SECRETARY: Record<Body, string> = { lodge: 'secretary', chapter: 'scribe-e' }
+export const secretaryOf = (em: EntityManager, body: Body) => em.findOne(Office, { body, role: SECRETARY[body], archivedAt: null }, { orderBy: { id: 'asc' } })
 export async function mayElectNow(em: EntityManager, userId: string, body: Body, headId: string, reason: string | null): Promise<boolean> {
-  if (!(await heldHere(em, await holdings(em, userId, LockMode.PESSIMISTIC_READ), body)).has('installation.elect')) throw forbidden()
-  if (await em.count(OfficeAssignment, { officeId: headId, userId, capacity: 'holder', activeMarker: 1 })) return true
-  if (await heldNow(em, headId)) throw refuse('HEAD_HOLDS')
+  const holds = await holdings(em, userId, LockMode.PESSIMISTIC_READ)
+  if (!(await heldHere(em, holds, body)).has('installation.elect')) throw forbidden()
+  if (holds.some((h) => h.open && h.body === body && h.officeId !== ADMIN_OFFICE_ID && h.permissions.includes('installation.elect'))) return true // an officer of the body who holds the right
+  const secretary = await secretaryOf(em, body)
+  if ((await heldNow(em, headId)) || (secretary && (await heldNow(em, secretary.id)))) throw refuse('HEAD_HOLDS') // the Administrator, while the Master or the Secretary holds the seat
   if (!reason) throw refuse('BAD_INPUT')
   return false
 }

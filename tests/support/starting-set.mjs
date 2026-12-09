@@ -28,16 +28,17 @@ export async function seedStartingSet(d) {
 // calendar to see for every office and to edit for three, and the sets of the Secretary and the Assistant Secretary. `d` is a database of tests/support/sign-in.mjs.
 export async function assertStartingPermissions(assert, d) {
   const rows = await d.q('select o.name, p.capacity, p.permission from office_permissions p join offices o on o.id = p.office_id')
-  assert.equal(rows.length, 51, 'the Master 6, the Secretary 4, the Director of Ceremonies 3, every other office 2')
+  assert.equal(rows.length, 53, 'the Master 7, the Secretary 5, the Director of Ceremonies 3, every other office 2')
   assert.equal(rows.filter((r) => r.capacity !== 'holder').length, 0, 'nobody has a deputy set')
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
-  assert.deepEqual(of('Worshipful Master'), ['meetings.edit', 'meetings.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-  assert.deepEqual(of('Secretary'), ['meetings.edit', 'meetings.view', 'settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Worshipful Master'), ['installation.elect', 'meetings.edit', 'meetings.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual(of('Secretary'), ['installation.elect', 'meetings.edit', 'meetings.view', 'settings.view', 'tasks.manage'])
   assert.deepEqual(of('Director of Ceremonies'), ['meetings.edit', 'meetings.view', 'tasks.manage'])
   assert.deepEqual(of('Assistant Secretary'), ['meetings.view', 'tasks.manage'])
   assert.equal(rows.filter((r) => r.permission === 'meetings.view').length, 22, 'every office sees the calendar')
   assert.deepEqual(rows.filter((r) => r.permission === 'meetings.edit').map((r) => r.name).sort(), ['Director of Ceremonies', 'Secretary', 'Worshipful Master'])
   assert.equal(rows.filter((r) => r.permission === 'tasks.manage').length, 22, 'every office has tasks.manage')
-  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['meetings.edit', 'meetings.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual(rows.filter((r) => r.permission === 'installation.elect').map((r) => r.name).sort(), ['Secretary', 'Worshipful Master'])
+  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['installation.elect', 'meetings.edit', 'meetings.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
 }

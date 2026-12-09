@@ -2,7 +2,7 @@
 // processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). Belongs in the CI job that gives each server a runner of its own.
 // NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and
 // the worker's log) before judging the code or the test.
-// What it holds to: the head of the body sets the elect and nobody else, except that an Administrator may while the head's seat is empty and only with a reason; the acting
+// What it holds to: the head of the body or the Secretary (any holder of installation.elect), either, sets the elect; the Administrator office alone may only while both seats are empty and with a reason; the acting
 // Senior Warden is a suggestion whose address comes from the office; anyone may be chosen, the present holder may continue, nobody chooses themself; a confirmed plan
 // whose chair changes goes back to a draft; the Elect is welcomed by one email and nothing else is emailed; no one-transfer function touches a handover of the elect route.
 import assert from 'node:assert/strict'
@@ -26,7 +26,7 @@ for (const server of databases) {
 
     const json = (v) => (typeof v === 'string' ? JSON.parse(v) : v)
     // A fresh body: what the tests before left is put away (offices archived, the open plan cancelled), then the offices of the head and the next two, each held.
-    const scene = async (body = 'lodge', { permissions = ['installation.elect'], masterSeat = true } = {}) => {
+    const scene = async (body = 'lodge', { permissions = ['installation.elect'], masterSeat = true, secretary = false } = {}) => {
       await w.d.q(`update offices set archived_at = ${w.d.ago(0)}, head_marker = null where body = ? and id <> ?`, [body, ADMIN_OFFICE])
       await w.d.q("update installation_plans set state = 'cancelled', open_marker = null where body = ? and open_marker = 1", [body])
       const roles = body === 'lodge' ? ['master', 'senior-warden', 'immediate-past-master'] : ['first-principal', 'second-principal', 'third-principal']
@@ -34,6 +34,7 @@ for (const server of databases) {
       s.head = await w.office(`${body} Head ${++n}`, { body, role: roles[0], permissions })
       s.second = await w.office(`${body} Second ${n}`, { body, role: roles[1] })
       s.third = await w.office(`${body} Third ${n}`, { body, role: roles[2] })
+      if (secretary) { s.sec = await w.office(`${body} Secretary ${n}`, { body, role: body === 'lodge' ? 'secretary' : 'scribe-e', permissions: ['installation.elect'] }); s.C = await w.holder(s.sec) }
       if (masterSeat) s.H = await w.holder(s.head)
       s.S = await w.holder(s.second)
       s.T = await w.holder(s.third)
@@ -129,12 +130,25 @@ for (const server of databases) {
       assert.equal((await item(r.planId, s.third)).outcome, null, 'with no Master to take it, the Immediate Past Master\'s seat is left to the arrangers')
     })
 
-    test('nobody else chooses themself: a holder of the right who is not the head is refused HEAD_HOLDS while the head holds, and the head chooses himself only to continue', async () => {
-      const s = await scene('lodge', { permissions: ['installation.elect'] })
-      await w.d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), s.second, 'holder', 'installation.elect'])
-      assert.equal(await refused(s.S.session, s, s.head, { choice: 'other', email: s.S.email, ...BALLOT, reason: 'I should be' }), 'HEAD_HOLDS')
-      assert.equal(await refused(s.H.session, s, s.second, { choice: 'continues' }), 'NOT_FOUND', 'the Senior Warden\'s office is no chair of a lodge')
-      assert.equal(await w.count('installation_plans'), 0)
+    test('the Secretary sets the Master Elect as freely as the Master, with no reason; nobody chooses themself, and the Administrator is refused while the Secretary or the Master holds the seat', async () => {
+      const s = await scene('lodge', { secretary: true })
+      const email = w.email('chosen')
+      assert.equal(await refused(s.C.session, s, s.head, { choice: 'other', email: s.C.email, ...BALLOT }), 'SELF', 'the Secretary does not make himself the Master Elect')
+      const r = await set(s.C.session, s, s.head, { choice: 'other', email, ...BALLOT })
+      assert.equal((await w.d.q('select reason from installation_plans where id = ?', [r.planId]))[0].reason, null, 'no reason is asked of an officer')
+      assert.equal((await chair(r.planId, s.head)).elect_email, email)
+      assert.equal(await refused(s.H.session, s, s.head, { choice: 'other', email: s.H.email, ...BALLOT }), 'SELF', 'nor does the Master, unless he continues')
+      await w.d.q('update office_assignments set active_marker = null, ended_at = ' + w.d.ago(0) + ' where id = ?', [s.H.assignment])
+      assert.equal(await refused(A.session, s, s.head, { choice: 'other', email: w.email(), ...BALLOT, reason: 'The Master has died' }), 'HEAD_HOLDS', 'the Secretary still holds his seat')
+      await w.d.q('update office_assignments set active_marker = null, ended_at = ' + w.d.ago(0) + ' where id = ?', [s.C.assignment])
+      assert.ok((await set(A.session, s, s.head, { choice: 'other', email: w.email(), ...BALLOT, reason: 'Both have died' })).planId, 'both seats empty: the Administrator may, with a reason')
+    })
+
+    test('a Secretary with no right, and a holder of another office with no right, are refused', async () => {
+      const s = await scene('lodge', { secretary: true })
+      await w.d.q("delete from office_permissions where office_id = ? and permission = 'installation.elect'", [s.sec])
+      assert.equal(await refused(s.C.session, s, s.head, { choice: 'other', email: w.email(), ...BALLOT }), 'FORBIDDEN')
+      assert.equal(await w.count('installation_plans where open_marker = 1'), 0)
     })
 
     test('a body whose head has no role says so and does nothing', async () => {

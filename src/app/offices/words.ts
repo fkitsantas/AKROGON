@@ -15,7 +15,7 @@ export const WORDS: Record<Permission, Words> = {
   'offices.manage': { label: 'Manage the offices', does: 'Add, change and archive offices, set what each may do, and put people in or out of them.', heavy: 'Anyone who holds this can make anyone an officer.' },
   'tasks.manage': { label: 'Keep the tasks of the office', does: 'See, add, tick off and change the tasks of the office they hold.' },
   'transfers.manage': { label: 'Hand over offices', does: 'Start, send, cancel and complete the handover of an office to a new person.' },
-  'installation.elect': { label: 'Set the Master Elect', does: 'Choose who is to be Master next (the Principals in a chapter). An Administrator may do it only while the Master’s seat is empty.' },
+  'installation.elect': { label: 'Set the Master Elect', does: 'Choose who is to be Master next (the Principals in a chapter). The Master or the Secretary may do it. An Administrator may do it only while both their seats are empty.' },
   'meetings.view': { label: 'See the meetings', does: 'Open the calendar and see each meeting and the work to be done at it.' },
   'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }

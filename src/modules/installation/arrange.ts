@@ -18,7 +18,7 @@ import { refuse, text, uuid, when } from '../transfers/policy'
 import { cancelLocked, change, createTransfer, lockGroup, lockOffice, lockTransfer } from '../transfers/service'
 import { afterInstallation } from './apply'
 import { InstallationChair, InstallationItem, InstallationMail, InstallationPlan } from './entities'
-import { CHAIRS, HEAD, mayArrange, mayElectNow } from './right'
+import { CHAIRS, HEAD, mayArrange, mayElectNow, secretaryOf } from './right'
 
 // Arranging the officers, confirming, correcting and cancelling, step B4 of #90 (docs/research/plan-calendar-and-master-elect.md, sections 3, 4, 6). The owner's rules:
 //  - The Master Elect (the First Principal Elect in a chapter) arranges each officer's handover after speaking to the person himself: there is no acceptance and no validation. The
@@ -251,7 +251,8 @@ export async function cancelPlan(planValue: unknown, reasonValue?: unknown): Pro
   const pre = await entityManager()
   const head = await pre.findOne(Office, { body, role: HEAD[body], archivedAt: null })
   if (!head) throw refuse('NO_ROLE')
-  const ids = await lockOrder(pre, [head.id, ...(await pre.find(InstallationItem, { planId }, { fields: ['officeId'] })).map((i) => i.officeId)])
+  const secretary = await secretaryOf(pre, body)
+  const ids = await lockOrder(pre, [head.id, ...(secretary ? [secretary.id] : []), ...(await pre.find(InstallationItem, { planId }, { fields: ['officeId'] })).map((i) => i.officeId)])
   return change(actor, async (em) => {
     for (const id of ids) await lockOffice(em, id)
     const group = known.groupId ? await lockGroup(em, known.groupId) : null

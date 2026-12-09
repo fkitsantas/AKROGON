@@ -35,7 +35,7 @@ test('every holder gets tasks.manage and meetings.view; the Master, the Secretar
     assert.deepEqual(o.deputy, [], o.name)
     const rest = o.holder.filter((x) => !x.startsWith('meetings.')).sort()
     if (o.name === 'Worshipful Master') assert.deepEqual(rest, ['installation.elect', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-    else if (o.name === 'Secretary') assert.deepEqual(rest, ['settings.view', 'tasks.manage'])
+    else if (o.name === 'Secretary') assert.deepEqual(rest, ['installation.elect', 'settings.view', 'tasks.manage'])
     else assert.deepEqual(rest, ['tasks.manage'], o.name)
   }
 })
