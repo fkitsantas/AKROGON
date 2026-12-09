@@ -24,8 +24,8 @@ import { INVITE_DAYS, OPEN, afterSubmit, inviteKey, isOpen, notReady, policyFor,
 //    ended while they waited.
 //  - The first statement of every transaction is a locking read. MariaDB and MySQL run REPEATABLE READ: the first plain read fixes what the whole
 //    transaction sees, so nothing is read plainly before the locks are held. LOCK ORDER, everywhere, written only here (the offices service has the same first
-//    two steps): the Administrator office's row when it is in the set, then the other office rows (ascending id), then the group, then transfer rows
-//    (ascending id), then the actor's own assignment and permission rows (shared). Cancel, approve, resend, accept and decline lock the transfer row only.
+//    two steps): the meeting (Installation only), then the Administrator office's row when it is in the set, then the other office rows (ascending id), then the group,
+//    then the plan, then transfer rows (ascending id), then the actor's own assignment and permission rows (shared). Completion and the tick never lock the meeting. Cancel, approve, resend, accept and decline lock the transfer row only.
 //  - A change is made by a conditional update that names the state it expects, and the row count is checked, so a wrong guess about locks becomes
 //    a refusal and never a corrupt state. Managed entities that were locked are only read, never changed and flushed.
 //  - The change, its history entries, its notices and its jobs are one transaction (audited()). A refused change leaves nothing.

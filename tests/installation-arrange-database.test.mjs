@@ -25,7 +25,7 @@ for (const server of databases) {
     })
     after(async () => { await w?.close() })
 
-    // A fresh lodge: the Master (who holds installation.elect), the Senior Warden, the Immediate Past Master, a Secretary and a Treasurer, each held; the Master has chosen an Elect.
+    // A fresh lodge: the Master and the Secretary (who hold installation.elect), the Senior Warden, the Immediate Past Master and a Treasurer, each held; the Master has chosen an Elect.
     const scene = async ({ elect = true } = {}) => {
       await w.d.q(`update offices set archived_at = ${w.d.ago(0)}, head_marker = null where body = 'lodge' and id <> ?`, [ADMIN_OFFICE])
       await w.d.q("update installation_plans set state = 'cancelled', open_marker = null where body = 'lodge' and open_marker = 1")
@@ -34,7 +34,7 @@ for (const server of databases) {
       s.head = await w.office(`Master ${n}`, { role: 'master', permissions: ['installation.elect'] })
       s.second = await w.office(`Senior Warden ${n}`, { role: 'senior-warden' })
       s.third = await w.office(`Immediate Past Master ${n}`, { role: 'immediate-past-master' })
-      s.sec = await w.office(`Secretary ${n}`, { role: 'secretary' })
+      s.sec = await w.office(`Secretary ${n}`, { role: 'secretary', permissions: ['installation.elect'] })
       s.tre = await w.office(`Treasurer ${n}`, { role: 'treasurer' })
       for (const [key, office] of [['H', s.head], ['S', s.second], ['T', s.third], ['C', s.sec], ['R', s.tre]]) s[key] = await w.holder(office)
       s.electEmail = w.email('elect')
@@ -71,17 +71,22 @@ for (const server of databases) {
       assert.equal(await w.refused(s.E.session, 'setItem', s.plan, s.sec, 1, null, { outcome: 'person', email: 'not an address' }), 'BAD_INPUT')
     })
 
-    test('an Administrator arranges only while no Elect is recorded and the Master\'s seat is empty, and only with a reason', async () => {
+    test('with no Elect recorded the Master or the Secretary arranges with a reason, and the Administrator office alone only while both seats are empty, with a reason', async () => {
       const s = await scene({ elect: false })
-      const call = (reason) => w.refused(A.session, 'keepAllUndecided', s.plan, reason)
-      const plan = (await w.ok(s.H.session, 'setElect', 'lodge', s.head, { choice: 'continues' })).planId // a plan with the Master himself as Elect
-      s.plan = plan
-      await w.d.q("delete from installation_chairs where plan_id = ?", [plan]) // the Elect's place is empty again
-      assert.equal(await call('he is ill'), 'FORBIDDEN', 'the Master holds the seat')
+      const call = (session, reason) => w.refused(session, 'keepAllUndecided', s.plan, reason)
+      s.plan = (await w.ok(s.H.session, 'setElect', 'lodge', s.head, { choice: 'continues' })).planId // a plan with the Master himself as Elect
+      await w.d.q('delete from installation_chairs where plan_id = ?', [s.plan]) // the Elect's place is empty
+      assert.equal(await call(s.H.session, undefined), 'BAD_INPUT', 'the Master needs a reason')
+      assert.equal(await call(s.C.session, undefined), 'BAD_INPUT', 'so does the Secretary')
+      assert.equal(await call(A.session, 'he is ill'), 'FORBIDDEN', 'the Administrator alone while the Master and the Secretary hold their seats')
+      assert.equal((await w.ok(s.H.session, 'keepAllUndecided', s.plan, 'no Elect yet')).kept >= 0, true, 'the Master holding the seat')
+      assert.equal((await w.ok(s.C.session, 'keepAllUndecided', s.plan, 'no Elect yet')).kept >= 0, true, 'the Secretary')
       await w.d.q(`update office_assignments set active_marker = null, ended_at = ${w.d.ago(0)} where id = ?`, [s.H.assignment])
-      assert.equal(await call(undefined), 'BAD_INPUT', 'no reason')
-      assert.equal((await w.ok(A.session, 'keepAllUndecided', plan, 'the Master has died')).kept >= 0, true)
-      assert.match(JSON.stringify(await w.d.q("select changes from audit_entries where action like 'installation.items.kept' or action = 'installation.item.set'")), /the Master has died|kept/)
+      assert.equal(await call(A.session, 'the Master has died'), 'FORBIDDEN', 'the Secretary still holds the seat')
+      await w.d.q(`update office_assignments set active_marker = null, ended_at = ${w.d.ago(0)} where office_id = ? and active_marker = 1`, [s.sec])
+      assert.equal(await call(A.session, undefined), 'BAD_INPUT', 'no reason')
+      assert.equal((await w.ok(A.session, 'keepAllUndecided', s.plan, 'both have gone')).kept >= 0, true)
+      assert.match(JSON.stringify(await w.d.q("select changes from audit_entries where action like 'installation.items.kept' or action = 'installation.item.set'")), /both have gone|kept/)
     })
 
     test('confirm makes one group and one handover for each seat whose person changes, none for a kept or empty seat, and pressing it again makes nothing twice; the new people are welcomed once', async () => {

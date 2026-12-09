@@ -30,8 +30,8 @@ export async function mayElectNow(em: EntityManager, userId: string, body: Body,
 }
 
 // The narrow right to arrange the officers (the plan must be the locked, fresh row). It is the head chair's Elect (the Master Elect; the First Principal Elect), while the plan is open,
-// and it gives nothing else. Nobody else, except that a holder of installation.elect (the Secretary too, since 9 December 2026; an owner question: should only the Administrator?) may, with a
-// reason, when no Elect has been recorded for the head chair and the head's seat is empty (an owner question: is that what "the Master Elect's place is empty" means?). Returns who acted, 'elect' or 'admin'.
+// and it gives nothing else. With no Elect recorded for the head chair: the Master or the Secretary (a holder of installation.elect through an office of the body that is not the
+// Administrator's) may, with a reason; the Administrator office alone only while BOTH of their seats are empty, with a reason (owner's decision of 9 December 2026, #119). Returns who acted, 'elect' or 'admin'.
 export async function mayArrange(em: EntityManager, plan: InstallationPlan, userId: string, reason: string | null): Promise<'elect' | 'admin'> {
   if (plan.openMarker !== 1) throw forbidden()
   const body = plan.body as Body
@@ -39,7 +39,12 @@ export async function mayArrange(em: EntityManager, plan: InstallationPlan, user
   if (!head) throw forbidden()
   const chair = await em.findOne(InstallationChair, { planId: plan.id, officeId: head.id }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true })
   if (chair) { if (chair.electUserId === userId) return 'elect'; throw forbidden() }
-  if (!(await heldHere(em, await holdings(em, userId, LockMode.PESSIMISTIC_READ), body)).has('installation.elect') || (await heldNow(em, head.id))) throw forbidden()
+  const holds = await holdings(em, userId, LockMode.PESSIMISTIC_READ)
+  if (!(await heldHere(em, holds, body)).has('installation.elect')) throw forbidden()
+  if (!holds.some((h) => h.open && h.body === body && h.officeId !== ADMIN_OFFICE_ID && h.permissions.includes('installation.elect'))) { // the Administrator office alone
+    const secretary = await secretaryOf(em, body)
+    if ((await heldNow(em, head.id)) || (secretary && (await heldNow(em, secretary.id)))) throw forbidden()
+  }
   if (!reason) throw refuse('BAD_INPUT')
   return 'admin'
 }
