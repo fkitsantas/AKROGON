@@ -1,5 +1,5 @@
 import 'server-only'
-import { LockMode } from '@mikro-orm/core'
+import { LockMode, type FilterQuery } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
 import { AuditEntry } from '../audit/entities'
 import { audited, type Entry } from '../audit/service'
@@ -8,7 +8,7 @@ import { requirePerson, requireRecentCode } from '../auth/session'
 import { rankName } from '../levels/ladder'
 import { PersonLevel, PersonTitle } from '../levels/entities'
 import { renameAdder } from '../files/service'
-import { Invitation, Notice } from '../offices/entities'
+import { Invitation, Notice, OfficeTransfer } from '../offices/entities'
 import { openBodies } from '../offices/bodies'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
@@ -16,7 +16,7 @@ import { Membership, MembershipStatus, Person } from './entities'
 import { ENDS_ACCESS, officer, refuse, uuid } from './shared'
 
 // A person's own data, and its erasure (docs/research/plan-members-and-files.md, section 10; docs/security-model.md, Privacy). Errors have a `code`: FORBIDDEN, NOT_FOUND, SIGN_IN_AGAIN,
-// STILL_MEMBER (a membership that has not ended), HOLDS_OFFICE (the person's sign-in still holds an office: hand it over first) and CHANGED. Nothing here logs, and no value goes into an audit entry.
+// STILL_MEMBER (a membership that has not ended), HOLDS_OFFICE (the person's sign-in still holds an office: hand it over first), IN_HANDOVER (an open handover or Installation item names them: finish or cancel it first) and CHANGED. Nothing here logs, and no value goes into an audit entry.
 // What is NOT erased, and why: the membership rows, their statuses and dates, the degrees (they hold no name once the names are gone, and attendance and clearance need them), the membership
 // number, and every history entry (records belong to offices and actions keep the person who did them: the user id stays, the name copy becomes FORMER). A backup made earlier still holds the data:
 // the one backup kept on the server until it is replaced, and any copy somebody downloaded. Files are not part of a person's data, and nobody's opening of one is recorded.
@@ -66,7 +66,9 @@ export async function eraseMember(body: Body, personId: unknown): Promise<{ eras
   const id = uuid(personId)
   try {
     return await audited(actor, async (em) => {
-      const memberships = (await em.find(Membership, { personId: id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })).sort((a, b) => b.body.localeCompare(a.body)) // 'lodge' before 'chapter'
+      // The lodge's membership is locked first, then the chapter's, as changeStatus does.
+      const memberships: Membership[] = []
+      for (const b of ['lodge', 'chapter'] as const) { const m = await em.findOne(Membership, { personId: id, body: b }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true }); if (m) memberships.push(m) }
       if (!memberships.some((m) => m.body === body)) throw refuse('NOT_FOUND')
       const held = await holdings(em, actor.id, LockMode.PESSIMISTIC_READ)
       const open = await openBodies(em)
@@ -80,6 +82,9 @@ export async function eraseMember(body: Body, personId: unknown): Promise<{ eras
       if (userId && (await holdings(em, userId)).length) throw refuse('HOLDS_OFFICE')
       const user = userId ? await em.findOne(User, { id: userId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true }) : null
       const emails = [person.email, user?.email].filter((e): e is string => !!e)
+      // A handover or an Installation item that is still open and names this person (by sign-in or by address) would seat them, or keep their address, after the erasure: refused, never cancelled here.
+      const named: FilterQuery<OfficeTransfer>[] = [...(userId ? [{ incomingUserId: userId }] : []), ...(emails.length ? [{ incomingEmail: { $in: emails.map((e) => e.toLowerCase()) } }] : [])]
+      if (named.length && (await em.count(OfficeTransfer, { openMarker: { $ne: null }, $or: named }))) throw refuse('IN_HANDOVER')
       person.firstName = FORMER
       person.lastName = `#${id.slice(0, 8)}`
       person.knownAs = null

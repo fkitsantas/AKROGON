@@ -75,6 +75,18 @@ for (const server of databases) {
       assert.equal((await person(active.id)).anonymised_at, null)
     })
 
+    test('an open handover that names the person, by sign-in or by address, stops the erasure; once it is closed the erasure goes through', async () => {
+      for (const byAddress of [false, true]) {
+        const s = await keeper(), a = await linked(s); await end(s, a.id)
+        const target = await w.office(`Seat ${++n}`)
+        const transfer = await w.seed({ office: target, outgoing: await w.holder(target), incoming: a.P, createdBy: s.userId, status: byAddress ? 'invited' : 'accepted' }) // accepted names the sign-in, invited only the address
+        assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'IN_HANDOVER', byAddress ? 'by address' : 'by sign-in')
+        assert.equal((await person(a.id)).anonymised_at, null)
+        await w.d.q("update office_transfers set status = 'cancelled', open_marker = null where id = ?", [transfer])
+        assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
+      }
+    })
+
     test('no officer erases themselves', async () => {
       const s = await keeper(), other = await keeper(), id = (await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Self', lastName: `Eraser${++n}` })).id
       await w.d.q('update people set user_id = ? where id = ?', [s.userId, id])
@@ -86,7 +98,7 @@ for (const server of databases) {
       const s = await keeper(), a = await linked(s)
       await w.ok(s.session, 'setLevel', 'lodge', a.id, 2, {})
       await end(s, a.id)
-      await w.d.q('update audit_entries set actor_name = ? where actor_id = ?', ['Ann Smith', a.P.userId]) // she once acted: a name copy to erase
+      await w.d.q(`insert into audit_entries (id, actor_kind, actor_id, actor_name, action, record_type, record_id, result, created_at) values (?, 'person', ?, 'Ann Smith', 'member.added', 'membership', ?, 'success', ${w.d.ago(0)})`, [randomUUID(), a.P.userId, randomUUID()]) // she once acted
       await w.d.q('update membership_statuses set set_by_user_id = ?, set_by_name = ? where membership_id in (select id from memberships where person_id = ?)', [a.P.userId, 'Ann Smith', a.id])
       const before_ = { memberships: await w.count('memberships where person_id = ?', [a.id]), statuses: await w.count('membership_statuses'), levels: await w.count('person_levels where person_id = ?', [a.id]), audit: await w.count('audit_entries') }
       assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
@@ -106,8 +118,9 @@ for (const server of databases) {
       const entry = (await w.d.q("select * from audit_entries where action = 'member.erased'")).at(-1)
       assert.equal(entry.record_id, a.id)
       assert.ok(!JSON.stringify(entry).includes('Ann') && !JSON.stringify(entry).includes(a.P.email))
-      assert.equal(await w.refused(a.P.session, 'requireMemberOf', 'lodge'), 'FORBIDDEN', 'an erased account opens nothing')
-      assert.equal(await w.refused(a.P.session, 'exportOwnData'), 'NOT_FOUND')
+      const again = await w.session(a.P.userId)
+      assert.equal(await w.refused(again, 'requireMemberOf', 'lodge'), 'FORBIDDEN', 'an erased account opens nothing')
+      assert.equal(await w.refused(again, 'exportOwnData'), 'NOT_FOUND')
       assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'NOT_FOUND', 'once')
       const page = JSON.stringify(await w.ok(s.session, 'memberPage', 'lodge', a.id))
       assert.ok(!page.includes('Annie') && !page.includes('Smith'))

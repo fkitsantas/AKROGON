@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 
-// Rows are only ever added. Names are copied in as they were at the time, so a later rename or handover never changes history.
+// Rows are only ever added, except that the erasure of a former member (members/personal.ts) replaces the name copied into actorName with 'Former member'; the id stays. Names are copied in as they were at the time, so a later rename or handover never changes history.
 // actorId and officeId stay empty until sign-in and offices exist, so step 7 can fill them without rewriting old rows.
 const AuditEntrySchema = defineEntity({
   name: 'AuditEntry',
