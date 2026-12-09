@@ -32,24 +32,26 @@ export async function reapplyErasures(actor: HistoryActor): Promise<number> {
 }
 
 // Before the site opens after a restore: whatever schema the restored data has, every listed person loses the means to sign in. Plain statements on tables and columns that have existed
-// since the first release (people.user_id/email, users.email, sessions.user_id, sign_in_challenges.email, invitations.email, memberships.linked_at), each one only if its table is there, and
-// each repeatable. The person's name and the rest are erased by reapplyErasures once the schema is current; this only closes the door meanwhile. Errors are not caught.
+// since the first release (people.user_id/email, users.email, sessions.user_id, notices.user_id, sign_in_challenges.email, invitations.email, memberships.linked_at), each one only if its table is there, and
+// each repeatable. people.user_id stays, so that reapplyErasures can still find the sign-in; anonymised_at is not set, so it still runs in full. The person's name and the rest are erased by reapplyErasures once the schema is current; this only closes the door meanwhile. Errors are not caught.
 export async function cutAccess(): Promise<void> {
   const ids = erasedPeople()
   if (!ids.length || !(await tableExists('people'))) return
   const db = (await orm()).em.getConnection()
-  const has = { sessions: await tableExists('sessions'), challenges: await tableExists('sign_in_challenges'), invitations: await tableExists('invitations'), users: await tableExists('users'), memberships: await tableExists('memberships') }
+  const has = { sessions: await tableExists('sessions'), challenges: await tableExists('sign_in_challenges'), invitations: await tableExists('invitations'), users: await tableExists('users'), memberships: await tableExists('memberships'), notices: await tableExists('notices') }
   for (const id of ids) {
     const [p] = (await db.execute('select email, user_id from people where id = ?', [id])) as { email: string | null; user_id: string | null }[]
     if (!p) continue
     const emails = [p.email]
     if (p.user_id && has.users) emails.push(...((await db.execute('select email from users where id = ?', [p.user_id])) as { email: string }[]).map((u) => u.email))
     if (p.user_id && has.sessions) await db.execute('delete from sessions where user_id = ?', [p.user_id])
+    if (p.user_id && has.notices) await db.execute('delete from notices where user_id = ?', [p.user_id])
     for (const email of emails.filter((e): e is string => !!e)) {
       if (has.challenges) await db.execute('delete from sign_in_challenges where email = ?', [email])
       if (has.invitations) await db.execute('delete from invitations where email = ?', [email])
     }
     if (has.memberships) await db.execute('update memberships set linked_at = null where person_id = ?', [id])
-    await db.execute('update people set user_id = null where id = ?', [id])
+    if (p.user_id && has.users) await db.execute('update users set email = ? where id = ?', [`erased-${p.user_id}@erased.invalid`, p.user_id])
+    await db.execute('update people set email = null where id = ?', [id])
   }
 }

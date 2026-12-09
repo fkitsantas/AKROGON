@@ -193,9 +193,11 @@ for (const server of databases) {
       await command(w.shared, { action: 'restore', file })
       await command(w.shared, { action: 'cut' })
       const p = await person(a.id)
-      assert.equal(p.user_id, null); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
+      assert.equal(p.user_id, a.P.userId, 'the link to the sign-in stays, so the erasure can still find it'); assert.equal(p.email, null)
+      assert.equal(await w.count('users where id = ? and email = ?', [a.P.userId, `erased-${a.P.userId}@erased.invalid`]), 1); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
       assert.equal(await w.count('sign_in_challenges where email = ?', [a.P.email]), 0); assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
-      assert.equal(p.first_name, 'Ann', 'the name is erased by the step that follows')
+      assert.equal(p.first_name, 'Ann', 'the name is erased by the step that follows'); assert.equal(p.anonymised_at, null)
+      assert.equal(await command(w.shared, { action: 'reapply' }), 1, 'and it still runs in full')
     })
 
     test('an erasure that did not happen leaves nothing that a restore applies: refused attempts write no line, and a withdrawn line is ignored', async () => {
