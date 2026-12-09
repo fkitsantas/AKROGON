@@ -14,6 +14,7 @@ import { slotOf } from '../offices/bodies'
 import { setupActor } from '../offices/guard'
 import { BODIES } from '../offices/permissions'
 import { requireSetup, setupCookieValid } from './access'
+import { stage } from './stage'
 
 // What a person is told. Plain words, what to do next, never the driver's text and never a password.
 export type Answer = { done?: boolean; sent?: string; error?: string; field?: string; link?: { href: string; text: string }; next?: string; values?: Record<string, string> }
@@ -72,7 +73,11 @@ export async function createTables(): Promise<Answer> {
 // alone it is a closed one, with no name (modules/offices/bodies.ts, openFrom). Of two people at once the primary key lets one in; the other is told.
 const ASKED: Answer = { error: 'Somebody else answered this a moment ago.', link: { href: '/setup', text: 'Reload this page to see where setup stands' } }
 export async function saveBodies(form: FormData): Promise<Answer> {
-  await requireSetup(['bodies'])
+  try { await requireSetup(['bodies']) } catch (error) {
+    // Somebody with the code who arrives just after another person answered is told so; anyone else, or any other stage, is refused.
+    if ((await setupCookieValid()) && (await stage()) === 'administrator') return ASKED
+    throw error
+  }
   const text = (name: string) => String(form.get(name) ?? '').normalize('NFC').trim()
   const run = text('run')
   const values = Object.fromEntries(['run', 'lodgeName', 'lodgeNumber', 'chapterName', 'chapterNumber', 'sharedName', 'joinStyle'].map((name) => [name, text(name)]))

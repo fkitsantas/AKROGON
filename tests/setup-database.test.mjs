@@ -570,9 +570,11 @@ for (const server of databases) {
       try {
         const a = wizard(app), c = wizard(app)
         await a.enter(); await a.database(db.form); await a.tables(); await c.enter()
-        const answers = await Promise.all([a.bodies(ANSWER.both), c.bodies(ANSWER.chapter)])
+        // Both forms are fetched first, so that one finished request cannot take the other's form away.
+        const forms = await Promise.all([[a, ANSWER.both], [c, ANSWER.chapter]].map(async ([w, answer]) => [w, await w.b.form(app, '/setup', 'Save and continue', answer)]))
+        const answers = await Promise.all(forms.map(([w, body]) => w.b.post(app, '/setup', body)))
         assert.equal(answers.filter((r) => r.text.includes('"done":true')).length, 1, 'exactly one is done')
-        assert.match(answers.find((r) => !r.text.includes('"done":true')).text, /Somebody else answered this a moment ago|Reload this page|not available|404/)
+        assert.match(answers.find((r) => !r.text.includes('"done":true')).text, /Somebody else answered this a moment ago/)
         assert.equal(await rows(db, 'installation_settings'), 1)
         assert.equal(await rows(db, 'audit_entries', "action = 'setup.bodies.saved'"), 1)
         const n = await rows(db, 'lodge_settings')

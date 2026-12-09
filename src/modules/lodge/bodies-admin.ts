@@ -70,10 +70,11 @@ export async function addBody(body: Body, input: Record<string, unknown>): Promi
     } else em.create(LodgeSettings, { slot, version: 1, ...values, jurisdiction: '', financialYearStartMonth: 1, financialYearStartDay: 1, updatedAt: now, closedAt: null })
     const names = writeStartingSet(em, body) // empty offices, nobody gains access
     const shared = await em.findOne(InstallationSettings, { slot: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
+    const joinBefore = shared?.joinStyle ?? 'soft'
     if (shared) Object.assign(shared, { joinStyle: join, version: shared.version + 1, updatedAt: now })
     else em.create(InstallationSettings, { slot: 1, look: 'full', updatedAt: now, joinStyle: join })
     await em.flush()
-    const entries = [entryOf('body.added', slot, { name: { from: null, to: values.lodgeName }, number: { from: null, to: values.lodgeNumber }, joinStyle: { from: shared?.joinStyle ?? 'soft', to: join } })]
+    const entries = [entryOf('body.added', slot, { name: { from: null, to: values.lodgeName }, number: { from: null, to: values.lodgeNumber }, joinStyle: { from: joinBefore, to: join } })]
     if (names.length) entries.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', body, changes: { offices: { from: null, to: names.join(', ') } } })
     return { result: 'added' as const, entry: entries }
   })
@@ -84,15 +85,16 @@ export async function closeBody(body: Body): Promise<'closed'> {
   const actor = await administrator()
   return changeOffices(actor, async (em) => {
     await lockGate(em)
-    const offices = await officesOfBody(em, body, { archived: false, lock: true }) // never the Administrator office, which is the whole installation's
+    const all = await officesOfBody(em, body, { lock: true }) // never the Administrator office, which is the whole installation's
+    const offices = all.filter((o) => !o.archivedAt)
     const rows = await settingsRows(em)
     await stillAdministrator(em, actor)
     const slot = slotOf(body), row = rows.find((r) => r.slot === slot), open = openFrom(rows)
     if (!row || !open.includes(body)) throw refuse(row ? 'NOT_OPEN' : 'NO_SETTINGS')
     if (open.length < 2) throw refuse('LAST_BODY')
-    const ids = offices.map((o) => o.id)
+    const ids = offices.map((o) => o.id), everyId = all.map((o) => o.id)
     // A handover or an Installation that is open stops it: it would be left half way, with nobody able to finish it.
-    const transfers = ids.length ? await em.find(OfficeTransfer, { officeId: { $in: ids }, openMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_READ, fields: ['id'] }) : []
+    const transfers = everyId.length ? await em.find(OfficeTransfer, { officeId: { $in: everyId }, openMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_READ, fields: ['id'] }) : []
     const groups = await em.find(TransferGroup, { body, status: 'open' }, { lockMode: LockMode.PESSIMISTIC_READ, fields: ['id'] })
     if (transfers.length || groups.length) throw refuse('OPEN_HANDOVER')
     const seats = ids.length ? await em.find(OfficeAssignment, { officeId: { $in: ids }, activeMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } }) : []

@@ -594,6 +594,25 @@ for (const server of databases) {
       assert.equal(await w.refused(A.session, 'addBody', 'chapter', { lodgeName: 'X', lodgeNumber: '1' }), 'CLOSED', 'a closed chapter is brought back, not added again')
     }))
 
+    test('closing the lodge, with both open, ends its seats and archives its offices and leaves the Administrator office, which is a row of the lodge, alone; it comes back with no seats', () => using(async (w) => {
+      const { A, lodgeSeat, P1, P3 } = await build(w)
+      await w.ok(A.session, 'closeBody', 'lodge')
+      assert.equal(await w.count('office_assignments where active_marker = 1 and office_id = ?', [lodgeSeat]), 0, 'the lodge\'s seats ended')
+      assert.equal(await w.count('offices where id = ? and archived_at is not null', [lodgeSeat]), 1)
+      assert.equal(await w.count('offices where id = ? and archived_at is null', [ADMIN_OFFICE]), 1, 'the Administrator office is not archived')
+      assert.equal(await w.count('office_assignments where active_marker = 1 and office_id = ?', [ADMIN_OFFICE]), 1, 'and its seat is active')
+      assert.equal(await w.count(`office_assignments where active_marker = 1 and ${CHAPTER}`), 3, 'the chapter\'s seats are untouched')
+      assert.deepEqual(await w.ok(A.session, 'bodiesAdminView'), { open: ['chapter'], closed: ['lodge'], addable: [] })
+      assert.equal(await w.refused(A.session, 'listOffices', 'lodge'), 'FORBIDDEN')
+      assert.equal(await w.refused(P3.session, 'listOffices', 'lodge'), 'FORBIDDEN', 'a person of both keeps the chapter and loses the lodge')
+      assert.equal(await w.ok(P1.session, 'listOffices', 'chapter').then((r) => r.length > 0), true)
+      assert.equal(await w.refused(A.session, 'closeBody', 'chapter'), 'LAST_BODY')
+      assert.equal(await w.ok(A.session, 'reopenBody', 'lodge'), 'reopened')
+      assert.equal(await w.count('offices where id = ? and archived_at is null', [lodgeSeat]), 1)
+      assert.equal(await w.count('office_assignments where active_marker = 1 and office_id = ?', [lodgeSeat]), 0, 'no seat comes back')
+      assert.equal(await w.ok(A.session, 'listOffices', 'lodge').then((r) => r.some((o) => o.id === ADMIN_OFFICE)), true)
+    }))
+
     test('bringing it back unarchives exactly what the closing archived, restores no seat and records it', () => using(async (w) => {
       const { A, first, old, P1 } = await build(w)
       assert.equal(await w.refused(A.session, 'reopenBody', 'chapter'), 'NOT_CLOSED')
@@ -606,7 +625,7 @@ for (const server of databases) {
       assert.equal(await w.count("audit_entries where action = 'body.reopened' and body is null"), 1)
       assert.equal(await w.refused(P1.session, 'listOffices', 'chapter'), 'FORBIDDEN', 'its old holders have nothing until they are seated again')
       const rows = await w.ok(A.session, 'listOffices', 'chapter')
-      assert.deepEqual(rows.filter((o) => !o.archived).map((o) => o.name).sort(), ['Chapter Empty', 'Chapter First', 'Chapter Second'])
+      assert.deepEqual(rows.filter((o) => !o.archived && o.id !== ADMIN_OFFICE).map((o) => o.name).sort(), ['Chapter Empty', 'Chapter First', 'Chapter Second'])
       assert.ok((await w.ok(A.session, 'assignPerson', first, w.email(), 'holder', 1)).id, 'the Administrator seats someone again')
     }))
 
