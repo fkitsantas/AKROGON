@@ -1,12 +1,11 @@
 import { ActionForm } from '../_ui/ActionForm'
 import { Members } from '../_ui/Members'
 import { Empty, PageHeading, SignedOut } from '../_ui/parts'
-import { listFiles } from '../../modules/files/access'
+import { filesBodies, listFiles } from '../../modules/files/access'
 import { filingView } from '../../modules/files/service'
 import { AddFile } from './AddFile'
 import { editFileAction, moveFileAction, removeFileAction } from './actions'
 import { rankName } from '../../modules/levels/ladder'
-import { openBodies } from '../../modules/offices/bodies'
 import { isBody, type Body } from '../../modules/offices/permissions'
 import { currentPerson } from '../../modules/auth/session'
 
@@ -20,8 +19,9 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round
 // the person may not open: the service returns only what they may.
 export default async function Files({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams
-  if (!await currentPerson()) return <Members title={TITLE} current="/files"><PageHeading title={TITLE} /><SignedOut /></Members>
-  const bodies = await openBodies()
+  const person = await currentPerson()
+  if (!person) return <Members title={TITLE} current="/files"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const bodies = await filesBodies(person.id)
   const want = first(query.body), body: Body = isBody(want) && bodies.includes(want) ? want : (bodies[0] ?? 'lodge')
   const q = first(query.q).slice(0, 100), cursor = first(query.cursor)
   const list = await listFiles(body, { query: q, cursor }).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })

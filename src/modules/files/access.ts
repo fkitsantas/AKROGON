@@ -1,8 +1,10 @@
 import 'server-only'
 import type { FilterQuery } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
-import { requireMemberOf } from '../members/access'
+import { memberBodies, requireMemberOf } from '../members/access'
 import { forbidden } from '../offices/guard'
+import { openBodies } from '../offices/bodies'
+import { visibleBodies } from '../offices/shell'
 import { isBody, type Body } from '../offices/permissions'
 import { File } from './entities'
 import { readBytes } from './storage'
@@ -28,6 +30,12 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
 
 // The files of the body this person may open, newest first, with how many there are in all (the same where, without the page). A person with no degree recorded gets the empty list a
 // member with no files gets. A person who is not a member of the body is FORBIDDEN (the page answers both in the same words).
+// The bodies whose files this person is shown a tab for: the ones they belong to, as a member or by an office. Display only: listFiles decides what they may open.
+export async function filesBodies(userId: string): Promise<Body[]> {
+  const open = await openBodies()
+  const mine = new Set<Body>([...(await visibleBodies(userId)), ...((await memberBodies(await entityManager(), [userId], open)).get(userId)?.bodies ?? [])])
+  return open.filter((b) => mine.has(b))
+}
 export async function listFiles(body: Body, filter: { query?: string; cursor?: string } = {}): Promise<FileList> {
   if (!isBody(body)) throw forbidden()
   const { access } = await requireMemberOf(body)
