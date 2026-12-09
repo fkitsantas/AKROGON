@@ -15,5 +15,7 @@ import { Migration20261209000810_installation_settings as postgres6 } from './po
 // The bodies migration adds a body to offices, Installations and history, the shared settings, and the chapter's slot: it adds first and drops the old key and check last (hand-ordered after generating).
 import { Migration20261209011639_bodies as mysql7 } from './mysql/Migration20261209011639_bodies'
 import { Migration20261209011639_bodies as postgres7 } from './postgres/Migration20261209011639_bodies'
+import { Migration20261209112946_meetings as mysql8 } from './mysql/Migration20261209112946_meetings'
+import { Migration20261209112946_meetings as postgres8 } from './postgres/Migration20261209112946_meetings'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8] }

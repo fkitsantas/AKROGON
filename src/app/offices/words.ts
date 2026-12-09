@@ -15,12 +15,15 @@ export const WORDS: Record<Permission, Words> = {
   'offices.manage': { label: 'Manage the offices', does: 'Add, change and archive offices, set what each may do, and put people in or out of them.', heavy: 'Anyone who holds this can make anyone an officer.' },
   'tasks.manage': { label: 'Keep the tasks of the office', does: 'See, add, tick off and change the tasks of the office they hold.' },
   'transfers.manage': { label: 'Hand over offices', does: 'Start, send, cancel and complete the handover of an office to a new person.' },
+  'meetings.view': { label: 'See the meetings', does: 'Open the calendar and see each meeting and the work to be done at it.' },
+  'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
   { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage'] },
   { title: 'Tasks', items: ['tasks.manage'] },
+  { title: 'Meetings', items: ['meetings.view', 'meetings.edit'] },
 ]
 
 // Days are read in the lodge's time zone (platform/zone.ts); a due date is a calendar day and is read as that date.

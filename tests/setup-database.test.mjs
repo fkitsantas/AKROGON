@@ -10,6 +10,7 @@ import { createHmac } from 'node:crypto'
 import { actionId, startApp } from './support/app.mjs'
 import { connect } from './support/backups.mjs'
 import { Browser } from './support/maintenance.mjs'
+import { downgradeMeetings } from './support/offices-down.mjs'
 import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, recover, smtpServer } from './support/sign-in.mjs'
 import { assertStartingPermissions } from './support/starting-set.mjs'
 
@@ -667,7 +668,8 @@ for (const server of databases) {
       try {
         assert.equal((await app.act(1)).status, 200) // the tables, all migrations
         const names = (await d.q('select name from mikro_orm_migrations')).map((r) => r.name)
-        // The state of the site before the last migration, made by the migration's own down(): the columns of the bodies are not there.
+        // The state of the site before the bodies migration: the meetings migration (newer) out first, then the bodies' own down(): the columns of the bodies are not there.
+        await downgradeMeetings((sql) => d.q(sql), server.server === 'postgres')
         const folder = new URL(`../src/migrations/${server.server === 'postgres' ? 'postgres' : 'mysql'}/`, import.meta.url)
         const file = readdirSync(folder).find((name) => name.endsWith('_bodies.ts'))
         const source = readFileSync(new URL(file, folder), 'utf8')
@@ -688,12 +690,12 @@ for (const server of databases) {
         await seat(await person('clerk@example.org'), await office('Clerk', 'updates.manage'), 'holder', 1)
         const people = {}
         for (const who of ['first', 'second', 'deputy', 'clerk']) { people[who] = browser(app); await recover(app, people[who], `${who}@example.org`) }
-        const waiting = async (who) => /1 database change is waiting/.test(plain((await people[who].get('/updates')).text))
+        const waiting = async (who) => /2 database changes are waiting/.test(plain((await people[who].get('/updates')).text))
         assert.deepEqual([await waiting('first'), await waiting('second')], [true, true], 'both Administrators are offered the change, the one with a lodge seat too')
         assert.deepEqual([await waiting('deputy'), await waiting('clerk')], [false, false], 'the deputy has nothing fixed, and the clerk\'s seat grants updates.manage only')
         assert.equal((await people.clerk.get('/updates')).status, 200, 'what the seat really grants is kept')
         for (const who of ['deputy', 'clerk']) assert.ok((await people[who].submit('/updates', 'Apply the database changes', {}, { from: people.first, refusal: true })).status >= 400, who)
-        assert.equal(Number((await d.q('select count(*) as n from mikro_orm_migrations'))[0].n), names.length - 1, 'nothing was applied by those who may not')
+        assert.equal(Number((await d.q('select count(*) as n from mikro_orm_migrations'))[0].n), names.length - 2, 'nothing was applied by those who may not')
         // Pressed by the Administrator who also holds a lodge seat: the app's own action, a backup first.
         assert.match((await people.second.submit('/updates', 'Apply the database changes')).text, /done":true/)
         assert.deepEqual((await d.q('select name from mikro_orm_migrations')).map((r) => r.name).sort(), names.sort())
