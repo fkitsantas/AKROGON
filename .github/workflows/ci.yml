@@ -210,6 +210,9 @@ jobs:
       # Files on disk, backups: every file in every backup by hard links, a removed file kept until the backup is replaced, a failed backup, restore into an empty store, and the pre-update gate.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/backup-files-database.test.mjs
+      # Files on disk, uploads in parts: resume, a part sent twice, wrong hash and length, two finishes, the quota, a lowered degree, maintenance and a file that is not what its name says.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-upload-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

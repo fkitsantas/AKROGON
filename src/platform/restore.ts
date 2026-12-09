@@ -191,7 +191,7 @@ export async function restoreBackup(file: string, { deadline = Infinity, lockWai
         await flush() // only now: the hash of the file is checked, so a damaged file loads nothing
       }, alive)
       await progress({ phase: 'loaded' })
-      // F3 (uploads): an upload that was open when the backup was made, or since, is abandoned from here: its table came back with the restore and its parts in incoming/ are the sweep's.
+      // Uploads in parts that were open are ended inside the load's transaction (src/platform/db/restore.ts): their bytes are not in a backup.
     })
     return { version: summary.version, createdAt: summary.createdAt, migrations: summary.migrations, pending: release.slice(summary.migrations.length), rows: summary.rows }
   } catch (error) {

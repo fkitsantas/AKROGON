@@ -8,12 +8,13 @@ import { audited, type Actor } from '../audit/service'
 import { addNotices } from '../notices/service'
 import { OfficeAssignment } from '../offices/entities'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, type Body } from '../offices/permissions'
-import { File } from './entities'
+import { File, FileUpload, FileUploadPart } from './entities'
+import { unlinkIncoming } from '../../platform/filestore'
 import { scrubSlice, sweepSlice, type SweepCursor } from './sweep'
 
 // The jobs that keep the store clean (docs/research/plan-members-and-files.md, section 8; #126). The tick enqueues each once a day (enqueueDaily). A run works about 20 seconds, which is inside the
 // job's lease, and a run that is not finished enqueues the next slice with its place in the payload (a new job, so a lost runner loses nothing: both kinds are repeatable).
-//   files.sweep  unlinks store entries that have no row (after 24 hours), the bytes of removed files whose delete_after has passed (the row stays), and unfinished uploads older than 24 hours.
+//   files.sweep  unlinks store entries that have no row (after 24 hours), the bytes of removed files whose delete_after has passed (the row stays), and unfinished uploads older than 24 hours; and first it aborts every upload past its expires_at (24 hours after its last part).
 //   files.scrub  hashes live files, the one checked longest ago first, and sets verified_at on a match.
 // A file that fails (missing, or other bytes than its sha256) gets a `file.damaged` entry in the history, at the degree of the file and with no name or title, and a notice to each Administrator.
 // verified_at is NOT set then. NOTE FOR THE PRE-UPDATE GATE (F5): refuse while a live file has a `file.damaged` entry newer than its verified_at (or any, when verified_at is null): a later
@@ -31,11 +32,17 @@ const next = (em: EntityManager, kind: string, payload: Record<string, unknown>)
 async function sweep(payload: Record<string, unknown>) {
   const em = await entityManager()
   const seq = Number(payload.seq) || 0, started = text(payload.day, day())
+  const lapsed = await em.find(FileUpload, { state: { $in: ['open', 'finishing'] }, expiresAt: { $lt: new Date() } }, { fields: ['id'], disableIdentityMap: true }) // no part for 24 hours: aborted, its space freed
+  for (const { id } of lapsed) {
+    await em.nativeUpdate(FileUpload, { id, state: { $in: ['open', 'finishing'] } }, { state: 'aborted', reserved: 0, updatedAt: new Date() })
+    await em.nativeDelete(FileUploadPart, { uploadId: id })
+    unlinkIncoming(id)
+  }
   const from = { phase: payload.phase, after: payload.after } as SweepCursor
   const cursor: SweepCursor = ['store', 'incoming', 'removed'].includes(from.phase) && (from.after === null || typeof from.after === 'string') ? from : { phase: 'store', after: null }
   const { next: more } = await sweepSlice({
     rowsOf: async (ids) => (ids.length ? new Set((await em.find(File, { id: { $in: ids } }, { fields: ['id'], disableIdentityMap: true })).map((f) => f.id)) : new Set()),
-    incomingInUse: async () => new Set(), // F3 (uploads) replaces this with a read of its upload table
+    incomingInUse: async (ids) => (ids.length ? new Set((await em.find(FileUpload, { id: { $in: ids }, state: { $in: ['open', 'finishing'] } }, { fields: ['id'], disableIdentityMap: true })).map((u) => u.id)) : new Set()),
     removedDue: async (after, limit) => (await em.find(File, { removedAt: { $ne: null }, deleteAfter: { $lt: new Date() }, ...(after ? { id: { $gt: after } } : {}) }, { orderBy: { id: 'asc' }, limit, fields: ['id'], disableIdentityMap: true })).map((f) => f.id),
   }, cursor, Date.now() + SLICE_MS)
   if (more) await next(em, 'files.sweep', { day: started, seq: seq + 1, ...more })

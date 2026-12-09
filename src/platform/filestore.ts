@@ -1,6 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, constants, createReadStream, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, readSync, closeSync, constants, createReadStream, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { backupsFolder, shared } from './config'
 
@@ -59,6 +59,38 @@ export async function put(id: unknown, data: Uint8Array | AsyncIterable<Uint8Arr
   try { mkdirSync(path.dirname(final), { recursive: true, mode: 0o700 }); renameSync(temporary, final) } catch (error) { rmSync(temporary, { force: true }); throw error }
   syncFolder(path.dirname(final))
   return size
+}
+
+// The incoming file of an upload in parts: written at the offset of each part (sparse until all are in), synced, then adopted into the store whole.
+export function incomingWriter(uploadId: unknown, root = storeRoot()) {
+  ensureStore(root)
+  const fd = openSync(incomingPath(uploadId, root), constants.O_RDWR | constants.O_CREAT, 0o600)
+  let held = true
+  return {
+    write(chunk: Uint8Array, position: number): void { for (let at = 0; at < chunk.length;) at += writeSync(fd, chunk, at, chunk.length - at, position + at) },
+    sync: () => fsyncSync(fd),
+    close: () => { if (held) { held = false; closeSync(fd) } }, // safe to call twice
+  }
+}
+export function incomingSize(uploadId: unknown, root = storeRoot()): number | null {
+  try { const s = lstatSync(incomingPath(uploadId, root)); return s.isFile() ? s.size : null } catch { return null }
+}
+// `length` bytes from `position` of the incoming file (fewer at the end).
+export function incomingSlice(uploadId: unknown, position: number, length: number, root = storeRoot()): Buffer {
+  const fd = openSync(incomingPath(uploadId, root), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  try { const out = Buffer.alloc(length), n = readSync(fd, out, 0, length, position); return out.subarray(0, n) } finally { closeSync(fd) }
+}
+export function incomingStream(uploadId: unknown, root = storeRoot()) { return createReadStream(incomingPath(uploadId, root), { highWaterMark: 256 * 1024 }) }
+// The finished upload becomes the stored file in one rename (same disk), after its bytes are on disk.
+export function adopt(uploadId: unknown, fileId: unknown, root = storeRoot()): void {
+  const from = incomingPath(uploadId, root), final = storePath(fileId, root)
+  const fd = openSync(from, constants.O_RDONLY); try { fsyncSync(fd) } finally { closeSync(fd) }
+  mkdirSync(path.dirname(final), { recursive: true, mode: 0o700 })
+  renameSync(from, final)
+  syncFolder(path.dirname(final))
+}
+export function freeBytes(root = storeRoot()): number | null {
+  try { ensureStore(root); const { bavail, bsize } = statfsSync(root); return bavail * bsize } catch { return null }
 }
 
 // Size and place of a stored file, or null. Links are not followed.

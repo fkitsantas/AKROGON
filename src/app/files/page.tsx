@@ -3,6 +3,7 @@ import { Members } from '../_ui/Members'
 import { Empty, PageHeading, SignedOut } from '../_ui/parts'
 import { listFiles } from '../../modules/files/access'
 import { filingView } from '../../modules/files/service'
+import { AddFile } from './AddFile'
 import { editFileAction, moveFileAction, removeFileAction } from './actions'
 import { rankName } from '../../modules/levels/ladder'
 import { openBodies } from '../../modules/offices/bodies'
@@ -29,6 +30,7 @@ export default async function Files({ searchParams }: { searchParams: Promise<Re
   return <Members title={TITLE} current="/files">
     <PageHeading title={TITLE} lead="The files kept for your degree." />
     {bodies.length > 1 && <nav className="sheet" aria-label="Which files">{bodies.map((b) => <a key={b} className={b === body ? 'btn' : 'btn plain'} href={`/files?body=${b}`} aria-current={b === body ? 'page' : undefined}>{WORDS[b]}</a>)}</nav>}
+    {filing && <details className="sheet"><summary>Add a file</summary><AddFile body={body} degrees={[1, 2, 3, 4].filter((r) => r <= filing.rank).map((r) => ({ value: r, label: rankName(body, r) }))} /></details>}
     {nothing ? <Empty>No files for you.</Empty> : <>
       <form method="get" className="sheet" role="search" action="/files">
         <input type="hidden" name="body" value={body} />
