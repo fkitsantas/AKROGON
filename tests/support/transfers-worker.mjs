@@ -10,7 +10,7 @@ import readline from 'node:readline'
 
 const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 const src = (name) => import(new URL(`../../src/${name}`, import.meta.url).href)
-const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts',
+const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/files/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts',
   'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts', 'modules/members/service.ts', 'modules/members/status.ts', 'modules/members/link.ts', 'modules/members/access.ts', 'modules/levels/service.ts', 'modules/levels/rank.ts', 'modules/files/access.ts', 'modules/files/service.ts']
 const modules = await Promise.all(files.map(src))
 const functions = Object.assign({}, ...modules)
@@ -21,12 +21,13 @@ const say = (value) => console.log('OUT ' + JSON.stringify(value))
 
 async function serve({ id, session, call, args = [] }) {
   try {
-    if (call === 'runDue') return say({ id, ok: true, result: await runDue({ ...functions.transferHandlers, ...functions.linkHandlers }, args[0] ?? 5000) })
+    if (call === 'runDue') return say({ id, ok: true, result: await runDue({ ...functions.transferHandlers, ...functions.linkHandlers, ...functions.fileHandlers }, args[0] ?? 5000) })
     if (call === 'enqueueDue') { // what the tick route does
       const due = await functions.transfersDue()
       if (due) await (await entityManager()).transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
       return say({ id, ok: true, result: due })
     }
+    if (call === 'enqueueFiles') { await (await entityManager()).transactional((tx) => functions.enqueueDaily(tx)); return say({ id, ok: true, result: null }) } // the daily file jobs, as the tick route does
     if (call === 'exports') return say({ id, ok: true, result: Object.fromEntries(files.map((file, i) => [file, Object.keys(modules[i]).filter((name) => typeof modules[i][name] === 'function')])) }) // for the test that every service function has a case of its own
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)
     const result = await als.run(session ?? undefined, () => functions[call](...args))

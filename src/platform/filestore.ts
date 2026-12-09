@@ -1,6 +1,6 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, closeSync, constants, createReadStream, fstatSync, fsyncSync, linkSync, mkdirSync, openSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, constants, createReadStream, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { backupsFolder, shared } from './config'
 
@@ -80,6 +80,30 @@ export function open(id: unknown, range?: { start: number; end: number }, root =
 }
 
 export const unlink = (id: unknown, root = storeRoot()): void => rmSync(storePath(id, root), { force: true })
+
+export const unlinkIncoming = (uploadId: unknown, root = storeRoot()): void => rmSync(incomingPath(uploadId, root), { force: true })
+
+// A walk of the store or of incoming/ for the sweep: names in order, at most `limit` per call, resumed after `after` (the key of the last entry of the call before). Only regular files
+// (a link is never followed, so never listed) whose name is a uuid, and in the store only in the folder of their own first two characters. `id` is the file's or the upload's id.
+export type Walked = { id: string; key: string; mtimeMs: number }
+const dirents = (dir: string) => { try { return readdirSync(dir, { withFileTypes: true }) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error } }
+export function walk(area: 'store' | 'incoming', after: string | null, limit: number, root = storeRoot()): { entries: Walked[]; done: boolean } {
+  const base = path.join(root, area), entries: Walked[] = []
+  const groups = area === 'store' ? dirents(base).filter((d) => d.isDirectory() && /^[0-9a-f]{2}$/.test(d.name)).map((d) => d.name).sort() : ['']
+  for (const group of groups) {
+    if (after && group && group < after.slice(0, 2)) continue
+    const found = dirents(path.join(base, group)).filter((d) => d.isFile() && (area === 'store' ? ID.test(d.name) && d.name.startsWith(group) : /^[0-9a-f-]{36}\.part$/.test(d.name) && ID.test(d.name.slice(0, 36)))).map((d) => d.name).sort()
+    for (const name of found) {
+      const key = group ? `${group}/${name}` : name
+      if (after && key <= after) continue
+      let mtimeMs: number
+      try { const s = lstatSync(path.join(base, group, name)); if (!s.isFile()) continue; mtimeMs = s.mtimeMs } catch { continue } // gone since the listing
+      if (entries.length >= limit) return { entries, done: false }
+      entries.push({ id: area === 'store' ? name : name.slice(0, 36), key, mtimeMs })
+    }
+  }
+  return { entries, done: true }
+}
 
 // Same disk as another folder (which need not exist yet: its nearest parent counts), so that links between them work.
 export function sameDevice(other: string, root = storeRoot()): boolean {

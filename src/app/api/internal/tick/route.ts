@@ -8,10 +8,11 @@ import { record } from '../../../../modules/pilot/service'
 import { platformHandlers, runDue } from '../../../../platform/jobs'
 import { scheduledUpdate } from '../../../../platform/updates'
 import { linkHandlers } from '../../../../modules/members/link'
+import { enqueueDaily as enqueueFileJobs, fileHandlers } from '../../../../modules/files/jobs'
 import { transferHandlers, transfersDue } from '../../../../modules/transfers/jobs'
 
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
-const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers } // a fixed map: nothing is registered at run time
+const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers } // a fixed map: nothing is registered at run time
 
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
   const jobs = await (async () => {
     const em = await entityManager()
     await em.transactional((tx) => enqueue(tx, { kind: 'jobs.cleanup', key: `jobs.cleanup:${new Date().toISOString().slice(0, 10)}` }))
+    await em.transactional((tx) => enqueueFileJobs(tx)) // the sweep and the check of the files, once a day each
     // Handovers: only when a cheap look finds something to do (an invitation to mark expired, a handover whose date has come), one job a minute at most.
     if (await transfersDue().catch(() => false)) await em.transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
     return runDue(handlers, BUDGET_MS)

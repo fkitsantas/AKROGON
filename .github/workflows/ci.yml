@@ -204,6 +204,9 @@ jobs:
       # Files by degree, moving, describing and removing: permission and the officer's own degree, the bytes going with the file, and the history hiding file entries below their degree.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/files-write-database.test.mjs
+      # Files on disk, the sweep and the scrub: orphans, removed files, unfinished uploads, verified_at, and a damaged file reported once.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-sweep-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

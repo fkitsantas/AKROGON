@@ -63,6 +63,7 @@ const SAYINGS: Record<string, Say> = {
   'file.added': () => 'added a file',
   'file.moved': () => 'moved a file to another degree',
   'file.removed': () => 'removed a file',
+  'file.damaged': () => 'found a file that is missing or no longer matches what was stored',
   'file.edited': () => 'changed the title or description of a file',
   'member.added': () => 'added a member',
   'member.link.invited': () => 'invited a member to link their sign-in',

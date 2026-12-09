@@ -16,6 +16,7 @@ export const NOTICE_KINDS = {
   'transfer.completed.former': { email: true, text: (office: string) => `The office of ${office} was handed over, and you no longer hold it.` }, // the outgoing holder
   'transfer.completed.self': { email: true, text: (office: string) => `You now hold the office of ${office}.` }, // the incoming person
   'handover.open': { email: false, text: (office: string) => `Some required handover items for ${office} are not finished.` },
+  'file.damaged': { email: false, text: (office: string) => `A file kept by the lodge is missing or no longer matches what was stored. The ${office} should restore it from a backup.` }, // no name: the Administrator may not open the degree
   'restore.held': { email: false, text: (office: string) => `A handover of ${office} was paused because the installation was restored from a backup.` },
 } as const
 export type NoticeKind = keyof typeof NOTICE_KINDS
@@ -36,6 +37,7 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'transfer.completed.former': (o) => `You no longer hold ${o}`,
   'transfer.completed.self': (o) => `You now hold ${o}`,
   'handover.open': (o) => `Handover items for ${o} are not finished`,
+  'file.damaged': (o) => `A file kept by the lodge needs attention from the ${o}`,
   'restore.held': (o) => `The handover of ${o} was paused`,
 }
 export const noticeSubject = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? SUBJECTS[kind](office ?? 'an office') : 'A notice from your lodge')
