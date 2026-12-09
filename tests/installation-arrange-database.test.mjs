@@ -153,7 +153,9 @@ for (const server of databases) {
       assert.deepEqual((await w.d.q('select state, open_marker from installation_plans where id = ?', [s.plan]))[0].state, 'done')
       assert.ok((await w.actions('office.assignment.renewed')).length >= 1)
       for (const [name, ...args] of [['keepAllUndecided', s.plan], ['confirm', s.plan, { meeting: s.meeting }], ['completeNowByElect', s.plan]]) assert.equal(await w.refused(s.E.session, name, ...args), 'FORBIDDEN', `${name} after the plan is done`)
-      assert.equal((await w.ok(s.E.session, 'planView', 'lodge')).plan, null, 'the Elect is the Master now, who holds installation.elect, and sees that no plan is open')
+      const after = await w.ok(s.E.session, 'planView', 'lodge')
+      assert.equal(after.plan, null, 'the Elect is the Master now, who holds installation.elect, and sees that no plan is open')
+      assert.equal(after.ended, 'done', 'and that the last Installation is done, which the page says')
     })
 
     test('the Elect\'s own button completes once the day has come, and a plan with every office kept is finished with no handover', async () => {

@@ -127,7 +127,10 @@ export async function planView(bodyValue: unknown) {
   const canElect = (await heldHere(em, await holdings(em, person.id), bodyValue)).has('installation.elect')
   if (!asElect && !canElect) throw forbidden()
   const viewer = asElect ? ('elect' as const) : ('manager' as const)
-  if (!plan) return { plan: null, seats: [], chairs: [], meeting: null, meetings: [], viewer, canElect }
+  if (!plan) {
+    const last = await em.findOne(InstallationPlan, { body: bodyValue }, { orderBy: { updatedAt: 'desc' }, fields: ['state'] })
+    return { plan: null, ended: last?.state === 'done' ? ('done' as const) : null, seats: [], chairs: [], meeting: null, meetings: [], viewer, canElect }
+  }
   const now = new Date()
   const items = await em.find(InstallationItem, { planId: plan.id })
   const transfers = new Map((await em.find(OfficeTransfer, { id: { $in: items.flatMap((i) => (i.transferId ? [i.transferId] : [])) } }, { fields: ['id', 'heldAt'] })).map((t) => [t.id, !!t.heldAt]))

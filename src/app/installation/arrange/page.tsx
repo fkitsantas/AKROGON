@@ -7,6 +7,7 @@ import { Members } from '../../_ui/Members'
 import { Stepper } from '../../_ui/Stepper'
 import { DataTable, Field, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { SignInAgain, stale } from '../../handovers/SignInAgain'
+import { hrefIn } from '../../_ui/body'
 import { BodySwitch } from '../../meetings/parts'
 import { confirmAction, keepAllAction } from '../actions'
 import { chosen, myParts } from '../me'
@@ -30,6 +31,7 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
     if ((error as Error).message !== 'FORBIDDEN') console.error('Installation failed:', (error as { code?: string }).code ?? (error as Error).name)
     return wrap(<Notice label="Not for you.">Your office may have changed, or the Elect may be someone else now.</Notice>)
   }
+  if (!view.plan && view.ended === 'done') return wrap(<Notice label="The Installation is done.">The officers have taken their places. See them on <a href={hrefIn('/offices', body)}>the offices page</a>; the next Installation starts when a new Elect is chosen on <a href="/installation">the Installation page</a>.</Notice>)
   if (!view.plan) return wrap(<Notice label="Nobody is chosen yet.">The Elect has to be chosen first, on <a href="/installation">the Installation page</a>.</Notice>)
   const zone = await lodgeZone()
   const here = `/installation/arrange?body=${body}`
@@ -39,8 +41,8 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
   const who = body === 'lodge' ? 'Master Elect' : 'First Principal Elect'
   const edit = elect && fresh
   const seats = view.seats
-  const body_ = seats.filter((s) => !s.chair && (s.holder || s.outcome)) // a seat with nobody in it and nothing chosen is not counted as undecided, but can be filled
-  const decided = body_.filter((s) => s.outcome).length
+  const body_ = seats.filter((s) => !s.chair) // every office of the plan; one with nobody in it and nothing chosen has nothing to decide, so it counts as decided (it can still be filled)
+  const decided = body_.filter((s) => s.outcome || !s.holder).length
   const undecided = body_.filter((s) => s.undecided).length
   const people = view.seats.filter((s) => s.outcome === 'person' && s.email)
   const linked = view.meeting?.status === 'planned' ? view.meeting : null
