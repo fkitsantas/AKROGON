@@ -4,6 +4,11 @@ export type Field = (typeof fields)[number]
 export type Values = Record<Field, string>
 export type Errors = Partial<Record<Field, string>>
 
+// The two looks of the whole installation (#97). They are Akrogon's own: a value outside this list is refused, and no colour or code is ever stored.
+export const looks = ['full', 'original'] as const
+export type Look = (typeof looks)[number]
+export const isLook = (value: unknown): value is Look => (looks as readonly unknown[]).includes(value)
+
 export const dateFormats = ['d MMMM yyyy', 'dd/MM/yyyy', 'MM/dd/yyyy', 'yyyy-MM-dd'] as const
 // The interface is in British English only for now (docs/architecture.md, Languages).
 export const languages = ['en-GB'] as const

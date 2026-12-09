@@ -1,7 +1,8 @@
 'use server'
 import { refresh } from 'next/cache'
 import { sendSettingsTestEmail } from '../../modules/lodge/mail-test'
-import { saveSettings } from '../../modules/lodge/service'
+import { answering, type Answer } from '../_ui/answer'
+import { saveLook, saveSettings } from '../../modules/lodge/service'
 import { validate, type Errors, type Values } from '../../modules/lodge/schemas'
 
 export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values; signedOut?: boolean; at?: number }
@@ -57,4 +58,12 @@ export async function testEmail(): Promise<MailAnswer> {
     if ((error as Error).message === 'FORBIDDEN') return { text: 'Nothing was sent. You may have been signed out, or you may not be allowed to do this. Sign in again, then try again.' }
     throw error
   }
+}
+
+// The look of the whole installation. The service checks the permission itself; a plain form post works without script.
+export async function lookAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Look', { FORBIDDEN: 'Nothing was changed. You may have been signed out, or you may not be allowed to change this.' }, async () => {
+    const done = await saveLook(form.get('look'))
+    return done === 'invalid' ? { error: 'Choose one of the two looks.' } : { ok: done === 'saved' ? 'The look was saved. Every page now uses it.' : 'That look is already in use.' }
+  })
 }

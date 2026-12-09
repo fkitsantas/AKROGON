@@ -41,8 +41,8 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
         <div className="acts"><button>Show the list</button>{narrowed && <a href="/audit">Clear the filters</a>}</div>
       </form>
       </Fold>
+      <p role="status" className="quiet">{page.entries.length === 0 ? (narrowed ? 'No change matches. Clear the filters.' : '') : `${page.entries.length} ${page.entries.length === 1 ? 'change' : 'changes'} shown${page.next ? ', and older ones follow' : ''}.`}</p>
     </section>
-    <p role="status" className="quiet">{page.entries.length === 0 ? (narrowed ? 'No change matches. Clear the filters.' : '') : `${page.entries.length} ${page.entries.length === 1 ? 'change' : 'changes'} shown${page.next ? ', and older ones follow' : ''}.`}</p>
     {page.entries.length === 0 ? <Empty>{narrowed ? <><strong>No change matches.</strong> Try fewer filters, or <a href="/audit">clear them</a>.</> : <><strong>Nothing has been recorded yet.</strong> Each change to the lodge&rsquo;s records, and each backup or update, is written here as it happens.</>}</Empty> : days.map((day, d) => <section className="sheet" key={day} aria-labelledby={`day-${d}`}>
       <h2 id={`day-${d}`}>{dayName(day, page.zone)}</h2>
       <ul className="rows">{page.entries.filter((e) => dayKey(e.at, page.zone) === day).map((e) => {

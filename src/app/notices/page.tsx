@@ -26,12 +26,14 @@ export default async function Notices() {
     {list?.length === 0 && <Empty>Nothing yet. When a handover needs you, or one that you are part of moves on, it is told here.</Empty>}
     {list && list.length > 0 && <Sheet title={unread ? `${unread} new` : 'All read'} id="notices">
       {unread > 0 && <ActionForm action={readAllAction} label="Mark all as read" tone="plain" working="Marking…" />}
-      <ul className="rows">{list.map((n) => <li key={n.id}>
+      <ul className="rows">{list.map((n) => { const open = n.recordType === 'office_transfer' && n.recordId && !n.kind.endsWith('.self') && linkable(work, n.recordId); return <li key={n.id}>
         <span><b id={`n-${n.id}`} tabIndex={-1}>{n.text}</b><span className="quiet">{dateTimeIn(n.at, zone)}</span></span>
         <span className={n.read ? 'state' : 'state warn'}>{n.read ? 'Read' : 'New'}</span>
-        {n.recordType === 'office_transfer' && n.recordId && !n.kind.endsWith('.self') && linkable(work, n.recordId) && <a href={`/handovers/${n.recordId}`}>Open the handover</a>}
-        {!n.read && <ActionForm action={readAction} label="Mark as read" tone="plain" working="Marking…" then={[`n-${n.id}`]}><input type="hidden" name="notice" value={n.id} /></ActionForm>}
-      </li>)}</ul>
+        {(open || !n.read) && <div className="acts">
+          {open && <a href={`/handovers/${n.recordId}`}>Open the handover</a>}
+          {!n.read && <ActionForm action={readAction} label="Mark as read" tone="plain" working="Marking…" then={[`n-${n.id}`]}><input type="hidden" name="notice" value={n.id} /></ActionForm>}
+        </div>}
+      </li> })}</ul>
     </Sheet>}
   </Members>
 }

@@ -2,18 +2,19 @@ import { lodgeZone } from '../../modules/lodge/zone'
 import { dateTimeIn } from '../../platform/zone'
 import { emailIsSetUp } from '../../platform/readiness'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
-import { getSettings } from '../../modules/lodge/service'
+import { currentLook, getSettings } from '../../modules/lodge/service'
 import { allowed } from '../../modules/offices/guard'
 import { Members } from '../_ui/Members'
 import { Notice, PageHeading, SignedOut, Sheet } from '../_ui/parts'
 import { JumpList } from './JumpList'
 import { Cron, lastTick, schedule } from './cron'
+import { LookChoice } from './look'
 import { SettingsForm } from './settings-form'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Lodge settings'
 
-const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'Money and dates' }, { id: 'time-h', label: 'Language and time' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
+const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'Money and dates' }, { id: 'time-h', label: 'Language and time' }, { id: 'look-h', label: 'Look' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
 
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
@@ -37,6 +38,7 @@ export default async function Settings() {
     <JumpList items={JUMPS.filter((j) => host || !['cron', 'checks'].includes(j.id))} />
     <div>
     <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} readOnly={!mayEdit} />
+    <LookChoice current={await currentLook()} readOnly={!mayEdit} />
     <Sheet title="Email" id="email">
       <p className="quiet">Akrogon emails each person a code to sign them in.</p>
       <p className="se-status"><span className={email ? 'state ok' : 'state warn'}><span aria-hidden="true">{email ? '✓' : '!'} </span>{email ? 'OK' : 'To do'}.</span> {email

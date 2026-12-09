@@ -84,8 +84,8 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   const i = lines.findIndex((x) => x.startsWith('{"table":"jobs"'))
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
-// The tables of the two newest migrations (sign-in, offices): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices']
+// The tables of the three newest migrations (sign-in, offices, installation settings): a backup of the release before them has none of them.
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {
@@ -124,6 +124,7 @@ async function seedData(query, postgres) {
         [uuid(11), 'person', uuid(5), 'Ναύαρχος', uuid(6), '', 'x.z', 't', '2', '{"a":"b"}', 'ok', at])
       await query('insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, currency, financial_year_start_month, financial_year_start_day, timezone, date_format, language, updated_at) values (1, 3, ?, ?, ?, ?, 4, 1, ?, ?, ?, ?)',
         ['Ακρογωνιαίος λίθος 🏛', '', 'Ελλάδα', 'EUR', 'Europe/Athens', 'dd/mm/yyyy', 'el', at])
+      await query('insert into installation_settings (slot, look, updated_at) values (1, ?, ?)', ['original', at]) // the look travels in a backup
       const job = (n, status, extra = {}) => {
         const values = { id: uuid(100 + n), kind: 'k', payload: JSON.stringify({ n, text: 'Ακρο 🏛' }), idempotency_key: `key-${n}`, status, run_at: at, attempts: n, created_at: at, ...extra }
         return query(`insert into jobs (${Object.keys(values)}) values (${Object.keys(values).map(() => '?')})`, Object.values(values))
@@ -353,16 +354,17 @@ for (const server of databases) {
 
     test('an older backup restores that release\'s schema, and the remaining migrations then apply', async () => {
       const older = forge(first, path.join(context.shared, 'older.gz'), (lines) => {
-        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -2) })
+        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -3) })
       })
       const done = await restore(older)
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
-      assert.deepEqual(done.result.pending, migrationNames.slice(-2))
+      assert.deepEqual(done.result.pending, migrationNames.slice(-3))
       assert.ok(!(await tablesNow()).includes('users') && (await tablesNow()).includes('jobs'))
-      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-2))
+      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-3))
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
-      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-2))
+      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-3))
       assert.ok((await tablesNow()).includes('users'))
+      assert.equal((await query('select count(*) as n from installation_settings'))[0].n.toString(), '0', 'an older backup has no look: no row, and the pages use Full colour')
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
     })

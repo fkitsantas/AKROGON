@@ -10,8 +10,11 @@ import { test } from 'node:test'
 
 const css = readFileSync(new URL('../src/app/_ui/ui.css', import.meta.url), 'utf8')
 const block = (text) => Object.fromEntries([...text.matchAll(/--([\w-]+):\s*([^;}]+)/g)].map(([, name, value]) => [name, value.trim()]))
-const light = block(css.match(/:root\{([^}]*)\}/)[1])
-const dark = { ...light, ...block(css.match(/@media \(prefers-color-scheme:dark\)\{:root\{([^}]*)\}/)[1]) }
+const light = block(css.match(/:root,\[data-look=full\]\{([^}]*)\}/)[1])
+const dark = { ...light, ...block(css.match(/@media \(prefers-color-scheme:dark\)\{:root,\[data-look=full\]\{([^}]*)\}/)[1]) }
+// The second look (#97) only changes tokens, in light and in dark: the same checks run on it, with its own glass (saturate 1.5 and brightness 1.06 in light).
+const original = (mode) => block(css.match(new RegExp(`@media \\(prefers-color-scheme:${mode}\\)\\{\\[data-look=original\\]\\{([^}]*)\\}`))[1])
+const originalLight = { ...light, ...original('light') }, originalDark = { ...dark, ...original('dark') }
 
 const rgba = (hex) => {
   const h = hex.replace('#', '')
@@ -26,14 +29,15 @@ const saturate = (c, s) => {
   const [r, g, b] = c
   return [(0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b].map(clamp)
 }
-const gain = (c, name) => (name === 'dark' ? saturate(c, 1.6) : c) // the glass: light saturate(1), dark saturate(1.6)
+// the glass: light saturate(1), dark saturate(1.6); in the second look light is saturate(1.5) and brightness(1.06)
+const gain = (c, name) => (name.endsWith('dark') ? saturate(c, 1.6) : name === 'original light' ? saturate(c, 1.5).map((v) => clamp(v * 1.06)) : c)
 
 function surfaces(t, name) {
   const page = rgba(t.page), strength = Number(t.floor)
   const tile = (token) => over([...rgba(t[token]).slice(0, 3), strength], page)
   const floors = [page, tile('tile-a'), tile('tile-b')]
   // The highlight at the top right is the lightest the floor gets (light: white at 70 %; dark: a lighter blue at 50 %).
-  const highlight = name === 'light' ? [255, 255, 255, 0.7] : [0x2b, 0x56, 0x8f, 0.5]
+  const highlight = name.endsWith('light') ? [255, 255, 255, 0.7] : [0x2b, 0x56, 0x8f, 0.5]
   floors.push(over(highlight, floors[2]))
   return {
     floor: floors,
@@ -46,7 +50,7 @@ function surfaces(t, name) {
 }
 
 const rows = []
-for (const [name, t] of [['light', light], ['dark', dark]]) {
+for (const [name, t] of [['light', light], ['dark', dark], ['original light', originalLight], ['original dark', originalDark]]) {
   const s = surfaces(t, name)
   const color = (token) => rgba(t[token])
   const check = (what, fg, on, needs) => {

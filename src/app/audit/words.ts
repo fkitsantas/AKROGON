@@ -17,6 +17,7 @@ type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
   'lodge.settings.create': () => 'saved the lodge’s details for the first time',
   'lodge.settings.update': () => 'changed the lodge’s details',
+  'lodge.look.set': (e) => `changed the look of the pages to ${e.changes?.look?.to === 'original' ? 'Original' : 'Full colour'}`,
   'backup.created': () => 'made a backup',
   'backup.downloaded': () => 'downloaded a backup',
   'backup.restored': () => 'restored the lodge from a backup',
@@ -78,11 +79,13 @@ export function sentence(e: Said): { text: string; known: boolean } {
 // The names of the fields in a change of the lodge's details; other fields show as they are named.
 const FIELDS: Record<string, string> = {
   lodgeName: 'Name of the lodge', lodgeNumber: 'Lodge number', jurisdiction: 'Jurisdiction', currency: 'Currency', financialYearStartMonth: 'Financial year starts in',
-  financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', dateFormat: 'Date format', language: 'Language', name: 'Name', seats: 'Seats', position: 'Place in the list',
+  financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', dateFormat: 'Date format', language: 'Language', look: 'Look', name: 'Name', seats: 'Seats', position: 'Place in the list',
   capacity: 'Role', seat: 'Seat', person: 'Person', permission: 'Permission', permissions: 'Permissions', office: 'Office', status: 'Status', title: 'Title', notes: 'Notes', dueAt: 'Due',
 }
+// The statuses of a handover as the code keeps them, in words.
+const VALUES: Record<string, string> = { awaiting_approval: 'waiting for approval', invited: 'waiting for the new holder' }
 // Never raw JSON: a list reads as its items, a set of fields as "Name: value" pairs.
-const shown = (value: unknown): string => Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' && value !== null ? Object.entries(value).map(([key, item]) => `${FIELDS[key] ?? key}: ${shown(item)}`).join('; ') : String(value)
+const shown = (value: unknown): string => Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' && value !== null ? Object.entries(value).map(([key, item]) => `${FIELDS[key] ?? key}: ${shown(item)}`).join('; ') : typeof value === 'string' ? VALUES[value] ?? value : String(value)
 export function changeLine(name: string, { from, to }: Change): string {
   const label = FIELDS[name] ?? name
   if (from === null || from === undefined || from === '') return `${label}: was empty, now ${shown(to)}`

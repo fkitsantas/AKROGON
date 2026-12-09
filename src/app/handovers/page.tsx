@@ -31,8 +31,7 @@ export default async function Handovers() {
     detail={<>{w?.line ?? 'Open it to see where it stands.'}{r.effectiveAt && <> Planned for {day(r.effectiveAt, zone)}.</>}</>}
     state={yours ? 'Needs you' : v ? stateWord(v) : stateWord({ displayStatus: r.status, held: r.held })} tone={yours ? 'warn' : undefined} />
   return <Members title={TITLE} current="/handovers">
-    <PageHeading title={TITLE} lead="An office moves from one person to another during the year. The office keeps its records. Access moves only when the handover is completed." actions={me.manage ? <LinkButton href="/handovers/new">Start a handover</LinkButton> : undefined} />
-    <ul className="links"><li><a href="/notices">Your notices, which include these handovers</a></li></ul>
+    <PageHeading title={TITLE} lead={<>An office moves from one person to another during the year. The office keeps its records. Access moves only when the handover is completed. Your <a href="/notices">notices</a> include these handovers.</>} actions={me.manage ? <LinkButton href="/handovers/new">Start a handover</LinkButton> : undefined} />
     {broken && <Notice tone="warn" label="Not available now.">The handovers cannot be read at the moment. Try again in a minute.</Notice>}
     {rows === null && !broken && <Notice label="Nothing to show.">Handovers are shown to people who manage them, to the holder of the office that is being handed over, and to the people who must approve. You are none of these at the moment. Your notices are still there.</Notice>}
     {rows !== null && !items.length && <Empty>{me.manage ? 'No handover is open. When an office changes hands, start it here: the present holder and the Master approve, the new holder is invited by email, and access moves only when you complete the handover.' : 'No handover is open for your offices.'}</Empty>}
