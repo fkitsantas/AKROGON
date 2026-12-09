@@ -9,7 +9,7 @@ import { backupsFolder, shared } from './config'
 //   <shared>/files/incoming/<upload id>.part                       an upload that is not finished
 // Both are on one disk, so a finished upload is one rename, and a backup can hard-link every file (a link keeps the bytes of a removed file until the backup goes).
 // A path is built only from a value that is a lowercase uuid, so nothing that came from a person can name another place.
-const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const UNSAFE_PART = /^(public_html|www|html|releases|current|slot-.*)$/
 const failure = (code: string) => Object.assign(new Error(code), { code })
 const checked = (id: unknown): string => { if (typeof id !== 'string' || !ID.test(id)) throw failure('BAD_ID'); return id }

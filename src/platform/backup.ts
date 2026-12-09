@@ -1,10 +1,11 @@
 import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { chmodSync, closeSync, constants, createReadStream, createWriteStream, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, constants, createReadStream, createWriteStream, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
+import { filesFolder, heldBytes, linkInto, manifest } from './backup-files'
 import { backupsFolder } from './config'
 import { exclusive, snapshot } from './db'
 import { dumpTables } from './db/dump'
@@ -18,7 +19,7 @@ export const UPDATE_LIMIT_MS = 10 * 60_000 // an update may take longer: the sit
 const version = () => process.env.AKROGON_VERSION ?? '0.0.0'
 const MIN_FREE_BYTES = 50 * 2 ** 20
 const NAME = /^akrogon-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(\d{3})Z-([0-9A-Za-z.+-]+)\.ndjson\.gz$/
-const LEFTOVER = /^\.akrogon-backup-[0-9a-f-]+\.tmp$/
+const LEFTOVER = /^\.akrogon-backup-[0-9a-f-]+\.tmp(\.files\.tmp)?$/ // the dump, or the folder of links beside it, of a backup that never finished
 const failure = (code: string) => Object.assign(new Error(code), { code })
 const folder = backupsFolder
 const files = () => { try { return readdirSync(folder()).filter((name) => NAME.test(name)).sort().reverse() } catch { return [] } }
@@ -27,7 +28,7 @@ const files = () => { try { return readdirSync(folder()).filter((name) => NAME.t
 export function listBackups() {
   return files().map((name) => {
     const [, y, mo, d, h, mi, s, ms, version] = NAME.exec(name)!
-    return { name, version: version!, at: `${y}-${mo}-${d}T${h}:${mi}:${s}.${ms}Z`, bytes: statSync(path.join(folder(), name)).size }
+    return { name, version: version!, at: `${y}-${mo}-${d}T${h}:${mi}:${s}.${ms}Z`, bytes: statSync(path.join(folder(), name)).size, heldBytes: heldBytes(path.join(folder(), filesFolder(name))) }
   })
 }
 
@@ -45,6 +46,9 @@ export function openBackup(name: string) {
 // The file path of a backup that exists, for checking it again. Null for a name that is not one of ours.
 export const backupPath = (name: string) => NAME.test(name) ? path.join(folder(), name) : null
 
+// A backup exists only if its .gz does: the folder of links is renamed into place first and the .gz last, and the .gz goes first when a backup is removed.
+const drop = (name: string) => { rmSync(path.join(folder(), name), { force: true }); rmSync(path.join(folder(), filesFolder(name)), { recursive: true, force: true }) }
+
 export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
   const deadline = Date.now() + limitMs
   const name = `akrogon-${new Date().toISOString().replace(/[-:]/g, '').replace('.', '')}-${version()}.ndjson.gz`
@@ -53,7 +57,11 @@ export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
   const temporary = path.join(folder(), `.akrogon-backup-${randomUUID()}.tmp`)
   // Holding the lock means no other backup is writing, so every temporary file here belongs to a process that died.
   await exclusive('BUSY', async (run) => {
-    for (const leftover of readdirSync(folder())) if (LEFTOVER.test(leftover)) rmSync(path.join(folder(), leftover), { force: true })
+    for (const leftover of readdirSync(folder())) {
+      const dead = leftover.endsWith('.files') && NAME.test(leftover.slice(0, -6)) && !existsSync(path.join(folder(), leftover.slice(0, -6))) // renamed into place, then the process died before the .gz
+      if (LEFTOVER.test(leftover) || dead) rmSync(path.join(folder(), leftover), { recursive: true, force: true })
+    }
+    // Only the database part is checked: the files are links, which take no space. Whether the disk can link is known when the first link is made.
     const { bavail, bsize } = statfsSync(folder())
     const [newest] = files()
     if (bavail * bsize < Math.max(MIN_FREE_BYTES, 3 * (newest ? statSync(path.join(folder(), newest)).size : 0))) throw failure('DISK_FULL')
@@ -62,6 +70,7 @@ export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
     const finished = pipeline(gzip, createWriteStream(temporary, { flags: 'wx', mode: 0o600 }))
     finished.catch(() => {})
     const write = async (text: string) => { hash.update(text); if (!gzip.write(text)) await Promise.race([once(gzip, 'drain'), finished]) }
+    const links = `${temporary}.files.tmp`, linked = path.join(folder(), filesFolder(name))
     try {
       const rows = await snapshot((read) => dumpTables(read, write, deadline))
       const sha256 = hash.copy().digest('hex')
@@ -69,18 +78,23 @@ export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
       gzip.end()
       await finished
       const fd = openSync(temporary, 'r'); try { fsyncSync(fd) } finally { closeSync(fd) }
-      await verifyBackup(temporary, { deadline })
+      const found = manifest() // the live files of the checked dump, each of which must be in the backup
+      await verifyBackup(temporary, { deadline, onLine: found.onLine })
+      if (found.entries.length) linkInto(found.entries, links, deadline)
       await run('select 1') // fails if the connection holding the lock was lost: then a migration may have run meanwhile
-      renameSync(temporary, path.join(folder(), name))
+      if (found.entries.length) renameSync(links, linked)
+      renameSync(temporary, path.join(folder(), name)) // last: the backup exists from here
     } catch (error) {
       gzip.destroy()
       rmSync(temporary, { force: true })
+      rmSync(links, { recursive: true, force: true })
+      if (!existsSync(path.join(folder(), name))) rmSync(linked, { recursive: true, force: true })
       const { code } = error as { code?: string }
       throw code === 'ENOSPC' || code === 'EDQUOT' ? failure('DISK_FULL') : error
     }
   })
   // The backup an update or a failed migration waits on is pinned, so it is never the one that goes.
   const keep = pinned()
-  for (const old of files().filter((file) => !keep.includes(file)).slice(1)) rmSync(path.join(folder(), old), { force: true }) // one backup is kept: the new one replaces the old only now that it is checked, like the two slots of a deploy
+  for (const old of files().filter((file) => !keep.includes(file)).slice(1)) drop(old) // one backup is kept: the new one replaces the old only now that it is checked, like the two slots of a deploy
   return name
 }

@@ -207,6 +207,9 @@ jobs:
       # Files on disk, the sweep and the scrub: orphans, removed files, unfinished uploads, verified_at, and a damaged file reported once.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/files-sweep-database.test.mjs
+      # Files on disk, backups: every file in every backup by hard links, a removed file kept until the backup is replaced, a failed backup, restore into an empty store, and the pre-update gate.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/backup-files-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

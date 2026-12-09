@@ -1,4 +1,5 @@
 import 'server-only'
+import { filesFolder, manifest, relink } from './backup-files'
 import { exclusive } from './db'
 import { applied, dropOwn, family, knownSchema, liveSchema, load, maxPacket, rebuild, releaseMigrations, resetMigrations, type Schema } from './db/restore'
 import { MAX_LINE, verifyBackup } from './verify-backup'
@@ -20,6 +21,8 @@ import { MAX_LINE, verifyBackup } from './verify-backup'
 //      migrations, tables and columns, and that no row is too big for the server's max_allowed_packet. Codes: BAD_BACKUP, TOO_SLOW
 //      (the only step `deadline` applies to), CROSS_FAMILY, NEWER_BACKUP, UNKNOWN_SCHEMA, ROW_TOO_LARGE. Then the lock is taken: BUSY.
 //      Then NEWER_DATABASE. After any of these nothing has changed.
+//      Still before the database is touched: every file the backup names that the store lacks is linked back from the backup's folder <file>.files (FILES_MISSING if
+//      the folder lacks one; NO_LINKS). This only adds, so running it again changes nothing, and a restore that fails later leaves harmless extra files for the sweep.
 //   2. Akrogon's own tables are dropped, the schema of the backup's migrations is built again, and its names are checked against the
 //      file (SCHEMA_MISMATCH). If another connection holds a table so that the drop cannot get it within lockWaitSeconds (default 30),
 //      the code is LOCKED and, because the drop is all or nothing, `changed` is false. From the first drop on, any other failure leaves
@@ -33,7 +36,7 @@ import { MAX_LINE, verifyBackup } from './verify-backup'
 export type Progress = { phase: 'checked' | 'dropping' | 'dropped' | 'rebuilt' | 'loading' | 'loaded'; table?: string; rows?: number }
 export type Restored = { version: string; createdAt: string; migrations: string[]; pending: string[]; rows: Record<string, number> }
 
-export const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'ROW_TOO_LARGE', 'BUSY', 'NEWER_DATABASE', 'LOCKED', 'SCHEMA_MISMATCH', 'FAILED'])
+export const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'ROW_TOO_LARGE', 'BUSY', 'NEWER_DATABASE', 'LOCKED', 'SCHEMA_MISMATCH', 'FILES_MISSING', 'NO_LINKS', 'FAILED'])
 const failure = (code: string) => Object.assign(new Error(code), { code })
 // The file is read line by line, so MAX_LINE and the batch size bound the memory used.
 const BATCH_ROWS = 500, BATCH_BYTES = 8 * 2 ** 20
@@ -126,17 +129,16 @@ export async function restoreBackup(file: string, { deadline = Infinity, lockWai
 
     // Step 1: nothing is written.
     const described: Schema = new Map()
-    const summary = await verifyBackup(file, {
-      maxLine: MAX_LINE,
-      deadline,
-      onLine: inspect(known, release, {
-        onTable: (table, columns) => { described.set(table, columns) },
-        onRow: (row) => { if (bytes(row) > rowLimit) throw failure('ROW_TOO_LARGE') }, // one row at a time, so the file is never held in memory
-      }),
+    const found = manifest()
+    const look = inspect(known, release, {
+      onTable: (table, columns) => { described.set(table, columns) },
+      onRow: (row) => { if (bytes(row) > rowLimit) throw failure('ROW_TOO_LARGE') }, // one row at a time, so the file is never held in memory
     })
+    const summary = await verifyBackup(file, { maxLine: MAX_LINE, deadline, onLine: async (line, index) => { await look(line, index); if (index > 0) found.onLine(line) } })
     const full = summary.migrations.length === release.length
     // A backup of this release has every table with every column. A database upgraded by ALTER TABLE has new columns last, so only the set is compared.
     if (full && [...known].some(([table, columns]) => !described.has(table) || !sameSet(described.get(table)!, columns))) throw failure('UNKNOWN_SCHEMA')
+    relink(found.entries, filesFolder(file))
     await progress({ phase: 'checked' })
 
     await exclusive('BUSY', async (run) => {
@@ -189,6 +191,7 @@ export async function restoreBackup(file: string, { deadline = Infinity, lockWai
         await flush() // only now: the hash of the file is checked, so a damaged file loads nothing
       }, alive)
       await progress({ phase: 'loaded' })
+      // F3 (uploads): an upload that was open when the backup was made, or since, is abandoned from here: its table came back with the restore and its parts in incoming/ are the sweep's.
     })
     return { version: summary.version, createdAt: summary.createdAt, migrations: summary.migrations, pending: release.slice(summary.migrations.length), rows: summary.rows }
   } catch (error) {

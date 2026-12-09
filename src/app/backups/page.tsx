@@ -36,7 +36,7 @@ export default async function Backups({ searchParams }: { searchParams: Promise<
       <h2 id="kept">Backups kept here ({files.length})</h2>
       {files.length === 0 ? <p className="empty"><strong>No backup has been made yet.</strong> Make the first one now: it takes up to a few minutes.</p> : <ul className="rows">
         {files.map((file) => <li key={file.name} data-file={file.name} className="wrap">
-          <span><b>{time(file.at)}</b><span className="quiet">Akrogon {file.version}, {size(file.bytes)}</span></span>
+          <span><b>{time(file.at)}</b><span className="quiet">Akrogon {file.version}, {size(file.bytes)}</span>{file.heldBytes > 0 && <span className="quiet">{size(file.heldBytes)} of files removed since are held only by this backup, and are freed when it is replaced.</span>}</span>
           <span className="ca-acts">
             <a className="btn plain" href={`/api/backups/${file.name}`}>Download<span className="sr"> the backup of {time(file.at)}</span></a>
             <Dialog id={dialogOf(file.name)} title={`Restore the backup of ${time(file.at)}?`} opener={`Restore ${time(file.at)}…`} open={dialog === dialogOf(file.name)}>
