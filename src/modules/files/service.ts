@@ -26,7 +26,7 @@ async function mine(em: EntityManager, actor: Officer, body: Body, id: string): 
 export async function filingView(body: Body): Promise<{ rank: number } | null> {
   try {
     const actor = await officer('files.manage', body)
-    return { rank: await myDegree(await entityManager(), actor, body) }
+    return { rank: await (await entityManager()).transactional((tx) => myDegree(tx, actor, body)) } // myDegree reads under locks, which need a transaction
   } catch (error) { if ((error as Error).message === 'FORBIDDEN') return null; throw error }
 }
 
