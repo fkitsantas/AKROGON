@@ -13,7 +13,6 @@ import { verifyBackup } from './verify-backup'
 
 // The format (docs/deployment-strategy.md, "Backup and recovery"): gzip of newline-delimited JSON. A header line, then per table a
 // line naming it and its columns followed by one line per row, then a trailer with the row counts and the sha256 of every line before it.
-const KEEP = 3
 export const LIMIT_MS = 25_000 // shared hosts stop a request soon after this, and the whole backup, checking included, must fit
 export const UPDATE_LIMIT_MS = 10 * 60_000 // an update may take longer: the site is closed, the work is visible on the maintenance page, and a cut-off ends in a state a person can leave
 const version = () => process.env.AKROGON_VERSION ?? '0.0.0'
@@ -82,6 +81,6 @@ export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
   })
   // The backup an update or a failed migration waits on is pinned, so it is never the one that goes.
   const keep = pinned()
-  for (const old of files().filter((file) => !keep.includes(file)).slice(KEEP)) rmSync(path.join(folder(), old), { force: true }) // only now that the new one is checked
+  for (const old of files().filter((file) => !keep.includes(file)).slice(1)) rmSync(path.join(folder(), old), { force: true }) // one backup is kept: the new one replaces the old only now that it is checked, like the two slots of a deploy
   return name
 }

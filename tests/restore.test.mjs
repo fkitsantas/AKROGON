@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { gunzipSync, gzipSync } from 'node:zlib'
@@ -220,6 +220,9 @@ for (const server of databases) {
 
     test('a restore gives back exactly the backed up data and schema, and a second backup is the same as the first', async () => {
       first = await backup()
+      copyFileSync(first, path.join(context.shared, 'first.gz')) // only the newest backup is kept, and later tests need this one
+      rmSync(first)
+      first = path.join(context.shared, 'first.gz')
       const one = await snapshotData(first)
       await damage()
       assert.ok((await columnsOf('pilot_events')).includes('half'))
@@ -258,7 +261,6 @@ for (const server of databases) {
         const rows = await query(`select id, used_at, ${postgres ? "expires_at <= now()" : 'expires_at <= utc_timestamp(3)'} as expired from invitations where id in (?, ?) order by id`, ids)
         assert.equal(rows.length, 2, 'the rows are kept')
         assert.ok(rows.every((r) => r.used_at === null && (r.expired === true || Number(r.expired) === 1)), 'neither can be used again')
-        rmSync(file, { force: true }) // the backups are pruned to the newest three: leave the later tests their own
       } finally {
         await query('delete from invitations where id in (?, ?)', ids)
         assert.equal((await restore(first)).code, 0)

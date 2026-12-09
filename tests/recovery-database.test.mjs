@@ -289,10 +289,12 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     assert.equal((await app.act(1)).status, 200)
     assert.equal((await app.act(2)).status, 200)
     await backupAction(app) // the oldest: the one that gets restored
+    const [oldName] = await listed(app), oldData = readFileSync(path.join(backupsFolder(app), oldName))
     await addRecord(d, 'later')
-    for (let i = 0; i < 2; i++) { await sleep(20); await backupAction(app) } // three in all: the next backup would prune the oldest
+    await sleep(20); await backupAction(app) // only the newest is kept, so the older one goes
+    writeFileSync(path.join(backupsFolder(app), oldName), oldData) // and is put back, as a backup the person still holds
     const files = (await listed(app)).sort()
-    assert.equal(files.length, 3, "the next backup would prune the oldest, which is why the chosen one must be pinned")
+    assert.equal(files.length, 2, "the next backup would prune the oldest, which is why the chosen one must be pinned")
     app = await restart(d, app, options)
     return { d, app }
   }

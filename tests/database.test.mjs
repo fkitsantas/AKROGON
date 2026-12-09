@@ -191,11 +191,20 @@ for (const database of databases) {
       assert.ok(tables.includes('jobs'), 'the job queue is in the backup')
     })
 
-    test('only the newest three are kept', async () => {
-      const made = [(await listed(app))[0]]
-      for (let i = 0; i < 4; i++) made.push(await backup())
-      assert.deepEqual(names(), made.slice(-3))
-      assert.deepEqual(await listed(app), made.slice(-3).reverse())
+    test('only the newest backup is kept: the new one replaces the old once it is checked, and a pinned one stays', async () => {
+      const old = (await listed(app))[0]
+      const made = await backup()
+      assert.notEqual(made, old)
+      assert.deepEqual(names(), [made], 'the old one went when the new one was checked')
+      assert.deepEqual(await listed(app), [made])
+      const marker = path.join(path.dirname(folder), 'maintenance.json'), now = new Date().toISOString()
+      writeFileSync(marker, JSON.stringify({ id: 'a', state: 'failed', from: null, to: '9.9.9', backup: made, applied: [], migration: null, completed: [], failure: 'MIGRATION', startedAt: now, heartbeat: now }))
+      try {
+        const newer = await backup()
+        assert.deepEqual(names(), [made, newer].sort(), 'the pinned backup survives a newer one')
+      } finally { rmSync(marker, { force: true }) }
+      const last = await backup()
+      assert.deepEqual(names(), [last], 'once nothing is pinned, only the newest remains')
     })
 
     test('leftovers of a killed backup are removed by the next one', async () => {
@@ -269,11 +278,13 @@ for (const database of databases) {
 
       test('a connection lost halfway leaves no file and the next backup works', async () => {
         const before = names()
+        assert.equal(before.length, 1, 'there is a backup to keep')
         const running = backupAction(app)
         await waitForData(folder)
         await killBackup(db)
         assert.match((await running).text, /could not be made/)
-        assert.deepEqual(names(), before)
+        assert.deepEqual(names(), before, 'the current backup is untouched and nothing partial is left')
+        assert.equal((await download(app, before[0])).status, 200, 'and it can still be downloaded')
         assert.equal(await lockHolder(db), undefined, 'the lock is free')
         assert.ok(await backup())
       })

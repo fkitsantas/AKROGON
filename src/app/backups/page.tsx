@@ -22,7 +22,7 @@ export default async function Backups({ searchParams }: { searchParams: Promise<
   const { dialog } = await searchParams
   const newest = files[0]
   return <Members title={TITLE} current="/backups">
-    <PageHeading title={TITLE} lead="A copy of all the lodge’s records. Download one and keep it safe, away from this site. The last three are kept here." />
+    <PageHeading title={TITLE} lead="A copy of all the lodge’s records. Only the newest is kept here: a new one replaces it once it is complete and checked, and if making it fails, the current one stays. This is not a safe copy, so download one now and then and keep it away from this site." />
     {last && <Notice tone="info" label="The last restore." role="status">On {time(last.at)} a backup was put back{last.fresh && <>, and the site as it was before is kept as a backup in the list below. Download it if you may need it: later backups replace it</>}.{last.pending?.length ? <> The backup is of an older version, so {last.pending.length} database change{last.pending.length === 1 ? ' is' : 's are'} waiting: they are applied by the Administrator from the <a href="/updates">Updates page</a>, with a backup first, and not by themselves.</> : null}</Notice>}
     {last && <details className="how quiet"><summary>File names of the last restore</summary><p>Put back: <code>{last.restored}</code>{last.fresh && <>. Kept from before: <code>{last.fresh}</code></>}.</p></details>}
     <section className="sheet ca-top" aria-labelledby="make">
