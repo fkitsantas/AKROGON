@@ -44,6 +44,12 @@ export async function tableExists(table: string): Promise<boolean> {
   return Number(exists?.n) > 0
 }
 
+// Whether a column exists: for the few reads that must work before an update's migration is applied, when the new columns are not there yet.
+export async function columnExists(table: string, column: string): Promise<boolean> {
+  const [exists] = await (await orm()).em.getConnection().execute(`select count(*) as n from information_schema.columns where table_schema = ${postgres() ? 'current_schema()' : 'database()'} and table_name = ? and column_name = ?`, [table, column])
+  return Number(exists?.n) > 0
+}
+
 // The migrations this database says it has had: a release that does not know all of them is older than the database, and a restore
 // from it would leave the newer release's tables behind.
 export async function applied(): Promise<string[]> {

@@ -1,6 +1,6 @@
 import 'server-only'
 import { entityManager } from '../../platform/db'
-import { applied, releaseMigrations, tableExists } from '../../platform/db/restore'
+import { applied, columnExists, releaseMigrations, tableExists } from '../../platform/db/restore'
 import type { Actor } from '../audit/service'
 import { currentPerson, requireRecentCode, type Person } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
@@ -58,7 +58,8 @@ export async function holdings(em: EntityManager, userId: string, lockMode?: Loc
       scopes = await scopesOf(em, ids)
     }
   } catch (error) {
-    if (await tableExists('office_permissions')) throw error
+    // The offices migration, or the one of the bodies, not applied yet: only then are the rest of the reads given up (an error with the columns in place is an error).
+    if ((await tableExists('office_permissions')) && (await columnExists('offices', 'body'))) throw error
     seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId'] })).map((a) => ({ officeId: a.officeId, capacity: 'holder' as const }))
   }
   // An office the read did not find (a copy made by hand) is the lodge's: it can only be less than the Administrator's, which is known by its id.

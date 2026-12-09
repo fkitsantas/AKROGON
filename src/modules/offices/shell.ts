@@ -26,7 +26,7 @@ export async function officesHeld(userId: string): Promise<Held[]> {
   const em = await entityManager()
   const assignments = (await em.find(OfficeAssignment, { userId, activeMarker: 1 })).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
   if (!assignments.length) return []
-  const names = new Map((await em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } })).map((o) => [o.id, o.name]))
+  const names = new Map((await em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } }, { fields: ['id', 'name'] })).map((o) => [o.id, o.name]))
   const grants = await holdings(em, userId)
   return assignments.map((a) => ({
     id: a.officeId,

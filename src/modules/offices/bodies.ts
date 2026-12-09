@@ -1,6 +1,7 @@
 import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
+import { columnExists } from '../../platform/db/restore'
 import { LodgeSettings } from '../lodge/entities'
 import { Office } from './entities'
 import { MASTER_OFFICE_NAME } from '../transfers/policy'
@@ -28,9 +29,9 @@ export async function bodyOfOffice(em: EntityManager, officeId: string): Promise
 }
 export const scopeOfOffice = async (officeId: string, em?: EntityManager): Promise<Scope> => (await bodyOfOffice(em ?? (await entityManager()), officeId)) ?? 'installation'
 
-// The offices of a body, and the Administrator's only when asked for: it belongs to none, so a caller adds it only for a person who holds the permission in 'installation'.
+// The offices of a body, and the Administrator's only when asked for: it belongs to none (its row says 'lodge', so it is left out of the body's branch by id), so a caller adds it only for a person who holds the permission in 'installation'.
 export const officesOfBody = (em: EntityManager, body: Body, options: { archived?: boolean; admin?: boolean } = {}) =>
-  em.find(Office, { $or: [{ body }, ...(options.admin ? [{ id: ADMIN_OFFICE_ID }] : [])], ...(options.archived === false ? { archivedAt: null } : {}) })
+  em.find(Office, { $or: [{ body, id: { $ne: ADMIN_OFFICE_ID } }, ...(options.admin ? [{ id: ADMIN_OFFICE_ID }] : [])], ...(options.archived === false ? { archivedAt: null } : {}) })
 
 // Which of these offices are in which scope, in one query.
 export async function scopesOf(em: EntityManager, officeIds: string[]): Promise<Map<string, Scope>> {
@@ -42,7 +43,12 @@ export async function scopesOf(em: EntityManager, officeIds: string[]): Promise<
 // The bodies that are open: a row of lodge_settings that has not been closed. No row at all is the lodge: a lodge that has not saved its settings yet is open, and a
 // chapter has its row from the day it is made. Never throws for the want of rows.
 export async function openBodies(em?: EntityManager): Promise<Body[]> {
-  const rows = await (em ?? (await entityManager())).find(LodgeSettings, {}, { fields: ['slot', 'closedAt'] })
+  let rows: Pick<LodgeSettings, 'slot' | 'closedAt'>[]
+  try { rows = await (em ?? (await entityManager())).find(LodgeSettings, {}, { fields: ['slot', 'closedAt'] }) } catch (error) {
+    // After an update and before its migration is applied the column is not there yet: the installation is the lodge alone, as it was. Any other failure is an error.
+    if (await columnExists('lodge_settings', 'closed_at')) throw error
+    return ['lodge']
+  }
   return rows.length ? rows.filter((r) => !r.closedAt).map((r) => bodyOfSlot(r.slot)) : ['lodge']
 }
 

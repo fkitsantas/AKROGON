@@ -173,8 +173,11 @@ export async function moveOffice(id: unknown, direction: unknown): Promise<'save
   const body: Body = scope === 'chapter' ? 'chapter' : 'lodge'
   return orUnchanged(() => change(actor, async (em) => {
     await gate(em)
-    const all = await em.find(Office, { archivedAt: null, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
+    const everyone = await em.find(Office, { archivedAt: null, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
     await heldNow(em, actor, scope)
+    // The Administrator office takes part (and has its position renumbered) only when the person may manage it as the whole installation's: it is the list they were shown.
+    const withAdmin = (await heldHere(em, await holdings(em, actor.id), 'installation')).has('offices.manage')
+    const all = everyone.filter((o) => o.id !== ADMIN_OFFICE_ID || withAdmin)
     const ordered = all.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
     const at = ordered.findIndex((o) => o.id === officeId)
     if (at < 0) throw refuse('NOT_FOUND')
