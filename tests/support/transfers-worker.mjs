@@ -11,7 +11,7 @@ import readline from 'node:readline'
 const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 const src = (name) => import(new URL(`../../src/${name}`, import.meta.url).href)
 const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts',
-  'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts']
+  'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts', 'modules/members/service.ts']
 const modules = await Promise.all(files.map(src))
 const functions = Object.assign({}, ...modules)
 const { runDue } = await src('platform/jobs.ts')

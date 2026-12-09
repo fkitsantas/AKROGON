@@ -60,6 +60,7 @@ const SAYINGS: Record<string, Say> = {
   'transfer.group.submitted': () => 'sent a group of handovers for approval',
   'transfer.group.completed': () => 'completed a group of handovers',
   'transfer.group.cancelled': () => 'cancelled a group of handovers',
+  'member.added': () => 'added a member',
   'task.added': () => 'added a task',
   'task.completed': () => 'marked a task done',
   'task.reopened': () => 'reopened a task',
@@ -79,7 +80,7 @@ export function sentence(e: Said): { text: string; known: boolean } {
 // The names of the fields in a change of the lodge's details; other fields show as they are named.
 const FIELDS: Record<string, string> = {
   lodgeName: 'Name of the lodge', lodgeNumber: 'Lodge number', jurisdiction: 'Jurisdiction', currency: 'Currency', financialYearStartMonth: 'Financial year starts in',
-  financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', dateFormat: 'Date format', language: 'Language', look: 'Look', decision: 'Decision', incoming: 'New holder', applied: 'Changes applied', name: 'Name', seats: 'Seats', position: 'Place in the list',
+  financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone', details: 'Details recorded', dateFormat: 'Date format', language: 'Language', look: 'Look', decision: 'Decision', incoming: 'New holder', applied: 'Changes applied', name: 'Name', seats: 'Seats', position: 'Place in the list',
   capacity: 'Role', seat: 'Seat', person: 'Person', permission: 'Permission', permissions: 'Permissions', office: 'Office', status: 'Status', title: 'Title', notes: 'Notes', dueAt: 'Due',
 }
 // The statuses of a handover as the code keeps them, in words.

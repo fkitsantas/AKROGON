@@ -24,13 +24,19 @@ export async function downgradeSignIn(run, postgres) {
   for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']) await run(`drop table ${q(table)}${postgres ? ' cascade' : ''}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_sign_in'`)
 }
-// The files migration out (the newest): its two tables and its row.
+// The three members migrations out (the newest): their tables and their rows.
+export async function downgradeMembers(run, postgres) {
+  for (const table of ['membership_statuses', 'memberships', 'people']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
+  await run(`delete from mikro_orm_migrations where name like '%\\_members\\_%'`)
+}
+// The files migration out (older than the members ones): its two tables and its row.
 export async function downgradeFiles(run, postgres) {
   for (const table of ['file_data', 'files']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_files'`)
 }
 // The bodies migration out, after the files one (it is newer): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
 export async function downgradeBodies(run, postgres) {
+  await downgradeMembers(run, postgres)
   await downgradeFiles(run, postgres)
   await run('alter table audit_entries drop column body')
   await run('delete from lodge_settings where slot <> 1')

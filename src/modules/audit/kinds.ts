@@ -2,6 +2,7 @@
 export const KINDS = {
   settings: { label: 'Settings', prefixes: ['lodge.settings.', 'lodge.look.'] },
   offices: { label: 'Offices and handovers', prefixes: ['office.', 'transfer.', 'handover.'] },
+  members: { label: 'Members', prefixes: ['member.'] },
   tasks: { label: 'Tasks', prefixes: ['task.'] },
   backups: { label: 'Backups and updates', prefixes: ['backup.', 'update.', 'database.'] },
   signin: { label: 'Sign-in and sessions', prefixes: ['auth.'] },

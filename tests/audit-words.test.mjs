@@ -11,7 +11,7 @@ const known = new Set([...words.matchAll(/^\s*'([a-z.]+)': /gm)].map((m) => m[1]
 
 test('every action that the modules write to the history has a sentence', () => {
   const written = new Set()
-  for (const file of files(path.join(root, 'src/modules'))) for (const m of readFileSync(file, 'utf8').matchAll(/(?:action:|entry\(|transferEntry\(|Entry\()\s*'((?:auth|backup|database|handover|lodge|office|task|transfer|update)\.[a-z.]+)'/g)) written.add(m[1])
+  for (const file of files(path.join(root, 'src/modules'))) for (const m of readFileSync(file, 'utf8').matchAll(/(?:action:|entry\(|transferEntry\(|Entry\()\s*'((?:auth|backup|database|handover|lodge|member|office|task|transfer|update)\.[a-z.]+)'/g)) written.add(m[1])
   for (const m of readFileSync(path.join(root, 'src/modules/handover/service.ts'), 'utf8').matchAll(/'(handover\.item\.[a-z]+)'/g)) written.add(m[1])
   assert.ok(written.size > 30, `the search found the actions (${written.size})`)
   assert.deepEqual([...written].filter((a) => !known.has(a)).sort(), [])

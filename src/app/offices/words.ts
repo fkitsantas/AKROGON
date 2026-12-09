@@ -15,11 +15,14 @@ export const WORDS: Record<Permission, Words> = {
   'offices.manage': { label: 'Manage the offices', does: 'Add, change and archive offices, set what each may do, and put people in or out of them.', heavy: 'Anyone who holds this can make anyone an officer.' },
   'tasks.manage': { label: 'Keep the tasks of the office', does: 'See, add, tick off and change the tasks of the office they hold.' },
   'transfers.manage': { label: 'Hand over offices', does: 'Start, send, cancel and complete the handover of an office to a new person.' },
+  'members.view': { label: 'See the members', does: 'Open the list of members and see each one’s name, number and status.' },
+  'members.create': { label: 'Add a member', does: 'Add a person to the lodge’s members.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
   { title: 'Offices and handovers', items: ['offices.view', 'offices.manage', 'transfers.manage'] },
+  { title: 'Members', items: ['members.view', 'members.create'] },
   { title: 'Tasks', items: ['tasks.manage'] },
 ]
 

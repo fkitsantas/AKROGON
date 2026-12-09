@@ -298,10 +298,10 @@ for (const server of databases) {
       assert.match(await assign(a, one, both.email, 'deputy', 2), ASSIGNED)
       assert.deepEqual([await sees(both.b, '/audit'), await sees(both.b, '/settings'), await sees(both.b, '/backups'), await sees(both.b, '/updates')], [true, false, true, false], 'exactly the union of what each seat grants')
       // Not offered: a permission nothing enforces yet, and one that does not exist.
-      for (const permission of ['members.view', 'nothing.at.all', '']) {
+      for (const permission of ['members.edit', 'nothing.at.all', '']) {
         assert.match(await send(a, `/offices/${one}?tab=permissions`, 'Save the holder permissions', { capacity: 'holder', permission: ['settings.view', permission] }), /check what you entered/, permission)
       }
-      assert.equal(await count("office_permissions where permission in ('members.view', 'nothing.at.all', '')"), 0)
+      assert.equal(await count("office_permissions where permission in ('members.edit', 'nothing.at.all', '')"), 0)
       assert.match(await send(a, `/offices/${one}?tab=permissions`, 'Save the holder permissions', { capacity: 'nobody', permission: [] }), /check what you entered/)
     })
 

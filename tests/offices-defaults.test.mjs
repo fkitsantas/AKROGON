@@ -28,12 +28,13 @@ test('the starting set is the 22 offices, in the order of Rule 104 and then the 
   assert.deepEqual(sets.DEFAULT_OFFICES.filter((o) => o.seats !== 1).map((o) => [o.name, o.seats]), [['Steward', 4]])
 })
 
-test('every holder gets tasks.manage; only the Master and the Secretary get more, as before; nobody has a deputy set', () => {
+test('every holder gets tasks.manage; only the Master, the Secretary and the Membership Officer get more; nobody has a deputy set', () => {
   for (const o of sets.DEFAULT_OFFICES) {
     assert.ok(o.holder.includes('tasks.manage'), o.name)
     assert.deepEqual(o.deputy, [], o.name)
-    if (o.name === 'Worshipful Master') assert.deepEqual([...o.holder].sort(), ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-    else if (o.name === 'Secretary') assert.deepEqual([...o.holder].sort(), ['settings.view', 'tasks.manage'])
+    if (o.name === 'Worshipful Master') assert.deepEqual([...o.holder].sort(), ['members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+    else if (o.name === 'Secretary') assert.deepEqual([...o.holder].sort(), ['members.create', 'members.view', 'settings.view', 'tasks.manage'])
+    else if (o.name === 'Membership Officer') assert.deepEqual([...o.holder].sort(), ['members.create', 'members.view', 'tasks.manage'])
     else assert.deepEqual(o.holder, ['tasks.manage'], o.name)
   }
 })

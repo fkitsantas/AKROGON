@@ -189,6 +189,9 @@ jobs:
       # Two bodies in one installation: every service refuses the other body's records, the Administrator office is not a chapter officer's, the shared settings.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/bodies-database.test.mjs
+      # Members of a body: people, memberships and statuses, the permissions that guard them, and the history entry of an add.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/members-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs
