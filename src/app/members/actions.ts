@@ -1,6 +1,7 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
 import { addMember } from '../../modules/members/service'
+import { inviteToLink, unlink } from '../../modules/members/link'
 import { changeStatus } from '../../modules/members/status'
 import { MESSAGES } from './messages'
 
@@ -18,5 +19,19 @@ export async function changeStatusAction(_: Answer, form: FormData): Promise<Ans
   return answering('Members', MESSAGES, async () => {
     const { chapter } = await changeStatus('lodge', form.get('personId'), form.get('status'), Object.fromEntries(form))
     return { ok: `The status was changed.${chapter === 'changed' ? ' The member is suspended in the chapter too.' : chapter === 'not-permitted' ? ' The chapter’s own officer must change the status there.' : ''}` }
+  })
+}
+
+// Both need a sign-in from the last 15 minutes. No redirect(): the page is drawn again from what is there now.
+export async function inviteAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    await inviteToLink('lodge', form.get('personId'), form.get('email'))
+    return { ok: 'The invitation is on its way. The link works once and ends after seven days.' }
+  })
+}
+export async function unlinkAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    await unlink('lodge', form.get('personId'))
+    return { ok: 'The sign-in is unlinked. It takes effect at the person’s next request.' }
   })
 }

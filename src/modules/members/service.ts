@@ -44,7 +44,7 @@ export async function listMembers(body: Body, filter: { query?: string; status?:
   return { rows: rows.slice(0, LIST_LIMIT).map(({ last: _l, first: _f, ...row }) => row), more: rows.length > LIST_LIMIT }
 }
 
-export type MemberPage = MemberRow & { firstName: string; lastName: string; joinedOn: string | null; history: { status: string; startsOn: string; endsOn: string | null }[] }
+export type MemberPage = MemberRow & { linked: boolean; firstName: string; lastName: string; joinedOn: string | null; history: { status: string; startsOn: string; endsOn: string | null }[] }
 // One member of the body. A person with no membership of this body is NOT_FOUND, as is an id that does not exist.
 export async function memberPage(body: Body, personId: unknown): Promise<MemberPage> {
   await officer('members.view', body)
@@ -53,7 +53,7 @@ export async function memberPage(body: Body, personId: unknown): Promise<MemberP
   if (!person || !membership) throw refuse('NOT_FOUND')
   const history = await em.find(MembershipStatus, { membershipId: membership.id }, { orderBy: { startsOn: 'asc', createdAt: 'asc' } })
   return {
-    id: person.id, name: nameOf(person), firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, number: membership.membershipNumber ?? null, status: membership.currentStatus,
+    id: person.id, linked: !!person.userId, name: nameOf(person), firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, number: membership.membershipNumber ?? null, status: membership.currentStatus,
     joinedOn: history[0]?.startsOn ?? null, history: history.map((h) => ({ status: h.status, startsOn: h.startsOn, endsOn: h.endsOn ?? null })),
   }
 }

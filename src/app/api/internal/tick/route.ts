@@ -7,10 +7,11 @@ import { pilotHandlers } from '../../../../modules/pilot/jobs'
 import { record } from '../../../../modules/pilot/service'
 import { platformHandlers, runDue } from '../../../../platform/jobs'
 import { scheduledUpdate } from '../../../../platform/updates'
+import { linkHandlers } from '../../../../modules/members/link'
 import { transferHandlers, transfersDue } from '../../../../modules/transfers/jobs'
 
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
-const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers } // a fixed map: nothing is registered at run time
+const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers } // a fixed map: nothing is registered at run time
 
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()

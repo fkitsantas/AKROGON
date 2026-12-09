@@ -192,6 +192,9 @@ jobs:
       # Members of a body: people, memberships and statuses, the permissions that guard them, and the history entry of an add.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/members-database.test.mjs
+      # Linking a signed-in user to a person, and the one door that decides member access.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/members-link-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs
