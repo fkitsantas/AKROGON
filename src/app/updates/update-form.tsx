@@ -5,8 +5,8 @@ import { Dialog } from '../_ui/Dialog'
 import { Stepper } from '../_ui/Stepper'
 import { LinkButton } from '../_ui/parts'
 import { updateNow, type Result } from './actions'
+import { stageNames, stageView, type Phase } from './stages'
 
-const STEPS = ['Download and backup', 'Restart', 'Database changes'] as const
 const SLOW_MS = 120_000 // after this long without an answer the words say what to do
 
 // One update, start to end, in one place: what will happen, the button, then (on the same page, with no reload) where it stands. Without script the form
@@ -16,6 +16,7 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
   const [stage, setStage] = useState<'waiting' | 'arrived' | 'slow'>('waiting')
   const [seconds, setSeconds] = useState(0)
   const panel = useRef<HTMLHeadingElement>(null)
+  const problem = useRef<HTMLDivElement>(null)
   const installing = !!result.installing
   const wait = busy || installing
 
@@ -50,17 +51,15 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
   }, [wait])
   useEffect(() => { if (wait) panel.current?.focus() }, [wait])
 
-  const at = stage === 'arrived' ? 3 : installing ? 2 : busy ? 1 : undefined
-  const phase = stage === 'arrived' ? (changesDatabase ? 'The new version is running. The site is now closed. Opening the maintenance page…' : `Now running ${result.installing}. Reloading this page…`)
-    : stage === 'slow' ? 'The new version has not answered. Reload this page in a few minutes. If the new version cannot run, the previous one is put back by itself.'
-    : installing ? `Restarting on version ${result.installing}. This page moves on by itself.`
-    : changesDatabase ? `Downloading Akrogon ${version}, then making a checked backup. Nothing in the records has been changed.` : `Downloading Akrogon ${version}…`
+  const phase: Phase = stage === 'arrived' ? 'arrived' : stage === 'slow' ? 'slow' : installing ? 'restarting' : busy ? 'downloading' : 'idle'
+  const view = stageView(changesDatabase, result.installing ?? version, phase)
+  useEffect(() => { if (result.error) problem.current?.focus() }, [result.error])
   const form = <form action={action}>
     <input type="hidden" name="version" value={version} />
     <div className="acts"><ActionButton working={changesDatabase ? 'Making the backup…' : 'Downloading…'}>Update now</ActionButton></div>
   </form>
   return <>
-    {changesDatabase && <Stepper names={STEPS} at={at} label="What happens in this update" />}
+    <Stepper names={stageNames(changesDatabase)} at={view.at} all={view.all} line label="What happens in this update" />
     <div hidden={changesDatabase ? wait : installing}>{changesDatabase
       ? <Dialog id="update" title={`Update to ${version}?`} opener={`Update to ${version}`} open={open} done={wait}>
         <p>The lodge’s site will be <strong>closed to visitors until you have applied the database changes</strong>, which usually takes a few minutes. They see a “Back soon” page. Akrogon first downloads the update and makes a checked backup, which can take a few minutes. Nothing in the records changes until you apply the changes on the maintenance page.</p>
@@ -74,12 +73,14 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
       : <>{form}<p className="quiet">The site stays open. If the new version cannot start, the previous one is put back by itself.</p></>}</div>
     {wait && <div className="poll">
       <h3 tabIndex={-1} ref={panel}>{installing ? `Updating to ${result.installing}` : `Updating to ${version}`}</h3>
-      <progress aria-label="Update in progress" />
-      <p role="status">{phase}</p>
-      <p className="quiet" aria-hidden="true">{seconds >= 5 && `${seconds} s`}</p>
+      {stage !== 'slow' && (stage === 'arrived' ? <progress aria-label="Update finished" value={1} max={1} /> : <progress aria-label="Update in progress" />)}
+      <p role="status">{view.now}</p>
+      <p className="quiet"><b>Next:</b> {view.next}</p>
+      <p className="quiet" aria-hidden="true">{seconds >= 5 && `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} so far`}</p>
+      {stage === 'slow' && <div className="acts"><LinkButton href="/updates">Reload this page</LinkButton></div>}
       {stage === 'arrived' && changesDatabase && <div className="acts"><LinkButton href="/maintenance">Open the maintenance page</LinkButton></div>}
       <noscript><p>Without script this page does not move on by itself. <a href={changesDatabase ? '/maintenance' : '/updates'}>{changesDatabase ? 'Open the maintenance page' : 'Reload this page'}</a> in a minute.</p></noscript>
     </div>}
-    {result.error && <div className="notice bad" role="alert"><p><b>Not updated.</b> Akrogon is still running {running}. {result.error} You can try again.</p></div>}
+    {result.error && <div className="notice bad" role="alert" tabIndex={-1} ref={problem}><p><b>Not updated.</b> Akrogon is still running {running}, and the records are untouched. {result.error}</p><p className="quiet">You can try again when that is dealt with. If it keeps happening, write to support@akrogon.org.</p></div>}
   </>
 }
