@@ -45,6 +45,7 @@ export async function addToInstallation(groupValue: unknown, input: StartInput |
     if (scopeOf(office) !== 'installation' && group.body !== scopeOf(office)) throw refuse('BODY_MISMATCH') // an Installation holds the offices of its own body, and the Administrator's
     if (t.createdBy !== who.person.id || group.createdBy !== who.person.id) throw refuse(t.createdBy !== who.person.id ? 'NOT_YOUR_DRAFT' : 'NOT_YOUR_INSTALLATION') // the Installation's date and company are part of what the starter chose
     if (group.status !== 'open' || t.officeId !== officeId || t.status !== 'draft' || t.groupId || t.heldAt) throw refuse('CHANGED')
+    if (await em.count(OfficeTransfer, { groupId, openMarker: 1, route: { $ne: 'invitation' } })) throw refuse('ROUTE_MISMATCH') // a group of the Master Elect's takes no handover of the other route
     if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: 'draft', groupId: null }, { groupId, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
     return { result: { id: t.id }, entry: { action: 'transfer.group.added', recordType: 'transfer_group', recordId: groupId, officeId } }
   })

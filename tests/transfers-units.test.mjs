@@ -27,6 +27,7 @@ test('the policy, the readiness of a handover, the input checks, the words and t
   assert.deepEqual(r.firstStep, ['awaiting_approval', 'invited', 'invited', 'invited'])
   assert.equal(r.open, true)
   assert.equal(r.ready, null)
+  assert.deepEqual(r.arranged, [null, true, true, null, true], 'arranged: ready with no person, no approval; held or before its date it is not; an accepted one still needs its person')
   assert.deepEqual(r.notAccepted, [true, true, true, true, true, true])
   assert.equal(r.held && r.noIncoming && r.pending, true)
   assert.deepEqual(r.future, [true, null, null], 'the date holds only the schedule back; Complete now ignores it')

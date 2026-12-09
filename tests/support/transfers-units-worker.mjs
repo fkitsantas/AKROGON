@@ -15,7 +15,7 @@ out.policyOfMaster = policy.policyFor({ officeId: 'M', hasOutgoing: true, master
 out.policyVacant = policy.policyFor({ officeId: 'S', hasOutgoing: false, masterOfficeId: 'M', adminOfficeId: ADMIN }).approvals
 out.policyAdminVacantNoMaster = policy.policyFor({ officeId: ADMIN, hasOutgoing: false, masterOfficeId: null, adminOfficeId: ADMIN }).approvals
 out.firstStep = [policy.afterSubmit(policy.readPolicy({ timing: 'before_invitation', approvals: [{ kind: 'holder', officeId: 'S' }] })), policy.afterSubmit(policy.readPolicy({ timing: 'before_invitation', approvals: [] })), policy.afterSubmit(policy.readPolicy({ timing: 'before_completion', approvals: [{ kind: 'holder', officeId: 'S' }] })), policy.afterSubmit(policy.readPolicy(null))]
-out.open = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'].every(policy.isOpen) && !['completed', 'rejected', 'declined', 'cancelled'].some(policy.isOpen)
+out.open = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired', 'arranged'].every(policy.isOpen) && !['completed', 'rejected', 'declined', 'cancelled'].some(policy.isOpen)
 
 // Ready or not, and why.
 const now = new Date('2027-03-01T12:00:00Z')
@@ -26,6 +26,10 @@ out.held = policy.notReady({ ...base, heldAt: now }, [], { ignoreDate: true, now
 out.noIncoming = policy.notReady({ ...base, incomingUserId: null }, [], { ignoreDate: true, now }) !== null
 out.pending = policy.notReady(base, ['approved', null], { ignoreDate: true, now }) !== null && policy.notReady(base, ['approved', 'refused'], { ignoreDate: true, now }) !== null
 out.future = [policy.notReady({ ...base, effectiveAt: new Date('2027-03-02T00:00:00Z') }, [], { ignoreDate: false, now }) !== null, policy.notReady({ ...base, effectiveAt: new Date('2027-03-02T00:00:00Z') }, [], { ignoreDate: true, now }), policy.notReady({ ...base, effectiveAt: new Date('2027-02-01T00:00:00Z') }, [], { ignoreDate: false, now })]
+
+// An arranged handover (the Master Elect's route) needs no acceptance and no approval: only that it is not held and its date has come.
+const arranged = { status: 'arranged', heldAt: null, incomingUserId: null, effectiveAt: null }
+out.arranged = [policy.notReady(arranged, [], { ignoreDate: false, now }), policy.notReady({ ...arranged, heldAt: now }, [], { ignoreDate: true, now }) !== null, policy.notReady({ ...arranged, effectiveAt: new Date('2027-03-02T00:00:00Z') }, [], { ignoreDate: false, now }) !== null, policy.notReady({ ...arranged, effectiveAt: new Date('2027-03-02T00:00:00Z') }, [], { ignoreDate: true, now }), policy.notReady({ ...arranged, status: 'accepted' }, [], { ignoreDate: true, now }) !== null]
 
 // Input: every value from a person is checked.
 out.uuid = [throws(() => policy.uuid('nope')), throws(() => policy.uuid(null)), throws(() => policy.uuid('00000000-0000-4000-8000-000000000001'))]

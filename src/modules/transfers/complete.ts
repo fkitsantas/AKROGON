@@ -4,7 +4,8 @@ import { entityManager } from '../../platform/db'
 import { config } from '../../platform/config'
 import { runDue } from '../../platform/jobs'
 import type { Actor, Entry } from '../audit/service'
-import { Session } from '../auth/entities'
+import { Session, User } from '../auth/entities'
+import { InstallationItem, InstallationPlan } from '../installation/entities'
 import { noticeHandlers } from '../notices/jobs'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { officeByHead, openBodies, scopeOf } from '../offices/bodies'
@@ -36,24 +37,31 @@ import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow
 export const STARTER_GONE = 'The person who started this handover no longer manages handovers, so it will not complete by itself. Someone who does can press Complete now.'
 export type Done = { completed: string[]; groupId: string | null }
 export type By = { actor: Actor; userId: string | null; sessionId: string | null }
-type Plan = { groupId: string | null; members: { id: string; officeId: string }[]; officeIds: string[] }
+type Plan = { groupId: string | null; planId: string | null; members: { id: string; officeId: string }[]; officeIds: string[] }
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
+
+// The ids in the order every lock is taken: the Administrator's row first, then ascending, in the database's own order (on PostgreSQL it need not be the order of the strings).
+async function lockOrder(em: EntityManager, wanted: string[]): Promise<string[]> {
+  const ids = (await em.find(Office, { id: { $in: [...new Set(wanted)] } }, { orderBy: { id: 'asc' }, fields: ['id'] })).map((o) => o.id)
+  return [...ids.filter((id) => id === ADMIN_OFFICE_ID), ...ids.filter((id) => id !== ADMIN_OFFICE_ID)]
+}
+// The offices the Master Elect's plan will touch besides its transfers (a kept or vacant seat is applied by the `after` hook), so that they are locked in step 1.
+const itemOffices = async (em: EntityManager, planId: string) => (await em.find(InstallationItem, { planId, outcome: { $in: ['kept', 'vacant'] } }, { fields: ['officeId'] })).map((i) => i.officeId)
 
 // Plain reads, before the transaction, only to learn what to lock.
 async function plan(target: { transferId: string } | { groupId: string }): Promise<Plan> {
   const em = await entityManager()
   if ('transferId' in target) {
-    const t = await em.findOne(OfficeTransfer, { id: target.transferId }, { fields: ['id', 'officeId', 'groupId'] })
+    const t = await em.findOne(OfficeTransfer, { id: target.transferId }, { fields: ['id', 'officeId', 'groupId', 'route'] })
     if (!t) throw refuse('NOT_FOUND')
-    if (t.groupId) throw refuse('IN_INSTALLATION')
-    return { groupId: null, members: [{ id: t.id, officeId: t.officeId }], officeIds: [t.officeId] }
+    if (t.groupId || t.route === 'installation') throw refuse('IN_INSTALLATION') // a handover of the Master Elect completes only with its Installation
+    return { groupId: null, planId: null, members: [{ id: t.id, officeId: t.officeId }], officeIds: [t.officeId] }
   }
   if (!(await em.findOne(TransferGroup, { id: target.groupId }, { fields: ['id'] }))) throw refuse('NOT_FOUND')
-  const members = await em.find(OfficeTransfer, { groupId: target.groupId, openMarker: 1 }, { orderBy: { id: 'asc' }, fields: ['id', 'officeId'] })
-  // In the database's own order of ids, the one every other function that locks several offices uses: on PostgreSQL it need not be the order of the strings.
-  const ids = (await em.find(Office, { id: { $in: [...new Set(members.map((m) => m.officeId))] } }, { orderBy: { id: 'asc' }, fields: ['id'] })).map((o) => o.id)
-  const officeIds = [...ids.filter((id) => id === ADMIN_OFFICE_ID), ...ids.filter((id) => id !== ADMIN_OFFICE_ID)] // the Administrator's row first, as in the offices service
-  return { groupId: target.groupId, members: members.map((m) => ({ id: m.id, officeId: m.officeId })), officeIds }
+  const members = await em.find(OfficeTransfer, { groupId: target.groupId, openMarker: 1 }, { orderBy: { id: 'asc' }, fields: ['id', 'officeId', 'route'] })
+  const planId = members.some((m) => m.route === 'installation') ? ((await em.findOne(InstallationPlan, { groupId: target.groupId }, { fields: ['id'] }))?.id ?? null) : null
+  const officeIds = await lockOrder(em, [...members.map((m) => m.officeId), ...(planId ? await itemOffices(em, planId) : [])])
+  return { groupId: target.groupId, planId, members: members.map((m) => ({ id: m.id, officeId: m.officeId })), officeIds }
 }
 
 // `after` is for a route that has more to do in the same transaction, once every seat has changed and before the notices (the Installation of a Master Elect, later). Its entries join the history.
@@ -63,6 +71,35 @@ type Options = { ignoreDate: boolean; after?: After }
 // The one way an assignment ends (a handover, and later a vacant seat at an Installation): the conditional update says which row it expects, and false means somebody else changed it.
 export async function endAssignmentRow(em: EntityManager, assignmentId: string, now: Date): Promise<boolean> {
   return (await em.nativeUpdate(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { endedAt: now, activeMarker: null })) === 1
+}
+
+// The plan of the Master Elect, locked right after its group (offices, group, plan, transfers): completion needs it confirmed and tied to this group.
+async function lockConfirmedPlan(em: EntityManager, planId: string, groupId: string | null): Promise<InstallationPlan> {
+  const row = await em.findOne(InstallationPlan, { id: planId }, write)
+  if (!row || row.state !== 'confirmed' || row.groupId !== groupId) throw refuse('CHANGED')
+  return row
+}
+// The plan is done. Its open marker goes, so a new plan of the body may be made, and with it the right of the Elect to arrange anything.
+async function closePlan(em: EntityManager, planId: string, now: Date): Promise<Entry[]> {
+  if ((await em.nativeUpdate(InstallationPlan, { id: planId, state: 'confirmed' }, { state: 'done', openMarker: null, doneAt: now, updatedAt: now })) !== 1) throw refuse('CHANGED')
+  const row = await em.findOneOrFail(InstallationPlan, { id: planId }, { refresh: true })
+  return [{ action: 'installation.done', recordType: 'installation_plan', recordId: planId, body: row.body as Body, changes: { state: { from: 'confirmed', to: 'done' }, confirmedBy: { from: null, to: row.confirmedBy } } }]
+}
+
+// A confirmed plan that has no handover at all (every office kept or left empty) has no group to complete, so the plan itself is finished when its date has come
+// (effective_at, a copy of the Installation meeting's end). The same locks, the same `after`, the same actor as a completion.
+export async function finishPlan(planId: string, by: By, opts: Options): Promise<void> {
+  const pre = await entityManager()
+  const known = await pre.findOne(InstallationPlan, { id: uuid(planId) }, { fields: ['id'] })
+  if (!known) throw refuse('NOT_FOUND')
+  const offices = await lockOrder(pre, await itemOffices(pre, known.id))
+  await change(by.actor, async (em) => {
+    for (const id of offices) await lockOffice(em, id)
+    const row = await lockConfirmedPlan(em, known.id, null)
+    if (!row.effectiveAt || (!opts.ignoreDate && row.effectiveAt.getTime() > Date.now())) throw refuse('NOT_READY', [{ reason: 'Its date has not come.' }])
+    const now = new Date()
+    return { result: undefined, entry: [...(await closePlan(em, known.id, now)), ...(opts.after ? await opts.after(em, { members: [], group: null, now }) : [])] }
+  })
 }
 
 export async function completeTransfers(target: { transferId: string } | { groupId: string }, by: By, opts: Options): Promise<Done> {
@@ -87,10 +124,13 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
   if (known.groupId) {
     group = await lockGroup(em, known.groupId)
     if (group.status !== 'open') throw refuse(group.status === 'completed' ? 'ALREADY_DONE' : 'CHANGED')
+    if (known.planId) await lockConfirmedPlan(em, known.planId, group.id)
     members = await em.find(OfficeTransfer, { groupId: known.groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
     if (members.map((m) => `${m.id}/${m.officeId}`).join() !== known.members.map((m) => `${m.id}/${m.officeId}`).join()) throw refuse('RESTART')
+    if (members.some((m) => (m.route === 'installation') !== !!known.planId)) throw refuse('RESTART') // a group is of one route, and an elect group has its plan
     if (!members.length) throw refuse('NOT_READY', [{ reason: 'The Installation has no handovers.' }])
   } else members = [await lockTransfer(em, known.members[0]!.id)]
+  const elect = !!known.planId // the Master Elect's route: the plan's record is the authority and the seat rule is not applied (cover.ts)
   // The person may have lost the permission while they waited. An Installation is asked in its own body, one transfer in its office's (the scope of each office is the locked row's).
   const open = await openBodies(em)
   for (const officeId of new Set(members.map((m) => m.officeId))) { const scope = scopeOf(offices.get(officeId)!); if (scope !== 'installation' && !open.includes(scope)) throw refuse('CHANGED') } // a closed body completes nothing, the schedule included
@@ -109,8 +149,8 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
     const office = offices.get(t.officeId)!
     // The office may have been archived or have lost seats since the handover began; the seat rule is looked at with the seat's permissions as they are now.
     // By the schedule, the starter must still manage handovers: read now, before anything of this transaction is ended (an Installation may end the starter's own seat).
-    const starterGone = !by.userId && !(await heldHere(em, await holdings(em, t.createdBy, LockMode.PESSIMISTIC_READ), scopeOf(office))).has('transfers.manage')
-    const why = reason ?? (starterGone ? STARTER_GONE : office.archivedAt ? 'The office has been archived.' : t.seat > office.seats ? 'The office no longer has that seat.' : !(await standsBehind(em, t, approvals)) ? NOT_COVERED : null)
+    const starterGone = !elect && !by.userId && !(await heldHere(em, await holdings(em, t.createdBy, LockMode.PESSIMISTIC_READ), scopeOf(office))).has('transfers.manage')
+    const why = reason ?? (starterGone ? STARTER_GONE : office.archivedAt ? 'The office has been archived.' : t.seat > office.seats ? 'The office no longer has that seat.' : !elect && !(await standsBehind(em, t, approvals)) ? NOT_COVERED : null)
     if (why) problems.push({ transferId: t.id, office: office.name, reason: why })
   }
   if (problems.length) throw refuse('NOT_READY', problems)
@@ -123,12 +163,20 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
   // Two passes, so that people who exchange seats of one office (or any chain of them) do not meet their own old seat: first every outgoing assignment is locked,
   // checked and ended, then every incoming one is checked and started. All in this one transaction, so the order shows to nobody.
   const outgoingOf = new Map<string, OfficeAssignment | null>()
+  const outgoingEnded = new Set<string>() // elect route: the holder had already gone
+  const incomingOf = new Map<string, string>() // transfer -> the person who takes the seat
   for (const t of members) {
     // 4. The outgoing assignment is still the active one (or the vacant seat is still vacant).
     let outgoing: OfficeAssignment | null = null
     if (t.outgoingAssignmentId) {
       outgoing = await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId }, write)
-      if (!outgoing || outgoing.activeMarker !== 1 || outgoing.officeId !== t.officeId) throw refuse('HOLDER_CHANGED')
+      if (!outgoing || outgoing.officeId !== t.officeId) throw refuse('HOLDER_CHANGED')
+      if (outgoing.activeMarker !== 1) {
+        // The holder was ended after the handover was arranged (a death, an Administrator): on the elect route that is a vacant seat, unless somebody else was put in it.
+        if (!elect || (await em.find(OfficeAssignment, { officeId: t.officeId, capacity: t.capacity, seat: t.seat, activeMarker: 1 }, write)).length) throw refuse('HOLDER_CHANGED')
+        outgoing = null
+        outgoingEnded.add(t.id)
+      }
     } else if ((await em.find(OfficeAssignment, { officeId: t.officeId, capacity: t.capacity, seat: t.seat, activeMarker: 1 }, write)).length) throw refuse('HOLDER_CHANGED')
     outgoingOf.set(t.id, outgoing)
     // 5. The last Administrator is never lost: the successor is made in this same transaction, so the office is never empty at a commit.
@@ -143,16 +191,26 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
   for (const t of members) {
     const office = offices.get(t.officeId)!
     const outgoing = outgoingOf.get(t.id) ?? null
-    if ((await em.find(OfficeAssignment, { officeId: t.officeId, userId: t.incomingUserId!, activeMarker: 1 }, write)).length) throw refuse('ALREADY_HOLDS') // not both capacities, not two seats
+    // A person the elect route named by address only gets an account now, in this transaction, as assignPerson does (no access comes from it but this seat).
+    let incomingId = t.incomingUserId
+    if (!incomingId) {
+      if (!elect) throw refuse('CHANGED')
+      const user = (await em.findOne(User, { email: t.incomingEmail }, write)) ?? em.create(User, { email: t.incomingEmail })
+      await em.flush()
+      incomingId = user.id
+      if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, incomingUserId: null }, { incomingUserId: incomingId })) !== 1) throw refuse('CHANGED')
+    }
+    incomingOf.set(t.id, incomingId)
+    if ((await em.find(OfficeAssignment, { officeId: t.officeId, userId: incomingId, activeMarker: 1 }, write)).length) throw refuse('ALREADY_HOLDS') // not both capacities, not two seats
     // 7. Then, the incoming ones: the new assignment, then flush. A person appointed again has no gap: both are in this one commit.
-    const started = em.create(OfficeAssignment, { officeId: t.officeId, userId: t.incomingUserId!, capacity: t.capacity, seat: t.seat, startedAt: now, endedAt: null, activeMarker: 1, transferId: t.id })
+    const started = em.create(OfficeAssignment, { officeId: t.officeId, userId: incomingId, capacity: t.capacity, seat: t.seat, startedAt: now, endedAt: null, activeMarker: 1, transferId: t.id })
     await em.flush()
     // 8. The handover itself.
-    if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: 'accepted' }, { status: 'completed', completedAt: now, openMarker: null, updatedAt: now })) !== 1) throw refuse('CHANGED')
+    if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: { $in: ['accepted', 'arranged'] } }, { status: 'completed', completedAt: now, openMarker: null, updatedAt: now })) !== 1) throw refuse('CHANGED')
     entries.push(
-      transferEntry('transfer.completed', t, { holder: { from: outgoing?.userId ?? null, to: t.incomingUserId }, office: { from: office.name, to: office.name } }),
+      transferEntry('transfer.completed', t, { holder: { from: outgoing?.userId ?? null, to: incomingId }, office: { from: office.name, to: office.name }, ...(outgoingEnded.has(t.id) ? { outgoingEnded: { from: false, to: true } } : {}) }),
       ...(outgoing ? [{ action: 'office.assignment.ended', recordType: 'office_assignment', recordId: outgoing.id, officeId: t.officeId, changes: { person: { from: outgoing.userId, to: null }, office: { from: office.name, to: null } } }] : []),
-      { action: 'office.assignment.started', recordType: 'office_assignment', recordId: started.id, officeId: t.officeId, changes: { person: { from: null, to: t.incomingUserId }, office: { from: null, to: office.name } } },
+      { action: 'office.assignment.started', recordType: 'office_assignment', recordId: started.id, officeId: t.officeId, changes: { person: { from: null, to: incomingId }, office: { from: null, to: office.name } } },
     )
   }
   // 9. Sessions: only of a person who now holds nothing at all, never the one of the person doing this.
@@ -165,15 +223,18 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
     if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'completed' })) !== 1) throw refuse('CHANGED')
     entries.push({ action: 'transfer.group.completed', recordType: 'transfer_group', recordId: group.id, body: group.body as Body })
   }
+  if (known.planId) { // the Installation of the Master Elect is done: the chairs' right to arrange ends with the plan's open state
+    entries.push(...(await closePlan(em, known.planId, now)))
+  }
   if (opts.after) entries.push(...(await opts.after(em, { members, group, now })))
   // 12. Notices and their emails, in this same transaction.
   for (const t of members) {
     const name = offices.get(t.officeId)!.name
-    const outgoingUser = leaving.get(t.id), masterHolders = mastersOf.get(scopeOf(offices.get(t.officeId)!)) ?? []
-    await notify(em, 'transfer.completed.former', outgoingUser && outgoingUser !== t.incomingUserId ? [outgoingUser] : [], t, name, { email: true })
-    await notify(em, 'transfer.completed.self', [t.incomingUserId], t, name)
-    await notify(em, 'transfer.completed', [t.createdBy, ...masterHolders].filter((id) => id !== outgoingUser && id !== t.incomingUserId), t, name, { email: false })
-    if (await em.count(HandoverItem, { transferId: t.id, required: true, completedAt: null, acceptedRiskBy: null })) await notify(em, 'handover.open', [t.incomingUserId, ...masterHolders], t, name)
+    const outgoingUser = leaving.get(t.id), incomingUser = incomingOf.get(t.id)!, masterHolders = mastersOf.get(scopeOf(offices.get(t.officeId)!)) ?? []
+    await notify(em, 'transfer.completed.former', outgoingUser && outgoingUser !== incomingUser ? [outgoingUser] : [], t, name, { email: true })
+    await notify(em, 'transfer.completed.self', [incomingUser], t, name)
+    await notify(em, 'transfer.completed', [t.createdBy, ...masterHolders].filter((id) => id !== outgoingUser && id !== incomingUser), t, name, { email: false })
+    if (await em.count(HandoverItem, { transferId: t.id, required: true, completedAt: null, acceptedRiskBy: null })) await notify(em, 'handover.open', [incomingUser, ...masterHolders], t, name)
   }
   return { result: { completed: members.map((m) => m.id), groupId: group?.id ?? null }, entry: entries }
 }

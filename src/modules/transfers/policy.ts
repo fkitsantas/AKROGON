@@ -2,7 +2,8 @@ import { startOfDay } from '../../platform/zone'
 // The rules of a handover that need no database: the states, the policy copied onto each transfer, and what makes a transfer ready.
 // Nothing here reads or writes anything, so it is tested on its own (tests/transfers-units.test.mjs).
 
-export const OPEN = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired'] as const
+// arranged: the Master Elect's route (route 'installation'): no invitation, no approval and no acceptance, the person was asked outside Akrogon. It completes with its Installation.
+export const OPEN = ['draft', 'awaiting_approval', 'invited', 'accepted', 'expired', 'arranged'] as const
 export const CLOSED = ['completed', 'rejected', 'declined', 'cancelled'] as const
 export type Status = (typeof OPEN)[number] | (typeof CLOSED)[number]
 export const isOpen = (status: string) => (OPEN as readonly string[]).includes(status)
@@ -39,10 +40,10 @@ export const afterSubmit = (policy: Policy): 'awaiting_approval' | 'invited' => 
 // Why a transfer cannot be completed now, in plain words, or null when it can. `approvals`: the decision of each row (null while undecided).
 export function notReady(t: { status: string; heldAt?: Date | null; incomingUserId?: string | null; effectiveAt?: Date | null }, approvals: (string | null | undefined)[], opts: { ignoreDate: boolean; now: Date }): string | null {
   if (t.status === 'completed') return 'It is already complete.'
-  if (t.status !== 'accepted') return t.status === 'invited' || t.status === 'expired' ? 'The invitation has not been accepted.' : t.status === 'draft' ? 'It has not been sent.' : t.status === 'awaiting_approval' ? 'It is waiting for approval.' : 'It has ended.'
+  if (t.status !== 'accepted' && t.status !== 'arranged') return t.status === 'invited' || t.status === 'expired' ? 'The invitation has not been accepted.' : t.status === 'draft' ? 'It has not been sent.' : t.status === 'awaiting_approval' ? 'It is waiting for approval.' : 'It has ended.'
   if (t.heldAt) return 'It was paused by a restore and has not been continued.'
-  if (!t.incomingUserId) return 'The invitation has not been accepted.'
-  if (approvals.some((a) => a !== 'approved')) return 'An approval is still missing.'
+  if (t.status === 'accepted' && !t.incomingUserId) return 'The invitation has not been accepted.'
+  if (t.status === 'accepted' && approvals.some((a) => a !== 'approved')) return 'An approval is still missing.'
   if (!opts.ignoreDate && t.effectiveAt && t.effectiveAt.getTime() > opts.now.getTime()) return 'Its date has not come.'
   return null
 }

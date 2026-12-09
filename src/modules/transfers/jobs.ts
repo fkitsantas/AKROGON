@@ -3,10 +3,12 @@ import type { EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import type { Handlers } from '../../platform/jobs'
 import { noticeHandlers } from '../notices/jobs'
+import { InstallationPlan } from '../installation/entities'
 import { Invitation, Notice, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { openBodies, scopeOfOffice } from '../offices/bodies'
+import type { Body } from '../offices/permissions'
 import { heldHere, holdings, scheduleActor } from '../offices/guard'
-import { completeTransfers } from './complete'
+import { completeTransfers, finishPlan } from './complete'
 import { inviteHandlers } from './invite'
 import { refuse } from './policy'
 import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from './service'
@@ -15,7 +17,7 @@ import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from 
 // says: nothing here is the authority for anything. The invitation's expiry is decided by its own row (accepting tests expires_at), so a late tick
 // changes only a label. A completion by date is the same function as "Complete now", run with the schedule as actor: it checks the approvals and
 // the acceptance again inside its transaction, and a refusal leaves everything as it was.
-export type Due = { expire: string[]; single: string[]; groups: string[]; stalled: string[] }
+export type Due = { expire: string[]; single: string[]; groups: string[]; stalled: string[]; plans: string[] }
 
 // The cheap question: is there anything to do? The tick makes a job only when there is, and a handover that cannot be completed (the holder changed,
 // an approval missing) never makes one, so it does not fill the queue every minute.
@@ -25,16 +27,21 @@ const alreadyTold = async (em: EntityManager, id: string) => (await em.count(Not
 async function ready(em: EntityManager, t: OfficeTransfer): Promise<boolean> {
   const scope = await scopeOfOffice(t.officeId, em) // a handover of a closed body is held: nothing is completed, nobody is told, until the body is open again
   if (scope !== 'installation' && !(await openBodies(em)).includes(scope)) return false
-  if (t.status !== 'accepted' || t.heldAt || !t.incomingUserId) return false
-  if ((await em.find(TransferApproval, { transferId: t.id })).some((a) => a.decision !== 'approved')) return false
-  const seat = t.outgoingAssignmentId ? { id: t.outgoingAssignmentId } : { officeId: t.officeId, capacity: t.capacity, seat: t.seat }
-  const active = await em.count(OfficeAssignment, { ...seat, activeMarker: 1 })
-  return t.outgoingAssignmentId ? active === 1 : active === 0
+  if ((t.status !== 'accepted' && t.status !== 'arranged') || t.heldAt) return false
+  if (t.status === 'accepted') { // an arranged one has no acceptance and no approval
+    if (!t.incomingUserId) return false
+    if ((await em.find(TransferApproval, { transferId: t.id })).some((a) => a.decision !== 'approved')) return false
+  }
+  const seatRow = { officeId: t.officeId, capacity: t.capacity, seat: t.seat, activeMarker: 1 }
+  if (!t.outgoingAssignmentId) return (await em.count(OfficeAssignment, seatRow)) === 0
+  if ((await em.count(OfficeAssignment, { id: t.outgoingAssignmentId, activeMarker: 1 })) === 1) return true
+  // The elect route: a holder who was ended after the handover was arranged leaves a vacant seat, which the new person takes (complete.ts); somebody else in it is not ready.
+  return t.route === 'installation' && (await em.count(OfficeAssignment, seatRow)) === 0
 }
 
 export async function findDue(em: EntityManager): Promise<Due> {
   const now = new Date()
-  const due: Due = { expire: [], single: [], groups: [], stalled: [] }
+  const due: Due = { expire: [], single: [], groups: [], stalled: [], plans: [] }
   for (const t of await em.find(OfficeTransfer, { status: 'invited', heldAt: null })) {
     // Only when an invitation was made for the current send and none of its links can be used any more. A send that is still queued has no row yet.
     const rows = await em.find(Invitation, { purpose: 'office_transfer', subjectId: t.id })
@@ -51,17 +58,21 @@ export async function findDue(em: EntityManager): Promise<Due> {
     if (!g.effectiveAt || g.effectiveAt.getTime() > now.getTime()) continue
     const members = await em.find(OfficeTransfer, { groupId: g.id, openMarker: 1 })
     if (members.length && (await Promise.all(members.map((m) => ready(em, m)))).every(Boolean)) {
+      const elect = members.some((m) => m.route === 'installation') // no starter to check: the plan's record is the authority (complete.ts)
+      if (elect && !(await em.count(InstallationPlan, { groupId: g.id, state: 'confirmed' }))) continue
       const stuck: OfficeTransfer[] = []
-      for (const m of members) if (!(await starterManages(em, m))) stuck.push(m)
+      if (!elect) for (const m of members) if (!(await starterManages(em, m))) stuck.push(m)
       if (!stuck.length) due.groups.push(g.id)
       else for (const m of stuck) if (!(await alreadyTold(em, m.id))) due.stalled.push(m.id)
     }
   }
+  const open = await openBodies(em)
+  for (const plan of await em.find(InstallationPlan, { state: 'confirmed', groupId: null, effectiveAt: { $ne: null, $lte: now } })) if (open.includes(plan.body as Body)) due.plans.push(plan.id)
   return due
 }
 export async function transfersDue(): Promise<boolean> {
   const due = await findDue(await entityManager())
-  return !!(due.expire.length || due.single.length || due.groups.length || due.stalled.length)
+  return !!(due.expire.length || due.single.length || due.groups.length || due.stalled.length || due.plans.length)
 }
 
 // Row 7: invited to expired, by the system.
@@ -99,6 +110,7 @@ const due = {
     for (const id of found.stalled) await stallOne(id).catch((error) => log('Telling the managers', error))
     for (const id of found.expire) await expireOne(id).catch((error) => log('Expiring an invitation', error))
     for (const id of found.single) await completeTransfers({ transferId: id }, by, { ignoreDate: false }).catch((error) => log('A scheduled handover', error))
+    for (const id of found.plans) await finishPlan(id, by, { ignoreDate: false }).catch((error) => log('A scheduled plan', error))
     for (const id of found.groups) await completeTransfers({ groupId: id }, by, { ignoreDate: false }).catch((error) => log('A scheduled Installation', error))
   },
 }
