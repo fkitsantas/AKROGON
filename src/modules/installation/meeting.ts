@@ -52,7 +52,8 @@ async function audience(em: EntityManager, plan: InstallationPlan) {
 }
 
 // A mail for an address that was told (a welcome exists for this revision of the item): one row and one job, never the same twice (seq counts them).
-export async function queueMail(em: EntityManager, plan: InstallationPlan, item: InstallationItem, kind: 'moved' | 'cancelled') {
+// `item` may be a copy of the row as it was (withdrawn: the address and revision that were told, taken before the row changed).
+export async function queueMail(em: EntityManager, plan: InstallationPlan, item: Pick<InstallationItem, 'id' | 'outcome' | 'email' | 'revision'>, kind: 'moved' | 'cancelled' | 'withdrawn') {
   if (item.outcome !== 'person' || !item.email || !(await em.count(InstallationMail, { itemId: item.id, kind: 'welcome', revision: item.revision }))) return
   const seq = (await em.count(InstallationMail, { itemId: item.id, kind, revision: item.revision })) + 1
   const mail = em.create(InstallationMail, { planId: plan.id, itemId: item.id, kind, email: item.email, revision: item.revision, seq })
@@ -104,15 +105,23 @@ export async function followMeeting(em: EntityManager, before: MeetingState | nu
 
 // After the commit of "marked held": the confirmed Installation of that meeting takes effect now, by the same completion the tick runs (the moment is already now or earlier).
 // Best effort: when it cannot (a handover not ready), the tick tries again and tells the managers when it is late. Nothing here decides anything.
-export async function applyHeldInstallation(meetingId: string): Promise<void> {
+// Says what happened, for the Secretary who pressed the button: null (no Installation hangs on this meeting), 'applied' (the officers changed now), 'waiting' (not yet: the next scheduled run
+// tries again, and the managers are told when it is late).
+export type Applied = 'applied' | 'waiting' | null
+export async function applyHeldInstallation(meetingId: string): Promise<Applied> {
   const plan = await (await entityManager()).findOne(InstallationPlan, { meetingId, state: 'confirmed' }, { fields: ['id', 'groupId'] })
-  if (!plan) return
+  if (!plan) return null
   const by = { actor: scheduleActor, userId: null, sessionId: null }
   try {
     if (plan.groupId) await completeTransfers({ groupId: plan.groupId }, by, { ignoreDate: false, after: afterInstallation })
     else await finishPlan(plan.id, by, { ignoreDate: false, after: afterInstallation })
     await sendNow()
-  } catch (error) { log('Applying the Installation of a held meeting', error) }
+    return 'applied'
+  } catch (error) {
+    if ((error as { code?: string }).code === 'ALREADY_DONE') return 'applied'
+    log('Applying the Installation of a held meeting', error)
+    return 'waiting'
+  }
 }
 
 // A confirmed plan whose moment passed an hour ago and which has not taken effect: the Master, the chairs and the managers are told once, with where to look.

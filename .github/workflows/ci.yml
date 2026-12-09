@@ -213,6 +213,9 @@ jobs:
       # The Installation follows its meeting: confirm takes the meeting, a move, a cancel and "held" move or apply the moment, an hour late is told once, a cancelled plan mails its people.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/installation-meeting-database.test.mjs
+      # The welcome and withdrawn emails of the Master Elect's route, the resend of a failed one, what the page of the officers reads, and what the Secretary is told on marking the meeting held.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/installation-mail-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

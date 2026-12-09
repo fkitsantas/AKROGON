@@ -78,6 +78,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
         : <Notice tone={now.mine ? 'warn' : 'info'} label={now.mine ? 'Your move.' : 'Waiting.'}>{now.line}{!now.mine && now.who && now.line && <> Next: {now.who}.</>}</Notice>}
     {step !== null && <div className="sheet"><Stepper line names={STEPS} at={step === 'all' ? undefined : step} all={step === 'all'} label="Where the handover stands" /></div>}
 
+    {v.route === 'installation' && !closed && <Sheet title="Part of the Installation" id="installation"><p>This handover is arranged by the Master Elect together with the other officers of the Installation, and takes effect with them. It is changed, or cancelled, on the Installation pages, not here.</p><p><a href="/installation">Open the Installation</a></p></Sheet>}
     {v.held && me.manage && <Sheet title="Paused" id="held">
       <p>The website was restored from a backup, so what was approved after the backup is lost. Nothing moves until you continue. The people who still have to approve are asked again.</p>
       <ActionForm action={continueAction} label="Continue the handover" working="Continuing…">{hidden}</ActionForm>
@@ -126,7 +127,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
         </>)}
     </Sheet>}
 
-    {!closed && me.manage && <Sheet title="Finish or stop" id="finish">
+    {!closed && me.manage && v.route !== 'installation' && <Sheet title="Finish or stop" id="finish">
       {v.status === 'accepted' && (v.waiting === null
         ? <><p>It is ready. {v.effectiveAt && Date.parse(v.effectiveAt) > Date.now() ? `It would complete by itself on ${day(v.effectiveAt, v.zone)}. Completing now ignores that date.` : 'It completes by itself within a few minutes.'}</p>
           {!needsFresh && <Dialog id="complete" title="Complete the handover now" opener="Complete now…" open={open('complete')} href={`${here}?dialog=complete`}>
@@ -167,7 +168,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     <Sheet title="The handover" id="facts"><dl>
       <div><dt>Office</dt><dd>{v.office.name}{seat}</dd></div>
       {v.acceptedAt && <div><dt>Accepted</dt><dd>{day(v.acceptedAt, v.zone)}</dd></div>}
-      <div><dt>When</dt><dd>{v.effectiveAt ? `On ${day(v.effectiveAt, v.zone)}` : 'As soon as it is approved and accepted'}</dd></div>
+      <div><dt>When</dt><dd>{v.effectiveAt ? `On ${day(v.effectiveAt, v.zone)}` : v.route === 'installation' ? 'When the Installation meeting is on the calendar again' : 'As soon as it is approved and accepted'}</dd></div>
       <div><dt>Started</dt><dd>{dayTime(v.createdAt, v.zone)}{v.createdBy && <> by {v.createdBy}</>}</dd></div>
     </dl></Sheet>
       </aside>

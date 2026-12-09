@@ -172,7 +172,8 @@ export async function editMeeting(idValue: unknown, expectedVersion: unknown, va
 
 // planned to held or cancelled, held or cancelled back to planned (a meeting marked held by mistake, or a cancelled one that goes ahead). Held to cancelled is not a thing.
 const MOVES: Record<string, readonly string[]> = { planned: ['held', 'cancelled'], held: ['planned'], cancelled: ['planned'] }
-export async function setMeetingStatus(idValue: unknown, statusValue: unknown, expectedVersion: unknown): Promise<'saved'> {
+// 'applied' or 'waiting': the meeting was an Installation's and was marked held (the officers changed now, or not yet).
+export async function setMeetingStatus(idValue: unknown, statusValue: unknown, expectedVersion: unknown): Promise<'saved' | 'applied' | 'waiting'> {
   const { actor, id, body } = await ofMeeting('meetings.edit', idValue)
   if (typeof statusValue !== 'string' || !(STATUSES as readonly string[]).includes(statusValue) || typeof expectedVersion !== 'string') throw refuse('BAD_INPUT')
   const seen: { before?: MeetingState; after?: MeetingState } = {}
@@ -188,8 +189,8 @@ export async function setMeetingStatus(idValue: unknown, statusValue: unknown, e
     return { result: 'saved' as const, entry: [entry('meeting.status', 'meeting', id, body, { status: { from, to: statusValue } }), ...more] }
   })
   // After the commit, and only the last attempt's state: a meeting marked held applies a confirmed Installation now. Best effort: the tick does it otherwise, and says so when it cannot.
-  if (seen.before && seen.after) await afterMeetingCommitted(seen.before, seen.after).catch((error) => console.error('Applying the Installation failed:', (error as { code?: string }).code ?? (error as Error).name))
-  return result
+  const applied = seen.before && seen.after ? await afterMeetingCommitted(seen.before, seen.after).catch((error) => { console.error('Applying the Installation failed:', (error as { code?: string }).code ?? (error as Error).name); return 'waiting' as const }) : null
+  return applied ?? result
 }
 
 // ---------- a pattern: "the third Friday of September, November, January and March" for one season ----------

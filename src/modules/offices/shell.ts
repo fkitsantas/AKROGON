@@ -5,6 +5,7 @@ import { lodgeName } from '../lodge/identity'
 import { entityManager } from '../../platform/db'
 import { Office, OfficeAssignment } from './entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
+import { electWork } from '../installation/mine'
 import { ITEMS, menuFor, type Menu } from './menu'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, PERMISSIONS, type Capacity, type Permission, type Scope } from './permissions'
 
@@ -43,7 +44,7 @@ export const shellView = cache(async (): Promise<ShellView> => {
     const person = await currentPerson().catch(() => null)
     if (person) {
       const held = await officesHeld(person.id)
-      return { lodge: await lodgeName(), person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
+      return { lodge: await lodgeName(), person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held, (await electWork(person.id).catch(() => [])).length > 0) }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }
   } catch (error) { console.error('The menu could not be built:', (error as { code?: string }).code ?? (error as Error).name) }

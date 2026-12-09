@@ -349,7 +349,7 @@ export async function transferView(id: unknown) {
   const openRequired = items.filter((i) => i.required && !i.completedAt && !i.acceptedRiskBy).length
   // effectiveAt is the date that will be used: an Installation's member has the Installation's. (No trailing comments in these lines: they swallow the fields after them.)
   return {
-    zone: await lodgeZone(), id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
+    zone: await lodgeZone(), id: t.id, status: t.status, route: t.route, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
     effectiveAt: iso(group ? group.effectiveAt : t.effectiveAt), createdAt: t.createdAt.toISOString(), createdBy: people.get(t.createdBy) ?? null, acceptedAt: iso(t.acceptedAt), completedAt: iso(t.completedAt),
     approvals: approvals.map((a) => ({ requiredOfficeId: a.requiredOfficeId, office: offices.get(a.requiredOfficeId) ?? '', holder: a.requiredOfficeId === t.officeId && !!t.outgoingAssignmentId, nobodyToDecide: !a.decision && !(holdersByOffice.get(a.requiredOfficeId)?.length), decision: a.decision, decidedBy: a.decidedBy ? (people.get(a.decidedBy) ?? null) : null, decidedAt: iso(a.decidedAt), replaced: a.replaced, reason: a.reason })),
     // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.
@@ -377,5 +377,5 @@ export async function listTransfers(body: Body) {
   const scope = manageAll ? { officeId: { $in: [...inBody, ADMIN_OFFICE_ID] } } : manage ? { $or: [mine, { $and: [admin, restricted] }] } : { $and: [{ $or: [mine, admin] }, restricted] }
   const rows = [...(await em.find(OfficeTransfer, { ...scope, openMarker: 1 }, { orderBy: { createdAt: 'desc', id: 'asc' } })), ...(await em.find(OfficeTransfer, { ...scope, openMarker: null }, { orderBy: { createdAt: 'desc', id: 'asc' }, limit: 20 }))]
   const names = new Map((await em.find(Office, { id: { $in: [...new Set(rows.map((r) => r.officeId))] } })).map((o) => [o.id, o.name]))
-  return rows.map((t) => ({ id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, held: !!t.heldAt, effectiveAt: iso(t.effectiveAt), groupId: t.groupId, open: t.openMarker === 1 }))
+  return rows.map((t) => ({ id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, route: t.route, held: !!t.heldAt, effectiveAt: iso(t.effectiveAt), groupId: t.groupId, open: t.openMarker === 1 }))
 }

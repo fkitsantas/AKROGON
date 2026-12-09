@@ -12,6 +12,7 @@ import { cancelGroupLocked } from '../transfers/groups'
 import { refuse, text, uuid } from '../transfers/policy'
 import { change, lockGroup, lockOffice } from '../transfers/service'
 import { InstallationChair, InstallationItem, InstallationPlan } from './entities'
+import { queueMail } from './meeting'
 import { CHAIRS, HEAD, mayElectNow, secretaryOf } from './right'
 import { electWarnings, type ElectWarning } from './warnings'
 
@@ -146,7 +147,10 @@ export async function setElect(bodyValue: unknown, chairOfficeValue: unknown, in
     const put = async (officeId: string, outcome: string | null, email: string | null, recordOnly: boolean) => {
       const item = await em.findOne(InstallationItem, { planId: plan!.id, officeId, seat: 1 }, write)
       if (!item) em.create(InstallationItem, { planId: plan!.id, officeId, seat: 1, outcome, email, revision: 0, transferId: null, recordOnly, appliedAssignmentId: null, updatedBy: actor.id })
-      else await em.nativeUpdate(InstallationItem, { id: item.id }, { outcome, email, recordOnly, revision: item.email === email ? item.revision : item.revision + 1, transferId: null, updatedBy: actor.id, updatedAt: now })
+      else {
+        if (item.outcome === 'person' && (outcome !== 'person' || item.email !== email)) await queueMail(em, plan!, item, 'withdrawn') // a person welcomed for this seat is told it is off (only if a welcome was queued for this address)
+        await em.nativeUpdate(InstallationItem, { id: item.id }, { outcome, email, recordOnly, revision: item.email === email ? item.revision : item.revision + 1, transferId: null, updatedBy: actor.id, updatedAt: now })
+      }
     }
     if (person_changed) { // the same person again (only the note or the way changed) leaves the list, and any handovers made from it, as they are
       await put(chairId, choice === 'continues' ? 'kept' : 'person', choice === 'continues' ? null : electEmail, body === 'chapter')

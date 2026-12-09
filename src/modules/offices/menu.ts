@@ -7,7 +7,7 @@ import type { Permission } from './permissions'
 // To add a page: one line here. A section is listed in SECTIONS (its place in the menu); a section none of whose links the person may see is not
 // shown at all, heading included. Later phases add their sections (Secretary's work, Members, Money, Almoner) in the same way. Do not add a line
 // for a page that does not exist.
-export type Need = Permission | 'signed-in' | 'holds-office' // 'signed-in': any signed-in person, whatever offices they hold; 'holds-office': a signed-in person who holds at least one seat (somebody invited who holds none comes in through the link in the email)
+export type Need = Permission | 'signed-in' | 'holds-office' | 'elect' // 'elect': a person with a part in the Installation (installation.elect, or the Master Elect, who holds no office right: the caller reads the chairs) // 'signed-in': any signed-in person, whatever offices they hold; 'holds-office': a signed-in person who holds at least one seat (somebody invited who holds none comes in through the link in the email)
 export type Item = { section: string | null; label: string; href: string; need: Need; icon: string }
 export type Link = { label: string; href: string; icon: string }
 export type Group = { name: string | null; links: Link[] }
@@ -22,6 +22,7 @@ export const ITEMS: readonly Item[] = [
   { section: 'Lodge', label: 'Settings', href: '/settings', need: 'settings.view', icon: 'M4 8h9M19 8h1M4 16h1M11 16h9M16 6a2 2 0 1 0 .01 0M8 14a2 2 0 1 0 .01 0' },
   { section: 'Lodge', label: 'Offices', href: '/offices', need: 'offices.view', icon: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 20h16' },
   { section: 'Lodge', label: 'Meetings', href: '/meetings', need: 'meetings.view', icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
+  { section: 'Lodge', label: 'Installation', href: '/installation', need: 'elect', icon: 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8L6.7 19.6l1-6L3.3 9.4l6-.9z' },
   { section: 'Lodge', label: 'Handovers', href: '/handovers', need: 'holds-office', icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }, // for everyone signed in: approvers and outgoing holders need not manage handovers; the page answers each person for itself
   { section: 'Lodge', label: 'History', href: '/audit', need: 'audit.view', icon: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5' },
   { section: 'Akrogon', label: 'Backups', href: '/backups', need: 'backups.manage', icon: 'M5 5h14v5H5zM5 14h14v5H5zM8 7.5h.01M8 16.5h.01' },
@@ -36,9 +37,9 @@ export const ITEMS: readonly Item[] = [
 // deputy seat grants it. Whether the page opens is the service's decision, not this link's.
 export type HeldOffice = { id: string; office: string; permissions: readonly Permission[] }
 const TASKS_ICON = 'M5 6h2M5 12h2M5 18h2M10 6h9M10 12h9M10 18h9'
-export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = []): Menu {
+export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = [], elect = false): Menu {
   const has = new Set(allowed.flat())
-  const shown: Item[] = items.filter((i) => (i.need === 'signed-in' ? signedIn : i.need === 'holds-office' ? signedIn && allowed.length > 0 : has.has(i.need)))
+  const shown: Item[] = items.filter((i) => (i.need === 'signed-in' ? signedIn : i.need === 'holds-office' ? signedIn && allowed.length > 0 : i.need === 'elect' ? signedIn && (elect || has.has('installation.elect')) : has.has(i.need)))
   const seen = new Set<string>()
   for (const h of held) {
     if (!signedIn || seen.has(h.id) || !held.some((x) => x.id === h.id && x.permissions.includes('tasks.manage'))) continue

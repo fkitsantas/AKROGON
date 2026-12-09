@@ -17,6 +17,9 @@ const MESSAGES: Record<string, string> = {
   BUSY: 'Akrogon is busy at this moment. Wait a few seconds and try again.',
   EXISTS: 'That is already there: a meeting of that kind at that time, or that name in the list of work. Nothing was added.',
   TOO_MANY: 'A meeting can have at most 50 items of work. Remove one first.',
+  HAS_PLAN: 'This is the Installation meeting that next year’s officers are arranged for, so it cannot be changed into another kind of meeting. Ask the Master Elect to cancel the Installation first.',
+  INSTALLATION_DONE: 'The officers have already changed at this Installation, so the meeting cannot be moved or cancelled.',
+  INSTALLATION_PASSED: 'The time of this Installation has already passed, so it cannot be moved back. The officers have already changed, or are about to.',
   ALREADY_ARCHIVED: 'That was already taken off the list.',
 }
 export const known = (code: string) => code in MESSAGES

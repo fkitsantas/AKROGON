@@ -17,7 +17,7 @@ export const stepOf = (status: string): number | 'all' | null =>
   ({ draft: 1, awaiting_approval: 1, invited: 2, expired: 2, accepted: 3, completed: 'all' } as Record<string, number | 'all'>)[status] ?? null
 
 const STATE: Record<string, string> = {
-  draft: 'Not sent yet', awaiting_approval: 'Waiting for approval', invited: 'Waiting for the new holder', expired: 'Invitation expired', accepted: 'Accepted',
+  draft: 'Not sent yet', arranged: 'Arranged for the Installation', awaiting_approval: 'Waiting for approval', invited: 'Waiting for the new holder', expired: 'Invitation expired', accepted: 'Accepted',
   completed: 'Complete', rejected: 'Refused', declined: 'Declined by the new holder', cancelled: 'Cancelled',
 }
 export const stateWord = (v: Pick<View, 'displayStatus' | 'held'>) => (v.held ? 'Paused' : (STATE[v.displayStatus] ?? v.displayStatus))
@@ -39,6 +39,7 @@ export function waits(v: View, me: Me): Waits {
   const nobody = pending.some((a) => a.nobodyToDecide)
   if (v.held) return { line: 'It is paused because the website was restored from a backup. Nothing moves until someone continues it.', who: 'Someone who manages handovers', mine: me.manage }
   switch (v.status) {
+    case 'arranged': return { line: `Arranged by the Master Elect for the Installation. ${v.incomingEmail} takes over ${v.effectiveAt ? `on ${dateTimeIn(v.effectiveAt, v.zone)}` : 'when the Installation meeting is on the calendar again'}. Nobody has to approve or accept, and nothing changes before then.`, who: 'Nobody has to do anything', mine: false }
     case 'draft': return { line: 'It has not been sent yet.', who: 'Someone who manages handovers sends it', mine: me.manage }
     case 'awaiting_approval':
       return { line: `Waiting for approval from ${names}.${nobody ? ` Nobody holds the office of one of them now, so an Administrator has to stand in for the holder, or the handover has to be cancelled.` : ''}`, who: names, mine: acts }

@@ -64,6 +64,7 @@ const SAYINGS: Record<string, Say> = {
   'installation.cancelled': () => 'cancelled the Installation',
   'installation.rescheduled': () => 'moved the time at which the Installation takes effect, with its meeting',
   'installation.late': () => 'found that the Installation had not taken effect an hour after its time',
+  'installation.mail.resent': () => 'sent a welcome email again for the Installation',
   'installation.meeting.linked': () => 'linked the Installation to a meeting',
   'transfer.group.rescheduled': () => 'moved the date of a group of handovers',
   'office.assignment.renewed': () => 'renewed an office at the Installation',

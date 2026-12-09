@@ -15,7 +15,7 @@ import { officesOfBody, scopeOf } from '../offices/bodies'
 import { ADMIN_OFFICE_ID, isBody, type Body } from '../offices/permissions'
 import { completeTransfers, finishPlan, lockOrder, sendNow, type Done } from '../transfers/complete'
 import { cancelGroupLocked } from '../transfers/groups'
-import { refuse, text, uuid } from '../transfers/policy'
+import { RESEND_GAP_MS, dateCame, refuse, text, uuid } from '../transfers/policy'
 import { cancelLocked, change, createTransfer, lockGroup, lockOffice, lockTransfer } from '../transfers/service'
 import { afterInstallation } from './apply'
 import { checkInstallationMeeting, lockMeeting, queueMail, setMoment } from './meeting'
@@ -109,7 +109,9 @@ async function makeTransfer(c: Ctx, item: InstallationItem, entries: Entry[]) {
 // The seats of the body that matter: every active office but the Administrator's, each seat.
 const seatsOf = (c: Ctx) => [...c.offices.values()].filter((o) => o.id !== ADMIN_OFFICE_ID && !o.archivedAt && scopeOf(o) === c.plan.body).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)).flatMap((o) => Array.from({ length: o.seats }, (_, i) => ({ office: o, seat: i + 1 })))
 
-// What the page shows: every seat, its holder, what is arranged, the state of the welcome. Read by the Elect or by a holder of installation.elect (it shows addresses).
+// What the page shows: every seat, its holder, what is arranged, the state of the welcome; the chairs; the meeting and the Installation meetings that could be linked (the Elect holds no
+// right to read the calendar, so the plan's page reads them here). Read by the Elect or by a holder of installation.elect (it shows addresses). `viewer`: elect (may arrange), manager
+// (reads; arranging is the Elect's, or an Administrator's when the Elect's place is empty).
 export async function planView(bodyValue: unknown) {
   if (!isBody(bodyValue)) throw refuse('BAD_INPUT')
   const person = await requireSession()
@@ -117,8 +119,11 @@ export async function planView(bodyValue: unknown) {
   const plan = await em.findOne(InstallationPlan, { body: bodyValue, openMarker: 1 })
   const head = await em.findOne(Office, { body: bodyValue, role: HEAD[bodyValue], archivedAt: null })
   const asElect = !!plan && !!head && !!(await em.count(InstallationChair, { planId: plan.id, officeId: head.id, electUserId: person.id }))
-  if (!asElect && !(await heldHere(em, await holdings(em, person.id), bodyValue)).has('installation.elect')) throw forbidden()
-  if (!plan) return { plan: null, seats: [] }
+  const canElect = (await heldHere(em, await holdings(em, person.id), bodyValue)).has('installation.elect')
+  if (!asElect && !canElect) throw forbidden()
+  const viewer = asElect ? ('elect' as const) : ('manager' as const)
+  if (!plan) return { plan: null, seats: [], chairs: [], meeting: null, meetings: [], viewer, canElect }
+  const now = new Date()
   const items = await em.find(InstallationItem, { planId: plan.id })
   const transfers = new Map((await em.find(OfficeTransfer, { id: { $in: items.flatMap((i) => (i.transferId ? [i.transferId] : [])) } }, { fields: ['id', 'heldAt'] })).map((t) => [t.id, !!t.heldAt]))
   const seats = []
@@ -126,15 +131,22 @@ export async function planView(bodyValue: unknown) {
     for (let seat = 1; seat <= office.seats; seat++) {
       const holder = await em.findOne(OfficeAssignment, { officeId: office.id, capacity: 'holder', seat, activeMarker: 1 })
       const item = items.find((i) => i.officeId === office.id && i.seat === seat)
-      const mail = item && item.outcome === 'person' ? await em.findOne(InstallationMail, { itemId: item.id, kind: 'welcome', revision: item.revision, seq: 1 }) : null
+      const mail = item && item.outcome === 'person' ? await em.findOne(InstallationMail, { itemId: item.id, kind: 'welcome', revision: item.revision }, { orderBy: { seq: 'desc' } }) : null
       seats.push({
         officeId: office.id, office: office.name, seat, chair: !!office.role && CHAIRS[bodyValue].includes(office.role), holder: holder ? await emailOfUser(em, holder.userId) : null,
-        outcome: item?.outcome ?? null, email: item?.email ?? null, recordOnly: item?.recordOnly ?? recordOnlyFor(bodyValue, office.role ?? null, plan.principalsAppoint), updatedAt: item?.updatedAt.toISOString() ?? null,
-        undecided: !!holder && !item?.outcome, welcome: mail ? await jobStateByKey(`installation.mail:${mail.id}`) : null, held: item?.transferId ? (transfers.get(item.transferId) ?? false) : false,
+        itemId: item?.id ?? null, outcome: item?.outcome ?? null, email: item?.email ?? null, recordOnly: item?.recordOnly ?? recordOnlyFor(bodyValue, office.role ?? null, plan.principalsAppoint), updatedAt: item?.updatedAt.toISOString() ?? null,
+        known: item?.email ? (await em.count(User, { email: item.email })) > 0 : false,
+        undecided: !!holder && !item?.outcome, welcome: mail ? await jobStateByKey(`installation.mail:${mail.id}`) : null, sends: mail?.seq ?? 0, resendIn: mail ? Math.max(0, Math.ceil((RESEND_GAP_MS - (now.getTime() - mail.createdAt.getTime())) / 1000)) : 0,
+        held: item?.transferId ? (transfers.get(item.transferId) ?? false) : false,
       })
     }
   }
-  return { plan: { id: plan.id, state: plan.state, effectiveAt: plan.effectiveAt?.toISOString() ?? null }, seats }
+  const chairs = []
+  for (const c of await em.find(InstallationChair, { planId: plan.id })) chairs.push({ office: (await em.findOne(Office, { id: c.officeId }, { fields: ['name'] }))?.name ?? '', email: c.electEmail, choice: c.choice })
+  const linked = plan.meetingId ? await em.findOne(Meeting, { id: plan.meetingId }) : null
+  const meetings = await em.find(Meeting, { body: bodyValue, kind: 'installation', status: 'planned', endsAt: { $gt: now } }, { orderBy: { startsAt: 'asc', id: 'asc' }, limit: 20 })
+  const shown = (m: Meeting) => ({ id: m.id, title: m.title, startsAt: m.startsAt.toISOString(), endsAt: m.endsAt.toISOString(), zone: m.zone, status: m.status })
+  return { plan: { id: plan.id, state: plan.state, effectiveAt: plan.effectiveAt?.toISOString() ?? null, dateCame: dateCame(plan.effectiveAt, now) }, seats, chairs, meeting: linked ? shown(linked) : null, meetings: meetings.map(shown), viewer, canElect }
 }
 
 // One seat: the present holder stays (kept), a person (an address) takes it, or it is left empty. `expectedUpdatedAt` is what the page showed (null for a seat not yet arranged):
@@ -161,6 +173,7 @@ export async function setItem(planValue: unknown, officeValue: unknown, seatValu
     if (item && item.outcome === outcome && item.email === email) return { result: { outcome }, entry: [] }
     const entries: Entry[] = []
     const recordOnly = recordOnlyFor(c.plan.body as Body, office.role ?? null, c.plan.principalsAppoint)
+    const was = item ? { id: item.id, outcome: item.outcome, email: item.email, revision: item.revision } : null // what the person was told, before the row changes
     const revision = item ? item.revision + (item.email === email ? 0 : 1) : 0
     const fields = { outcome, email, recordOnly, revision, updatedBy: c.actor.id, updatedAt: c.now }
     let row: InstallationItem
@@ -179,6 +192,7 @@ export async function setItem(planValue: unknown, officeValue: unknown, seatValu
         row.transferId = null
       }
       if (outcome === 'person') await makeTransfer(c, row, entries)
+      if (was && was.outcome === 'person' && (outcome !== 'person' || email !== was.email)) await queueMail(c.em, c.plan, was, 'withdrawn') // told, by the address they gave, that it is off
       if (c.group && !(await c.em.count(OfficeTransfer, { groupId: c.group.id, openMarker: 1 }))) { // nothing left to hand over: the plan has no group, and the tick finishes it by its date
         entries.push(...(await cancelGroupLocked(c.em, c.group, [])).entries)
         await c.em.nativeUpdate(InstallationPlan, { id: c.plan.id, state: 'confirmed' }, { groupId: null, updatedAt: c.now })
@@ -243,6 +257,29 @@ export async function confirm(planValue: unknown, input: { meeting?: unknown; re
     }
     return { result: { transfers: made }, entry: entries }
   }, input?.meeting ?? 'linked')
+}
+
+// "Send again" for a welcome whose job failed or is uncertain (it died, and nobody can tell whether the mail left): a new row and job, at most three sends in all, 60 seconds apart.
+// Never automatic. A welcome that was handed to the mail server is not sent again, and neither is one for an address that is no longer in the list (the item's revision is the guard).
+export async function resendMail(itemValue: unknown, reasonValue?: unknown): Promise<{ sequence: number }> {
+  const itemId = uuid(itemValue)
+  const found = await (await entityManager()).findOne(InstallationItem, { id: itemId }, { fields: ['planId'] })
+  if (!found) throw refuse('NOT_FOUND')
+  return inPlan(found.planId, reasonValue, async (c) => {
+    const item = c.items.find((i) => i.id === itemId)
+    if (!item || item.outcome !== 'person' || !item.email || c.plan.state !== 'confirmed') throw refuse('CHANGED')
+    const last = await c.em.findOne(InstallationMail, { itemId, kind: 'welcome', revision: item.revision }, { ...write, orderBy: { seq: 'desc' } })
+    const state = last ? await jobStateByKey(`installation.mail:${last.id}`) : null
+    if (!last || (state !== 'failed' && state !== 'uncertain')) throw refuse('NOTHING_TO_SEND')
+    if (last.seq >= 3) throw refuse('LIMIT')
+    const wait = RESEND_GAP_MS - (c.now.getTime() - last.createdAt.getTime())
+    if (wait > 0) throw refuse('TOO_SOON', { seconds: Math.ceil(wait / 1000) })
+    const mail = c.em.create(InstallationMail, { planId: c.plan.id, itemId, kind: 'welcome', email: item.email, revision: item.revision, seq: last.seq + 1 })
+    await c.em.flush()
+    await enqueue(c.em, { kind: 'installation.mail', key: `installation.mail:${mail.id}`, payload: { mailId: mail.id } })
+    const office = c.offices.get(item.officeId)!
+    return { result: { sequence: mail.seq }, entry: [{ action: 'installation.mail.resent', recordType: 'installation_plan', recordId: c.plan.id, officeId: item.officeId, body: c.plan.body as Body, changes: { office: { from: office.name, to: office.name }, sends: { from: last.seq, to: mail.seq }, ...viaChange(c) } }] }
+  })
 }
 
 // "Link another meeting": the Installation meeting was cancelled or is wrong. The Elect (or the Administrator, with a reason, when no Elect is recorded) names a planned Installation meeting of the

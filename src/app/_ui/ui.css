@@ -429,3 +429,17 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
   @starting-style{details[open]>.more-box{scale:.35;opacity:0}}
 }
 @media (forced-colors:active){.lens{display:none}}
+
+/* The Installation: the list of officers (each seat a form of its own), the bar of how many are decided, the email box that "Another person" reveals. */
+.seats{list-style:none;padding:0;margin:.8rem 0 0;display:grid;gap:.75rem}
+.seat{padding:.9rem 1rem;border-radius:1.1rem;background:var(--field);box-shadow:0 0 0 1px var(--line);display:grid;gap:.5rem}
+.seat-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.25rem 1rem}.seat-head .quiet{display:block}
+.seat-mail,.seat p{margin:0}.seat-edit{margin-top:.25rem}.seat-edit>summary{min-height:2.75rem}
+.seat .field,.chair .field{max-width:34rem}.reveal[hidden]{display:none}
+.chair{padding:1rem 0;border-top:1px solid var(--line)}.chair:first-of-type{border:0}.chair h3{margin:0 0 .25rem}
+.chip{display:inline-block;padding:.05rem .6rem;border-radius:1rem;font-size:.9375rem;font-weight:650;color:var(--on-accent);background:var(--accent);vertical-align:.05em}
+.meter{display:flex;align-items:center;gap:1rem;margin:.2rem 0 .6rem}.meter progress{flex:1 1 auto;height:.9rem;max-width:30rem;border:0;border-radius:1rem;overflow:hidden;background:var(--well);box-shadow:inset 0 0 0 1px var(--line-strong);accent-color:var(--accent)}
+.meter progress::-webkit-progress-bar{background:var(--well)}.meter progress::-webkit-progress-value{background:var(--accent);border-radius:1rem}.meter progress::-moz-progress-bar{background:var(--accent);border-radius:1rem}
+.meter span{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:no-preference){.meter progress::-webkit-progress-value{transition:width .4s var(--ease)}.reveal:not([hidden]){animation:step-in .22s ease-out}}
+@media (forced-colors:active){.chip{border:1px solid CanvasText}.meter progress{border:1px solid CanvasText}}

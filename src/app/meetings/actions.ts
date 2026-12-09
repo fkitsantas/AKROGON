@@ -33,7 +33,13 @@ export async function editMeetingAction(_: Result, form: FormData): Promise<Resu
   return run(async () => saved(await editMeeting(field(form, 'id'), field(form, 'version'), Object.fromEntries(form)), 'The meeting is saved.'))
 }
 export async function statusAction(_: Result, form: FormData): Promise<Result> {
-  return run(async () => { await setMeetingStatus(field(form, 'id'), field(form, 'status'), field(form, 'version')); return { ok: 'The meeting is updated.' } })
+  return run(async () => {
+    const done = await setMeetingStatus(field(form, 'id'), field(form, 'status'), field(form, 'version'))
+    // A meeting that the Installation hangs on, marked held: say whether the officers changed.
+    if (done === 'applied') return { ok: 'The meeting is held, and the Installation has taken effect: the new officers hold their offices now.' }
+    if (done === 'waiting') return { ok: 'The meeting is held, but the Installation has not taken effect yet. It will at the next scheduled run, within about 15 minutes, or the Master Elect can make it take effect from the Installation page. If it does not, the Master and the Administrator are told.' }
+    return { ok: 'The meeting is updated.' }
+  })
 }
 // The list gives a standard name ("t:" and the id for a type the lodge added); a name typed in the box wins.
 export async function addItemAction(_: Result, form: FormData): Promise<Result> {

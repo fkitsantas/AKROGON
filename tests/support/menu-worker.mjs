@@ -31,7 +31,7 @@ out.deputy = JSON.stringify(labels(menuFor([['settings.view']], true))) === JSON
 out.noEmptySection = menuFor([['audit.view']], true).groups.every((g) => g.links.length > 0) && !names(menuFor([['audit.view']], true)).includes('Akrogon')
 out.administrator = menuFor([PERMISSIONS], true).links.length === ITEMS.length
 // Every permission in the table is a real one, so that a typo cannot hide a link for good.
-out.needsAreReal = ITEMS.every((i) => i.need === 'signed-in' || i.need === 'holds-office' || PERMISSIONS.includes(i.need))
+out.needsAreReal = ITEMS.every((i) => i.need === 'signed-in' || i.need === 'holds-office' || i.need === 'elect' || PERMISSIONS.includes(i.need))
 out.addressesAreUnique = new Set(ITEMS.map((i) => i.href)).size === ITEMS.length
 // The phone bar is the first four, Home first.
 out.phoneBar = both.links.slice(0, 4).length === 4 && both.links[0].label === 'Home'

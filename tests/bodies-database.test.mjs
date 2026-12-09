@@ -26,7 +26,7 @@ const NOT_BY_A_CALLER = {
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone'],
-  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere'],
+  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'electWork'], // electWork: only about the person themself, for the menu and Home
 }
 
 for (const server of databases) {
@@ -63,7 +63,9 @@ for (const server of databases) {
       await w.d.q('insert into meeting_work_types (id, body, name, sort_order) values (?, ?, ?, 0)', [workType, body, `Supper ${body}`])
       const plan = randomUUID() // an open plan of this body, with no Elect recorded
       await w.d.q(`insert into installation_plans (id, body, state, open_marker, principals_appoint, set_by, created_at, updated_at) values (?, ?, 'elect', 1, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [plan, body, P.userId])
-      return { plan, body, office, P, meeting, meetingItem, workType, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
+      const welcomed = randomUUID() // an item of that plan, arranged for a person: the one a resend of a welcome email is about
+      await w.d.q(`insert into installation_items (id, plan_id, office_id, seat, outcome, email, revision, record_only, updated_by, updated_at) values (?, ?, ?, 1, 'person', ?, 0, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)})`, [welcomed, plan, office, `welcomed-${body}@example.org`, P.userId])
+      return { plan, welcomed, body, office, P, meeting, meetingItem, workType, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
     }
     const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await w.count(t)])))
     // 'FORBIDDEN' for anything that says no without an error: a false, a null for a person who may not see.
@@ -94,7 +96,7 @@ for (const server of databases) {
         ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
         ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
-        ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
+        ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['resendMail', theirs.welcomed], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
       ]
     }
