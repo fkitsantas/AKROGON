@@ -76,7 +76,7 @@ export function open(id: unknown, range?: { start: number; end: number }, root =
   const { start, end } = range ?? { start: 0, end: s.size - 1 }
   const bad = !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end < start || end >= s.size
   if (!s.isFile() || bad) { closeSync(fd); if (s.isFile() && range) throw failure('BAD_RANGE'); return null }
-  return { size: s.size, start, end, stream: createReadStream('', { fd, start, end }) }
+  return { size: s.size, start, end, stream: createReadStream('', { fd, start, end, highWaterMark: 256 * 1024 }) }
 }
 
 export const unlink = (id: unknown, root = storeRoot()): void => rmSync(storePath(id, root), { force: true })

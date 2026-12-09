@@ -5,13 +5,13 @@ import { requireMemberOf } from '../members/access'
 import { forbidden } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
 import { File } from './entities'
-import { readWhole } from './storage'
+import { readBytes } from './storage'
 
 // With service.ts (the writes) and storage.ts (the bytes), the only code that touches the File and FileData entities (lint: nothing outside src/modules/files may import them). This file is the only reader that lists or opens files for a person. A person sees the files of a body only
 // when they are a linked, active or honorary member of it (members/access.ts, the single door), and then only those whose minimum degree is at or below their own degree in that
 // body. Offices, titles, the Administrator office and a verified email add nothing. Every number, date and name returned is computed over the files the person may open and no other,
 // so nothing here can say that a hidden file exists. Nothing here logs, and no message carries a title or a name. The degree is read from the database on every call.
-// Bytes are read into one Buffer, one file at a time (until step F2 streams them), because Apache with Passenger buffers a response anyway.
+// openFile reads only the row; the route then streams the bytes from disk (step F2), so a big file never sits in memory.
 export type FileItem = { id: string; title: string; description: string | null; size: number; minRank: number; createdAt: string }
 export type FileList = { items: FileItem[]; next: string | null; count: number }
 const PAGE = 30
@@ -53,13 +53,13 @@ export async function listFiles(body: Body, filter: { query?: string; cursor?: s
 // The file, or null: for a bad id, a removed or unknown file, no session, a person who is not a member of the file's own body (the body comes from the record, so the address needs none),
 // a lowered or missing degree, a suspended or ended membership. One answer for every failure. The check is made on every call: nothing is remembered between requests. A request already
 // past its check is not recalled if the degree changes meanwhile.
-export async function openFile(id: unknown): Promise<{ name: string; data: Buffer } | null> {
+export type OpenedFile = { id: string; name: string; size: number; sha256: string; kind: string }
+export async function openFile(id: unknown): Promise<OpenedFile | null> {
   if (typeof id !== 'string' || !UUID.test(id)) return null
   const em = await entityManager()
-  const row = await em.findOne(File, { id, removedAt: null }, { fields: ['id', 'body', 'minRank', 'fileName'] })
+  const row = await em.findOne(File, { id, removedAt: null }, { fields: ['id', 'body', 'minRank', 'fileName', 'size', 'sha256', 'kind'] })
   let rank = 0
   try { rank = (await requireMemberOf((row?.body ?? 'lodge') as Body)).access.rank } catch (error) { if ((error as Error).message !== 'FORBIDDEN') throw error }
   if (!row || rank < row.minRank) return null
-  const data = await readWhole(em, row.id)
-  return data ? { name: row.fileName, data } : null
+  return (await readBytes(em, row.id)) ? { id: row.id, name: row.fileName, size: Number(row.size), sha256: row.sha256, kind: row.kind } : null
 }

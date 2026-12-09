@@ -1,6 +1,6 @@
 import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
-import { open, stat } from '../../platform/filestore'
+import { stat } from '../../platform/filestore'
 import { File, MAX_FILE_BYTES } from './entities'
 
 // The one boundary between the files module and their bytes, which are on disk (src/platform/filestore.ts), never in the database. Nothing else in
@@ -18,16 +18,6 @@ export async function writeBytes(_em: EntityManager, _fileId: string, _input: un
 // Where the bytes are and how many, for streaming (step F2); null if they are not there.
 export async function readBytes(_em: EntityManager, fileId: string): Promise<{ path: string; size: number } | null> {
   return stat(fileId)
-}
-
-// Until streaming (F2) the download route still sends one body.
-export async function readWhole(em: EntityManager, fileId: string): Promise<Buffer | null> {
-  const found = await readBytes(em, fileId)
-  const file = found && open(fileId)
-  if (!file) return null
-  const chunks: Buffer[] = []
-  for await (const chunk of file.stream) chunks.push(chunk as Buffer)
-  return Buffer.concat(chunks)
 }
 
 // Inside the removal's own transaction: the bytes are not unlinked here (a failed commit must not lose them) but marked, and the sweep unlinks them an hour later.

@@ -92,7 +92,9 @@ for (const server of databases) {
       const mine = await file('lodge', 2, 'Mine'), high = await file('lodge', 4, 'High'), other = await file('chapter', 1, 'Chapter'), gone = await file('lodge', 1, 'Gone', { removed: true })
       const two = await member('lodge', 2)
       const got = await open(two, mine)
-      assert.equal(Buffer.from(got.data.data).toString(), '%PDF-1.4 Mine %%EOF')
+      assert.deepEqual({ ...got, id: undefined, sha256: undefined }, { id: undefined, name: 'x.pdf', size: 19, sha256: undefined, kind: 'pdf' })
+      assert.equal(got.sha256, createHash('sha256').update('%PDF-1.4 Mine %%EOF').digest('hex'))
+      assert.equal(got.data, undefined, 'only metadata: the route streams the bytes after the commit')
       for (const id of [high, other, gone, randomUUID(), 'not-an-id']) assert.equal(await open(two, id), null, id)
       assert.equal(await open(null, mine), null, 'no session')
       assert.equal(await open(await member('lodge', 0), mine), null, 'no degree')
@@ -155,6 +157,19 @@ for (const server of databases) {
       }
       const nodegree = await member('lodge', 0)
       assert.deepEqual(await list(nodegree, 'lodge'), { items: [], next: null, count: 0 }, 'a member with no degree sees the empty list')
+    })
+
+    // The route calls openFile before it looks at the Range header, so a Range changes nothing about a refusal: these are the five refusals it answers with the one 404.
+    // The suspended member is refused on the next request, which is the next call here. The route itself (206, 416, If-Range, abort) needs a release: tests/files-http.test.mjs, not written yet.
+    test('a member suspended between two range requests is refused on the second, and the five refusals are all null', async () => {
+      await clean()
+      const mine = await file('lodge', 1, 'Mine'), high = await file('lodge', 4, 'High'), gone = await file('lodge', 1, 'Gone', { removed: true })
+      const s = await member('lodge', 2)
+      assert.notEqual(await open(s, mine), null, 'first piece')
+      for (const id of [high, gone, randomUUID(), 'not-an-id']) assert.equal(await open(s, id), null, id)
+      assert.equal(await open(null, mine), null)
+      await w.d.q('update memberships set current_status = ? where person_id = ?', ['suspended', s.personId])
+      assert.equal(await open(s, mine), null, 'next piece')
     })
 
     test('a degree set by the person\'s own sign-in opens nothing', async () => {
