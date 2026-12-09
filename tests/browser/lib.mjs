@@ -1,3 +1,4 @@
+import { seedStartingSet } from '../support/starting-set.mjs'
 // A real Chrome (headless, over the DevTools protocol) in front of a real release, for what only a browser can show.
 // Not part of `npm test`: it needs Chrome and a MariaDB or MySQL server. Run it with `npm run test:browser` after `npm run release`.
 //   CHROME            path of the Chrome or Chromium program (default: the macOS one)
@@ -77,7 +78,6 @@ export const as = async (email) => {
 }
 export const holds = async (office, user) => d.q(`insert into office_assignments (id, office_id, user_id, started_at, active_marker, capacity, seat) values (?, ?, ?, ${d.ago(2000)}, 1, 'holder', 1)`, [randomUUID(), office, user])
 export const officeId = async (name) => (await d.q('select id from offices where name = ?', [name]))[0].id
-export const seedUsual = async () => { await go('/offices?dialog=usual'); await sleep(600); await clickText('Add the usual offices', 'dialog[open] button'); await sleep(3000) }
 export const tick = () => app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': 'b'.repeat(64), host: 'lodge.test' })
 export const mailTo = (address) => {
   const m = [...smtp.messages].reverse().find((x) => x.to.includes(address))
@@ -103,3 +103,5 @@ export async function finish(code = 0) {
   await app.stop(); smtp.close?.(); await d.drop().catch(() => {})
   process.exit(code)
 }
+// The offices that setup makes with the first Administrator, put in the tables directly (no button: there is none).
+export const seedUsual = () => seedStartingSet(d)

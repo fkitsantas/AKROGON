@@ -10,5 +10,3 @@ export const scheduledWorkRunning = (lastCallIso: string | null | undefined, now
 /** Email counts as set up when the settings hold a mail server: sign-in codes can then be emailed. */
 export const emailIsSetUp = (): boolean => !!config().smtp
 
-/** The one name of the act that adds the starting set of offices, on the buttons, in the checklists and in the setup's last sentence. */
-export const ADD_USUAL_OFFICES = 'Add the usual offices'

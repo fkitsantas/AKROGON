@@ -428,7 +428,7 @@ for (const server of databases) {
           await gone(w.b.post(app, '/setup?email=skip', body))
           await died(app)
           assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}' and active_marker = 1`), 1, 'the transaction had committed')
-          assert.equal(await rows(db, 'offices'), 1, 'killed before the usual offices were added: the person is the Administrator and the button on /offices does the rest')
+          assert.equal(await rows(db, 'offices'), 23, 'the Administrator and the 22 offices were committed together')
           assert.equal(existsSync(path.join(app.shared, 'setup-done')), when === 'after')
           assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), true, 'the code is deleted last')
           app = await bare({ base: app.base })
@@ -439,6 +439,27 @@ for (const server of databases) {
         } finally { await app.stop(); await db.drop() }
       })
     }
+
+    // The Administrator and the 22 offices are one transaction. A rule that makes the entry of the offices impossible fails it in the middle: neither exists, nothing is closed.
+    test('failed in the middle of the first Administrator, there is neither an Administrator nor an office, and setup can be done again', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      try {
+        const w = await untilAdministrator(app, db)
+        await recoverOnSetup(app, w.b, 'first@example.org')
+        await db.d.q("alter table audit_entries add constraint no_defaults check (action <> 'office.defaults.added')")
+        await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org'))).catch(() => {})
+        assert.equal(await rows(db, 'office_assignments'), 0, 'no Administrator')
+        assert.equal(await rows(db, 'offices'), 0, 'no office, not even the Administrator\'s')
+        assert.equal(await rows(db, 'audit_entries', "action like 'office.%'"), 0, 'no entry')
+        assert.equal(existsSync(path.join(app.shared, 'setup-done')), false, 'setup is not closed')
+        assert.equal(existsSync(path.join(app.shared, 'setup-code.txt')), true, 'and its code is still there')
+        await db.d.q('alter table audit_entries drop constraint no_defaults')
+        assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
+        assert.equal(await rows(db, 'office_assignments', `office_id = '${ADMIN}' and active_marker = 1`), 1)
+        assert.equal(await rows(db, 'offices'), 23)
+      } finally { await app.stop(); await db.drop() }
+    })
 
     // Every setup action, in every stage but its own, and with no cookie, changes nothing. The guard scan sees that each action reaches a guard, not the list of stages.
     test('every setup action is refused in every stage it is not for, and by anyone without the cookie', async () => {

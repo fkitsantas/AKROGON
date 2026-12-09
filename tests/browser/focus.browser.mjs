@@ -15,7 +15,7 @@ const after = async (what, act, wait = 2500) => {
 const clickDialog = (label) => clickText(label, 'dialog[open] button')
 
 try {
-  await as('admin@example.org'); await go('/home'); await seedUsual()
+  await as('admin@example.org'); await seedUsual(); await go('/home')
   const secretary = await officeId('Secretary'), treasurer = await officeId('Treasurer'), almoner = await officeId('Almoner'), warden = await officeId('Senior Warden')
   const su = await person('secretary@example.org')
   await holds(secretary, su); await holds(treasurer, await person('treasurer@example.org')); await holds(almoner, await person('almoner@example.org'))

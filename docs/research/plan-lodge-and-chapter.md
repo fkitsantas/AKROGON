@@ -1,5 +1,7 @@
 # Plan for #93: lodge, chapter, or both in one installation
 
+> **Changed on 9 December 2026, read before using the lines below.** (1) `installation_settings` now exists, made by [#97](https://github.com/fkitsantas/AKROGON/issues/97) with the columns `slot`, `look` and `updated_at` (`modules/lodge/installation.ts`); #93 adds its other columns by a migration instead of creating the table. (2) There is no button "Add the usual offices", no `addDefaultOffices()` and no `placeStartingSet()` any more ([#85](https://github.com/fkitsantas/AKROGON/issues/85)): `becomeAdministrator()` makes the first Administrator and the starting set in one transaction. Where the plan says to give them a body or a set per body, do it there, and the lodge's set and the chapter's are made together by it.
+
 **Status: *Planned*. A work plan written on 8 December 2026 by reading the code of the redesign branch; nothing in it is built or tested. Check the line numbers again before coding. The [approved design](craft-and-royal-arch-design.md) decides where the two differ, unless the owner has agreed to the change.**
 
 Read only. Nothing was built, run or sent. Code read: the worktree `feature/redesign` (called W below; paths are under `W/src` unless they start with `tests/`). Design: `docs/research/craft-and-royal-arch-design.md` (called D, section numbers as in it). The corrections at the top of D outrank its text.

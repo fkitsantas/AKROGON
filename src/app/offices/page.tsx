@@ -1,12 +1,10 @@
-import { ADD_USUAL_OFFICES } from '../../platform/readiness'
 import { Dialog } from '../_ui/Dialog'
 import { FilterBar } from '../_ui/FilterBar'
 import { Members } from '../_ui/Members'
 import { Empty, Field, LinkButton, PageHeading, SignedOut } from '../_ui/parts'
 import { personMay } from '../../modules/offices/guard'
-import { DEFAULT_OFFICES } from '../../modules/offices/permissions'
 import { listOffices } from '../../modules/offices/service'
-import { addDefaultOfficesAction, assignPersonAction, createOfficeAction, moveOfficeAction } from './actions'
+import { assignPersonAction, createOfficeAction, moveOfficeAction } from './actions'
 import { ActionForm, CancelForm } from './forms'
 import { holderLine, initials, plural } from './words'
 
@@ -34,14 +32,7 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
   const text = (o: Office) => `${o.name} ${o.holders.join(' ')}`
   const shown = (o: Office) => (!q || text(o).toLowerCase().includes(q)) && (!group || o.holders.length === 0)
   const ordering = manage && p.order === '1' && active.length > 1
-  const missing = DEFAULT_OFFICES.filter((d) => !all.some((o) => o.name.toLowerCase() === d.name.toLowerCase()))
 
-  const usual = manage && missing.length > 0 && <Dialog id="usual" title={ADD_USUAL_OFFICES} opener={ADD_USUAL_OFFICES} open={p.dialog === 'usual'} href={here(p, { dialog: 'usual' })}>
-    <p>Adds the offices of a Craft lodge that are not here yet, each with what Akrogon can enforce for it. Offices that exist, or that you renamed or archived, are left alone. You can change every one afterwards.</p>
-    <ul className="of-usual" tabIndex={0} aria-label="The offices that would be added">{missing.map((d) => <li key={d.key}><b>{d.name}</b><span className="quiet">{d.description}</span></li>)}</ul>
-    <ActionForm action={addDefaultOfficesAction} label={ADD_USUAL_OFFICES} closes />
-    <CancelForm />
-  </Dialog>
   const add = manage && <Dialog id="add" title="Add an office" opener="Add an office" open={p.dialog === 'add'} href={here(p, { dialog: 'add' })}>
     <ActionForm action={createOfficeAction} label="Add the office" closes>
       <Field label="Name"><input name="name" required maxLength={120} autoComplete="off" data-first /></Field>
@@ -82,11 +73,7 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
 
   return <Members title="Offices" current="/offices"><div className="of-page">
     <PageHeading title="Offices" lead="The posts of your lodge and the people who hold them." actions={add || undefined} />
-    {all.length === 0 ? <section className="sheet of-start">
-      <h2>Your lodge has no offices yet</h2>
-      <p>Most lodges start with the usual offices, from Worshipful Master to Tyler. You can change each one afterwards.</p>
-      {manage ? <div className="acts">{usual}</div> : <p className="quiet">To change offices, ask the Administrator.</p>}
-    </section> : <>
+    <>
       {active.length < 6 && <p className="of-summary"><>{plural(active.length, 'office')}{vacant.length === 0 ? ', every one held' : <>, <a href={here({ ...p, q: '', group: 'vacant' })}>{vacant.length} vacant</a></>}</></p>}
       {active.length >= 6 && <FilterBar target="of-list" summary={<>{plural(active.length, 'office')}{vacant.length === 0 ? ', every one held' : <>, <a href={here({ ...p, q: '', group: 'vacant' })}>{vacant.length} vacant</a></>}</>} label="Find an office or a person" noun="offices" chips={[{ value: 'vacant', label: 'Vacant' }]} q={p.q ?? ''} group={group} />}
       <section className="sheet of-sheet" aria-label="The offices">
@@ -98,8 +85,7 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
       </details>}
       {manage ? <div className="acts of-more">
         {active.length > 1 && (ordering ? <LinkButton href={here(p)} plain>Done changing the order</LinkButton> : <LinkButton href={here({ ...p }, { order: '1' })} plain>Change the order</LinkButton>)}
-        {!ordering && usual}
       </div> : <p className="quiet">To change offices, ask the Administrator.</p>}
-    </>}
+    </>
   </div></Members>
 }

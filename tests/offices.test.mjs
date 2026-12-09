@@ -10,7 +10,7 @@ import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { downgradeOffices } from './support/offices-down.mjs'
 import { connect, sleep } from './support/backups.mjs'
-import { STARTING_SET } from './support/starting-set.mjs'
+import { seedStartingSet } from './support/starting-set.mjs'
 import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, pilot, recover } from './support/sign-in.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
@@ -27,7 +27,6 @@ for (const server of databases) {
     const count = async (sql, values = []) => Number((await d.q(`select count(*) as n from ${sql}`, values))[0].n)
     const officeId = async (name) => (await d.q('select id from offices where name = ?', [name]))[0]?.id
     const people = new Map() // email -> browser
-    let staleUsual // the page of /offices from before the usual offices were added: its form can still be pressed
     // A person who is signed in (through the recovery file, which needs no mail server).
     const person = async (email = unique()) => { const b = browser(app); await recover(app, b, email); people.set(email, b); return { email, b } }
     // The people of an office are on its People tab (what the assigning and ending buttons are on); everything else is on the page's first tab.
@@ -63,6 +62,7 @@ for (const server of databases) {
       assert.equal((await app.act(1)).status, 200, 'the database changes are applied')
       A = unique('admin'); B = unique('admin')
       await makeAdministrator(d, A)
+      await seedStartingSet(d) // as setup leaves them
       people.set(A, (await person(A)).b)
     })
     after(async () => { await app?.stop(); await d?.drop() })
@@ -76,28 +76,6 @@ for (const server of databases) {
       assert.match(text, /Administrator/)
       assert.match(text, new RegExp(A.replace(/[.+]/g, '\\$&')))
     })
-
-    test('the starting set is added by the button, once: all 22 in order, with only permissions that something enforces', async () => {
-      assert.equal(await count('offices'), 1, 'no migration made any office but the one the Administrator needed')
-      assert.equal(await count('office_permissions'), 0)
-      const stale = staleUsual = await people.get(A).get('/offices') // once everything is there the button is not drawn; a form already on screen can still be pressed
-      assert.match(await send(people.get(A), '/offices', 'Add the usual offices'), /Added 22 offices: Worshipful Master, Senior Warden, Junior Warden, Immediate Past Master, Chaplain, Treasurer, Secretary, [^]*, Tyler, Royal Arch Representative, Lodge Preceptor\./)
-      assert.equal(await count('offices'), 23)
-      assert.deepEqual((await d.q('select name from offices order by sort_order, name')).map((r) => r.name), ['Administrator', ...STARTING_SET])
-      assert.deepEqual((await d.q("select name, seats from offices where seats <> 1 and id <> ?", [ADMIN_OFFICE])).map((r) => [r.name, Number(r.seats)]), [['Steward', 4]])
-      assert.match(await send(people.get(A), '/offices', 'Add the usual offices', {}, { from: { get: async () => stale } }), /already exists, so nothing was added/)
-      assert.equal(await count('offices'), 23)
-      const granted = (await d.q('select distinct permission from office_permissions')).map((r) => r.permission).sort()
-      assert.deepEqual(granted, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']) // transfers.manage only for the Master
-      assert.deepEqual((await d.q("select o.name from office_permissions p join offices o on o.id = p.office_id where p.permission = 'transfers.manage'")).map((r) => r.name), ['Worshipful Master'])
-      assert.equal(await count('office_permissions'), 26, 'the Master 4, the Secretary 2, every other office 1')
-      assert.equal(await count("office_permissions where permission = 'tasks.manage' and capacity = 'holder'"), 22, 'every office has tasks.manage')
-      assert.equal(await count("office_permissions where capacity = 'deputy'"), 0)
-      assert.deepEqual((await d.q("select p.permission from office_permissions p join offices o on o.id = p.office_id where o.name = 'Assistant Secretary'")).map((r) => r.permission), ['tasks.manage'])
-      assert.equal(await count("audit_entries where action = 'office.defaults.added'"), 1, 'the second press changed nothing and recorded nothing')
-      assert.equal(await count("audit_entries where action = 'office.defaults.added' and subject_office_id is null"), 1)
-    })
-
 
     test('an office is created, renamed, given seats and reordered, and each change is in the history with the office it is about', async () => {
       const a = people.get(A)
@@ -332,7 +310,6 @@ for (const server of databases) {
       const answer = plain((await stranger.b.submit(`/offices/${secretary}`, '>Assign</button>', { email, capacity: 'holder', seat: 1 }, { refusal: true, from: a })).text)
       assert.match(answer, /may not do this/)
       assert.equal(await count('users where email = ?', [email]), 0, 'not even the user was made')
-      assert.match(plain((await stranger.b.submit('/offices', '>Add the usual offices</button>', {}, { refusal: true, from: { get: async () => staleUsual } })).text), /may not do this/)
     })
   })
 
