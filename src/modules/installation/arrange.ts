@@ -20,7 +20,7 @@ import { cancelLocked, change, createTransfer, lockGroup, lockOffice, lockTransf
 import { afterInstallation } from './apply'
 import { checkInstallationMeeting, lockMeeting, queueMail, setMoment } from './meeting'
 import { InstallationChair, InstallationItem, InstallationMail, InstallationPlan } from './entities'
-import { CHAIRS, HEAD, mayArrange, mayElectNow, secretaryOf } from './right'
+import { CHAIRS, HEAD, mayArrange, mayCompleteNow, mayElectNow, secretaryOf } from './right'
 
 // Arranging the officers, confirming, correcting and cancelling, step B4 of #90 (docs/research/plan-calendar-and-master-elect.md, sections 3, 4, 6). The owner's rules:
 //  - The Master Elect (the First Principal Elect in a chapter) arranges each officer's handover after speaking to the person himself: there is no acceptance and no validation. The
@@ -337,8 +337,10 @@ export async function cancelPlan(planValue: unknown, reasonValue?: unknown): Pro
 export async function completeNowByElect(planValue: unknown): Promise<Done | { completed: string[]; groupId: null }> {
   const person = await requireSession(true)
   const planId = uuid(planValue)
-  const plan = await (await entityManager()).findOne(InstallationPlan, { id: planId }, { fields: ['id', 'groupId'] })
+  const em = await entityManager()
+  const plan = await em.findOne(InstallationPlan, { id: planId })
   if (!plan) throw refuse('NOT_FOUND')
+  await em.transactional((tx) => mayCompleteNow(tx, person.id, plan, new Date())) // the right first: what the engine would answer about the plan's state is not for a person who has none
   const by = { actor: personActor(person, null, null), userId: person.id, sessionId: person.sessionId }
   const done = plan.groupId ? await completeTransfers({ groupId: plan.groupId }, by, { ignoreDate: true, after: afterInstallation }) : await finishPlan(planId, by, { ignoreDate: true, after: afterInstallation }).then(() => ({ completed: [], groupId: null }))
   await sendNow()

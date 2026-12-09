@@ -443,14 +443,14 @@ for (const server of databases) {
       const L = await w.holder(await w.office(`Menu lodge ${++n}`, { permissions: full })), C = await w.holder(await w.office(`Menu chapter ${++n}`, { body: 'chapter', permissions: full }))
       const lv = await view(L.session), cv = await view(C.session)
       assert.deepEqual([sections(lv), lv.bodies, lv.who], [[null, 'Lodge', 'You'], ['lodge'], 'lodge'])
-      assert.deepEqual(links(lv, 'Lodge'), ['/settings', '/offices', '/handovers', '/audit'], 'the lodge\'s addresses are the ones it always had')
+      assert.deepEqual(links(lv, 'Lodge'), ['/settings', '/files', '/offices', '/handovers', '/audit'], 'the lodge\'s addresses are the ones it always had, and Files for a person who belongs to the lodge')
       assert.deepEqual([sections(cv), cv.bodies, cv.who], [[null, 'Chapter', 'You'], ['chapter'], 'chapter'])
-      assert.deepEqual(links(cv, 'Chapter'), ['/settings?body=chapter', '/offices?body=chapter', '/handovers?body=chapter', '/audit?body=chapter'])
+      assert.deepEqual(links(cv, 'Chapter'), ['/settings?body=chapter', '/files?body=chapter', '/offices?body=chapter', '/handovers?body=chapter', '/audit?body=chapter'])
       const userId = await w.user(), lodgeSeat = await w.office(`Both lodge ${++n}`, { permissions: ['settings.view'] }), chapterSeat = await w.office(`Both chapter ${++n}`, { body: 'chapter', permissions: ['audit.view'] })
       await w.assign(lodgeSeat, userId); const ended = await w.assign(chapterSeat, userId)
       const both = await view(await w.session(userId))
       assert.deepEqual([sections(both), both.bodies, both.who], [[null, 'Lodge', 'Chapter', 'You'], ['lodge', 'chapter'], 'both'])
-      assert.deepEqual([links(both, 'Lodge'), links(both, 'Chapter')], [['/settings', '/handovers'], ['/handovers?body=chapter', '/audit?body=chapter']], 'each body gets the links its own seat allows, and the lodge\'s settings right gives nothing in the chapter')
+      assert.deepEqual([links(both, 'Lodge'), links(both, 'Chapter')], [['/settings', '/files', '/handovers'], ['/files?body=chapter', '/handovers?body=chapter', '/audit?body=chapter']], 'each body gets the links its own seat allows, and the lodge\'s settings right gives nothing in the chapter')
       await w.d.q(`update office_assignments set active_marker = null, ended_at = ${w.d.ago(0)} where id = ?`, [ended])
       const rest = await view(await w.session(userId))
       assert.deepEqual([rest.bodies, rest.who, sections(rest)], [['lodge'], 'lodge', [null, 'Lodge', 'You']], 'an ended seat is ignored')
@@ -466,6 +466,7 @@ for (const server of databases) {
     })
 
     // The colours (PR 5): display only, read through a real session and, for the phone's switch, the stand-in cookie ("token;chapter", see tests/support/transfers-hooks.mjs). NOT YET RUN.
+    const only = async (slot) => { await w.openBodies(1, 2); await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot <> ?`, [slot]) } // one body alone is open: the other's row says closed
     test('the colours of a page follow the bodies a person belongs to; a visitor sees what the installation runs; the phone\'s switch counts only for a person of both', async () => {
       const colours = (session) => w.ok(session, 'colours')
       await w.d.q('delete from installation_settings')
@@ -485,9 +486,9 @@ for (const server of databases) {
       assert.equal((await colours(B)).join, 'line')
       assert.equal((await colours(null)).join, 'line')
       assert.equal((await colours(L.session)).join, null, 'the join is nothing to a person of one body')
-      await w.openBodies(2)
+      await only(2)
       assert.deepEqual(await colours(null), { who: 'chapter', join: null, scope: null }, 'a chapter alone: red for a visitor')
-      await w.openBodies(1)
+      await only(1)
       assert.deepEqual(await colours(null), { who: 'lodge', join: null, scope: null }, 'a lodge alone: blue, and nothing there sets the red')
       assert.deepEqual(await colours(B), { who: 'lodge', join: null, scope: null }, 'a seat of a closed body counts for nothing')
       await w.openBodies(1, 2)
@@ -505,9 +506,9 @@ for (const server of databases) {
       await w.d.q(`insert into installation_settings (slot, look, shared_name, updated_at) values (1, 'full', 'Fidelity No. 3', ${w.d.ago(0)})`)
       assert.deepEqual(await brand(), { name: 'Fidelity No. 3', tone: 'blend' })
       assert.deepEqual(await brand('chapter'), { name: chapterName, tone: 'red' }, 'a mail about one body keeps that body\'s name')
-      await w.openBodies(1)
+      await only(1)
       assert.deepEqual(await brand(), { name: lodgeName, tone: 'blue' }, 'a lodge alone')
-      await w.openBodies(2)
+      await only(2)
       assert.deepEqual(await brand(), { name: chapterName, tone: 'red' }, 'a chapter alone: its own name, not the lodge\'s')
       await w.openBodies(1, 2)
       await w.d.q('delete from installation_settings')
@@ -519,7 +520,7 @@ for (const server of databases) {
         return (typeof policy === 'string' ? JSON.parse(policy) : policy).approvals.map((a) => a.officeId).sort()
       }
       const target = await w.office(`Chapter target ${++n}`, { body: 'chapter' }); await w.holder(target)
-      const principal = await w.office('First Principal', { body: 'chapter' })
+      const principal = await w.office('First Principal', { body: 'chapter', role: 'first-principal' }) // the head is found by its role, never by its name
       const empty = await w.ok(chapter.P.session, 'startTransfer', { officeId: target, email: w.email() })
       assert.deepEqual(await approvalsOf(empty.id), [ADMIN_OFFICE, target].sort(), 'nobody seated: the Administrator office')
       const head = await w.holder(principal)
@@ -531,7 +532,8 @@ for (const server of databases) {
       assert.ok(head.userId)
       // An office with the role is the head whatever it is called, and wins over one that only has the name.
       const renamed = await w.office(`Chapter lead ${++n}`, { body: 'chapter' }); await w.holder(renamed)
-      await w.d.q("update offices set role = 'first-principal' where id = ?", [renamed])
+      await w.d.q('update offices set role = null, head_marker = null where id = ?', [principal]) // one head for a body at a time
+      await w.d.q("update offices set role = 'first-principal', head_marker = 1 where id = ?", [renamed])
       const third = await w.office(`Chapter target ${++n}`, { body: 'chapter' }); await w.holder(third)
       assert.deepEqual(await approvalsOf((await w.ok(chapter.P.session, 'startTransfer', { officeId: third, email: w.email() })).id), [renamed, third].sort(), 'the role is found before the name')
     })
@@ -547,7 +549,7 @@ for (const server of databases) {
     async function build(w) {
       await w.openBodies(1, 2)
       const A = await w.administrator()
-      const first = await w.office('Chapter First', { body: 'chapter', seats: 2, permissions: ['offices.manage', 'transfers.manage', 'settings.view', 'tasks.manage'] })
+      const first = await w.office('Chapter First', { body: 'chapter', seats: 2, permissions: ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'tasks.manage'] })
       const second = await w.office('Chapter Second', { body: 'chapter', permissions: ['settings.view'] })
       const empty = await w.office('Chapter Empty', { body: 'chapter' })
       const old = await w.office('Chapter Old', { body: 'chapter' })

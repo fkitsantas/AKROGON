@@ -120,8 +120,12 @@ export async function world(server, { mail = true } = {}) {
   w.person = async ({ email = unique('person'), minutes = 1 } = {}) => { const userId = await w.user(email); return { email, userId, session: await w.session(userId, minutes) } }
 
   // The settings rows of the bodies that are open, as the setup writes them: slot 1 is the lodge's, slot 2 the chapter's. With none, the lodge alone is open.
+  // The bodies named are open: a row that is not there is made, one that is there is opened (and keeps the name a test gave it). It closes none.
   w.openBodies = async (...slots) => {
-    for (const slot of slots) await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (?, 1, ?, ?, 'Test', 1, 1, ${d.ago(0)})`, [slot, slot === 1 ? 'The Test Lodge' : 'The Test Chapter', String(slot)])
+    for (const slot of slots) {
+      if ((await d.q('select 1 as n from lodge_settings where slot = ?', [slot])).length) await d.q('update lodge_settings set closed_at = null where slot = ?', [slot])
+      else await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (?, 1, ?, ?, 'Test', 1, 1, ${d.ago(0)})`, [slot, slot === 1 ? 'The Test Lodge' : 'The Test Chapter', String(slot)])
+    }
   }
 
   // ---- a handover put in by SQL (for the tests about races and failures) ----
