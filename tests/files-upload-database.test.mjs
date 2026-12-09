@@ -3,7 +3,7 @@
 // was written (the one slot for heavy work was taken): if a test fails, read the first failure before judging the code or the test.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { dropAll, hasBytes } from './support/files-store.mjs'
@@ -43,7 +43,7 @@ for (const server of databases) {
     const send = async (s, id, whole, only) => { for (let i = 0; i * PART < whole.length; i++) if (!only || only.includes(i)) assert.equal(await part(s, id, i, whole.subarray(i * PART, (i + 1) * PART)), 'OK', `part ${i}`) }
     const upload = async (id) => (await w.d.q('select state, reserved, declared_size, expires_at from file_uploads where id = ?', [id]))[0]
     const fileRows = () => w.d.q('select id, kind, size, sha256, min_rank from files')
-    const incoming = (id) => existsSync(path.join(w.shared, 'files', 'incoming', `${id}.part`))
+    const incoming = (id) => existsSync(path.join(w.shared, 'files', 'incoming', `${id}.part`)) || existsSync(path.join(w.shared, 'files', 'incoming', id))
 
     test('a whole upload: three parts, then finish adds the file with its hash and kind, one history entry at the degree, and the parts are forgotten; finishing again answers the same file', async () => {
       await clean()
@@ -77,6 +77,25 @@ for (const server of databases) {
       assert.equal(await w.count('file_upload_parts'), 2)
       await w.ok(s.session, 'finishUpload', id)
       assert.equal((await fileRows()).length, 1)
+    })
+
+    test('a part that arrives after the claim is refused CLOSED, is not recorded and leaves no file; finish then joins only the parts recorded before it', async () => {
+      await clean()
+      const s = await officer(3), whole = pdf(PART + 500), { id } = await start(s, whole.length)
+      await send(s, id, whole, [0])
+      await w.d.q("update file_uploads set state = 'finishing' where id = ?", [id]) // what finishUpload's claim does
+      assert.equal(await part(s, id, 1, whole.subarray(PART)), 'CLOSED')
+      assert.deepEqual((await w.d.q('select n from file_upload_parts where upload_id = ?', [id])).map((r) => r.n), [0], 'the late part is not recorded')
+      const folder = path.join(w.shared, 'files', 'incoming', id)
+      assert.deepEqual(readdirSync(folder), ['0.part'], 'and no file of it is left')
+      assert.equal(await part(s, id, 0, whole.subarray(0, PART)), 'CLOSED', 'a resend of a recorded part cannot replace it either')
+      await w.d.q("update file_uploads set state = 'open' where id = ?", [id])
+      assert.equal(await w.refused(s.session, 'finishUpload', id), 'INCOMPLETE', 'the unrecorded part is not joined')
+      assert.equal((await upload(id)).state, 'open')
+      await send(s, id, whole, [1]); await w.ok(s.session, 'finishUpload', id)
+      assert.equal(sha((await fileRows())[0].sha256), sha(whole.length ? (await fileRows())[0].sha256 : ''), 'one file')
+      assert.equal((await fileRows())[0].sha256, sha(whole))
+      assert.equal(incoming(id), false)
     })
 
     test('a part with the wrong hash, the wrong length, a number outside the upload or no body is refused, and what was written is not counted as a part', async () => {

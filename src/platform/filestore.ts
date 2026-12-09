@@ -1,12 +1,13 @@
 import 'server-only'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { chmodSync, readSync, closeSync, constants, createReadStream, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { backupsFolder, shared } from './config'
 
 // The only code that touches the bytes of files (docs/research/plan-members-and-files.md, section 8). They live on disk, never in the database, in
 //   <shared>/files/store/<first two characters of the id>/<id>     the file, once it is whole
-//   <shared>/files/incoming/<upload id>.part                       an upload that is not finished
+//   <shared>/files/incoming/<upload id>/<n>.part                   each part of an upload that is not finished (its own file, written without any database connection held)
+//   <shared>/files/incoming/<upload id>.part                       the parts joined, only while a finish runs (and temporary files of put)
 // Both are on one disk, so a finished upload is one rename, and a backup can hard-link every file (a link keeps the bytes of a removed file until the backup goes).
 // A path is built only from a value that is a lowercase uuid, so nothing that came from a person can name another place.
 export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -34,6 +35,9 @@ export function assertSafeRoot(root: string): void {
 
 export const storePath = (id: unknown, root = storeRoot()) => { const ok = checked(id); return path.join(root, 'store', ok.slice(0, 2), ok) }
 export const incomingPath = (uploadId: unknown, root = storeRoot()) => path.join(root, 'incoming', `${checked(uploadId)}.part`)
+export const partsFolder = (uploadId: unknown, root = storeRoot()) => path.join(root, 'incoming', checked(uploadId))
+const partNumber = (n: unknown): number => { if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0) throw failure('BAD_PART'); return n }
+export const partPath = (uploadId: unknown, n: unknown, root = storeRoot()) => path.join(partsFolder(uploadId, root), `${partNumber(n)}.part`)
 
 export function ensureStore(root = storeRoot()): void {
   assertSafeRoot(root)
@@ -61,16 +65,41 @@ export async function put(id: unknown, data: Uint8Array | AsyncIterable<Uint8Arr
   return size
 }
 
-// The incoming file of an upload in parts: written at the offset of each part (sparse until all are in), synced, then adopted into the store whole.
-export function incomingWriter(uploadId: unknown, root = storeRoot()) {
+// One part of an upload in parts: written, in order, to a temporary name of its own folder (no database is touched while the network is slow); `done` syncs and closes it, `place` renames it
+// onto <n>.part (replacing an earlier try in one step) and is called only once the upload is known to be open; `discard` removes the temporary file. All three are safe to call twice.
+export function partWriter(uploadId: unknown, n: unknown, root = storeRoot()) {
   ensureStore(root)
-  const fd = openSync(incomingPath(uploadId, root), constants.O_RDWR | constants.O_CREAT, 0o600)
+  const folder = partsFolder(uploadId, root), final = partPath(uploadId, n, root), temporary = path.join(folder, `${partNumber(n)}.${randomUUID()}.tmp`)
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
+  const fd = openSync(temporary, 'wx', 0o600)
   let held = true
+  const close = () => { if (held) { held = false; closeSync(fd) } }
   return {
-    write(chunk: Uint8Array, position: number): void { for (let at = 0; at < chunk.length;) at += writeSync(fd, chunk, at, chunk.length - at, position + at) },
-    sync: () => fsyncSync(fd),
-    close: () => { if (held) { held = false; closeSync(fd) } }, // safe to call twice
+    write(chunk: Uint8Array): void { for (let at = 0; at < chunk.length;) at += writeSync(fd, chunk, at) },
+    done(): void { if (held) try { fsyncSync(fd) } finally { close() } },
+    place(): void { renameSync(temporary, final); syncFolder(folder) },
+    discard(): void { close(); rmSync(temporary, { force: true }) },
   }
+}
+// The recorded parts, in the order given, joined into incoming/<upload id>.part (made new each time). Returns its size and sha256, from one pass over the bytes.
+export async function assemble(uploadId: unknown, ns: number[], root = storeRoot()): Promise<{ size: number; sha256: string }> {
+  ensureStore(root)
+  const hash = createHash('sha256'), fd = openSync(incomingPath(uploadId, root), 'w', 0o600)
+  let size = 0
+  try {
+    for (const n of ns) {
+      const from = openSync(partPath(uploadId, n, root), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+      try {
+        const buffer = Buffer.alloc(256 * 1024)
+        for (let got = readSync(from, buffer, 0, buffer.length, null); got > 0; got = readSync(from, buffer, 0, buffer.length, null)) {
+          const chunk = buffer.subarray(0, got); hash.update(chunk); size += got
+          for (let at = 0; at < got;) at += writeSync(fd, chunk, at, got - at)
+        }
+      } finally { closeSync(from) }
+    }
+    fsyncSync(fd)
+  } finally { closeSync(fd) }
+  return { size, sha256: hash.digest('hex') }
 }
 export function incomingSize(uploadId: unknown, root = storeRoot()): number | null {
   try { const s = lstatSync(incomingPath(uploadId, root)); return s.isFile() ? s.size : null } catch { return null }
@@ -80,7 +109,6 @@ export function incomingSlice(uploadId: unknown, position: number, length: numbe
   const fd = openSync(incomingPath(uploadId, root), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try { const out = Buffer.alloc(length), n = readSync(fd, out, 0, length, position); return out.subarray(0, n) } finally { closeSync(fd) }
 }
-export function incomingStream(uploadId: unknown, root = storeRoot()) { return createReadStream(incomingPath(uploadId, root), { highWaterMark: 256 * 1024 }) }
 // The finished upload becomes the stored file in one rename (same disk), after its bytes are on disk.
 export function adopt(uploadId: unknown, fileId: unknown, root = storeRoot()): void {
   const from = incomingPath(uploadId, root), final = storePath(fileId, root)
@@ -113,10 +141,13 @@ export function open(id: unknown, range?: { start: number; end: number }, root =
 
 export const unlink = (id: unknown, root = storeRoot()): void => rmSync(storePath(id, root), { force: true })
 
-export const unlinkIncoming = (uploadId: unknown, root = storeRoot()): void => rmSync(incomingPath(uploadId, root), { force: true })
+// The joined file only (the parts stay, for another try).
+export const unlinkJoined = (uploadId: unknown, root = storeRoot()): void => rmSync(incomingPath(uploadId, root), { force: true })
+// Everything of an upload in incoming/: the joined file and the folder of its parts.
+export const unlinkIncoming = (uploadId: unknown, root = storeRoot()): void => { rmSync(incomingPath(uploadId, root), { force: true }); rmSync(partsFolder(uploadId, root), { recursive: true, force: true }) }
 
 // A walk of the store or of incoming/ for the sweep: names in order, at most `limit` per call, resumed after `after` (the key of the last entry of the call before). Only regular files
-// (a link is never followed, so never listed) whose name is a uuid, and in the store only in the folder of their own first two characters. `id` is the file's or the upload's id.
+// (a link is never followed, so never listed; in incoming/ also an upload's folder of parts, whose time is that of its newest part) whose name is a uuid, and in the store only in the folder of their own first two characters. `id` is the file's or the upload's id.
 export type Walked = { id: string; key: string; mtimeMs: number }
 const dirents = (dir: string) => { try { return readdirSync(dir, { withFileTypes: true }) } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error } }
 export function walk(area: 'store' | 'incoming', after: string | null, limit: number, root = storeRoot()): { entries: Walked[]; done: boolean } {
@@ -124,12 +155,12 @@ export function walk(area: 'store' | 'incoming', after: string | null, limit: nu
   const groups = area === 'store' ? dirents(base).filter((d) => d.isDirectory() && /^[0-9a-f]{2}$/.test(d.name)).map((d) => d.name).sort() : ['']
   for (const group of groups) {
     if (after && group && group < after.slice(0, 2)) continue
-    const found = dirents(path.join(base, group)).filter((d) => d.isFile() && (area === 'store' ? ID.test(d.name) && d.name.startsWith(group) : /^[0-9a-f-]{36}\.part$/.test(d.name) && ID.test(d.name.slice(0, 36)))).map((d) => d.name).sort()
+    const found = dirents(path.join(base, group)).filter((d) => area === 'store' ? d.isFile() && ID.test(d.name) && d.name.startsWith(group) : (d.isDirectory() && ID.test(d.name)) || (d.isFile() && /^[0-9a-f-]{36}\.part$/.test(d.name) && ID.test(d.name.slice(0, 36)))).map((d) => d.name).sort()
     for (const name of found) {
       const key = group ? `${group}/${name}` : name
       if (after && key <= after) continue
       let mtimeMs: number
-      try { const s = lstatSync(path.join(base, group, name)); if (!s.isFile()) continue; mtimeMs = s.mtimeMs } catch { continue } // gone since the listing
+      try { const s = lstatSync(path.join(base, group, name)); if (!s.isFile() && !(area === 'incoming' && s.isDirectory())) continue; mtimeMs = s.mtimeMs } catch { continue } // gone since the listing
       if (entries.length >= limit) return { entries, done: false }
       entries.push({ id: area === 'store' ? name : name.slice(0, 36), key, mtimeMs })
     }

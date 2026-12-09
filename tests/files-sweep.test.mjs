@@ -6,7 +6,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { tmpFolder } from './support/tmp.mjs'
 import './support/ts-hooks.mjs'
-const { put, storePath, incomingPath, walk, ensureStore } = await import('../src/platform/filestore.ts')
+const { put, storePath, incomingPath, partsFolder, partWriter, walk, ensureStore } = await import('../src/platform/filestore.ts')
 const { GRACE_MS, scrubSlice, sweepSlice } = await import('../src/modules/files/sweep.ts')
 
 const dir = tmpFolder('akrogon-sweep-')
@@ -52,6 +52,16 @@ test('sweep: removed files due are unlinked by name (a second run changes nothin
   for (let i = 0; i < 2; i++) assert.equal((await sweepSlice(deps, { phase: 'store', after: null }, far(), Date.now(), root)).next, null)
   assert.deepEqual([gone, stays].map((id) => existsSync(storePath(id, root))), [false, true])
   assert.deepEqual([part, use, youngPart].map((id) => existsSync(incomingPath(id, root))), [false, true, true])
+})
+
+test('sweep: the folder of parts of an unfinished upload goes when old and not in use, with everything in it', async () => {
+  const root = fresh()
+  const [lapsed, use, young] = [randomUUID(), randomUUID(), randomUUID()]
+  for (const id of [lapsed, use, young]) { const w = partWriter(id, 0, root); w.write(Buffer.from('x')); w.done(); w.place() }
+  old(partsFolder(lapsed, root)); old(partsFolder(use, root))
+  const deps = { ...idle, incomingInUse: async (ids) => new Set(ids.filter((id) => id === use)) }
+  assert.equal((await sweepSlice(deps, { phase: 'incoming', after: null }, far(), Date.now(), root)).next, null)
+  assert.deepEqual([lapsed, use, young].map((id) => existsSync(partsFolder(id, root))), [false, true, true])
 })
 
 test('sweep: out of time it returns a cursor, and going on from it finishes the work', async () => {

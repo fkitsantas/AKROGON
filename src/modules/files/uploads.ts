@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
-import { adopt, freeBytes, incomingSize, incomingSlice, incomingStream, incomingWriter, unlink, unlinkIncoming } from '../../platform/filestore'
+import { adopt, assemble, freeBytes, incomingSlice, partWriter, unlink, unlinkIncoming, unlinkJoined } from '../../platform/filestore'
 import { inMaintenance } from '../../platform/maintenance'
 import { audited } from '../audit/service'
 import { InstallationSettings } from '../lodge/installation'
@@ -16,7 +16,7 @@ import { degree, description, entry, myDegree, retry, title } from './shared'
 import { DEFAULT_QUOTA, DISK_MARGIN, EXPIRES_MS, FINISH_TAKEOVER_MS, PART_SIZE, expectedPartSize, partsFor, sniffKind, type Kind } from './upload-rules'
 
 // Adding a file is an upload in parts (#126, step F3): startUpload reserves the space and makes the upload; receivePart (called by the route PUT /files/uploads/<id>/parts/<n>) writes one part of
-// 4 MiB at its place in incoming/<id>.part; finishUpload hashes the whole, reads the kind from its bytes only, moves it into the store and, in one transaction, adds the row and the
+// 4 MiB to a file of its own, incoming/<id>/<n>.part, with no database connection held; finishUpload joins the recorded parts, hashes the whole, reads the kind from its bytes only, moves it into the store and, in one transaction, adds the row and the
 // `file.added` entry. The upload's id becomes the file's id. Every call checks files.manage in the body, the officer's own degree and that the upload is the officer's own, again.
 // The quota and the lock: startUpload and the last step of finishUpload lock the Administrator office row (a row that always exists), then read what the files and the open reservations add up to.
 // Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, QUOTA, NO_SPACE, BAD_PART, BAD_TYPE, INCOMPLETE, CLOSED, CHANGED, MAINTENANCE.
@@ -51,7 +51,7 @@ export async function startUpload(body: Body, input: Record<string, unknown>): P
       const { used, quota } = await usage(em)
       if (used + size > quota) throw refuse('QUOTA')
       const free = freeBytes()
-      if (free !== null && free < size + DISK_MARGIN) throw refuse('NO_SPACE')
+      if (free !== null && free < 2 * size + DISK_MARGIN) throw refuse('NO_SPACE')
       const id = randomUUID(), now = new Date()
       em.create(FileUpload, { id, body, actorUserId: actor.id, minRank, title: text, description: about, fileName: name, declaredSize: size, partSize: PART_SIZE, partsTotal: partsFor(size), state: 'open', reserved: size, expiresAt: new Date(now.getTime() + EXPIRES_MS), updatedAt: now })
       return { id, partSize: PART_SIZE, parts: partsFor(size) }
@@ -87,7 +87,10 @@ export async function uploadParts(idValue: unknown): Promise<{ state: string; pa
 
 export type PartMeta = { length: number | null; sha256: string | null }
 // One part. `body` is the request's bytes, read once and never held whole. The length the client declared must be exactly the part's, and the sha256 it declared must be what arrived.
-// A part sent again replaces the earlier one (the row is removed first, so a failed second try leaves the part missing, never wrong). A full disk ends the upload.
+// No database connection is held while the bytes arrive (a slow phone takes half a minute a part, and shared hosts allow few connections): the part is written to a temporary file, hashed
+// as it streams, and synced. Only then a short transaction locks the upload's row, requires `open` and not expired, moves the file onto <n>.part and records the part row. finishUpload's claim
+// takes the same lock, so a part is either recorded before the claim (and joined) or refused CLOSED after it, and its file is never put in place. A part sent again replaces the earlier one atomically.
+// A full disk ends the upload.
 export async function receivePart(idValue: unknown, nValue: unknown, body: AsyncIterable<Uint8Array> | null, meta: PartMeta): Promise<{ n: number }> {
   if (inMaintenance()) throw refuse('MAINTENANCE')
   const { em, up, actor } = await mineNow(idValue)
@@ -95,34 +98,36 @@ export async function receivePart(idValue: unknown, nValue: unknown, body: Async
   await rankNow(em, actor, up)
   const n = typeof nValue === 'number' ? nValue : Number(nValue), expected = expectedPartSize(Number(up.declaredSize), n, up.partSize)
   if (expected === null || meta.length !== expected || !body || !/^[0-9a-f]{64}$/.test(meta.sha256 ?? '')) throw refuse('BAD_PART')
-  // The bytes are written inside a transaction that holds a shared lock on the upload's row: finishUpload's open -> finishing claim waits for every part being written, and a part that
-  // starts after the claim sees `finishing` and is refused, so no byte is written once a finish has begun. The row delete commits even when the write fails (failure is thrown after the commit).
-  let failure: unknown, sha256 = ''
-  await em.transactional(async (tx) => {
-    const locked = await tx.findOne(FileUpload, { id: up.id }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true })
-    if (locked?.state !== 'open' || locked.expiresAt.getTime() <= Date.now()) { failure = refuse('CLOSED'); return }
-    await tx.nativeDelete(FileUploadPart, { uploadId: up.id, n })
-    const writer = incomingWriter(up.id), hash = createHash('sha256')
+  const writer = partWriter(up.id, n), hash = createHash('sha256')
+  let sha256 = ''
+  try {
     let got = 0
-    try {
-      for await (const chunk of body) {
-        if (got + chunk.length > expected) throw refuse('BAD_PART')
-        writer.write(chunk, n * up.partSize + got)
-        hash.update(chunk)
-        got += chunk.length
-      }
-      if (got !== expected) throw refuse('BAD_PART')
-      writer.sync()
-      sha256 = hash.digest('hex')
-      if (sha256 !== meta.sha256) throw refuse('BAD_PART')
+    for await (const chunk of body) {
+      if (got + chunk.length > expected) throw refuse('BAD_PART')
+      writer.write(chunk)
+      hash.update(chunk)
+      got += chunk.length
+    }
+    if (got !== expected) throw refuse('BAD_PART')
+    writer.done()
+    sha256 = hash.digest('hex')
+    if (sha256 !== meta.sha256) throw refuse('BAD_PART')
+  } catch (error) {
+    writer.discard()
+    if (full(error)) { await closeUpload(em, up.id); throw refuse('NO_SPACE') }
+    throw error
+  }
+  try {
+    await em.transactional(async (tx) => {
+      const locked = await tx.findOne(FileUpload, { id: up.id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
+      if (locked?.state !== 'open' || locked.expiresAt.getTime() <= Date.now()) throw refuse('CLOSED')
+      writer.place()
+      await tx.nativeDelete(FileUploadPart, { uploadId: up.id, n })
+      await tx.insert(FileUploadPart, { uploadId: up.id, n, size: expected, sha256 })
       const now = new Date()
       await tx.nativeUpdate(FileUpload, { id: up.id }, { expiresAt: new Date(now.getTime() + EXPIRES_MS), updatedAt: now })
-    } catch (error) {
-      if (full(error)) { writer.close(); await closeUpload(tx, up.id); failure = refuse('NO_SPACE') } else failure = error
-    } finally { writer.close() }
-  })
-  if (failure) throw failure
-  try { await em.insert(FileUploadPart, { uploadId: up.id, n, size: expected, sha256 }) } catch (error) { retry(error) } // a part sent twice at once: the other one's row is the same part
+    })
+  } catch (error) { writer.discard(); return retry(error) } // after `place` the temporary name is gone and discard does nothing
   return { n }
 }
 
@@ -141,15 +146,20 @@ export async function finishUpload(idValue: unknown): Promise<{ id: string }> {
   }
   const size = Number(up.declaredSize)
   const revert = () => em.nativeUpdate(FileUpload, { id, state: 'finishing' }, { state: 'open', updatedAt: new Date() })
-  const have = await em.find(FileUploadPart, { uploadId: id }, { fields: ['n', 'size'], disableIdentityMap: true })
-  if (have.length !== up.partsTotal || have.reduce((s, r) => s + r.size, 0) !== size || incomingSize(id) !== size) { await revert(); throw refuse('INCOMPLETE') }
+  // Only the parts recorded before the claim are joined: one that arrives later was refused CLOSED and its file never put in place.
+  const have = await em.find(FileUploadPart, { uploadId: id }, { fields: ['n', 'size'], orderBy: { n: 'asc' }, disableIdentityMap: true })
+  if (have.length !== up.partsTotal || have.reduce((s, r) => s + r.size, 0) !== size || have.some((r, i) => r.n !== i)) { await revert(); throw refuse('INCOMPLETE') }
   let sha256: string, kind: Kind | null
   try {
-    const hash = createHash('sha256')
-    for await (const chunk of incomingStream(id)) hash.update(chunk)
-    sha256 = hash.digest('hex')
+    const joined = await assemble(id, have.map((r) => r.n))
+    if (joined.size !== size) throw refuse('INCOMPLETE')
+    sha256 = joined.sha256
     kind = sniffKind(incomingSlice(id, 0, 1024), incomingSlice(id, Math.max(0, size - 1024), 1024))
-  } catch (error) { await revert(); throw error }
+  } catch (error) {
+    unlinkJoined(id); await revert()
+    if (full(error)) throw refuse('NO_SPACE')
+    throw error
+  }
   if (!kind) { await closeUpload(em, id); throw refuse('BAD_TYPE') }
   try {
     adopt(id, id)
@@ -164,6 +174,7 @@ export async function finishUpload(idValue: unknown): Promise<{ id: string }> {
       return { result: undefined, entry: entry('file.added', id, up.body as Body, up.minRank) }
     })
   } catch (error) { unlink(id); await closeUpload(em, id); return retry(error) } // nothing was added: the bytes go and the upload ends (the person starts again)
+  unlinkIncoming(id) // the folder of the parts
   return { id }
 }
 

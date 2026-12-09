@@ -1,13 +1,13 @@
-// Uploads in parts without a database: the kind read from bytes, the arithmetic of parts, and the incoming file on disk (write at an offset, size, adopt into the store).
+// Uploads in parts without a database: the kind read from bytes, the arithmetic of parts, and the parts on disk (a file each, joined in order, adopt into the store).
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { tmpFolder } from './support/tmp.mjs'
 import './support/ts-hooks.mjs'
 const { PART_NUMBER, PART_SIZE, expectedPartSize, partsFor, sniffKind } = await import('../src/modules/files/upload-rules.ts')
-const { adopt, incomingSize, incomingSlice, incomingWriter, storePath } = await import('../src/platform/filestore.ts')
+const { adopt, assemble, incomingSize, incomingSlice, partPath, partWriter, storePath, unlinkIncoming } = await import('../src/platform/filestore.ts')
 
 const dir = tmpFolder('akrogon-upload-')
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -49,17 +49,26 @@ test('part arithmetic: every part is 4 MiB but the last, which is what is left; 
   assert.deepEqual(['0', '37', '123456'].map((v) => PART_NUMBER.test(v)), [true, true, true])
   assert.deepEqual(['', '-1', '01', '1.0', '1234567', ' 1', '1e3'].map((v) => PART_NUMBER.test(v)), [false, false, false, false, false, false, false])
 })
-test('parts written in any order, one twice, make the whole file, which is adopted into the store in one rename', () => {
+test('parts written to files of their own, one twice, are joined in order into the whole file, which is adopted into the store in one rename', async () => {
   const id = 'aaaaaaaa-1111-4222-8333-444455556666'
-  const whole = Buffer.from('0123456789abcdefghij'), part = 8, w = incomingWriter(id, root)
-  w.write(whole.subarray(16), 16); w.write(whole.subarray(8, 16), 8); w.write(whole.subarray(0, 8), 0); w.write(whole.subarray(8, 16), 8)
-  w.sync(); w.close(); w.close()
+  const whole = Buffer.from('0123456789abcdefghij'), part = 8
+  const put = (n, bytes, cut = false) => { const w = partWriter(id, n, root); w.write(bytes.subarray(0, 3)); w.write(bytes.subarray(3)); if (cut) { w.discard(); w.discard(); return }; w.done(); w.done(); w.place() }
+  put(2, whole.subarray(16)); put(1, whole.subarray(8, 16)); put(0, Buffer.from('wrong!!!')); put(0, whole.subarray(0, 8)); put(1, whole.subarray(8, 16)); put(1, Buffer.from('xxxxxxxx'), true)
+  assert.deepEqual(readdirSync(path.dirname(partPath(id, 0, root))).sort(), ['0.part', '1.part', '2.part'], 'a resend replaced the part; a discarded one left nothing')
+  const joined = await assemble(id, [0, 1, 2], root)
+  assert.deepEqual(joined, { size: whole.length, sha256: createHash('sha256').update(whole).digest('hex') })
   assert.equal(incomingSize(id, root), whole.length)
   assert.equal(incomingSlice(id, 0, 1024, root).toString(), whole.toString())
   assert.equal(incomingSlice(id, 10, 1024, root).toString(), 'abcdefghij', 'a slice stops at the end')
   assert.equal(part * 2 + 4, whole.length)
+  assert.equal((await assemble(id, [0, 1], root)).size, 16, 'only the parts named are joined')
+  assert.throws(() => partWriter(id, '../x', root), { code: 'BAD_PART' })
+  assert.throws(() => partWriter('not-a-uuid', 0, root), { code: 'BAD_ID' })
+  await assemble(id, [0, 1, 2], root)
   adopt(id, id, root)
   assert.equal(incomingSize(id, root), null, 'no longer incoming')
   assert.equal(createHash('sha256').update(readFileSync(storePath(id, root))).digest('hex'), createHash('sha256').update(whole).digest('hex'))
   assert.equal(existsSync(storePath(id, root)), true)
+  unlinkIncoming(id, root)
+  assert.equal(existsSync(path.dirname(partPath(id, 0, root))), false, 'the folder of the parts goes with the upload')
 })
