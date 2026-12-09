@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
-import { browser, makeAdministrator, ownDatabase, recover } from './support/sign-in.mjs'
+import { randomUUID } from 'node:crypto'
+import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, recover } from './support/sign-in.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('look tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -24,6 +25,8 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
     assert.ok(early.status < 500, 'the page comes')
     assert.ok([undefined, 'full'].includes(lookOf(early.text)), 'and is in Full colour (a page the proxy answers by itself has no look at all)')
     assert.equal((await app.act(1)).status, 200, 'the pilot button applies the migrations')
+    // The page before the tables existed could not read the look, so for a few seconds every page is Full colour without a new read (look.ts). Wait that out.
+    await new Promise((resolve) => setTimeout(resolve, 5200))
     await makeAdministrator(d, ADMIN)
     a = browser(app)
     await recover(app, a, ADMIN)
@@ -45,6 +48,7 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
   test('saving Original changes every page at once, for people who are signed out too, and writes one entry', async () => {
     const saved = await a.submit('/settings', 'Save the look', { look: 'original' })
     assert.ok(saved.status < 400)
+    assert.equal(lookOf(saved.text), 'original', 'without script, the page that comes back after the form is sent is already in the new look')
     assert.deepEqual((await rows()).map((r) => [Number(r.slot), r.look]), [[1, 'original']])
     const made = await entries()
     assert.equal(made.length, 1)
@@ -96,8 +100,9 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
   test('two people saving the first look at once: one saves, the other is told it changed, nothing is half done, and no one meets an error page', async () => {
     await d.q('delete from installation_settings')
     const before = (await entries()).length
-    await makeAdministrator(d, 'look-admin2@example.org')
-    const b = browser(app); await recover(app, b, 'look-admin2@example.org')
+    const b = browser(app); await recover(app, b, 'look-admin2@example.org') // a second Administrator, in seat 2
+    const user = (await d.q('select id from users where email = ?', ['look-admin2@example.org']))[0].id
+    await d.q(`insert into office_assignments (id, office_id, user_id, started_at, active_marker, capacity, seat) values (?, ?, ?, ${d.ago(0)}, 1, 'holder', 2)`, [randomUUID(), ADMIN_OFFICE, user])
     const answers = await Promise.all([a, b].map((who) => who.submit('/settings', 'Save the look', { look: 'original' }, { refusal: true })))
     assert.ok(answers.every((r) => r.status < 500), answers.map((r) => r.status).join(' '))
     assert.deepEqual((await rows()).map((r) => r.look), ['original'], 'one row')
