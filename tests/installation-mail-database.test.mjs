@@ -12,7 +12,11 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('installation mail tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const plain = (m) => m.body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+// The plain-text part of a message (the HTML part is drawn from the same words and has colours with digits in them), quoted-printable undone.
+const plain = (m) => {
+  const raw = m.body.replace(/=\r?\n/g, ''), at = raw.search(/Content-Type: text\/plain/i), rest = at < 0 ? raw : raw.slice(at), end = rest.search(/\r?\n--[^\r\n]+/)
+  return (end < 0 ? rest : rest.slice(0, end)).replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+}
 
 for (const server of databases) {
   const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`

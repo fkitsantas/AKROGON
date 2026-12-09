@@ -184,6 +184,7 @@ export async function setItem(planValue: unknown, officeValue: unknown, seatValu
       row = c.em.create(InstallationItem, { planId: c.plan.id, officeId, seat, transferId: null, appliedAssignmentId: null, ...fields })
       try { await c.em.flush() } catch (error) { if ((error as { code?: string }).code === '23505' || (error as { errno?: number }).errno === 1062) throw refuse('CHANGED'); throw error }
     }
+    if (was && was.outcome === 'person' && (outcome !== 'person' || email !== was.email)) await queueMail(c.em, c.plan, was, 'withdrawn') // told, by the address they gave, that it is off (a welcome was sent to it, even when the plan is a draft again)
     if (c.plan.state === 'confirmed') { // the handover follows the arrangement, in this same transaction
       if (item?.transferId) {
         const old = await lockTransfer(c.em, item.transferId, { viaPlan: true })
@@ -192,7 +193,6 @@ export async function setItem(planValue: unknown, officeValue: unknown, seatValu
         row.transferId = null
       }
       if (outcome === 'person') await makeTransfer(c, row, entries)
-      if (was && was.outcome === 'person' && (outcome !== 'person' || email !== was.email)) await queueMail(c.em, c.plan, was, 'withdrawn') // told, by the address they gave, that it is off
       if (c.group && !(await c.em.count(OfficeTransfer, { groupId: c.group.id, openMarker: 1 }))) { // nothing left to hand over: the plan has no group, and the tick finishes it by its date
         entries.push(...(await cancelGroupLocked(c.em, c.group, [])).entries)
         await c.em.nativeUpdate(InstallationPlan, { id: c.plan.id, state: 'confirmed' }, { groupId: null, updatedAt: c.now })
@@ -262,6 +262,7 @@ export async function confirm(planValue: unknown, input: { meeting?: unknown; re
 // "Send again" for a welcome whose job failed or is uncertain (it died, and nobody can tell whether the mail left): a new row and job, at most three sends in all, 60 seconds apart.
 // Never automatic. A welcome that was handed to the mail server is not sent again, and neither is one for an address that is no longer in the list (the item's revision is the guard).
 export async function resendMail(itemValue: unknown, reasonValue?: unknown): Promise<{ sequence: number }> {
+  await requireSession(true) // before anything is looked up: nobody signed in learns whether an item exists
   const itemId = uuid(itemValue)
   const found = await (await entityManager()).findOne(InstallationItem, { id: itemId }, { fields: ['planId'] })
   if (!found) throw refuse('NOT_FOUND')

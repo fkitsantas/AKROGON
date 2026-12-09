@@ -5,7 +5,7 @@ import { dateTimeIn } from '../../platform/zone'
 import { ActionForm } from '../_ui/ActionForm'
 import { Field } from '../_ui/parts'
 import { cancelPlanAction, completeNowAction, linkAction, resendAction, setElectAction, setItemAction } from './actions'
-import { ChoiceFields } from './ChoiceFields'
+import { ChoiceFields, HowFields } from './ChoiceFields'
 import { mailTone, mailWord, OUTCOME_WORDS } from './words'
 
 export type Plan = Awaited<ReturnType<typeof planView>>
@@ -24,7 +24,7 @@ export function ElectForm({ body, chair, empty, lodge }: { body: string; chair: 
   const down = NEXT_DOWN[chair.role]
   const initial = chair.elect?.choice ?? (chair.suggestion ? 'suggested' : 'other')
   const ID = `elect-${chair.role}`
-  return <ActionForm key={`${chair.elect?.email}-${chair.elect?.choice}-${chair.elect?.how}`} action={setElectAction} label={chair.elect ? 'Change who is chosen' : 'Save who is chosen'} working="Saving…" toastText="Saved.">
+  return <ActionForm key={`${chair.elect?.email}-${chair.elect?.choice}-${chair.elect?.how}`} action={setElectAction} label={chair.elect ? 'Change who is chosen' : 'Save who is chosen'} working="Saving…">
     <div className="form">
       <input type="hidden" name="body" value={body} /><input type="hidden" name="chair" value={chair.officeId} />
       <ChoiceFields id={ID} legend={`Who is the next ${chair.office}?`} name="choice" initial={initial} emailName="email" initialEmail={chair.elect?.choice === 'other' ? chair.elect.email : ''}
@@ -33,17 +33,10 @@ export function ElectForm({ body, chair, empty, lodge }: { body: string; chair: 
           { value: 'other', label: 'Another person', hint: 'Anyone the lodge has elected.' },
           { value: 'continues', label: `The present ${chair.office}${chair.holder ? `, ${chair.holder},` : ''} stays for another year`, disabled: !chair.holder },
         ]} />
-      <fieldset>
-        <legend>How was the election made?</legend>
-        <div className="pick">
-          <label><input type="radio" name="how" value="ballot" defaultChecked={chair.elect?.how !== 'sole_nominee'} />By ballot</label>
-          <label><input type="radio" name="how" value="sole_nominee" defaultChecked={chair.elect?.how === 'sole_nominee'} />The Master declared the election of a sole nominee</label>
-        </div>
-        <span className="hint">Not needed when the present holder stays.</span>
-      </fieldset>
+      <HowFields initial={chair.elect?.how === 'sole_nominee' ? 'sole_nominee' : 'ballot'} />
       {lodge && <Field label="Dispensation" hint="Optional. Write it if the person has not served a year as Master or Warden, or if this is a third year as Master. Akrogon warns about these; it never blocks."><textarea name="note" rows={2} maxLength={300} defaultValue={chair.elect?.dispensationNote ?? ''} /></Field>}
       {!lodge && <input type="hidden" name="note" value="" />}
-      {empty && <Field label="Reason" hint="Needed when the Administrator sets this because nobody holds the Master’s or Secretary’s office."><input name="reason" maxLength={200} /></Field>}
+      {empty && <Field label="Reason" hint="Needed when the Administrator sets this because nobody holds the head’s or the Secretary’s office."><input name="reason" maxLength={200} /></Field>}
     </div>
   </ActionForm>
 }
@@ -59,7 +52,7 @@ export function SeatRow({ planId, seat, edit, confirmed }: { planId: string; sea
   const choice = seat.outcome === 'person' ? 'person' : (seat.outcome ?? (seat.holder ? 'kept' : 'vacant'))
   return <li className="seat" id={id}>
     <div className="seat-head">
-      <span><b>{name}</b><span className="quiet">Now: {seat.holder ?? 'nobody'}.{seat.recordOnly && ' Elected by the lodge: this records the result.'}</span></span>
+      <span><b>{name}</b><span className="quiet">Now: {seat.holder ?? 'nobody'}.{seat.recordOnly && ' Elected: this records the result of the election.'}</span></span>
       <span className={st.tone ? `state ${st.tone}` : 'state'}>{st.word}</span>
     </div>
     {seat.outcome === 'person' && <p className="seat-mail">

@@ -3,21 +3,21 @@
 export const SIGN_IN_AGAIN = 'For safety, this needs a sign-in from the last 15 minutes, and yours is older. Nothing was changed. Sign in again with a new code, and you will come back to this same page.'
 const CHANGED = 'Someone else changed this a moment ago, so nothing was changed. The page has been drawn again from what is there now. Look at it, then try again.'
 export const MESSAGES: Record<string, string> = {
-  FORBIDDEN: 'You may not do this. Your office may have changed, or the Master Elect may be someone else now. Reload the page to see who may arrange the officers.',
+  FORBIDDEN: 'You may not do this. Your office may have changed, or the Elect may be someone else now. Reload the page to see who may arrange the officers.',
   NOT_FOUND: 'This Installation, office or meeting cannot be found, or you may not see it.',
   BAD_INPUT: 'Please check what you entered. An email address must be one plain address, and a note must be short enough.',
   CHANGED,
   RESTART: CHANGED,
   BUSY: 'Akrogon is busy at this moment. Wait a few seconds and try again.',
-  NO_ROLE: 'The head of this body has no role set, so Akrogon cannot tell who the Master Elect would be. Ask the Administrator to set the role of the Worshipful Master on the office page.',
-  HEAD_HOLDS: 'The Worshipful Master or the Secretary is in office, so they set the Master Elect, and the Administrator cannot.',
+  NO_ROLE: 'The head of this body has no role set, so Akrogon cannot tell who the Elect would be. Ask the Administrator to set the role of the Worshipful Master (the First Principal in a chapter) on the office page.',
+  HEAD_HOLDS: 'The head of the body or its Secretary is in office, so they set the Elect, and the Administrator cannot.',
   NO_HOLDER: 'Nobody holds that office now, so nobody can stay in it. Choose another person.',
-  NO_SUGGESTION: 'Nobody holds the Senior Warden’s office now, so nobody is suggested. Choose another person.',
-  SELF: 'Nobody chooses themself. Another officer sets the Master Elect, unless the Master stays for another year.',
+  NO_SUGGESTION: 'Nobody holds the office that the suggestion comes from (the Senior Warden’s, for the Master), so nobody is suggested. Choose another person.',
+  SELF: 'Nobody chooses themself. Another officer sets the Elect, unless the present holder stays for another year.',
   CHAIR_ITEM: 'The Master’s chair is changed by setting the Master Elect, on the Installation page, not here.',
   OPEN_TRANSFER: 'This seat already has a handover open during the year. Finish or cancel that one first.',
   NO_MEETING: 'Choose the Installation meeting first. The officers take effect when it is due to end.',
-  NO_ELECT: 'The Master Elect has not been set yet. Set the Master Elect on the Installation page first.',
+  NO_ELECT: 'The Elect has not been set yet. Set the Elect on the Installation page first.',
   BAD_MEETING: 'That meeting is not a planned Installation meeting of this lodge. Choose one from the list, or ask the Secretary to put the Installation on the calendar.',
   PAST_DATE: 'That meeting has already ended. Choose one that is still to come.',
   HAS_PLAN: 'This is the Installation meeting for next year’s officers, so it cannot be changed into another kind of meeting while they are arranged.',
@@ -56,7 +56,6 @@ export const MAIL_WORDS: Record<string, string> = {
 export const mailWord = (state: string | null, confirmed: boolean): string => state ? (MAIL_WORDS[state] ?? 'Welcome email') : confirmed ? 'Welcome email not queued' : 'Welcome email goes out when you confirm'
 export const mailTone = (state: string | null): 'ok' | 'warn' | undefined => state === 'done' ? 'ok' : state === 'failed' || state === 'uncertain' ? 'warn' : undefined
 
-export const CHOICE_WORDS: Record<string, string> = { suggested: 'The Senior Warden, as suggested', other: 'Another person', continues: 'The present holder, for another year' }
 export const OUTCOME_WORDS: Record<string, string> = { kept: 'Stays', person: 'A new holder', vacant: 'Left empty' }
 export const STEPS = ['Master Elect', 'Officers', 'Confirmed', 'Installed'] as const
 // The step the Installation is at (1 based): no plan 1; a draft 2; confirmed 3.

@@ -9,7 +9,7 @@ import { BodySwitch } from '../meetings/parts'
 import { BODY_WORDS } from '../meetings/words'
 import { chosen, myParts } from './me'
 import { CancelPlan, CompleteNow, ElectForm, LinkMeeting, meetingWhen } from './parts'
-import { CHOICE_WORDS, STEPS, stepAt } from './words'
+import { STEPS, stepAt } from './words'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Installation'
@@ -23,7 +23,7 @@ export default async function InstallationPage({ searchParams }: { searchParams:
   const parts = await myParts(person.id)
   if (parts === null) return wrap(<Notice tone="warn" label="Not available now.">The Installation cannot be read at the moment. Try again in a minute.</Notice>)
   const body = chosen((await searchParams).body, parts)
-  if (!body) return wrap(<Notice label="Not for you.">This page is for the Worshipful Master and the Secretary, who choose the Master Elect, and for the Master Elect, who arranges the officers. Nothing here is hidden from them by accident: ask the Secretary if you should be able to see it.</Notice>)
+  if (!body) return wrap(<Notice label="Not for you.">This page is for the Worshipful Master and the Secretary (in a chapter, the First Principal and the Scribe E.), who choose the Elect, and for the Elect, who arranges the officers. Ask the Secretary if you should be able to see it.</Notice>)
   let view: Awaited<ReturnType<typeof planView>>
   try { view = await planView(body) } catch (error) {
     if ((error as Error).message !== 'FORBIDDEN') console.error('Installation failed:', (error as { code?: string }).code ?? (error as Error).name)
@@ -52,7 +52,7 @@ export default async function InstallationPage({ searchParams }: { searchParams:
       {elect && allowEdit && !elect.chairs.length && <p className="empty">The head of this body has no role set, so Akrogon cannot tell which office the Elect takes. Ask the Administrator to set it on the office page.</p>}
       {elect && allowEdit ? elect.chairs.map((c) => <div key={c.officeId} className="chair">
         <h3>{c.office}</h3>
-        <p className="quiet">Now: {c.holder ?? 'nobody holds this office'}. {c.elect ? <>Chosen: <b>{c.elect.email}</b> ({c.elect.choice === 'continues' ? 'stays another year' : c.elect.choice === 'suggested' ? CHOICE_WORDS.suggested?.toLowerCase() : 'another person'}).</> : 'Nobody is chosen yet.'}</p>
+        <p className="quiet">Now: {c.holder ?? 'nobody holds this office'}. {c.elect ? <>Chosen: <b>{c.elect.email}</b> ({c.elect.choice === 'continues' ? 'stays another year' : c.elect.choice === 'suggested' ? 'as suggested' : 'another person'}).</> : 'Nobody is chosen yet.'}</p>
         <details className="how" open={!c.elect}><summary>{c.elect ? 'Change who is chosen' : 'Choose the next ' + c.office}</summary>
           <ElectForm body={body} chair={c} empty={elect.headSeatEmpty} lodge={lodge} />
         </details>
@@ -74,10 +74,10 @@ export default async function InstallationPage({ searchParams }: { searchParams:
 
     {view.plan && open && fresh && view.canElect && <Sheet title="Call it off" id="cancel">
       <Confirm summary="Cancel the Installation…">
-        <p>Nothing changes: the present officers stay. Everything arranged is cancelled, and the people who were told are told it is off. Use this if the Master Elect cannot be installed; then choose again.</p>
+        <p>Nothing changes: the present officers stay. Everything arranged is cancelled, and the people who were told are told it is off. Use this if the Elect cannot be installed; then choose again.</p>
         <CancelPlan planId={view.plan.id} />
       </Confirm>
     </Sheet>}
-    {view.plan && state === 'elect' && <p className="quiet">When the officers are arranged and confirmed, each person is sent a welcome email: the office, the lodge, the day they take over and how to sign in. It gives no access by itself. {head} is the one who confirms.</p>}
+    {view.plan && state === 'elect' && <p className="quiet">When the officers are arranged and confirmed, each person is sent a welcome email: the office, the lodge, the day they take over and how to sign in. It gives no access by itself. The {head} confirms.</p>}
   </Members>
 }

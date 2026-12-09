@@ -24,21 +24,22 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
   if (!person) return wrap(<SignedOut />)
   const parts = await myParts(person.id)
   const body = parts && chosen((await searchParams).body, parts)
-  if (!parts || !body) return wrap(<Notice label="Not for you.">Only the Master Elect arranges the officers, and the Worshipful Master and the Secretary can read the list.</Notice>)
+  if (!parts || !body) return wrap(<Notice label="Not for you.">Only the Master Elect (in a chapter, the First Principal Elect) arranges the officers; the officers who choose the Elect can read the list.</Notice>)
   let view: Awaited<ReturnType<typeof planView>>
   try { view = await planView(body) } catch (error) {
     if ((error as Error).message !== 'FORBIDDEN') console.error('Installation failed:', (error as { code?: string }).code ?? (error as Error).name)
-    return wrap(<Notice label="Not for you.">Your office may have changed, or the Master Elect may be someone else now.</Notice>)
+    return wrap(<Notice label="Not for you.">Your office may have changed, or the Elect may be someone else now.</Notice>)
   }
-  if (!view.plan) return wrap(<Notice label="Nobody is chosen yet.">The Master Elect has to be chosen first, on <a href="/installation">the Installation page</a>.</Notice>)
+  if (!view.plan) return wrap(<Notice label="Nobody is chosen yet.">The Elect has to be chosen first, on <a href="/installation">the Installation page</a>.</Notice>)
   const zone = await lodgeZone()
   const here = `/installation/arrange?body=${body}`
   const confirmed = view.plan.state === 'confirmed'
   const elect = view.viewer === 'elect'
   const fresh = !stale(person)
+  const who = body === 'lodge' ? 'Master Elect' : 'First Principal Elect'
   const edit = elect && fresh
-  const seats = view.seats.filter((s) => s.holder || s.outcome)
-  const body_ = seats.filter((s) => !s.chair)
+  const seats = view.seats
+  const body_ = seats.filter((s) => !s.chair && (s.holder || s.outcome)) // a seat with nobody in it and nothing chosen is not counted as undecided, but can be filled
   const decided = body_.filter((s) => s.outcome).length
   const undecided = body_.filter((s) => s.undecided).length
   const people = view.seats.filter((s) => s.outcome === 'person' && s.email)
@@ -50,21 +51,20 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
     <BodySwitch bodies={parts.map((p) => p.body)} current={body} path="/installation/arrange" />
     <div className="sheet"><Stepper line names={STEPS} at={stepAt(view.plan.state)} label="Where the Installation stands" /></div>
     {!fresh && elect && <SignInAgain next={here} why="Changes to the officers need a sign-in from the last 15 minutes, and yours is older." />}
-    {!elect && <Notice label="You can read this list.">Only the Master Elect arranges the officers. The Master or the Secretary sets the Master Elect on <a href="/installation">the Installation page</a>.</Notice>}
+    {!elect && <Notice label="You can read this list.">Only the {who} arranges the officers. The head of the body or its Secretary sets the Elect on <a href="/installation">the Installation page</a>.</Notice>}
 
     <Sheet title="Officers for next year" id="officers">
       <Progress done={decided} of={body_.length} label="Offices decided" />
-      {edit && undecided > 0 && <ActionForm action={keepAllAction} label="Keep everyone not yet decided" working="Keeping…" tone="plain" toastText="Done."><input type="hidden" name="plan" value={view.plan.id} /></ActionForm>}
+      {edit && undecided > 0 && <ActionForm action={keepAllAction} label="Keep everyone not yet decided" working="Keeping…" tone="plain"><input type="hidden" name="plan" value={view.plan.id} /></ActionForm>}
       <ol className="seats">{seats.map((s) => s.chair
         ? <li key={`${s.officeId}-${s.seat}`} className="seat"><div className="seat-head"><span><b>{s.office}</b><span className="quiet">Now: {s.holder ?? 'nobody'}. Chosen on the Installation page.</span></span><a href={`/installation?body=${body}`}>Open<span className="sr"> the Installation page</span></a></div></li>
         : <SeatRow key={`${s.officeId}-${s.seat}`} planId={view.plan!.id} seat={s} edit={edit} confirmed={confirmed} />)}</ol>
-      {seats.length === 0 && <p className="empty">No office has a holder yet, so there is nothing to arrange.</p>}
-    </Sheet>
+          </Sheet>
 
     <Sheet title={confirmed ? 'The confirmed list' : 'Check every address, then confirm'} id="confirm">
       {people.length === 0 ? <p className="quiet">No new person is on the list. Those who stay or whose office is left empty need no email.</p>
         : <DataTable id="addresses" caption="Every address that will be welcomed" head={['Office', 'Email address', 'Akrogon']}>
-          {people.map((s) => <tr key={`${s.officeId}-${s.seat}`}><td>{s.office}{s.seat > 1 ? `, seat ${s.seat}` : ''}</td><td><b>{s.email}</b></td><td>{s.known ? 'Has signed in before' : <span className="state warn">Not known yet</span>}</td></tr>)}
+          {people.map((s) => <tr key={`${s.officeId}-${s.seat}`}><td>{s.office}{s.seat > 1 ? `, seat ${s.seat}` : ''}</td><td><b>{s.email}</b></td><td>{s.known ? 'Known to Akrogon' : <span className="state warn">Not known yet</span>}</td></tr>)}
         </DataTable>}
       {!confirmed && edit && <>
         <p>A wrong address would give the office to somebody else. When you confirm, each new person is sent a welcome email, and the people who leave an office are told in Akrogon. Nothing takes effect before the meeting ends.</p>
