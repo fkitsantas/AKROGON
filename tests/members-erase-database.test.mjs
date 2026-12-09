@@ -130,7 +130,7 @@ for (const server of databases) {
       assert.equal(await w.count("audit_entries where actor_name = 'Ann Smith'"), 0)
       assert.equal(await w.count('audit_entries where actor_id = ?', [a.P.userId]) >= 1, true, 'the id of who acted stays')
       assert.equal(await w.count('audit_entries'), before_.audit + 1)
-      const entry = (await w.d.q("select * from audit_entries where action = 'member.erased'")).at(-1)
+      const entry = (await w.d.q("select * from audit_entries where action = 'member.erased' and record_id = ?", [a.id]))[0]
       assert.equal(entry.record_id, a.id)
       assert.ok(!JSON.stringify(entry).includes('Ann') && !JSON.stringify(entry).includes(a.P.email))
       const again = await w.session(a.P.userId)
@@ -149,6 +149,7 @@ for (const server of databases) {
       await w.ok(s.session, 'eraseMember', 'lodge', a.id)
       const row = (await w.d.q('select added_by_user_id, added_by_name, added_by_office from files where id = ?', [file]))[0]
       assert.deepEqual([row.added_by_user_id, row.added_by_name, row.added_by_office], [a.P.userId, 'Former member', 'Secretary'])
+      await w.d.q('delete from files where id = ?', [file]) // it has no bytes on disk, and a backup would refuse it
     })
 
     test('a person of both bodies is erased only by an officer who holds members.delete in both, and only when both memberships have ended', async () => {

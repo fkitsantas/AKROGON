@@ -99,8 +99,10 @@ export async function world(server, { mail = true } = {}) {
     for (const permission of permissions) await d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), id, 'holder', permission])
     return id
   }
-  w.assign = async (officeId, userId, { seat = 1, capacity = 'holder' } = {}) => {
+  w.assign = async (officeId, userId, { seat, capacity = 'holder' } = {}) => {
     const id = randomUUID()
+    // The Administrator office has many holders in one database (each test brings its own): the next free seat unless one is asked for.
+    if (seat === undefined) seat = officeId === ADMIN_OFFICE ? Number((await d.q('select coalesce(max(seat), 0) + 1 as n from office_assignments where office_id = ? and capacity = ? and active_marker = 1', [officeId, capacity]))[0].n) : 1
     await d.q(`insert into office_assignments (id, office_id, user_id, capacity, seat, started_at, active_marker) values (?, ?, ?, ?, ?, ${d.ago(3600)}, 1)`, [id, officeId, userId, capacity, seat])
     return id
   }
@@ -108,8 +110,7 @@ export async function world(server, { mail = true } = {}) {
   w.administrator = async (email = unique('admin')) => {
     const userId = await w.user(email)
     if (!(await d.q('select 1 as n from offices where id = ?', [ADMIN_OFFICE])).length) await d.q(`insert into offices (id, name, created_at) values (?, 'Administrator', ${d.ago(0)})`, [ADMIN_OFFICE])
-    const seat = Number((await d.q('select coalesce(max(seat), 0) + 1 as n from office_assignments where office_id = ? and capacity = \'holder\' and active_marker = 1', [ADMIN_OFFICE]))[0].n) // a second Administrator in the same database takes the next seat
-    const assignment = await w.assign(ADMIN_OFFICE, userId, { seat })
+    const assignment = await w.assign(ADMIN_OFFICE, userId)
     return { email, userId, assignment, session: await w.session(userId) }
   }
   // A person who holds `office` (made if given a name), signed in now.

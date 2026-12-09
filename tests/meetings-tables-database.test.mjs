@@ -17,7 +17,8 @@ for (const server of databases) {
 
     const at = (hours) => `(${d.postgres ? "timestamptz '2027-03-26 19:00:00+00'" : "timestamp '2027-03-26 19:00:00'"} + interval ${d.postgres ? `'${hours} hours'` : `${hours} hour`})`
     const meeting = (over = {}) => {
-      const m = { body: 'lodge', kind: 'regular', status: 'planned', start: 0, end: 3, ...over }
+      const m = { body: 'lodge', kind: 'regular', status: 'planned', start: 0, ...over }
+      m.end ??= m.start + 3 // three hours unless the test says when it ends
       return d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, ?, ?, ${at(m.start)}, ${at(m.end)}, 'Europe/London', ?, ${d.ago(0)}, ${d.ago(0)})`, [randomUUID(), m.body, m.kind, m.status, randomUUID()])
     }
     const refused = (promise, why) => assert.rejects(promise, undefined, why)

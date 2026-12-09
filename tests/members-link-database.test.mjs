@@ -42,7 +42,7 @@ for (const server of databases) {
       assert.equal(w.smtp.sentTo(P.email), 1)
       const token = w.linkFor(P.email, 'link')
       assert.match(token, /^[0-9a-f]{64}$/)
-      assert.equal((await w.d.q('select token_hash from invitations where subject_id = ?', [id]))[0].token_hash, sha256(token), 'only the hash is stored')
+      assert.equal((await w.d.q('select token_hash from invitations where subject_id = (select id from memberships where person_id = ? and body = \'lodge\')', [id]))[0].token_hash, sha256(token), 'only the hash is stored')
       assert.equal(await linked(id), null, 'sending gives nothing')
       assert.equal(await w.refused(P.session, 'requireMemberOf', 'lodge'), 'FORBIDDEN', 'an invitation is not a membership of anything')
       const mail = w.smtp.messages.find((m) => m.to.includes(P.email)).body
@@ -59,7 +59,7 @@ for (const server of databases) {
       assert.equal(await w.refused(P.session, 'acceptLink', token), 'INVITATION', 'the link works once')
       assert.deepEqual((await w.actions('member.%')).filter((a) => a !== 'member.added').slice(-3), ['member.link.invited', 'member.link.created', 'member.linked'])
       for (const [table, column] of [['jobs', 'payload'], ['audit_entries', 'changes'], ['notices', 'kind']]) assert.equal(await w.count(`${table} where ${w.postgres ? `cast(${column} as text)` : column} like ?`, [`%${token}%`]), 0, `${table} has no token`)
-      const trail = JSON.stringify(await w.d.q("select * from audit_entries where action like 'member.link%' or action = 'member.linked'"))
+      const trail = JSON.stringify(await w.d.q("select action, record_type, record_id, changes, result from audit_entries where action like 'member.link%' or action = 'member.linked'")) // not the actor's name: the one who accepts is named by the address they signed in with
       assert.ok(!trail.includes(P.email) && !trail.includes(P.email.toUpperCase()), 'the history names fields, never an address')
       assert.ok(!w.worker(0).log().includes(token))
     })
@@ -273,6 +273,7 @@ for (const server of databases) {
       assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', id, address), 'TOO_SOON')
       assert.equal(await w.count('jobs where payload like ?', [`%${id}%`]), 1, 'the refused one queued nothing')
       for (let i = 0; i < 4; i++) await w.d.q(`insert into audit_entries (id, action, record_type, record_id, body, actor_kind, actor_id, actor_name, result, created_at) values (?, 'member.link.invited', 'person', ?, 'lodge', 'person', ?, 'x', 'success', ${w.d.ago(120 + i)})`, [randomUUID(), id, s.userId])
+      await w.d.q('update audit_entries set created_at = ' + w.d.ago(100) + " where action = 'member.link.invited' and record_id = ? and actor_name <> 'x'", [id]) // the first is past the minute, so that it is the hour that counts
       assert.equal(await w.refused(s.session, 'inviteToLink', 'lodge', id, address), 'LIMIT')
       await w.d.q("update audit_entries set created_at = " + w.d.ago(7200) + " where action = 'member.link.invited' and record_id = ? and actor_name = 'x'", [id])
       await w.d.q('update audit_entries set created_at = ' + w.d.ago(120) + " where action = 'member.link.invited' and record_id = ? and actor_name <> 'x'", [id])

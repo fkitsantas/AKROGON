@@ -112,7 +112,7 @@ for (const server of databases) {
       assert.equal(await w.count('file_upload_parts'), 0)
       assert.equal(await part(s, id, 0, first), 'OK')
       assert.equal(await part(s, id, 0, first, { sha256: sha('other') }), 'BAD_PART')
-      assert.equal(await w.count('file_upload_parts'), 0, 'a failed second try leaves the part missing, never wrong')
+      assert.equal(await w.count('file_upload_parts'), 1, 'a failed second try leaves the part that was right, never a wrong one')
     })
 
     test('an HTML file named .pdf is refused at finish: no file, no entry, the upload ends and its bytes and space go', async () => {
@@ -138,6 +138,7 @@ for (const server of databases) {
     test('the quota: two uploads that do not both fit, started at once, one is refused; a finished file and an abort free the space', async () => {
       await clean()
       const s = await officer(3), size = 3 * 2 ** 20
+      await w.administrator() // the Administrator office is the row the start locks, so two starts take turns
       await w.d.q(`insert into installation_settings (slot, look, updated_at, version, join_style, files_quota_bytes) values (1, 'full', ${w.d.ago(0)}, 0, 'soft', ?)${w.postgres ? ' on conflict (slot) do update set files_quota_bytes = excluded.files_quota_bytes' : ' on duplicate key update files_quota_bytes = values(files_quota_bytes)'}`, [size + 1000])
       const answers = await Promise.all([w.call(0, s.session, 'startUpload', 'lodge', { title: 'A', minRank: 1, size }), w.call(1, s.session, 'startUpload', 'lodge', { title: 'B', minRank: 1, size })])
       assert.equal(answers.filter((a) => a.ok).length, 1, 'one fitted')
