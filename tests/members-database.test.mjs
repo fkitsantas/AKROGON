@@ -268,6 +268,14 @@ for (const server of databases) {
       assert.equal(await w.count('sessions where user_id = ?', [user2.userId]), 1, 'they hold an office')
     })
 
+    test('an officer cannot change their own membership, and another officer can', async () => {
+      const l = await keeper('lodge'), other = await keeper('lodge'), id = await member(other.session)
+      await w.d.q('update people set user_id = ? where id = ?', [l.userId, id])
+      assert.equal(await w.refused(l.session, 'changeStatus', 'lodge', id, 'resigned', {}), 'FORBIDDEN')
+      assert.equal(await current(id, 'lodge'), 'active', 'nothing changed')
+      assert.equal((await change(other.session, 'lodge', id, 'resigned')).ok, true)
+    })
+
     test('a resigned member opens no file on the very next request, with the session still valid', { todo: 'enabled in step P6 (files); the P6 pull request may not merge with it skipped' }, () => {})
   })
 }

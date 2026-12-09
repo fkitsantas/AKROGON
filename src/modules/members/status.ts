@@ -31,6 +31,8 @@ async function move(em: EntityManager, actor: Officer, body: Body, personId: str
   if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
   const person = await em.findOne(Person, { id: personId })
   if (!person || person.anonymisedAt || person.deletedAt) throw refuse('NOT_FOUND')
+  // No officer changes their own membership (owner's rule, as for degrees): another officer must, e.g. to lift one's own suspension.
+  if (person.userId && person.userId === actor.id) throw forbidden()
   const current = await em.findOne(MembershipStatus, { membershipId: membership.id, activeMarker: 1 })
   if (!current || !MOVES[current.status]?.includes(to)) throw refuse('BAD_TRANSITION')
   if (on < current.startsOn) throw refuse('BAD_INPUT')
