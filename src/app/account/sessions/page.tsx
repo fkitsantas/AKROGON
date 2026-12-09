@@ -1,7 +1,9 @@
 import { currentPerson } from '../../../modules/auth/session'
-import { listOwnSessions } from '../../../modules/auth/sessions'
+import { appearsOffline, listOwnSessions } from '../../../modules/auth/sessions'
 import { Members } from '../../_ui/Members'
 import { Confirm, Notice, PageHeading, SignedOut } from '../../_ui/parts'
+import { ActionForm } from '../../_ui/ActionForm'
+import { presenceAction } from '../actions'
 import { EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../platform/zone'
@@ -16,6 +18,7 @@ export default async function Sessions() {
   if (!person) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><SignedOut /></Members>
   const sessions = await listOwnSessions().catch(() => null)
   if (!sessions) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></Members>
+  const offline = await appearsOffline().catch(() => false)
   const zone = await lodgeZone()
   const time = (value: Date) => dateTimeIn(value, zone)
   const others = sessions.filter((s) => !s.current)
@@ -38,6 +41,11 @@ export default async function Sessions() {
         <EndOthersForm />
       </Confirm> : <p className="quiet">No other session is open.</p>}
     </SessionAnswers>
+    </section>
+    <section className="sheet" aria-labelledby="online">
+      <h2 id="online">Who is online</h2>
+      <p>{offline ? <>You <b>appear offline</b>: nobody else sees you in the list of who is online.</> : <>You <b>appear online</b>: other people who are signed in see the offices you hold, never your address, while a page of yours is open.</>}</p>
+      <ActionForm action={presenceAction} label={offline ? 'Appear online' : 'Appear offline'} working="Saving…" tone="plain" asleep={false}><input type="hidden" name="offline" value={offline ? '0' : '1'} /></ActionForm>
     </section>
   </Members>
 }

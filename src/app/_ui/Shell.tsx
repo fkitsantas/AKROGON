@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Liquid } from './Liquid'
+import { Presence } from './Presence'
 import { MoreMenu } from './MoreMenu'
 import { Toasts } from './Toasts'
 import { joinNames, type Group, type Link } from '../../modules/offices/menu'
@@ -61,6 +62,7 @@ export function Shell({ view, current, title, children }: { view: ShellView; cur
         <p className="phone">{lodge}</p>
         {children}
         <Toasts />
+        {view.person && view.person.offices.length > 0 && <Presence />}
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
     </div>

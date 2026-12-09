@@ -106,6 +106,8 @@ const NEWEST_COLUMNS = {
   lodge_settings: ['closed_at'],
   office_assignments: ['capacity', 'seat', 'transfer_id'],
   audit_entries: ['subject_office_id', 'body'],
+  users: ['appear_offline'],
+  sessions: ['contact_at'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`

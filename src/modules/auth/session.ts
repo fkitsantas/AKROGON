@@ -27,7 +27,8 @@ export async function startSession(userId: string): Promise<{ token: string; exp
   return { token, expiresAt }
 }
 
-export async function personFromToken(token: string | undefined): Promise<Person | null> {
+// `touch: false` only validates: it never moves lastSeenAt, so a request that is not the person's own activity (the presence poll of an open tab) cannot keep a session alive.
+export async function personFromToken(token: string | undefined, touch = true): Promise<Person | null> {
   if (!isToken(token)) return null
   const em = await entityManager()
   const session = await em.findOne(Session, { tokenHash: sha256(token) })
@@ -36,12 +37,12 @@ export async function personFromToken(token: string | undefined): Promise<Person
   const user = await em.findOne(User, { id: session.userId })
   if (!user) return null
   // Moved at most once a minute, and only forward: a request that raced another leaves it as it is.
-  if (session.lastSeenAt.getTime() < now - TOUCH_MS) await em.nativeUpdate(Session, { id: session.id, lastSeenAt: { $lt: new Date(now - TOUCH_MS) } }, { lastSeenAt: new Date(now) })
+  if (touch && session.lastSeenAt.getTime() < now - TOUCH_MS) await em.nativeUpdate(Session, { id: session.id, lastSeenAt: { $lt: new Date(now - TOUCH_MS) } }, { lastSeenAt: new Date(now) })
   return { id: user.id, email: user.email, sessionId: session.id, signedInAt: session.createdAt }
 }
 
-export async function currentPerson(): Promise<Person | null> {
-  return personFromToken((await cookies()).get(SESSION_COOKIE)?.value)
+export async function currentPerson(touch = true): Promise<Person | null> {
+  return personFromToken((await cookies()).get(SESSION_COOKIE)?.value, touch)
 }
 
 export async function endSession(token: string | undefined) {
@@ -64,8 +65,8 @@ export async function requireRecentCode(person?: Person | null): Promise<Person>
 }
 
 // The guard of the person's own pages and actions (their sessions): a valid session and nothing more. It gives no access to the lodge's records.
-export async function requirePerson(): Promise<Person> {
-  const person = await currentPerson()
+export async function requirePerson(touch = true): Promise<Person> {
+  const person = await currentPerson(touch)
   if (!person) throw new Error('FORBIDDEN')
   return person
 }

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { ADMIN_OFFICE, SESSION, browser, makeAdministrator, ownDatabase, pilot, recover } from './support/sign-in.mjs'
-import { downgradeBodies } from './support/offices-down.mjs'
+import { downgradeBodies, downgradePresence } from './support/offices-down.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('recovery tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -158,11 +158,12 @@ for (const server of databases) {
         // The state of the present Development branch: everything but the sign-in migration, with records in it.
         await d.q(`insert into pilot_events (id, kind, process_id, detail, created_at) values (?, 'data', 'p', ?, ${d.ago(0)})`, ['22222222-2222-4222-8222-222222222222', '{"x":1}'])
         await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, currency, financial_year_start_month, financial_year_start_day, timezone, date_format, language, updated_at) values (1, 1, 'Test', '1', 'J', 'GBP', 4, 1, 'Europe/London', 'dd/mm/yyyy', 'en-GB', ${d.ago(0)})`)
-        await downgradeBodies((sql) => d.q(sql), d.postgres) // the newest change goes first
+        await downgradePresence((sql) => d.q(sql), d.postgres) // the newest change goes first
+        await downgradeBodies((sql) => d.q(sql), d.postgres)
         const q = (name) => (d.postgres ? `"${name}"` : `\`${name}\``)
         for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']) await d.q(`drop table ${q(table)}${d.postgres ? ' cascade' : ''}`)
         await d.q('alter table audit_entries drop column subject_office_id') // the offices migration is taken out too, so its column goes with it
-        await d.q(`delete from mikro_orm_migrations where name like '%_sign_in' or name like '%_offices' or name like '%_installation_settings' or name like '%_bodies'`)
+        await d.q(`delete from mikro_orm_migrations where name like '%_sign_in' or name like '%_offices' or name like '%_installation_settings' or name like '%_bodies' or name like '%_presence'`)
         assert.notEqual((await app.request('GET', '/api/backups/x.ndjson.gz', pilot)).status, 403, 'the migration is pending: the pilot secret can still work')
         const before = JSON.stringify(await d.q('select * from pilot_events order by id'))
         assert.equal((await app.act(1)).status, 200, 'applied through applyDatabaseChanges()')

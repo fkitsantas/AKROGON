@@ -72,6 +72,7 @@ const SAYINGS: Record<string, Say> = {
   'task.edited': () => 'changed a task',
   'auth.recovery.used': () => 'signed in with the recovery file',
   'auth.session.ended': () => 'signed out of a browser',
+  'auth.presence.changed': (e) => e.changes?.appearOffline?.to === true ? 'chose to appear offline' : 'chose to appear online',
   'auth.sessions.others.ended': () => 'signed out of every other browser',
 }
 export const KNOWN = Object.keys(SAYINGS)

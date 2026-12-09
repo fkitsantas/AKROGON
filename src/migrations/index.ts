@@ -23,5 +23,8 @@ import { Migration20261209110622_members_memberships as mysql10 } from './mysql/
 import { Migration20261209110622_members_memberships as postgres10 } from './postgres/Migration20261209110622_members_memberships'
 import { Migration20261209110623_members_statuses as mysql11 } from './mysql/Migration20261209110623_members_statuses'
 import { Migration20261209110623_members_statuses as postgres11 } from './postgres/Migration20261209110623_members_statuses'
+// The presence migration adds a last-contact time to sessions and the "appear offline" choice to users.
+import { Migration20261209120021_presence as mysql12 } from './mysql/Migration20261209120021_presence'
+import { Migration20261209120021_presence as postgres12 } from './postgres/Migration20261209120021_presence'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12] }
