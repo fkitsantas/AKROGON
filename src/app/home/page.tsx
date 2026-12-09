@@ -2,12 +2,11 @@ import { currentPerson } from '../../modules/auth/session'
 import { noticesFor } from '../../modules/notices/service'
 import { myInvitations } from '../../modules/transfers/invite'
 import { allowed, allowedAnywhere } from '../../modules/offices/guard'
-import { officesHeld } from '../../modules/offices/shell'
+import { officesHeld, shellView } from '../../modules/offices/shell'
 import { electWork } from '../../modules/installation/mine'
 import { tasksOf } from '../../modules/tasks/mine'
 import { Members } from '../_ui/Members'
 import { LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../_ui/parts'
-import { lodgeName } from '../../modules/lodge/identity'
 import { joinNames } from '../../modules/offices/menu'
 import { lodgeZone } from '../../modules/lodge/zone'
 import { calendarDay, dayIn } from '../../platform/zone'
@@ -25,6 +24,8 @@ const unreadable = (name: string, detail: string) => <Row key={name} name={name}
 
 // What needs doing for THIS person, joined over every office they hold, and what they may do next. Every figure comes from a service that checks the
 // permission itself. A part that cannot be read (a table that a waiting database change has not made yet) says so; it is never left out as if all were well.
+// An office such as Scribe E. already ends in its full stop
+const sentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
 export default async function Home() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/home"><PageHeading title={TITLE} /><SignedOut /></Members>
@@ -58,10 +59,10 @@ export default async function Home() {
   const isOpenHandover = (id: string | null) => linkable(work, id)
   const noLongerHeld = (n: (typeof news)[number]) => n.kind === 'transfer.completed.former' && (held ?? []).every((h) => h.id !== n.officeId)
   const newsText = (n: (typeof news)[number]) => noLongerHeld(n) ? `${n.text.replace(', and you no longer hold it.', '')} on ${dayIn(n.at, zone)}. You no longer hold it${held && held.length === 0 ? ' and have no office now' : ''}.` : n.text
-  const lodge = await lodgeName()
+  const lodge = (await shellView()).lodge // the heading is the name of this person's body, as the menu's
   const task = (t: (typeof open)[number], late: boolean) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${calendarDay(t.dueAt)}` : ''}`} state={late ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>
   return <Members title={TITLE} current="/home">
-    <div className="hi"><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${joinNames(held.map((h) => h.office))}. ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
+    <div className="hi"><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${sentence(joinNames(held.map((h) => h.office)))} ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
     {elects.map((p) => <Notice key={p.body} tone="warn" label={`You are ${p.body === 'lodge' ? 'Master Elect' : 'First Principal Elect'}.`} action={<LinkButton href={`/installation/arrange?body=${p.body}`}>{p.state === 'confirmed' ? 'See the officers' : 'Arrange the officers'}</LinkButton>}>{p.state === 'confirmed' ? `The officers are confirmed${p.effectiveAt ? `. They take effect on ${dayIn(p.effectiveAt, zone)}` : ''}. Until then you can change anything.` : 'Speak to each officer, then record who holds each office next year. Nothing changes before the Installation.'}</Notice>)}
     {held?.length === 0 && elects.length === 0 && <Notice label="No office yet.">You are signed in, but you cannot see anything yet. The lodge must give you an office first. Ask the person who looks after Akrogon for the lodge.</Notice>}
     {held === null && <Notice tone="warn" label="Not available now.">Your offices cannot be shown at the moment. Try again later.</Notice>}

@@ -43,10 +43,10 @@ export default async function Backups({ searchParams }: { searchParams: Promise<
               <RestoreForm file={file.name} made={time(file.at)} />
             </Dialog>
           </span>
-          {file.bundleBytes > 0 && <span className="quiet">
+          {file.bundleBytes > 0 && <p className="quiet bundle">
             <a className="btn plain" href={`/api/backups/${file.name}/bundle`}>Download everything (database and files), {size(file.bundleBytes)}</a>
-            {' '}One file. If the download breaks off, start it again from your download tool’s resume: it carries on where it stopped.
-          </span>}
+            One file. If the download breaks off, start it again from your download tool’s resume: it carries on where it stopped.
+          </p>}
         </li>)}
       </ul>}
     </section>

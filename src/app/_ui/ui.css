@@ -61,7 +61,7 @@ html[data-who=both]:not([data-scope=lodge],[data-scope=chapter])[data-join=line]
 html[data-who=both] .tag{display:inline-flex}
 /* The phone's switch for a person of both: Lodge, Both, Chapter. A plain form, so it works without script. */
 .scope{display:flex;gap:.2rem;padding:.2rem;border-radius:99rem;background:var(--well);box-shadow:inset 0 0 0 1px var(--line)}
-form.scope button{flex:1;min-width:0;min-height:2.75rem;padding:.3rem .5rem;background:none;box-shadow:none;color:var(--ink);font-weight:600;filter:none}
+form.scope button{flex:1;min-width:0;min-height:2.75rem;padding:.3rem .2rem;white-space:nowrap;background:none;box-shadow:none;color:var(--ink);font-weight:600;filter:none}
 form.scope button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 *{box-sizing:border-box}
 html{container-type:inline-size;background:var(--page);scroll-padding:1rem 0 9rem}
@@ -481,7 +481,7 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
 .ini b+b{margin-left:-.4rem}
 .here-box{position:absolute;bottom:110%;right:0;width:max-content;max-width:calc(100vw - 2rem);max-height:60vh;overflow:auto;padding:.75rem 1rem}
 .here li{justify-content:start;gap:.6rem}
-@container (max-width:48rem){.here{right:.6rem;bottom:calc(5.5rem + env(safe-area-inset-bottom))}}
+@container (max-width:48rem){.here{right:.6rem;bottom:calc(5.5rem + env(safe-area-inset-bottom))}.app:has(.side form.scope) .here{bottom:calc(9.5rem + env(safe-area-inset-bottom))}}
 
 /* The Installation: the list of officers (each seat a form of its own), the bar of how many are decided, the email box that "Another person" reveals. */
 .seats{list-style:none;padding:0;margin:.8rem 0 0;display:grid;gap:.75rem}
@@ -490,14 +490,17 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
 .seat-mail,.seat p{margin:0}.seat-edit{margin-top:.25rem}.seat-edit>summary{min-height:2.75rem}
 .seat .field,.chair .field{max-width:34rem}.reveal[hidden]{display:none}
 .chair{padding:1rem 0;border-top:1px solid var(--line)}.chair:first-of-type{border:0}.chair h3{margin:0 0 .25rem}
-.chip{display:inline-block;padding:.05rem .6rem;border-radius:1rem;font-size:.9375rem;font-weight:650;color:var(--on-accent);background:var(--accent);vertical-align:.05em}
+.cue{display:inline-block;padding:.05rem .6rem;border-radius:1rem;font-size:.9375rem;font-weight:650;color:var(--on-accent);background:var(--accent);vertical-align:.05em}
 .meter{display:flex;align-items:center;gap:1rem;margin:.2rem 0 .6rem}.meter progress{flex:1 1 auto;height:.9rem;max-width:30rem;border:0;border-radius:1rem;overflow:hidden;background:var(--well);box-shadow:inset 0 0 0 1px var(--line-strong);accent-color:var(--accent)}
 .meter progress::-webkit-progress-bar{background:var(--well)}.meter progress::-webkit-progress-value{background:var(--accent);border-radius:1rem}.meter progress::-moz-progress-bar{background:var(--accent);border-radius:1rem}
 .meter span{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){.meter progress::-webkit-progress-value{transition:width .4s var(--ease)}.reveal:not([hidden]){animation:step-in .22s ease-out}}
-@media (forced-colors:active){.chip{border:1px solid CanvasText}.meter progress{border:1px solid CanvasText}}
+@media (forced-colors:active){.cue{border:1px solid CanvasText}.meter progress{border:1px solid CanvasText}}
 
 /* The step line of an update sits under what is offered, with room above and below */
 .stage .steps.line,.panel>.steps.line{margin:1.5rem 0 1rem}
 @container (max-width:48rem){.stage .steps.line,.panel>.steps.line{grid-template-columns:repeat(3,1fr);gap:.5rem}.stage .steps.line li,.panel>.steps.line li{font-size:.875rem}}
 .field progress{width:100%}.sent{font-variant-numeric:tabular-nums}
+
+.bundle{flex-basis:100%;margin:0}.bundle a{display:block;width:fit-content;margin-bottom:.5rem}
+.state.warn{margin-inline-start:.5rem}

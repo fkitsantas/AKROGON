@@ -29,7 +29,7 @@ export function ElectForm({ body, chair, empty, lodge }: { body: string; chair: 
       <input type="hidden" name="body" value={body} /><input type="hidden" name="chair" value={chair.officeId} />
       <ChoiceFields id={ID} legend={`Who is the next ${chair.office}?`} name="choice" initial={initial} emailName="email" initialEmail={chair.elect?.choice === 'other' ? chair.elect.email : ''}
         choices={[
-          { value: 'suggested', label: <>{down ? `The present ${down}` : 'The next officer down'}{chair.suggestion && <>, {chair.suggestion}</>} <span className="chip">Suggested</span></>, hint: chair.suggestion ? 'The usual choice.' : `Nobody holds the ${down ?? 'next'} office now, so nobody is suggested.`, disabled: !chair.suggestion },
+          { value: 'suggested', label: <>{down ? `The present ${down}` : 'The next officer down'}{chair.suggestion && <>, {chair.suggestion} <span className="cue">Suggested</span></>}</>, hint: chair.suggestion ? 'The usual choice.' : `Nobody holds the ${down ?? 'next'} office now, so nobody is suggested.`, disabled: !chair.suggestion },
           { value: 'other', label: 'Another person', hint: 'Anyone the lodge has elected.' },
           { value: 'continues', label: `The present ${chair.office}${chair.holder ? `, ${chair.holder},` : ''} stays for another year`, disabled: !chair.holder },
         ]} />
