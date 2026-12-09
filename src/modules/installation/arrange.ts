@@ -49,6 +49,9 @@ const viaChange = (c: Ctx): Entry['changes'] => (c.via === 'admin' ? { reason: {
 
 // The skeleton of every change: the person, the locks in order, the plan re-read, the right asked again, the items read under the plan's lock.
 // `meetingValue`, when a change names a meeting, is locked FIRST (before the offices): the meeting's own changes start from that lock, so both go in the same order.
+// A press that changes nothing (the seats are all decided already, the handovers are all made, the meeting is the one linked) has nothing to put in the history: the transaction is
+// ended with its answer and nothing is written, which an audited change would refuse.
+class Unchanged<T> extends Error { result: T; constructor(result: T) { super('UNCHANGED'); this.result = result } } // no parameter property: the tests strip types only
 async function inPlan<T>(planValue: unknown, reasonValue: unknown, work: (c: Ctx, meeting: Meeting | null) => Promise<{ result: T; entry: Entry[] }>, meetingValue: unknown = null): Promise<T> {
   const person = await requireSession(true)
   const planId = uuid(planValue), reason = text(reasonValue, 200, false), meetingGiven = meetingValue === null || meetingValue === undefined || meetingValue === '' || meetingValue === 'linked' ? null : uuid(meetingValue)
@@ -71,8 +74,10 @@ async function inPlan<T>(planValue: unknown, reasonValue: unknown, work: (c: Ctx
     const meeting = meetingId ? checkInstallationMeeting(locked, known.body, now, known.state === 'elect' || meetingGiven !== null) : null // after the right is asked: nobody who may not learns of a meeting
     const items = await em.find(InstallationItem, { planId }, { ...write, orderBy: { id: 'asc' } })
     if (items.some((i) => !offices.has(i.officeId))) throw refuse('CHANGED') // an item appeared for an office that was not locked: begin again
-    return work({ em, plan, group, offices, items, via, actor, now, reason }, meeting)
-  })
+    const done = await work({ em, plan, group, offices, items, via, actor, now, reason }, meeting)
+    if (!done.entry.length) throw new Unchanged(done.result)
+    return done
+  }).catch((error) => { if (error instanceof Unchanged) return error.result as T; throw error })
 }
 
 // The group of the confirmed plan, made when the first handover is needed.

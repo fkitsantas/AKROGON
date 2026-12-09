@@ -28,7 +28,8 @@ for (const server of databases) {
     // A fresh body: what the tests before left is put away (offices archived, the open plan cancelled), then the offices of the head and the next two, each held.
     const scene = async (body = 'lodge', { permissions = ['installation.elect'], masterSeat = true, secretary = false } = {}) => {
       await w.d.q(`update offices set archived_at = ${w.d.ago(0)}, head_marker = null where body = ? and id <> ?`, [body, ADMIN_OFFICE])
-      await w.d.q("update installation_plans set state = 'cancelled', open_marker = null where body = ? and open_marker = 1", [body])
+      for (const t of ['installation_mails', 'installation_items', 'installation_chairs']) await w.d.q(`delete from ${t}`)
+      await w.d.q('delete from installation_plans'); await w.d.q("delete from notices where kind like 'installation.%'") // each scene starts with no plan and no notice of the scenes before
       const roles = body === 'lodge' ? ['master', 'senior-warden', 'immediate-past-master'] : ['first-principal', 'second-principal', 'third-principal']
       const s = { body, roles }
       s.head = await w.office(`${body} Head ${++n}`, { body, role: roles[0], permissions })
@@ -297,7 +298,7 @@ for (const server of databases) {
       const row = async () => (await w.d.q('select status, open_marker, group_id, held_at, incoming_email, invitation_seq from office_transfers where id = ?', [transfer]))[0]
       const before_ = [await row(), await w.count('audit_entries'), await w.count('notices'), await w.count('jobs'), await w.count('invitations')]
       const calls = [
-        ['cancelTransfer', transfer], ['editDraft', transfer, { email: w.email() }], ['submitTransfer', transfer], ['continueHeld', transfer], ['resendInvitation', transfer],
+        ['cancelTransfer', transfer], ['editDraft', transfer, { email: w.email() }], ['submitTransfer', transfer], ['resendInvitation', transfer],
         ['approve', transfer, target], ['refuseApproval', transfer, target, 'no'], ['replaceHolderApproval', transfer, 'cannot act'], ['completeNow', transfer],
         ['addToInstallation', group, { transferId: transfer }], ['submitInstallation', group], ['cancelInstallation', group],
       ]

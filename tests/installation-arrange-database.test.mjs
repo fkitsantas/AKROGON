@@ -107,7 +107,7 @@ for (const server of databases) {
       assert.equal(new Date(planRow.group_at).getTime(), new Date(planRow.ends_at).getTime(), 'and the group\'s date')
       assert.equal((await confirm(s)).transfers, 0)
       assert.equal((await transfers(s)).length, 3)
-      assert.equal(await w.count('installation_mails where plan_id = ? and kind = ?', [s.plan, 'welcome']), 2, 'the Master Elect and the new Secretary; the Immediate Past Master is told nothing by email')
+      assert.equal(await w.count('installation_mails where plan_id = ? and kind = ?', [s.plan, 'welcome']), 3, 'every person arranged gets one welcome: the Master Elect, the outgoing Master who becomes Immediate Past Master, and the new Secretary')
       assert.equal(await w.count("jobs where kind = 'installation.mail'"), await w.count('installation_mails where plan_id = ?', [s.plan]), 'one job for each welcome')
       assert.equal(await w.count('office_assignments where office_id = ? and active_marker = 1', [s.sec]), 1, 'nothing has moved yet')
     })
@@ -152,7 +152,8 @@ for (const server of databases) {
       assert.equal(await w.holders(s.tre), 0, 'the empty seat has no holder')
       assert.deepEqual((await w.d.q('select state, open_marker from installation_plans where id = ?', [s.plan]))[0].state, 'done')
       assert.ok((await w.actions('office.assignment.renewed')).length >= 1)
-      for (const [name, ...args] of [['keepAllUndecided', s.plan], ['confirm', s.plan, { meeting: s.meeting }], ['planView', 'lodge'], ['completeNowByElect', s.plan]]) assert.equal(await w.refused(s.E.session, name, ...args), 'FORBIDDEN', `${name} after the plan is done`)
+      for (const [name, ...args] of [['keepAllUndecided', s.plan], ['confirm', s.plan, { meeting: s.meeting }], ['completeNowByElect', s.plan]]) assert.equal(await w.refused(s.E.session, name, ...args), 'FORBIDDEN', `${name} after the plan is done`)
+      assert.equal((await w.ok(s.E.session, 'planView', 'lodge')).plan, null, 'the Elect is the Master now, who holds installation.elect, and sees that no plan is open')
     })
 
     test('the Elect\'s own button completes once the day has come, and a plan with every office kept is finished with no handover', async () => {

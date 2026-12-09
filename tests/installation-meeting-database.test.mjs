@@ -34,6 +34,7 @@ for (const server of databases) {
     const scene = async () => {
       await w.d.q(`update offices set archived_at = ${w.d.ago(0)}, head_marker = null where body = 'lodge' and id <> ?`, [ADMIN_OFFICE])
       await w.d.q("update installation_plans set state = 'cancelled', open_marker = null where body = 'lodge' and open_marker = 1")
+      await w.d.q("delete from meeting_items where meeting_id in (select id from meetings where body = 'lodge')"); await w.d.q("delete from meetings where body = 'lodge'") // the meetings of the scenes before: the same time and kind twice is refused, and every scene plans 50 hours ahead
       const s = { n: ++n }
       s.head = await w.office(`Master ${n}`, { role: 'master', permissions: ['installation.elect', 'meetings.view', 'meetings.edit'] })
       s.second = await w.office(`Senior Warden ${n}`, { role: 'senior-warden' })
@@ -130,6 +131,7 @@ for (const server of databases) {
       await w.d.q(`update installation_plans set effective_at = ${w.d.ago(60)} where id = ?`, [s.plan])
       await w.enqueueDue(); await w.run()
       assert.equal((await w.d.q('select state from installation_plans where id = ?', [s.plan]))[0].state, 'done')
+      s.H = s.E // the Elect is the Master now and makes the calendar: the one who was Master holds no seat any more
       assert.equal(await w.refused(s.H.session, 'editMeeting', s.meeting, (await w.ok(s.H.session, 'getMeeting', s.meeting)).version, await sameTimes(s, 1)), 'INSTALLATION_DONE')
       assert.equal(await w.refused(s.H.session, 'setMeetingStatus', s.meeting, 'cancelled', (await w.ok(s.H.session, 'getMeeting', s.meeting)).version), 'INSTALLATION_DONE')
       assert.equal(await status(s, 'held'), 'saved')

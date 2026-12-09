@@ -143,6 +143,7 @@ for (const server of databases) {
       const done = await w.ok(s.H.session, 'setMeetingStatus', s.meeting, 'held', (await w.ok(s.H.session, 'getMeeting', s.meeting)).version)
       assert.equal(done, 'applied')
       assert.equal((await w.d.q('select state from installation_plans where id = ?', [s.plan]))[0].state, 'done')
+      s.H = s.E // the Elect is the Master now and makes the calendar
       const other = await installationMeeting(w, A.userId, 80)
       assert.equal(await w.ok(s.H.session, 'setMeetingStatus', other, 'held', (await w.ok(s.H.session, 'getMeeting', other)).version), 'saved')
     })
