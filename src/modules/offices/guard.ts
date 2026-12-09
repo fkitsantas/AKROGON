@@ -5,14 +5,17 @@ import type { Actor } from '../audit/service'
 import { currentPerson, requireRecentCode, type Person } from '../auth/session'
 import { pilotSecretValid } from '../pilot/access'
 import type { EntityManager, LockMode } from '@mikro-orm/core'
+import { openBodies, scopesOf } from './bodies'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, BODIES, fixedPermissions, heldIn, isInstallationPermission, isPermission, type BodyPermission, type Capacity, type Permission, type RecordScope, type Scope, type ScopeArgs } from './permissions'
 
 // The one guard (docs/authentication-and-permissions.md). Every service function that reads or changes the lodge's records calls
 // requirePermission() itself: hiding a button, or a check in the proxy, is not authorisation. Pages use allowed() to choose what to show.
 //
 // Who passes:
-//  1. A person with a valid session who holds, right now, an office that grants the permission. Computed from the database each time.
+//  1. A person with a valid session who holds, right now, an office that grants the permission. Computed from the database each time. A permission of a body
+//     (everything but backups and updates) is held in ONE body, which the caller names: a seat of the lodge grants nothing in the chapter and the reverse. The
+//     Administrator's seat belongs to the whole installation and grants in every body that is open. A call that names no body does not compile.
 //  2. The pilot secret, ONLY while there is no active Administrator (see pilotMayAdminister). The host checks use requirePilot().
 // Nothing else, and never an error: if the database cannot answer, nobody passes.
 export const forbidden = () => new Error('FORBIDDEN')
@@ -42,28 +45,46 @@ export async function pilotMayAdminister(): Promise<boolean> {
 // backup, an update not yet pressed) the new columns and table are not there: then every assignment is a holder's, and only the floor counts, so
 // that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after the migration (a failed query
 // ends a PostgreSQL transaction).
-export type Holding = { officeId: string; capacity: Capacity; permissions: Permission[] }
+// `body` is the scope of the seat's office: its body, or 'installation' for the Administrator's.
+export type Holding = { officeId: string; capacity: Capacity; body: Scope; permissions: Permission[] }
 export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
   const options = lockMode ? { lockMode, refresh: true } : {}
-  let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = []
+  let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = [], scopes = new Map<string, Scope>()
   try {
     seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId', 'capacity'], ...options })).map((a) => ({ officeId: a.officeId, capacity: a.capacity as Capacity }))
-    if (seats.length) rows = await em.find(OfficePermission, { officeId: { $in: [...new Set(seats.map((s) => s.officeId))] } }, options)
+    if (seats.length) {
+      const ids = [...new Set(seats.map((s) => s.officeId))]
+      rows = await em.find(OfficePermission, { officeId: { $in: ids } }, options)
+      scopes = await scopesOf(em, ids)
+    }
   } catch (error) {
     if (await tableExists('office_permissions')) throw error
     seats = (await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { fields: ['officeId'] })).map((a) => ({ officeId: a.officeId, capacity: 'holder' as const }))
   }
+  // An office the read did not find (a copy made by hand) is the lodge's: it can only be less than the Administrator's, which is known by its id.
   return seats.map(({ officeId, capacity }) => ({
-    officeId, capacity,
+    officeId, capacity, body: officeId === ADMIN_OFFICE_ID ? 'installation' : (scopes.get(officeId) ?? 'lodge'),
     permissions: [...new Set([...fixedPermissions(officeId, capacity), ...rows.filter((r) => r.officeId === officeId && r.capacity === capacity).map((r) => r.permission).filter(isPermission)])],
   }))
 }
 
-async function viaSession(permission: Permission): Promise<Actor | null> {
+// What the seats grant in a scope, given the bodies that are open NOW (permissions.ts, heldIn, has the rule). An error in reading them is an error, never a yes.
+export const heldHere = async (em: EntityManager, holds: readonly Holding[], scope: RecordScope): Promise<Set<Permission>> => heldIn(holds, scope, await openBodies(em))
+
+// The seat that grants the permission in the scope, and so is named in the history: the Administrator's when it grants, else the first by office id, always the same
+// for the same seats. An installation permission never looks at bodies: any seat that grants it will do, so the update screen opens whatever the state of the bodies.
+async function seatFor(em: EntityManager, holds: Holding[], permission: Permission, scope: RecordScope | undefined): Promise<Holding | undefined> {
+  const grants = holds.filter((h) => h.permissions.includes(permission)).sort((a, b) => Number(b.body === 'installation') - Number(a.body === 'installation') || a.officeId.localeCompare(b.officeId))
+  if (isInstallationPermission(permission)) return grants[0]
+  if (!scope || !(await heldHere(em, holds, scope)).has(permission)) return undefined
+  return grants.find((h) => h.body === 'installation') ?? grants.find((h) => (scope === 'lodge' || scope === 'chapter' ? h.body === scope : true))
+}
+
+async function viaSession(permission: Permission, scope?: RecordScope): Promise<Actor | null> {
   const person = await currentPerson()
   if (!person) return null
   const em = await entityManager()
-  const found = (await holdings(em, person.id)).find((h) => h.permissions.includes(permission))
+  const found = await seatFor(em, await holdings(em, person.id), permission, scope)
   if (!found) return null
   const office = await em.findOne(Office, { id: found.officeId }, { fields: ['name'] })
   return personActor(person, found.officeId, office?.name ?? ADMIN_OFFICE_NAME)
@@ -73,11 +94,20 @@ const attempt = async <T>(work: () => Promise<T>): Promise<T | null> => {
   try { return await work() } catch (error) { console.error('Permission check failed:', (error as { code?: string }).code ?? (error as Error).name); return null }
 }
 
-export async function requirePermission(permission: Permission): Promise<Actor> {
-  const person = await attempt(() => viaSession(permission))
+export async function requirePermission<P extends Permission>(permission: P, ...scope: ScopeArgs<P>): Promise<Actor> {
+  const person = await attempt(() => viaSession(permission, scope[0]))
   if (person) return person
   if ((await pilotSecretValid()) && (await attempt(pilotMayAdminister))) return pilotActor
   throw forbidden()
+}
+
+// For a record the caller named by its id: the scope came from reading the record (or is 'any' when there is none). Refused for the body of the record, the person
+// who holds the permission somewhere else is told NOT_FOUND, exactly as for an id that does not exist, so nothing is learnt about the other body's records.
+export async function requireForRecord(permission: BodyPermission, scope: RecordScope): Promise<Actor> {
+  try { return await requirePermission(permission, scope) } catch (error) {
+    if ((error as Error).message === 'FORBIDDEN' && scope !== 'any' && (await personMay(permission, 'any'))) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' })
+    throw error
+  }
 }
 
 // The host checks (pilot page, test row, test email, restart, redirect probe, report, stream, after, jobs of the pilot's own kinds).
@@ -88,15 +118,20 @@ export async function requirePilot(): Promise<void> {
 export const pilotPermitted = () => pilotSecretValid()
 
 // Whether the signed-in person themself holds an office that grants it (never the pilot secret): for the sign-in page.
-export const personMay = async (permission: Permission): Promise<boolean> => !!(await attempt(() => viaSession(permission)))
+export const personMay = async <P extends Permission>(permission: P, ...scope: ScopeArgs<P>): Promise<boolean> => !!(await attempt(() => viaSession(permission, scope[0])))
 
 // For pages: refusal is an answer, anything else is a real failure.
-export async function allowed(permission: Permission): Promise<boolean> {
-  try { await requirePermission(permission); return true } catch (error) {
+export async function allowed<P extends Permission>(permission: P, ...scope: ScopeArgs<P>): Promise<boolean> {
+  try { await requirePermission(permission, ...scope); return true } catch (error) {
     if ((error as Error).message === 'FORBIDDEN') return false
     throw error
   }
 }
+
+// For a page that asks about no body in particular (the sign-in page, "has anyone set this up", the home page's first line): does the person hold it in ANY open body?
+// For what is shown, never for what is allowed: no service uses these.
+export const personMayAnywhere = async (permission: BodyPermission): Promise<boolean> => (await Promise.all(BODIES.map((body) => personMay(permission, body)))).some(Boolean)
+export const allowedAnywhere = async (permission: BodyPermission): Promise<boolean> => (await Promise.all(BODIES.map((body) => allowed(permission, body)))).some(Boolean)
 
 // The permission, held through an active assignment in THAT office (docs/office-and-handover-model.md: tasks and the workspace belong to the office).
 // The same permission through another office does not count, and the Administrator office is no exception: its holder has every permission in the

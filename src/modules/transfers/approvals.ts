@@ -3,6 +3,7 @@ import { LockMode, type EntityManager } from '@mikro-orm/core'
 import type { Entry } from '../audit/service'
 import type { Person } from '../auth/session'
 import { OfficeAssignment, OfficeTransfer, TransferApproval } from '../offices/entities'
+import { scopeOfOffice } from '../offices/bodies'
 import { forbidden, holdings, requireHolder, requireSession } from '../offices/guard'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
 import { NOT_COVERED, holdsEvery, seatNeeds, standsBehind } from './cover'
@@ -69,6 +70,9 @@ async function decide(verb: 'approved' | 'refused', id: unknown, requiredOffice:
     const t = await lockTransfer(em, transferId)
     const mine = await em.find(OfficeAssignment, { userId: person.id, officeId: requiredOfficeId, capacity: 'holder', activeMarker: 1 }, shared)
     if (!mine.length) throw forbidden()
+    // The office that approves is of the handover's own body, or the Administrator's: a chapter handover is never decided by a lodge office.
+    const [of, by] = [await scopeOfOffice(t.officeId, em), await scopeOfOffice(requiredOfficeId, em)]
+    if (of !== 'installation' && by !== 'installation' && of !== by) throw forbidden()
     if (!DECIDING.includes(t.status) || t.heldAt) throw refuse('CHANGED')
     const row = await em.findOne(TransferApproval, { transferId, requiredOfficeId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
     if (!row) throw refuse('NOT_FOUND')
@@ -113,7 +117,7 @@ export async function replaceHolderApproval(id: unknown, reasonValue: unknown): 
     if (!t.outgoingAssignmentId) throw refuse('NOT_FOUND') // a vacant seat has no holder's approval to replace
     if (person.id === t.createdBy || person.id === t.incomingUserId || person.email === t.incomingEmail) throw refuse('SELF_APPROVAL')
     if ((await em.count(TransferApproval, { transferId, decidedBy: person.id, decision: { $ne: null } })) > 0) throw refuse('SAME_PERSON', SAME_PERSON_WORDS)
-    if (!(await holdsEvery(em, person.id, await seatNeeds(em, t.officeId, t.capacity)))) throw refuse('NOT_GRANTABLE') // whoever stands in for the holder holds every permission of the seat
+    if (!(await holdsEvery(em, person.id, await seatNeeds(em, t.officeId, t.capacity), await scopeOfOffice(t.officeId, em)))) throw refuse('NOT_GRANTABLE') // whoever stands in for the holder holds every permission of the seat
     const now = new Date()
     if ((await em.nativeUpdate(TransferApproval, { id: row.id, decision: null }, { decision: 'approved', decidedBy: person.id, decidedOffice: ADMIN_OFFICE_ID, decidedAt: now, replaced: true, reason })) !== 1) throw refuse('CHANGED')
     const name = await nameOf(em, t.officeId)

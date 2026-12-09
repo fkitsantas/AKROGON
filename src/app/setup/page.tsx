@@ -3,7 +3,7 @@ import { emailIsSetUp } from '../../platform/readiness'
 import { cookies, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { CHALLENGE_COOKIE, FRESH_MS, currentPerson } from '../../modules/auth/session'
-import { personMay } from '../../modules/offices/guard'
+import { personMayAnywhere } from '../../modules/offices/guard'
 import { setupCookieValid } from '../../modules/setup/access'
 import { isOpen, stage } from '../../modules/setup/stage'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
@@ -139,7 +139,7 @@ async function Administrator({ skipped }: { skipped: boolean }) {
 
 // The end. It says that setup is finished, says what to do first, and lists what is left as things to do, so it cannot be mistaken for another step.
 async function Finished() {
-  const [saved, last] = await Promise.all([getSettings().then((s) => s.updatedAt !== null, () => false), lastTick()])
+  const [saved, last] = await Promise.all([getSettings('lodge').then((s) => s.updatedAt !== null, () => false), lastTick()])
   const todo = todoFrom(saved, last)
   const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
   return <Solo title="Setup is finished" narrow>
@@ -158,7 +158,7 @@ export default async function Setup({ searchParams }: { searchParams: Promise<Re
     if (now === 'closed') {
       removeSetupCode() // setup is over for good, so the code has no use
       // Somebody who has just become the Administrator and loads this page again (without JavaScript) is not met with a bare 404.
-      if (await personMay('settings.view').catch(() => false)) return <Finished />
+      if (await personMayAnywhere('settings.view').catch(() => false)) return <Finished />
     }
     notFound() // closed for good, or in doubt: the page is not there
   }

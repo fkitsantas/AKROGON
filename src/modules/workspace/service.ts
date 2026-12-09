@@ -4,7 +4,8 @@ import { AuditEntry } from '../audit/entities'
 import { User } from '../auth/entities'
 import { currentPerson } from '../auth/session'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
-import { forbidden, holdings } from '../offices/guard'
+import { bodyOfOffice } from '../offices/bodies'
+import { forbidden, heldHere, holdings } from '../offices/guard'
 import { getOffice } from '../offices/service'
 import { listTasks, type TaskView } from '../tasks/service'
 import { refuse, uuid } from '../tasks/schemas'
@@ -55,8 +56,13 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   const em = await entityManager()
   const held = await holdings(em, person.id)
   const here = held.filter((h) => h.officeId === officeId)
-  const everything = new Set<string>(held.flatMap((h) => h.permissions))
-  if (!here.length && !everything.has('offices.view') && !everything.has('audit.view')) throw forbidden() // before anything is looked up: nobody learns which ids exist
+  // What the person holds is counted in the body of THIS office (an office that does not exist is counted in any open body, and refused or not found as before): the lodge's
+  // offices.view opens no office of the chapter. Only the body is read before the refusal, and nobody is told anything by it.
+  const everything = await heldHere(em, held, (await bodyOfOffice(em, officeId)) ?? 'any')
+  if (!here.length && !everything.has('offices.view') && !everything.has('audit.view')) { // before anything is looked up: nobody learns which ids exist
+    const anywhere = await heldHere(em, held, 'any') // refused for the want of the body: told as of an office that does not exist
+    throw anywhere.has('offices.view') || anywhere.has('audit.view') ? refuse('NOT_FOUND') : forbidden()
+  }
   const office = await em.findOne(Office, { id: officeId })
   if (!office) throw refuse('NOT_FOUND')
 

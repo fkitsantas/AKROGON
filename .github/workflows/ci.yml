@@ -186,6 +186,9 @@ jobs:
         run: timeout 900 node tests/transfers-database.test.mjs
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/transfers-restore.test.mjs
+      # Two bodies in one installation: every service refuses the other body's records, the Administrator office is not a chapter officer's, the shared settings.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/bodies-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

@@ -2,26 +2,30 @@ import 'server-only'
 import { LockMode } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import type { Entry } from '../audit/service'
+import { scopeOf } from '../offices/bodies'
 import { Office, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
-import { forbidden, requirePermission } from '../offices/guard'
+import { forbidden, requireForRecord } from '../offices/guard'
+import { isBody, type Body } from '../offices/permissions'
 import { completeTransfers, sendNow, type Done } from './complete'
 import { lodgeZone } from '../lodge/zone'
 import { notReady, refuse, text, uuid, when } from './policy'
-import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, nameOf, officeOfTransfer, startTransfer, type StartInput } from './service'
+import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer, manager, mayNow, nameOf, officeOfTransfer, scopeOfGroup, scopeOfTransfer, startTransfer, type StartInput } from './service'
 
 // An Installation: handovers that are sent, and completed, all together (docs/office-and-handover-model.md: "Installation night"). ALL OR NOTHING.
 // Lock order is the one of service.ts: offices, then the Installation, then its handovers in id order. Removing one handover is cancelling it, which
 // takes it out of the count. A group of 5 offices is a single transaction in complete.ts, so a failure at the fourth changes none of them.
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 
-export async function createInstallation(input: { name: unknown; effectiveAt?: unknown }): Promise<{ id: string }> {
-  const who = await manager()
+// An Installation is of one body: the page's.
+export async function createInstallation(body: Body, input: { name: unknown; effectiveAt?: unknown }): Promise<{ id: string }> {
+  if (!isBody(body)) throw refuse('BAD_INPUT')
+  const who = await manager(body, false)
   const name = text(input.name, 120, true)!, effectiveAt = when(input.effectiveAt, await lodgeZone())
   return change(who.actor, async (em) => {
-    await mayNow(em, who.person.id, 'transfers.manage')
-    const group = em.create(TransferGroup, { name, effectiveAt, status: 'open', createdBy: who.actor.id })
+    await mayNow(em, who.person.id, 'transfers.manage', body)
+    const group = em.create(TransferGroup, { name, effectiveAt, body, status: 'open', createdBy: who.actor.id })
     await em.flush()
-    return { result: { id: group.id }, entry: { action: 'transfer.group.created', recordType: 'transfer_group', recordId: group.id, changes: { name: { from: null, to: name } } } }
+    return { result: { id: group.id }, entry: { action: 'transfer.group.created', recordType: 'transfer_group', recordId: group.id, body, changes: { name: { from: null, to: name } } } }
   })
 }
 
@@ -29,14 +33,15 @@ export async function createInstallation(input: { name: unknown; effectiveAt?: u
 export async function addToInstallation(groupValue: unknown, input: StartInput | { transferId: unknown }): Promise<{ id: string }> {
   const groupId = uuid(groupValue)
   if (!('transferId' in input)) return startTransfer({ ...input, groupId })
-  const who = await manager()
+  const who = await manager(await scopeOfTransfer(input.transferId))
   const transferId = uuid(input.transferId)
   const officeId = await officeOfTransfer(transferId)
   return change(who.actor, async (em) => {
-    await lockOffice(em, officeId)
+    const office = await lockOffice(em, officeId)
     const group = await lockGroup(em, groupId)
     const t = await lockTransfer(em, transferId)
-    await mayNow(em, who.person.id, 'transfers.manage')
+    await mayNow(em, who.person.id, 'transfers.manage', scopeOf(office))
+    if (scopeOf(office) !== 'installation' && group.body !== scopeOf(office)) throw refuse('BODY_MISMATCH') // an Installation holds the offices of its own body, and the Administrator's
     if (t.createdBy !== who.person.id || group.createdBy !== who.person.id) throw refuse(t.createdBy !== who.person.id ? 'NOT_YOUR_DRAFT' : 'NOT_YOUR_INSTALLATION') // the Installation's date and company are part of what the starter chose
     if (group.status !== 'open' || t.officeId !== officeId || t.status !== 'draft' || t.groupId || t.heldAt) throw refuse('CHANGED')
     if ((await em.nativeUpdate(OfficeTransfer, { id: t.id, status: 'draft', groupId: null }, { groupId, updatedAt: new Date() })) !== 1) throw refuse('CHANGED')
@@ -46,29 +51,29 @@ export async function addToInstallation(groupValue: unknown, input: StartInput |
 
 // "Send all": every draft of the Installation goes (to approval, or straight to its invitation). One of them refusing refuses all.
 export async function submitInstallation(groupValue: unknown): Promise<{ sent: number }> {
-  const who = await manager()
+  const who = await manager(await scopeOfGroup(groupValue))
   const groupId = uuid(groupValue)
   return change(who.actor, async (em) => {
     const group = await lockGroup(em, groupId)
-    await mayNow(em, who.person.id, 'transfers.manage')
+    await mayNow(em, who.person.id, 'transfers.manage', group.body as Body)
     if (group.status !== 'open') throw refuse('CHANGED')
     const drafts = (await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })).filter((t) => t.status === 'draft')
     if (!drafts.length) throw refuse('NOTHING_TO_SEND')
-    const entries: Entry[] = [{ action: 'transfer.group.submitted', recordType: 'transfer_group', recordId: groupId }]
+    const entries: Entry[] = [{ action: 'transfer.group.submitted', recordType: 'transfer_group', recordId: groupId, body: group.body as Body }]
     for (const t of drafts) entries.push(...(await applySubmit(em, t, await nameOf(em, t.officeId))).entries)
     return { result: { sent: drafts.length }, entry: entries }
   })
 }
 
 export async function cancelInstallation(groupValue: unknown): Promise<{ cancelled: number }> {
-  const who = await manager()
+  const who = await manager(await scopeOfGroup(groupValue))
   const groupId = uuid(groupValue)
   return change(who.actor, async (em) => {
     const group = await lockGroup(em, groupId)
-    await mayNow(em, who.person.id, 'transfers.manage')
+    await mayNow(em, who.person.id, 'transfers.manage', group.body as Body)
     if (group.status !== 'open') throw refuse(group.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CHANGED')
     const open = await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
-    const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: groupId }]
+    const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: groupId, body: group.body as Body }]
     for (const t of open) entries.push(await cancelLocked(em, t, await nameOf(em, t.officeId)))
     if ((await em.nativeUpdate(TransferGroup, { id: groupId, status: 'open' }, { status: 'cancelled' })) !== 1) throw refuse('CHANGED')
     return { result: { cancelled: open.length }, entry: entries }
@@ -77,14 +82,14 @@ export async function cancelInstallation(groupValue: unknown): Promise<{ cancell
 
 // "Complete all now": every open member at once, ignoring the date; nothing at all if one is not ready (the refusal names it).
 export async function completeInstallation(groupValue: unknown): Promise<Done> {
-  const who = await manager()
+  const who = await manager(await scopeOfGroup(groupValue))
   const done = await completeTransfers({ groupId: uuid(groupValue) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true })
   await sendNow()
   return done
 }
 
 export async function installationView(groupValue: unknown) {
-  const actor = await requirePermission('transfers.manage')
+  const actor = await requireForRecord('transfers.manage', await scopeOfGroup(groupValue))
   if (actor.kind !== 'person') throw forbidden()
   const groupId = uuid(groupValue)
   const em = await entityManager()

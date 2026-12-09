@@ -4,14 +4,16 @@
 // The call runs with the real guards: `session` is the token of a row in `sessions` (see transfers-hooks.mjs). Calls run side by side in this one process,
 // as requests do in the app. AKROGON_SHARED names a folder with config.json. Started by the test with
 //   node --experimental-strip-types --no-warnings --import ./transfers-hooks.mjs transfers-worker.mjs
-// Special calls: "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do.
+// Special calls: "exports" lists the functions each module of this file exports; "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import readline from 'node:readline'
 
 const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 const src = (name) => import(new URL(`../../src/${name}`, import.meta.url).href)
-const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts']
-const functions = Object.assign({}, ...(await Promise.all(files.map(src))))
+const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts',
+  'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts']
+const modules = await Promise.all(files.map(src))
+const functions = Object.assign({}, ...modules)
 const { runDue } = await src('platform/jobs.ts')
 const { entityManager } = await src('platform/db.ts')
 const { enqueue } = await src('platform/db/jobs.ts')
@@ -25,6 +27,7 @@ async function serve({ id, session, call, args = [] }) {
       if (due) await (await entityManager()).transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
       return say({ id, ok: true, result: due })
     }
+    if (call === 'exports') return say({ id, ok: true, result: Object.fromEntries(files.map((file, i) => [file, Object.keys(modules[i]).filter((name) => typeof modules[i][name] === 'function')])) }) // for the test that every service function has a case of its own
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)
     const result = await als.run(session ?? undefined, () => functions[call](...args))
     say({ id, ok: true, result: result ?? null })

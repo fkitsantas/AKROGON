@@ -74,6 +74,16 @@ Without this, anybody who knows an address can use up its 5 codes an hour, and i
 - **A stolen cookie** can get 3 extra codes an hour for its one address, 60 seconds apart, to the mailbox of that address. It cannot be used for any other address. Its holder can also tell by the response time whether a code was sent (the timing difference in *Timing* in the security model), and so whether the address's 5 are used up; the page itself says the same to everybody.
 - **Limits of this design:** it holds one address per browser (a newer sign-in replaces it, so a person who uses two addresses in one browser is covered for the last only). It does not lift the installation limit of 30 codes an hour: while nobody holds an office, a stranger who uses that up still closes the email route for everybody, and the recovery file is then the way in. Nothing can end one cookie early except a key change; there is no list of cookies to cross out.
 
+## Bodies: a lodge, a chapter, or both (*Implemented* in the code, no chapter screen yet, [#93](https://github.com/fkitsantas/AKROGON/issues/93))
+
+Every office belongs to one body (`lodge` or `chapter`); the Administrator office belongs to the whole installation. Four permissions are about the host and are held through any seat: `backups.manage`, `backups.restore`, `updates.manage`, `database.apply`. The others are held in one body, and the guard will not compile without it (`requirePermission('offices.manage', body)`). What a person holds in a scope is worked out in one place, `heldIn()` (`src/modules/offices/permissions.ts`):
+
+- in a body: the seats of that body and the Administrator's, and only while the body is open (a closed body counts for nothing);
+- in `installation`, the scope of the Administrator office and of what belongs to both bodies: everything from a seat of the Administrator office, the host's permissions from any seat, and a permission of a body only when it is held in every open body. With only a lodge that is the lodge's, as before; with both, an officer of one body alone cannot change the Administrator office, its deputies' permissions, its seats or its handovers;
+- in `any`, for an id that does not exist: what is held in at least one open body.
+
+A record named by its id is looked up first for its body, and a person who holds the permission in another body is told it is not found, as for an id that does not exist. The Administrator's own set is a written list (`ADMINISTRATOR_PERMISSIONS`); a new permission is not in it unless somebody adds it. Tests: `tests/bodies-units.test.mjs` (the rule, as a table) and `tests/bodies-database.test.mjs` (every exported service function, on a real database).
+
 ## Session lengths a lodge can only make stricter (*Planned*: needs a column)
 
 Today everybody has 12 hours in total and 1 hour idle (above). A lodge must be able to choose less, never more. This cannot be built without a column, and the task forbade one, so it is designed here and left out:

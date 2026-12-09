@@ -2,9 +2,10 @@ import 'server-only'
 import { LockMode } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import { HandoverItem, OfficeAssignment } from '../offices/entities'
-import { forbidden, holdings, personActor, requireSession } from '../offices/guard'
+import { scopeOfOffice } from '../offices/bodies'
+import { forbidden, heldHere, holdings, personActor, requireSession } from '../offices/guard'
 import { NOTE_MAX, isOpen, refuse, text, uuid } from '../transfers/policy'
-import { change, lockTransfer, manager, mayNow, officeOfTransfer } from '../transfers/service'
+import { change, lockTransfer, manager, mayNow, officeOfTransfer, scopeOfTransfer } from '../transfers/service'
 
 // The handover checklist (docs/office-and-handover-model.md). It NEVER delays the transfer of access: completion does not look at it. "Finished" is
 // derived: every required item is done, or its risk was accepted by name. Who may tick is decided here, after the lock, and not by the page:
@@ -14,6 +15,13 @@ const ofItem = async (id: string) => {
   const item = await (await entityManager()).findOne(HandoverItem, { id }, { fields: ['transferId'] })
   if (!item) throw refuse('NOT_FOUND')
   return item.transferId
+}
+
+// Asked before the item is read, in the scope of the handover it belongs to; an item that does not exist is asked of every body, and answered NOT_FOUND after.
+const scopeOfItem = async (id: string) => {
+  await requireSession()
+  const item = await (await entityManager()).findOne(HandoverItem, { id }, { fields: ['transferId'] })
+  return item ? scopeOfTransfer(item.transferId) : 'any'
 }
 
 // done: true ticks, false opens it again. Ticking an item already ticked, or opening one that is open, is CHANGED (someone else got there first).
@@ -30,7 +38,7 @@ export async function tickItem(itemValue: unknown, done: unknown, noteValue?: un
     const item = await em.findOne(HandoverItem, { id: itemId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
     if (!item || item.transferId !== t.id) throw refuse('NOT_FOUND')
     const held = await holdings(em, person.id, LockMode.PESSIMISTIC_READ)
-    const manages = held.some((h) => h.permissions.includes('transfers.manage'))
+    const manages = (await heldHere(em, held, await scopeOfOffice(t.officeId, em))).has('transfers.manage') // in the body of the handover's office
     const outgoing = !!t.outgoingAssignmentId && isOpen(t.status) && t.status !== 'draft' && !!(await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId, userId: person.id, activeMarker: 1 }, shared))
     const incoming = t.status === 'completed' && t.incomingUserId === person.id && held.some((h) => h.officeId === t.officeId)
     if (!manages && !outgoing && !incoming) throw forbidden()
@@ -51,13 +59,13 @@ export async function tickItem(itemValue: unknown, done: unknown, noteValue?: un
 // A required item that will not be finished: a person who manages handovers accepts the risk BY NAME, with a note. It then counts as done for "finished"
 // and the page shows who accepted it (docs/security-model.md: the mailbox password).
 export async function acceptHandoverRisk(itemValue: unknown, noteValue: unknown): Promise<'accepted'> {
-  const who = await manager()
   const itemId = uuid(itemValue)
+  const who = await manager(await scopeOfItem(itemId))
   const note = text(noteValue, NOTE_MAX, true)
   const transferId = await ofItem(itemId)
   return change(who.actor, async (em) => {
     const t = await lockTransfer(em, transferId)
-    await mayNow(em, who.person.id, 'transfers.manage')
+    await mayNow(em, who.person.id, 'transfers.manage', await scopeOfOffice(t.officeId, em))
     const item = await em.findOne(HandoverItem, { id: itemId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
     if (!item || item.transferId !== t.id) throw refuse('NOT_FOUND')
     if (!item.required) throw refuse('BAD_INPUT')

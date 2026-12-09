@@ -1,4 +1,4 @@
-import { personMay } from '../../modules/offices/guard'
+import { personMayAnywhere } from '../../modules/offices/guard'
 import { shellView } from '../../modules/offices/shell'
 import { ActionButton } from '../_ui/ActionButton'
 import { Dialog } from '../_ui/Dialog'
@@ -20,7 +20,7 @@ const ROWS = [
 
 // One example of each shared part (docs/ui-parts.md), for the Administrator. It is not in the menu and changes nothing: the action only waits.
 export default async function Design({ searchParams }: { searchParams: Promise<{ dialog?: string; q?: string; group?: string }> }) {
-  if (!(await personMay('settings.edit'))) {
+  if (!(await personMayAnywhere('settings.edit'))) {
     const signedIn = !!(await shellView()).person
     return <Members title={TITLE} current="/design"><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for the Administrator.</p></Notice> : <SignedOut />}</Members>
   }

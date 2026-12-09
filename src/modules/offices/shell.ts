@@ -6,12 +6,12 @@ import { entityManager } from '../../platform/db'
 import { Office, OfficeAssignment } from './entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
 import { ITEMS, menuFor, type Menu } from './menu'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, PERMISSIONS, type Capacity, type Permission } from './permissions'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, PERMISSIONS, type Capacity, type Permission, type Scope } from './permissions'
 
 // What the menu and the top of the page show. This decides what is SHOWN, never what is ALLOWED: every service still calls requirePermission()
 // itself, and every page keeps its own refusal. A layout is not drawn again on every move inside the site, so a link can be stale until a reload
 // after an office ends. That is safe, because the service refuses anyway.
-export type Held = { id: string; office: string; capacity: Capacity; permissions: readonly Permission[] }
+export type Held = { id: string; office: string; capacity: Capacity; body: Scope; permissions: readonly Permission[] } // the menu does not use the body yet
 export type ShellView = {
   lodge: string | null
   person: { email: string; offices: string[] } | null
@@ -32,6 +32,7 @@ export async function officesHeld(userId: string): Promise<Held[]> {
     id: a.officeId,
     office: names.get(a.officeId) ?? (a.officeId === ADMIN_OFFICE_ID ? ADMIN_OFFICE_NAME : 'Office'),
     capacity: a.capacity as Capacity,
+    body: grants.find((g) => g.officeId === a.officeId)?.body ?? 'lodge',
     permissions: grants.find((g) => g.officeId === a.officeId && g.capacity === a.capacity)?.permissions ?? [],
   }))
 }

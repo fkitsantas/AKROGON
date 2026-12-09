@@ -4,11 +4,22 @@
 export const ADMIN_OFFICE_ID = 'a3d1c0de-0000-4000-8000-000000000001'
 export const ADMIN_OFFICE_NAME = 'Administrator'
 
-export const PERMISSIONS = [
+// A body is a lodge or a chapter (docs/research/craft-and-royal-arch-design.md). Offices, handovers and what they grant belong to one body. The Administrator office
+// belongs to the whole installation: its scope is 'installation', and its holder acts in every open body.
+export const BODIES = ['lodge', 'chapter'] as const
+export type Body = (typeof BODIES)[number]
+export type Scope = Body | 'installation'
+export const isBody = (value: unknown): value is Body => (BODIES as readonly unknown[]).includes(value)
+
+// Four permissions are about the whole installation and are held through any seat. The others are held in one body: a permission granted by a lodge office
+// opens nothing of the chapter's, and the reverse.
+export const INSTALLATION_PERMISSIONS = [
   'backups.manage', // make, list and download backups
   'backups.restore',
   'updates.manage', // check for and install updates
   'database.apply', // apply database changes
+] as const
+export const BODY_PERMISSIONS = [
   'settings.view',
   'settings.edit',
   'audit.view',
@@ -17,7 +28,37 @@ export const PERMISSIONS = [
   'tasks.manage', // read and change the tasks of an office the person holds (requirePermissionIn: never another office's)
   'transfers.manage', // start, send, resend, cancel and complete handovers of offices, and Installations of them
 ] as const
-export type Permission = (typeof PERMISSIONS)[number]
+export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
+export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
+export type BodyPermission = (typeof BODY_PERMISSIONS)[number]
+export type Permission = InstallationPermission | BodyPermission
+export const isInstallationPermission = (permission: Permission): permission is InstallationPermission => (INSTALLATION_PERMISSIONS as readonly string[]).includes(permission)
+// What a call of the guard must say besides the permission: nothing for an installation permission, and the body (or, for a record of the Administrator office,
+// 'installation') for any other. A call without it does not compile.
+// What a person holds in one scope, from their seats (each with the scope of its office and what it grants), given the bodies that are open. The one place that adds seats
+// together: nothing else may flat-map the permissions of the seats. The scopes:
+//  - a body ('lodge', 'chapter'): the seats of that body and the Administrator's, and only while that body is open: a closed body counts for nothing;
+//  - 'installation' (a record of the Administrator office, or what is done to the whole installation): everything from a seat of the Administrator office, the permissions
+//    of the whole installation from any seat, and a permission of a body only when it is held in EVERY open body. A lodge's officer, or a chapter's, alone does not
+//    count for what belongs to both. With one body open this is that body's;
+//  - 'any' (a record that does not exist): what is held in at least one open body, so that nobody learns anything from the answer.
+// With no body open, or none that can be read, nothing is held.
+export type RecordScope = Scope | 'any'
+type Seat = { body: Scope; permissions: readonly Permission[] }
+export function heldIn(holds: readonly Seat[], scope: RecordScope, open: readonly Body[]): Set<Permission> {
+  const inBody = (body: Body): Permission[] => (open.includes(body) ? holds.filter((h) => h.body === body || h.body === 'installation').flatMap((h) => h.permissions) : [])
+  if (!open.length) return new Set()
+  if (scope === 'lodge' || scope === 'chapter') return new Set(inBody(scope))
+  if (scope === 'any') return new Set(open.flatMap(inBody))
+  const everywhere = open.map((body) => new Set(inBody(body)))
+  return new Set([
+    ...holds.filter((h) => h.body === 'installation').flatMap((h) => h.permissions),
+    ...holds.flatMap((h) => h.permissions).filter((p) => (INSTALLATION_PERMISSIONS as readonly string[]).includes(p)),
+    ...BODY_PERMISSIONS.filter((p) => everywhere.every((set) => set.has(p))),
+  ])
+}
+
+export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermission] ? [] : [RecordScope] // not spread over a union: a permission that might be a body's needs a scope
 
 // What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
 export const PLANNED_PERMISSIONS = [
@@ -26,10 +67,10 @@ export const PLANNED_PERMISSIONS = [
 ] as const
 
 export const LABELS: Record<Permission, string> = {
-  'backups.manage': 'Make, list and download backups',
-  'backups.restore': 'Restore a backup',
-  'updates.manage': 'Check for and install updates',
-  'database.apply': 'Apply database changes',
+  'backups.manage': 'Make, list and download backups (whole installation, both bodies)',
+  'backups.restore': 'Restore a backup (whole installation, both bodies)',
+  'updates.manage': 'Check for and install updates (whole installation, both bodies)',
+  'database.apply': 'Apply database changes (whole installation, both bodies)',
   'settings.view': 'See the lodge settings',
   'settings.edit': 'Change the lodge settings',
   'audit.view': 'See the history of changes',
@@ -43,9 +84,16 @@ export type Capacity = 'holder' | 'deputy'
 export const CAPACITIES: readonly Capacity[] = ['holder', 'deputy']
 export const isPermission = (value: unknown): value is Permission => (PERMISSIONS as readonly unknown[]).includes(value)
 
-// The holder of the Administrator office always has every permission, whatever the table says: it is the floor that cannot be lost, and the only way
-// to get into a copy whose permission table is empty or missing (a restored older backup, or an update not yet applied). Every other grant is a row.
-export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? PERMISSIONS : []
+// The holder of the Administrator office always has these, whatever the table says: it is the floor that cannot be lost, and the only way to get into a copy whose
+// permission table is empty or missing (a restored older backup, or an update not yet applied). The office is for looking after the website, so its set is a WRITTEN
+// list, not "every permission": a permission added later is not in it unless somebody adds it here, or says in NOT_FOR_ADMINISTRATOR that it is not for the office
+// (a test fails until one of the two is done). Today the list holds every permission there is. Every other grant is a row.
+export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
+  'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
+  'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage',
+]
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = []
+export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
 // Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in

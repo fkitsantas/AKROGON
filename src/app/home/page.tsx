@@ -1,7 +1,7 @@
 import { currentPerson } from '../../modules/auth/session'
 import { noticesFor } from '../../modules/notices/service'
 import { myInvitations } from '../../modules/transfers/invite'
-import { allowed } from '../../modules/offices/guard'
+import { allowed, allowedAnywhere } from '../../modules/offices/guard'
 import { officesHeld } from '../../modules/offices/shell'
 import { tasksOf } from '../../modules/tasks/mine'
 import { Members } from '../_ui/Members'
@@ -34,7 +34,7 @@ export default async function Home() {
     taskOffices.length ? tasksOf(taskOffices) : Promise.resolve({ offices: [], failed: false }),
     noticesFor(50).catch(() => null),
     adminChecks(zone).catch((): Check[] => []),
-    allowed('audit.view').catch(() => false),
+    allowedAnywhere('audit.view').catch(() => false),
     allowed('backups.manage').catch(() => false),
     allowed('updates.manage').catch(() => false),
     handoverWork(person).catch((): Awaited<ReturnType<typeof handoverWork>> => ({ decisions: [], checklists: [], reach: new Map(), failed: true })),

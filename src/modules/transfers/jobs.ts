@@ -4,7 +4,8 @@ import { entityManager } from '../../platform/db'
 import type { Handlers } from '../../platform/jobs'
 import { noticeHandlers } from '../notices/jobs'
 import { Invitation, Notice, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
-import { holdings, scheduleActor } from '../offices/guard'
+import { scopeOfOffice } from '../offices/bodies'
+import { heldHere, holdings, scheduleActor } from '../offices/guard'
 import { completeTransfers } from './complete'
 import { inviteHandlers } from './invite'
 import { refuse } from './policy'
@@ -18,8 +19,8 @@ export type Due = { expire: string[]; single: string[]; groups: string[]; stalle
 
 // The cheap question: is there anything to do? The tick makes a job only when there is, and a handover that cannot be completed (the holder changed,
 // an approval missing) never makes one, so it does not fill the queue every minute.
-// Does the person who started it still manage handovers? (The schedule completes nothing otherwise.)
-const starterManages = async (em: EntityManager, t: OfficeTransfer) => (await holdings(em, t.createdBy)).some((h) => h.permissions.includes('transfers.manage'))
+// Does the person who started it still manage handovers, in the body of the office? (The schedule completes nothing otherwise.)
+const starterManages = async (em: EntityManager, t: OfficeTransfer) => (await heldHere(em, await holdings(em, t.createdBy), await scopeOfOffice(t.officeId, em))).has('transfers.manage')
 const alreadyTold = async (em: EntityManager, id: string) => (await em.count(Notice, { kind: 'transfer.stalled', recordId: id })) > 0
 async function ready(em: EntityManager, t: OfficeTransfer): Promise<boolean> {
   if (t.status !== 'accepted' || t.heldAt || !t.incomingUserId) return false
@@ -81,7 +82,7 @@ async function stallOne(id: string) {
   await change(scheduleActor, async (em) => {
     const t = await lockTransfer(em, id)
     if (t.status !== 'accepted' || t.heldAt || (await starterManages(em, t)) || (await alreadyTold(em, id))) throw refuse('CHANGED')
-    await notify(em, 'transfer.stalled', await managersOf(em), t, await nameOf(em, t.officeId))
+    await notify(em, 'transfer.stalled', await managersOf(em, await scopeOfOffice(t.officeId, em)), t, await nameOf(em, t.officeId))
     return { result: null, entry: transferEntry('transfer.stalled', t) }
   })
 }

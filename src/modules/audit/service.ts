@@ -4,7 +4,9 @@ import type { EntityManager, FilterQuery } from '@mikro-orm/core'
 import { entityManager, transaction } from '../../platform/db'
 import { tableExists } from '../../platform/db/restore'
 import { lodgeZone } from '../lodge/zone'
+import { asBody, bodyOfOffice } from '../offices/bodies'
 import { requirePermission } from '../offices/guard'
+import type { Body } from '../offices/permissions'
 import { nextDay, startOfDay } from '../../platform/zone'
 import { AuditEntry } from './entities'
 import { KINDS, isKind } from './kinds'
@@ -13,7 +15,9 @@ import { KINDS, isKind } from './kinds'
 export type Actor = { kind: string; id: string | null; name: string; officeId: string | null; officeName: string | null }
 
 // `result` is 'success' unless the entry says what it is instead (an update that has started has not succeeded).
-export type Entry = { action: string; recordType: string; recordId: string; officeId?: string; changes?: Record<string, { from: unknown; to: unknown }>; result?: string }
+// `body` is the body the entry is about. It is worked out from `officeId` when there is one (an entry about the Administrator office has none: it concerns the whole
+// installation); an entry that is about a body but names no office (its settings, an Installation) says it.
+export type Entry = { action: string; recordType: string; recordId: string; officeId?: string; body?: Body; changes?: Record<string, { from: unknown; to: unknown }>; result?: string }
 
 // The only way for a module to change data. The work returns what it did as well as its result, and the entry is written in the
 // same transaction: if either fails, neither happens. Lint stops other modules importing transaction(), so this is the only door.
@@ -26,7 +30,13 @@ export async function audited<T>(actor: Actor, work: (em: EntityManager) => Prom
     const { result, entry } = await work(em)
     const entries = Array.isArray(entry) ? entry : [entry]
     if (!entries.length) throw new Error('An audited change needs an entry')
-    for (const e of entries) em.create(AuditEntry, { action: e.action, recordType: e.recordType, recordId: e.recordId, ...(e.officeId ? { subjectOfficeId: e.officeId } : {}), changes: e.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: e.result ?? 'success' })
+    const bodies = new Map<string, Body | null>()
+    for (const e of entries) {
+      // Only when known: an entry that concerns no body (a backup, an update, the first Administrator) is written without the column, as it is without subject_office_id.
+      if (!e.body && e.officeId && !bodies.has(e.officeId)) { const scope = await bodyOfOffice(em, e.officeId); bodies.set(e.officeId, scope && scope !== 'installation' ? asBody(scope) : null) }
+      const body = e.body ?? (e.officeId ? bodies.get(e.officeId) : null)
+      em.create(AuditEntry, { action: e.action, recordType: e.recordType, recordId: e.recordId, ...(e.officeId ? { subjectOfficeId: e.officeId } : {}), ...(body ? { body } : {}), changes: e.changes ?? null, actorKind: actor.kind, actorId: actor.id, actorName: actor.name, officeId: actor.officeId, officeName: actor.officeName, result: e.result ?? 'success' })
+    }
     await em.flush()
     return result
   })
@@ -48,9 +58,13 @@ export function changed(before: Record<string, unknown> | null, after: Record<st
   return result
 }
 
-export async function recentEntries(limit = 100) {
-  await requirePermission('audit.view')
-  const rows = await (await entityManager()).find(AuditEntry, {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] }) // not subject_office_id: a copy whose offices change is still waiting has no such column
+// The history of one body. What belongs to no body (everything made before bodies, backups, updates, the first Administrator) is shown with the lodge's: to its
+// holders of audit.view and to the Administrator, never to the chapter's.
+const ofBody = (body: Body): FilterQuery<AuditEntry> => (body === 'lodge' ? { $or: [{ body: 'lodge' }, { body: null }] } : { body })
+
+export async function recentEntries(body: Body, limit = 100) {
+  await requirePermission('audit.view', body)
+  const rows = await (await entityManager()).find(AuditEntry, ofBody(body), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   return rows.map((r) => ({
     id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action,
     recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result,
@@ -58,7 +72,7 @@ export async function recentEntries(limit = 100) {
 }
 
 // One page of the history, narrowed on the server because the history is long. Every filter is optional and a value that makes no sense is ignored, never an error.
-// Only columns that an older copy also has are read or filtered on (see recentEntries). A page is found by the position of the last row (time, id) of the
+// A page is found by the position of the last row (time, id) of the
 // page before, so an entry arriving meanwhile cannot move a row from one page to the next.
 export type HistoryFilter = { person?: string; office?: string; kind?: string; from?: string; to?: string; cursor?: string }
 const contains = (text: string) => ({ $like: `%${text.slice(0, 120).replace(/[\\%_]/g, '\\$&')}%` })
@@ -69,9 +83,9 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
     return typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) && !Number.isNaN(at.getTime()) ? { at, id } : null
   } catch { return null }
 }
-export async function historyPage(filter: HistoryFilter, size = 30) {
-  await requirePermission('audit.view')
-  const and: FilterQuery<AuditEntry>[] = []
+export async function historyPage(body: Body, filter: HistoryFilter, size = 30) {
+  await requirePermission('audit.view', body)
+  const and: FilterQuery<AuditEntry>[] = [ofBody(body)]
   if (filter.person?.trim()) and.push({ actorName: contains(filter.person.trim()) })
   if (filter.office?.trim()) and.push({ officeName: contains(filter.office.trim()) })
   if (isKind(filter.kind)) and.push({ $or: KINDS[filter.kind].prefixes.map((prefix) => ({ action: { $like: `${prefix}%` } })) })
@@ -82,7 +96,7 @@ export async function historyPage(filter: HistoryFilter, size = 30) {
   if (to) and.push({ createdAt: { $lt: to } })
   const after = position(filter.cursor)
   if (after) and.push({ $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] })
-  const rows = await (await entityManager()).find(AuditEntry, and.length ? { $and: and } : {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
+  const rows = await (await entityManager()).find(AuditEntry, { $and: and }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   const last = rows[size - 1]
   return {
     zone,

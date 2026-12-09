@@ -96,8 +96,8 @@ for (const server of databases) {
       await w.d.q('insert into handover_items (id, transfer_id, title, required, sort_order) values (?, ?, ?, ?, 1)', [item, id, 'Passwords and devices checked', true])
       const calls = [
         ['startTransfer', { officeId: office, email: w.email() }], ['editDraft', id, { email: w.email() }], ['submitTransfer', id], ['cancelTransfer', id], ['resendInvitation', id], ['completeNow', id],
-        ['continueHeld', id], ['replaceHolderApproval', id, 'cannot act'], ['createInstallation', { name: 'x' }], ['submitInstallation', id], ['cancelInstallation', id], ['completeInstallation', id],
-        ['acceptHandoverRisk', item, 'we accept'], ['approve', id, office], ['refuseApproval', id, office, 'no'], ['tickItem', item, true], ['transferView', id], ['listTransfers'], ['noticesFor'], ['unreadCount'],
+        ['continueHeld', id], ['replaceHolderApproval', id, 'cannot act'], ['createInstallation', 'lodge', { name: 'x' }], ['submitInstallation', id], ['cancelInstallation', id], ['completeInstallation', id],
+        ['acceptHandoverRisk', item, 'we accept'], ['approve', id, office], ['refuseApproval', id, office, 'no'], ['tickItem', item, true], ['transferView', id], ['listTransfers', 'lodge'], ['noticesFor'], ['unreadCount'],
       ]
       const before_ = await world_()
       for (const [who, label] of [[null, 'signed out'], [stranger.session, 'no office'], [other.session, 'another office']]) {
@@ -135,7 +135,7 @@ for (const server of databases) {
     test('verifying an email gives nothing, and the new holder has no access until completion', async () => {
       const { id, office, N } = await handover()
       assert.equal(await w.refused(N.session, 'requireHolder', office), 'FORBIDDEN')
-      assert.equal(await w.refused(N.session, 'listTransfers'), 'FORBIDDEN', 'a signed-in person with no office sees no handovers')
+      assert.equal(await w.refused(N.session, 'listTransfers', 'lodge'), 'FORBIDDEN', 'a signed-in person with no office sees no handovers')
       assert.equal(await w.count('office_assignments where user_id = ?', [N.userId]), 0)
       await w.ok(A.session, 'completeNow', id)
       assert.equal((await w.call(0, N.session, 'requireHolder', office)).ok, true)
@@ -226,7 +226,7 @@ for (const server of databases) {
       const stewards = await w.office(`Stewards ${++n}`, { seats: 2 })
       await w.holder(stewards); await w.d.q('select 1')
       const second = await w.user(w.email('steward')); await w.assign(stewards, second, { seat: 2 })
-      const group = (await w.ok(A.session, 'createInstallation', { name: 'Installation' })).id
+      const group = (await w.ok(A.session, 'createInstallation', 'lodge', { name: 'Installation' })).id
       const a = await w.ok(A.session, 'addToInstallation', group, { officeId: stewards, email: w.email(), seat: 1 })
       const b = await w.ok(A.session, 'addToInstallation', group, { officeId: stewards, email: w.email(), seat: 2 })
       assert.notEqual(a.id, b.id)
@@ -836,13 +836,13 @@ for (const server of databases) {
         assert.equal(await w.refused(M.session, 'editDraft', id, { email: friend.email }), 'NOT_YOUR_DRAFT')
         assert.equal((await w.d.q('select incoming_email from office_transfers where id = ?', [id]))[0].incoming_email, accomplice.email, 'the address is the one the Administrator chose')
         // In an Installation: not added to one by somebody else, and not changed through it.
-        const group = await w.ok(M.session, 'createInstallation', { name: 'Not yours' })
+        const group = await w.ok(M.session, 'createInstallation', 'lodge', { name: 'Not yours' })
         assert.equal(await w.refused(M.session, 'addToInstallation', group.id, { transferId: id }), 'NOT_YOUR_DRAFT')
         assert.equal((await w.d.q('select group_id from office_transfers where id = ?', [id]))[0].group_id, null)
         // The starter edits their own, and may put it in an Installation.
         const better = await w.person()
         assert.equal(await w.ok(A.session, 'editDraft', id, { email: better.email }), 'saved')
-        const mine = await w.ok(A.session, 'createInstallation', { name: 'Mine' })
+        const mine = await w.ok(A.session, 'createInstallation', 'lodge', { name: 'Mine' })
         await w.ok(A.session, 'addToInstallation', mine.id, { transferId: id })
         // Another manager sends it as it is: the Administrator stays the one behind it, and the sender approves nothing.
         await w.ok(M.session, 'submitInstallation', mine.id)
@@ -988,7 +988,7 @@ for (const server of databases) {
       })
 
       test('only the maker of an Installation adds to it, and a handover of somebody else is never sent with it', async () => {
-        const { id: group } = await w.ok(A.session, 'createInstallation', { name: 'Mine alone' })
+        const { id: group } = await w.ok(A.session, 'createInstallation', 'lodge', { name: 'Mine alone' })
         const office = await w.office(`Grouped ${++n}`)
         assert.equal(await w.refused(M.session, 'startTransfer', { officeId: office, email: (await w.person()).email, groupId: group }), 'NOT_YOUR_INSTALLATION')
         assert.equal(await w.count('office_transfers where group_id = ?', [group]), 0)
@@ -1048,12 +1048,12 @@ for (const server of databases) {
         assert.equal(seen.incomingEmail, h.N.email)
         assert.equal(seen.outgoingEmail, h.P.email, 'the approver sees both addresses')
         assert.ok(seen.items.length === 1 && seen.items[0].note === null, 'and no notes')
-        assert.ok((await w.ok(approver.session, 'listTransfers')).some((x) => x.id === h.id))
+        assert.ok((await w.ok(approver.session, 'listTransfers', 'lodge')).some((x) => x.id === h.id))
       })
 
       test('an Installation\'s date is the one that is shown: a member has none of its own, and cannot be given one', async () => {
         const date = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10)
-        const { id: group } = await w.ok(A.session, 'createInstallation', { name: 'Dated night', effectiveAt: date })
+        const { id: group } = await w.ok(A.session, 'createInstallation', 'lodge', { name: 'Dated night', effectiveAt: date })
         const { id } = await w.ok(A.session, 'addToInstallation', group, { officeId: await w.office(`Dated ${++n}`), email: (await w.person()).email, effectiveAt: '2031-01-01' })
         assert.equal((await w.ok(A.session, 'transferView', id)).effectiveAt.slice(0, 10), date)
         assert.equal(await w.refused(A.session, 'editDraft', id, { effectiveAt: '2032-02-02' }), 'IN_INSTALLATION')

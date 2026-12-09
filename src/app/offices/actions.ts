@@ -12,7 +12,7 @@ const field = (form: FormData, name: string) => form.get(name) ?? undefined
 const said = (result: string, saved: string): Result => ({ ok: result === 'unchanged' ? 'Nothing was different, so nothing was changed.' : saved })
 
 export async function createOfficeAction(_: Result, form: FormData): Promise<Result> {
-  return run(async () => ({ ok: 'The office was created.', id: (await createOffice(Object.fromEntries(form))).id }))
+  return run(async () => ({ ok: 'The office was created.', id: (await createOffice('lodge', Object.fromEntries(form))).id }))
 }
 // The two things on the Edit dialog, one button. What the form carries is what is done: the details when it has a name, the seats when it has seats. The details
 // go first; if the seats are then refused, the details stay saved, and the answer names the seats.

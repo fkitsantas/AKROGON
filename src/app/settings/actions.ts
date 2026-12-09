@@ -17,7 +17,7 @@ async function trySave(previous: State, form: FormData): Promise<State> {
   const version = Number(form.get('version'))
   const input = Object.fromEntries(form)
   try {
-    const result = await saveSettings(input, Number.isInteger(version) && version >= 0 ? version : -1)
+    const result = await saveSettings('lodge', input, Number.isInteger(version) && version >= 0 ? version : -1)
     if (result.status === 'invalid') {
       const n = Object.keys(result.errors).length
       return { values: result.values, version: previous.version, errors: result.errors, message: `Nothing was saved. ${n === 1 ? '1 box needs' : `${n} boxes need`} attention:` }

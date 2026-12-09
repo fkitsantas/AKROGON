@@ -11,7 +11,7 @@ const MAX = 12 // each handover is read once; a lodge has a few open at a time
 export async function handoverWork(person: { id: string; email: string }): Promise<Work> {
   const none: Work = { decisions: [], checklists: [], reach: new Map(), failed: false }
   let rows: Awaited<ReturnType<typeof listTransfers>>
-  try { rows = await listTransfers() } catch (error) { return (error as Error).message === 'FORBIDDEN' ? none : { ...none, failed: true } } // a person with no handover rights has none to act on
+  try { rows = await listTransfers('lodge') } catch (error) { return (error as Error).message === 'FORBIDDEN' ? none : { ...none, failed: true } } // a person with no handover rights has none to act on
   const me = await whoAmI(person)
   const out: Work = { ...none, reach: new Map(rows.map((r) => [r.id, r.status])) }
   for (const r of rows.slice(0, MAX)) {

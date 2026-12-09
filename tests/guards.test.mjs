@@ -133,7 +133,7 @@ test('every action of the offices page is scanned, none is an exception, and eac
   const service = readFileSync(path.join(root, 'src/modules/offices/service.ts'), 'utf8')
   for (const name of ['createOffice', 'editOffice', 'setSeats', 'moveOffice', 'archiveOffice', 'setPermissions', 'assignPerson', 'endAssignment']) {
     const body = service.slice(service.indexOf(`export async function ${name}(`)).split(/\nexport /)[0]
-    assert.match(body, /await officer\('offices\.manage'\)/, name)
+    assert.match(body, /await officer\('offices\.manage', /, name)
   }
 })
 

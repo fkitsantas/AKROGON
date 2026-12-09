@@ -4,9 +4,10 @@ import { changedByOther, entityManager } from '../../platform/db'
 import { audited, changed, type Actor, type Entry } from '../audit/service'
 import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
+import { bodyOfOffice, officesOfBody, openBodies, scopeOf } from './bodies'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
-import { forbidden, holdings, requirePermission } from './guard'
-import { ADMIN_OFFICE_ID, CAPACITIES, PERMISSIONS, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
+import { forbidden, heldHere, holdings, requireForRecord, requirePermission, requireSession } from './guard'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, PERMISSIONS, fixedPermissions, isBody, isPermission, type Body, type Capacity, type Permission, type RecordScope } from './permissions'
 import { sameName } from './starting-set'
 
 // The office services (docs/office-and-handover-model.md). Each one checks its permission itself, and does its work in one transaction with its audit entry.
@@ -24,14 +25,24 @@ import { sameName } from './starting-set'
 // know (it compares bytes), so the gate is what makes "Chaplain" and "chaplain" at once come out as one winner. A deadlock, a lock wait that ran out
 // (1205) or a refused write (changedByOther) is answered CHANGED, never a failure. Where an office's id has to be looked up from something else (an assignment), it is looked up before the
 // transaction with a manager of its own, and checked again after the lock.
+// BODIES: an office is in the lodge or in the chapter, and so are the permissions that count for it. The scope of an office is read before the transaction, only so that the
+// permission is asked in the right body; whoever may not act in that body is refused before they learn whether the id exists (an id that does not exist is asked
+// as 'any', which only a person who holds the permission in some open body passes, and is then answered NOT_FOUND; so is the other body's record, to a person who holds it elsewhere). Inside the transaction the scope is the locked
+// row's, and what the actor holds is counted in that scope only (heldIn): a lodge officer's offices.manage is nothing in the chapter. The Administrator office is
+// the whole installation's: its scope is 'installation', for which only its own seats, the permissions of the host and what is held in EVERY open body count (permissions.ts, heldIn). Names are unique within a body, and Administrator is no
+// body's to take.
 // Errors are Error objects with a `code` (the screens say what each means): FORBIDDEN, NOT_FOUND, BAD_INPUT, NAME_TAKEN, FIXED, HAS_HOLDERS, SEATS_IN_USE,
 // SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
 const refuse = (code: string) => Object.assign(new Error(code), { code })
 export const MAX_SEATS = 20
 
+// The scope of an office, read for the guard. Nobody is signed in: refused before any record is read.
+const scopeOfId = async (officeId: string): Promise<RecordScope> => { await requireSession(); return (await bodyOfOffice(await entityManager(), officeId)) ?? 'any' }
+
 type Officer = Actor & { id: string }
-async function officer(permission: Permission): Promise<Officer> {
-  const actor = await requirePermission(permission)
+// byRecord: the scope was read from a record the caller named, so a refusal for another body's record is NOT_FOUND, as for an id that does not exist.
+async function officer(permission: 'offices.manage' | 'offices.view', scope: RecordScope, byRecord = false): Promise<Officer> {
+  const actor = byRecord ? await requireForRecord(permission, scope) : await requirePermission(permission, scope)
   // The pilot secret passes the guard while nobody is Administrator: it may not run offices. The first Administrator is made by becomeAdministrator().
   if (actor.kind !== 'person' || !actor.id) throw forbidden()
   return actor as Officer
@@ -52,9 +63,9 @@ const lock = async (em: EntityManager, id: string) => {
   if (!office) throw refuse('NOT_FOUND')
   return office
 }
-// After the lock: does the actor still hold offices.manage, and what else do they hold?
-async function heldNow(em: EntityManager, actor: Officer): Promise<Set<Permission>> {
-  const held = new Set((await holdings(em, actor.id, LockMode.PESSIMISTIC_READ)).flatMap((h) => h.permissions))
+// After the lock: does the actor still hold offices.manage in the scope of the office, and what else do they hold there?
+async function heldNow(em: EntityManager, actor: Officer, scope: RecordScope): Promise<Set<Permission>> {
+  const held = await heldHere(em, await holdings(em, actor.id, LockMode.PESSIMISTIC_READ), scope)
   if (!held.has('offices.manage')) throw forbidden()
   return held
 }
@@ -90,36 +101,39 @@ const longText = (value: unknown, max: number): string | null => {
   return value.replace(/\r\n?/g, '\n').trim() || null
 }
 const details = (input: Record<string, unknown>) => ({ name: nameOf(input.name), description: longText(input.description, 2000), responsibilities: longText(input.responsibilities, 4000) })
-const nextSort = async (em: EntityManager) => ((await em.find(Office, {}, { orderBy: { sortOrder: 'desc' }, limit: 1, fields: ['sortOrder'] }))[0]?.sortOrder ?? 0) + 1
+const nextSort = async (em: EntityManager, body: Body) => ((await em.find(Office, { body }, { orderBy: { sortOrder: 'desc' }, limit: 1, fields: ['sortOrder'] }))[0]?.sortOrder ?? 0) + 1
 // Nothing to do: the work is undone and the caller says "unchanged".
 const unchanged = () => refuse('UNCHANGED')
 const orUnchanged = async <T>(work: () => Promise<T>): Promise<T | 'unchanged'> => {
   try { return await work() } catch (error) { if ((error as { code?: string }).code === 'UNCHANGED') return 'unchanged'; throw error }
 }
 
-export async function createOffice(input: Record<string, unknown>): Promise<{ id: string }> {
-  const actor = await officer('offices.manage')
+// The body is the page's, and has to be open: an office cannot be added to a body that was never made or has been taken away.
+export async function createOffice(body: Body, input: Record<string, unknown>): Promise<{ id: string }> {
+  if (!isBody(body)) throw refuse('BAD_INPUT')
+  const actor = await officer('offices.manage', body)
   const v = details(input), seats = number(input.seats ?? 1, 1, MAX_SEATS)
   return change(actor, async (em) => {
     await gate(em)
-    await heldNow(em, actor)
-    if ((await em.find(Office, {}, { fields: ['name'] })).some((o) => sameName(o.name, v.name))) throw refuse('NAME_TAKEN')
-    const office = em.create(Office, { ...v, seats, sortOrder: await nextSort(em) })
+    await heldNow(em, actor, body)
+    if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
+    if (sameName(ADMIN_OFFICE_NAME, v.name) || (await officesOfBody(em, body)).some((o) => sameName(o.name, v.name))) throw refuse('NAME_TAKEN')
+    const office = em.create(Office, { ...v, body, seats, sortOrder: await nextSort(em, body) })
     await em.flush() // two creators of the same name meet on the name's unique key: one waits, then fails
     return { result: { id: office.id }, entry: { action: 'office.created', recordType: 'office', recordId: office.id, officeId: office.id, changes: changed(null, { name: v.name, seats }, ['name', 'seats']) } }
   })
 }
 
 export async function editOffice(id: unknown, input: Record<string, unknown>): Promise<'saved' | 'unchanged'> {
-  const actor = await officer('offices.manage')
   const officeId = uuid(id), v = details(input)
+  const actor = await officer('offices.manage', await scopeOfId(officeId), true)
   const result = await orUnchanged(() => change(actor, async (em) => {
     await gate(em)
     const office = await lock(em, officeId)
-    await heldNow(em, actor)
+    await heldNow(em, actor, scopeOf(office))
     if (office.archivedAt) throw refuse('ARCHIVED')
     if (officeId === ADMIN_OFFICE_ID && v.name !== office.name) throw refuse('FIXED') // its name is how a copy without its row finds it
-    if (v.name !== office.name && (await em.find(Office, {}, { fields: ['name'] })).some((o) => o.id !== officeId && sameName(o.name, v.name))) throw refuse('NAME_TAKEN')
+    if (v.name !== office.name && (sameName(ADMIN_OFFICE_NAME, v.name) || (await em.find(Office, { body: office.body }, { fields: ['name'] })).some((o) => o.id !== officeId && sameName(o.name, v.name)))) throw refuse('NAME_TAKEN')
     const before = { name: office.name, description: office.description, responsibilities: office.responsibilities }
     const changes = changed(before, v, ['name', 'description', 'responsibilities'])
     if (!Object.keys(changes).length) throw unchanged()
@@ -131,11 +145,11 @@ export async function editOffice(id: unknown, input: Record<string, unknown>): P
 }
 
 export async function setSeats(id: unknown, value: unknown): Promise<'saved' | 'unchanged'> {
-  const actor = await officer('offices.manage')
   const officeId = uuid(id), seats = number(value, 1, MAX_SEATS)
+  const actor = await officer('offices.manage', await scopeOfId(officeId), true)
   return orUnchanged(() => change(actor, async (em) => {
     const office = await lock(em, officeId)
-    await heldNow(em, actor)
+    await heldNow(em, actor, scopeOf(office))
     if (office.archivedAt) throw refuse('ARCHIVED')
     if (seats === office.seats) throw unchanged()
     // Under the lock, so an assignment to a high seat cannot slip in between this check and the change.
@@ -151,13 +165,16 @@ export async function setSeats(id: unknown, value: unknown): Promise<'saved' | '
 // Moves an office one place up or down the list of offices that are not archived. All of them are locked, in id order, so that two moves at once
 // are taken one after the other and each starts from the order the other left.
 export async function moveOffice(id: unknown, direction: unknown): Promise<'saved' | 'unchanged'> {
-  const actor = await officer('offices.manage')
   const officeId = uuid(id)
   if (direction !== 'up' && direction !== 'down') throw refuse('BAD_INPUT')
+  const scope = await scopeOfId(officeId)
+  const actor = await officer('offices.manage', scope, true)
+  // The list is the body's, in which the Administrator office (a row of the lodge, which it is listed with) takes part only in the lodge's.
+  const body: Body = scope === 'chapter' ? 'chapter' : 'lodge'
   return orUnchanged(() => change(actor, async (em) => {
     await gate(em)
-    const all = await em.find(Office, { archivedAt: null }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
-    await heldNow(em, actor)
+    const all = await em.find(Office, { archivedAt: null, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
+    await heldNow(em, actor, scope)
     const ordered = all.sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
     const at = ordered.findIndex((o) => o.id === officeId)
     if (at < 0) throw refuse('NOT_FOUND')
@@ -172,11 +189,11 @@ export async function moveOffice(id: unknown, direction: unknown): Promise<'save
 
 // Archived, never deleted: its history stays. Only an office with nobody in it, and never the Administrator.
 export async function archiveOffice(id: unknown): Promise<'saved'> {
-  const actor = await officer('offices.manage')
   const officeId = uuid(id)
+  const actor = await officer('offices.manage', await scopeOfId(officeId), true)
   return change(actor, async (em) => {
     const office = await lock(em, officeId)
-    await heldNow(em, actor)
+    await heldNow(em, actor, scopeOf(office))
     if (officeId === ADMIN_OFFICE_ID) throw refuse('FIXED')
     if (office.archivedAt) throw refuse('CHANGED')
     if (await em.count(OfficeAssignment, { officeId, activeMarker: 1 })) throw refuse('HAS_HOLDERS')
@@ -189,14 +206,14 @@ export async function archiveOffice(id: unknown): Promise<'saved'> {
 // What the holder, or a deputy, of an office may do. The Administrator's holder set is fixed in code. Only what is offered (PERMISSIONS) can be set,
 // and only what the actor holds can be added or taken away.
 export async function setPermissions(id: unknown, capacityValue: unknown, requested: unknown): Promise<'saved' | 'unchanged'> {
-  const actor = await officer('offices.manage')
   const officeId = uuid(id), capacity = capacityOf(capacityValue)
+  const actor = await officer('offices.manage', await scopeOfId(officeId), true)
   const list = Array.isArray(requested) ? requested : []
   if (!list.every(isPermission)) throw refuse('BAD_INPUT')
   const wanted = new Set<Permission>(list)
   return orUnchanged(() => change(actor, async (em) => {
     const office = await lock(em, officeId)
-    const held = await heldNow(em, actor)
+    const held = await heldNow(em, actor, scopeOf(office))
     if (office.archivedAt) throw refuse('ARCHIVED')
     if (officeId === ADMIN_OFFICE_ID && capacity === 'holder') throw refuse('FIXED')
     const rows = await em.find(OfficePermission, { officeId, capacity }, { refresh: true })
@@ -215,13 +232,13 @@ export async function setPermissions(id: unknown, capacityValue: unknown, reques
 // A person by email into a seat, as the holder or as a deputy. An address that has never signed in gets a user with no access of its own: the access
 // comes from this assignment and ends with it. (Until invitations exist, whoever can sign in with that address holds the seat: check the address.)
 export async function assignPerson(id: unknown, emailValue: unknown, capacityValue: unknown, seatValue: unknown): Promise<{ id: string }> {
-  const actor = await officer('offices.manage')
   const officeId = uuid(id), capacity = capacityOf(capacityValue), email = normaliseEmail(emailValue)
+  const actor = await officer('offices.manage', await scopeOfId(officeId), true)
   if (!email) throw refuse('BAD_INPUT')
   const seat = number(seatValue ?? 1, 1, MAX_SEATS)
   return change(actor, async (em) => {
     const office = await lock(em, officeId)
-    const held = await heldNow(em, actor)
+    const held = await heldNow(em, actor, scopeOf(office))
     if (office.archivedAt) throw refuse('ARCHIVED')
     if (seat > office.seats) throw refuse('BAD_INPUT')
     mustHoldAll(held, await seatPermissions(em, officeId, capacity))
@@ -240,13 +257,14 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
 
 // The row stays, as history. The last holder of the Administrator office cannot be ended (a successor must come first).
 export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
-  const actor = await officer('offices.manage')
   const id = uuid(assignmentId)
+  await requireSession()
   const first = await (await entityManager()).findOne(OfficeAssignment, { id }, { fields: ['officeId'] }) // before the transaction, so that the lock is its first statement
+  const actor = await officer('offices.manage', first ? await scopeOfId(first.officeId) : 'any', true)
   if (!first) throw refuse('NOT_FOUND')
   return change(actor, async (em) => {
     const office = await lock(em, first.officeId)
-    const held = await heldNow(em, actor)
+    const held = await heldNow(em, actor, scopeOf(office))
     const assignment = await em.findOne(OfficeAssignment, { id }, { refresh: true })
     if (!assignment || assignment.officeId !== office.id || assignment.activeMarker !== 1 || assignment.endedAt) throw refuse('CHANGED') // someone else ended it first
     mustHoldAll(held, await seatPermissions(em, office.id, assignment.capacity as Capacity))
@@ -264,10 +282,10 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null)
 
-export async function listOffices() {
-  await officer('offices.view')
+export async function listOffices(body: Body) {
+  await officer('offices.view', body)
   const em = await entityManager()
-  const offices = (await em.find(Office, {})).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
+  const offices = (await officesOfBody(em, body)).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
   const active = await em.find(OfficeAssignment, { activeMarker: 1 })
   const users = new Map((await em.find(User, { id: { $in: [...new Set(active.map((a) => a.userId))] } })).map((u) => [u.id, u.email]))
   return offices.map((o) => ({
@@ -278,8 +296,8 @@ export async function listOffices() {
 }
 
 export async function getOffice(id: unknown) {
-  const actor = await officer('offices.view')
   const officeId = uuid(id)
+  const actor = await officer('offices.view', await scopeOfId(officeId), true)
   const em = await entityManager()
   const office = await em.findOne(Office, { id: officeId })
   if (!office) throw refuse('NOT_FOUND')
@@ -294,6 +312,6 @@ export async function getOffice(id: unknown) {
     active: assignments.filter((a) => a.activeMarker === 1).sort((a, b) => a.capacity.localeCompare(b.capacity) || a.seat - b.seat).map(row),
     history: assignments.filter((a) => a.activeMarker !== 1).slice(0, 100).map(row),
     // What this person could add to or take from the seats: the permissions they hold themselves.
-    mayGrant: [...new Set((await holdings(em, actor.id)).flatMap((h) => h.permissions))],
+    mayGrant: [...(await heldHere(em, await holdings(em, actor.id), scopeOf(office)))],
   }
 }

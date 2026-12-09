@@ -25,7 +25,7 @@ test('the page puts the code in a fold and the sentence first, and filters on th
   assert.match(service, /KINDS\[filter\.kind\]\.prefixes/, 'a kind is looked up in a fixed list')
   assert.match(service, /replace\(\/\[\\\\%_\]\/g/, 'a typed word has its wildcards taken out')
   assert.doesNotMatch(service.slice(service.indexOf('export async function historyPage')), /subjectOfficeId/, 'a copy whose offices change is still waiting has no such column')
-  assert.match(service.slice(service.indexOf('export async function historyPage')), /requirePermission\('audit\.view'\)/)
+  assert.match(service.slice(service.indexOf('export async function historyPage')), /requirePermission\('audit\.view', body\)/)
 })
 
 test('Home reads only through services that check, never opens the offices tables to show the Administrator rows', () => {

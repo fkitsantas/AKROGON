@@ -20,7 +20,7 @@ export default async function Handovers() {
   const me = await whoAmI(person)
   const zone = await lodgeZone()
   let rows: Listed[] | null = null, broken = false
-  try { rows = await listTransfers() } catch (error) { if ((error as Error).message !== 'FORBIDDEN') { broken = true; console.error('Handovers failed:', (error as { code?: string }).code ?? (error as Error).name) } }
+  try { rows = await listTransfers('lodge') } catch (error) { if ((error as Error).message !== 'FORBIDDEN') { broken = true; console.error('Handovers failed:', (error as { code?: string }).code ?? (error as Error).name) } }
   const open = (rows ?? []).filter((r) => r.open).slice(0, 60)
   const views = await Promise.all(open.map((r) => transferView(r.id).catch(() => null)))
   const items = open.map((r, i) => ({ r, v: views[i] ?? null })).map((x) => ({ ...x, w: x.v ? waits(x.v, me) : null }))

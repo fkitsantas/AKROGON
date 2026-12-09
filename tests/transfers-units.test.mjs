@@ -64,8 +64,8 @@ test('every public function refuses a person who is not signed in, and every mod
     const id = '00000000-0000-4000-8000-000000000001'
     const calls = [
       ['startTransfer', { officeId: id, email: 'a@example.org' }], ['editDraft', id, {}], ['submitTransfer', id], ['approve', id, id], ['refuseApproval', id, id, 'x'], ['replaceHolderApproval', id, 'x'], ['resendInvitation', id],
-      ['cancelTransfer', id], ['completeNow', id], ['continueHeld', id], ['acceptInvitation', 'a'.repeat(64)], ['declineInvitation', 'a'.repeat(64)], ['transferView', id], ['listTransfers'],
-      ['createInstallation', { name: 'x' }], ['addToInstallation', id, { transferId: id }], ['submitInstallation', id], ['completeInstallation', id], ['cancelInstallation', id], ['installationView', id],
+      ['cancelTransfer', id], ['completeNow', id], ['continueHeld', id], ['acceptInvitation', 'a'.repeat(64)], ['declineInvitation', 'a'.repeat(64)], ['transferView', id], ['listTransfers', 'lodge'],
+      ['createInstallation', 'lodge', { name: 'x' }], ['addToInstallation', id, { transferId: id }], ['submitInstallation', id], ['completeInstallation', id], ['cancelInstallation', id], ['installationView', id],
       ['tickItem', id, true], ['acceptHandoverRisk', id, 'x'], ['noticesFor'], ['markNoticeRead', id], ['markAllRead'], ['unreadCount'],
     ]
     child.stdin.write(calls.map(([call, ...args], i) => JSON.stringify({ id: i, session: null, call, args })).join('\n') + '\n')
@@ -87,7 +87,7 @@ test('the source keeps the rules: no redirect, no raw SQL outside the platform, 
     assert.doesNotMatch(text, /console\.(log|error|warn)\([^)]*(token|email|password)/i, `${file} logs something secret`)
   }
   // Each public function of the services names its guard (the permission itself, the office, the person, or the manager) before it reads or writes.
-  const guards = /\b(manager|looking|requirePermission|requireHolder|requireSession)\(/
+  const guards = /\b(manager|looking|requirePermission|requireForRecord|requireHolder|requireSession)\(/
   const listed = {
     'modules/transfers/service.ts': ['startTransfer', 'editDraft', 'submitTransfer', 'cancelTransfer', 'continueHeld', 'transferView', 'listTransfers'],
     'modules/transfers/approvals.ts': ['replaceHolderApproval'], 'modules/transfers/invite.ts': ['resendInvitation', 'invitationFor'], 'modules/transfers/complete.ts': ['completeNow'],

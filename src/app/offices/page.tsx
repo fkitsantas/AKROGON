@@ -23,9 +23,9 @@ const seats = (o: Office) => [o.seats > 1 && `${o.seats} seats`, o.deputies > 0 
 
 export default async function Offices({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams
-  if (!(await personMay('offices.view'))) return <Members title="Offices" current="/offices"><PageHeading title="Offices" /><SignedOut>Only someone who holds an office that may see the offices can open it.</SignedOut></Members>
-  const all = await listOffices()
-  const manage = await personMay('offices.manage')
+  if (!(await personMay('offices.view', 'lodge'))) return <Members title="Offices" current="/offices"><PageHeading title="Offices" /><SignedOut>Only someone who holds an office that may see the offices can open it.</SignedOut></Members>
+  const all = await listOffices('lodge')
+  const manage = await personMay('offices.manage', 'lodge')
   const active = all.filter((o) => !o.archived), archived = all.filter((o) => o.archived)
   const vacant = active.filter((o) => o.holders.length === 0)
   const q = (p.q ?? '').trim().toLowerCase(), group = p.group === 'vacant' ? 'vacant' : ''

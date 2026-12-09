@@ -12,7 +12,7 @@ const TITLE = 'Test email and scheduled work'
 
 // Two things the lodge cannot see by looking: that email leaves, and that the hosting account calls Akrogon. Each says what happened.
 export default async function Checks() {
-  const allowed = await getSettings().then(() => true, (error) => { if (error.message === 'FORBIDDEN') return false; throw error })
+  const allowed = await getSettings('lodge').then(() => true, (error) => { if (error.message === 'FORBIDDEN') return false; throw error })
   if (!allowed) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
   if (!(await may('updates.manage'))) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><Notice label="Not for you.">Whether email leaves and whether the hosting account calls Akrogon is for the person who looks after the hosting account. <a href="/settings">Back to the settings</a>.</Notice></Members>
   const last = await lastTick()

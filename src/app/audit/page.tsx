@@ -21,7 +21,7 @@ function dayName(day: string, zone: string): string {
 export default async function Audit({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams
   const filter: HistoryFilter = { person: first(query.person), office: first(query.office), kind: first(query.kind), from: first(query.from), to: first(query.to), cursor: first(query.cursor) }
-  const page = await historyPage(filter, PAGE).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
+  const page = await historyPage('lodge', filter, PAGE).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
   if (!page) return <Members title={TITLE} current="/audit"><PageHeading title={TITLE} /><SignedOut /></Members>
   const narrowed = !!(filter.person || filter.office || filter.kind || filter.from || filter.to)
   const active = [filter.person, filter.office, filter.kind, filter.from, filter.to].filter(Boolean).length

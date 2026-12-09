@@ -41,7 +41,7 @@ export async function becomeAdministrator(email: string): Promise<Become> {
           const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: i + 1 })
           for (const capacity of CAPACITIES) for (const permission of preset[capacity]) em.create(OfficePermission, { officeId: office.id, capacity, permission })
         })
-        entry.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', changes: { offices: { from: null, to: DEFAULT_OFFICES.map((o) => o.name).join(', ') } } })
+        entry.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', body: 'lodge', changes: { offices: { from: null, to: DEFAULT_OFFICES.map((o) => o.name).join(', ') } } })
       }
       return { result: null, entry }
     })

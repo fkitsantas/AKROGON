@@ -7,12 +7,13 @@ import type { Actor, Entry } from '../audit/service'
 import { Session } from '../auth/entities'
 import { noticeHandlers } from '../notices/jobs'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
-import { holdings } from '../offices/guard'
+import { officeByHead, scopeOf } from '../offices/bodies'
+import { heldHere, holdings } from '../offices/guard'
 import { NOT_COVERED, standsBehind } from './cover'
-import { ADMIN_OFFICE_ID } from '../offices/permissions'
-import { MASTER_OFFICE_NAME, notReady, refuse, uuid } from './policy'
+import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
+import { notReady, refuse, uuid } from './policy'
 import { inviteHandlers } from './invite'
-import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow, notify, transferEntry } from './service'
+import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow, notify, scopeOfTransfer, transferEntry } from './service'
 
 // COMPLETION (docs/office-and-handover-model.md, "Completion is one transaction"; specification section 4). One office, or every open member of an
 // Installation, in ONE transaction: if any step of any office fails, nothing changes.
@@ -81,7 +82,8 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
     if (members.map((m) => `${m.id}/${m.officeId}`).join() !== known.members.map((m) => `${m.id}/${m.officeId}`).join()) throw refuse('RESTART')
     if (!members.length) throw refuse('NOT_READY', [{ reason: 'The Installation has no handovers.' }])
   } else members = [await lockTransfer(em, known.members[0]!.id)]
-  if (by.userId) await mayNow(em, by.userId, 'transfers.manage') // the person may have lost the permission while they waited
+  // The person may have lost the permission while they waited. An Installation is asked in its own body, one transfer in its office's (the scope of each office is the locked row's).
+  if (by.userId) await mayNow(em, by.userId, 'transfers.manage', group ? (group.body as Body) : scopeOf(offices.get(members[0]!.officeId)!))
   const now = new Date()
 
   // 3. Is every one ready, in the locked state? One that is not stops all of them.
@@ -93,7 +95,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
     const office = offices.get(t.officeId)!
     // The office may have been archived or have lost seats since the handover began; the seat rule is looked at with the seat's permissions as they are now.
     // By the schedule, the starter must still manage handovers: read now, before anything of this transaction is ended (an Installation may end the starter's own seat).
-    const starterGone = !by.userId && !(await holdings(em, t.createdBy, LockMode.PESSIMISTIC_READ)).some((h) => h.permissions.includes('transfers.manage'))
+    const starterGone = !by.userId && !(await heldHere(em, await holdings(em, t.createdBy, LockMode.PESSIMISTIC_READ), scopeOf(office))).has('transfers.manage')
     const why = reason ?? (starterGone ? STARTER_GONE : office.archivedAt ? 'The office has been archived.' : t.seat > office.seats ? 'The office no longer has that seat.' : !(await standsBehind(em, t, approvals)) ? NOT_COVERED : null)
     if (why) problems.push({ transferId: t.id, office: office.name, reason: why })
   }
@@ -102,8 +104,8 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
   const entries: Entry[] = []
   const left = new Set<string>()
   const leaving = new Map<string, string | null>() // transfer -> the person who held the seat
-  const master = await em.findOne(Office, { name: MASTER_OFFICE_NAME, archivedAt: null })
-  const masterHolders = master ? await holdersOf(em, master.id) : []
+  const mastersOf = new Map<string, string[]>() // the Master of each body the handovers are in: a chapter's are told to nobody of the lodge's
+  for (const scope of new Set(members.map((t) => scopeOf(offices.get(t.officeId)!)))) { const master = await officeByHead(em, scope); mastersOf.set(scope, master ? await holdersOf(em, master.id) : []) }
   // Two passes, so that people who exchange seats of one office (or any chain of them) do not meet their own old seat: first every outgoing assignment is locked,
   // checked and ended, then every incoming one is checked and started. All in this one transaction, so the order shows to nobody.
   const outgoingOf = new Map<string, OfficeAssignment | null>()
@@ -147,12 +149,12 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
   // 10. The Installation.
   if (group) {
     if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'completed' })) !== 1) throw refuse('CHANGED')
-    entries.push({ action: 'transfer.group.completed', recordType: 'transfer_group', recordId: group.id })
+    entries.push({ action: 'transfer.group.completed', recordType: 'transfer_group', recordId: group.id, body: group.body as Body })
   }
   // 12. Notices and their emails, in this same transaction.
   for (const t of members) {
     const name = offices.get(t.officeId)!.name
-    const outgoingUser = leaving.get(t.id)
+    const outgoingUser = leaving.get(t.id), masterHolders = mastersOf.get(scopeOf(offices.get(t.officeId)!)) ?? []
     await notify(em, 'transfer.completed.former', outgoingUser && outgoingUser !== t.incomingUserId ? [outgoingUser] : [], t, name, { email: true })
     await notify(em, 'transfer.completed.self', [t.incomingUserId], t, name)
     await notify(em, 'transfer.completed', [t.createdBy, ...masterHolders].filter((id) => id !== outgoingUser && id !== t.incomingUserId), t, name, { email: false })
@@ -169,7 +171,7 @@ export async function sendNow(): Promise<void> {
 
 // "Complete now": ignores the planned date. The person needs transfers.manage and a sign-in within the last 15 minutes.
 export async function completeNow(id: unknown): Promise<Done> {
-  const who = await manager()
+  const who = await manager(await scopeOfTransfer(id))
   const done = await completeTransfers({ transferId: uuid(id) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true })
   await sendNow()
   return done

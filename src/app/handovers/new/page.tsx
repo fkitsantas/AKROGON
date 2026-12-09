@@ -13,7 +13,7 @@ export default async function NewHandover({ searchParams }: { searchParams: Prom
   if (!person) return <Members title={TITLE} current="/handovers"><PageHeading title={TITLE} /><SignedOut /></Members>
   const { office } = await searchParams
   let data: Awaited<ReturnType<typeof startChoices>> | null = null, broken = false
-  try { data = await startChoices() } catch (error) { if ((error as Error).message !== 'FORBIDDEN') { broken = true; console.error('Handovers failed:', (error as { code?: string }).code ?? (error as Error).name) } }
+  try { data = await startChoices('lodge') } catch (error) { if ((error as Error).message !== 'FORBIDDEN') { broken = true; console.error('Handovers failed:', (error as { code?: string }).code ?? (error as Error).name) } }
   return <Members title={TITLE} current="/handovers">
     <PageHeading title={TITLE} back={<a href="/handovers">All handovers</a>} lead="Hand an office to another person. The present holder keeps it, with all its access, until you complete the handover. The office keeps its records either way." />
     {broken && <Notice tone="warn" label="Not available now.">The offices cannot be read at the moment. Try again in a minute.</Notice>}

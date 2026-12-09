@@ -4,14 +4,15 @@ import { entityManager } from '../../platform/db'
 import { config } from '../../platform/config'
 import { sendMail } from '../../platform/mail'
 import { lodgeNameForMail } from '../lodge/service'
+import { bodyName } from '../lodge/identity'
+import { asBody, scopeOfOffice } from '../offices/bodies'
 import type { Handlers } from '../../platform/jobs'
 import { isToken, sha256 } from '../auth/session'
-import { LodgeSettings } from '../lodge/entities'
 import { User } from '../auth/entities'
 import { Invitation, OfficeTransfer } from '../offices/entities'
 import { personActor, requireSession, scheduleActor } from '../offices/guard'
 import { MAX_SENDS, RESEND_GAP_MS, readPolicy, refuse, uuid } from './policy'
-import { change, expireInvitations, lockTransfer, manager, mayNow, nameOf, notify, outgoingUser, queueInvite, transferEntry } from './service'
+import { change, expireInvitations, lockTransfer, manager, mayNow, nameOf, notify, outgoingUser, queueInvite, scopeOfTransfer, transferEntry } from './service'
 
 // Invitations (docs/office-and-handover-model.md; specification section 6).
 //  - The link carries a token of 32 random bytes. Only its SHA-256 is stored. The token exists in the memory of the job that sends the email and in
@@ -24,11 +25,11 @@ import { change, expireInvitations, lockTransfer, manager, mayNow, nameOf, notif
 
 // ---- Resend (row 8) ----
 export async function resendInvitation(id: unknown): Promise<{ sequence: number }> {
-  const who = await manager()
+  const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
   return change(who.actor, async (em) => {
     const t = await lockTransfer(em, transferId)
-    await mayNow(em, who.person.id, 'transfers.manage')
+    await mayNow(em, who.person.id, 'transfers.manage', await scopeOfOffice(t.officeId, em))
     if (!['invited', 'expired'].includes(t.status)) throw refuse('CHANGED')
     if (t.heldAt) throw refuse('HELD')
     if (t.invitationSeq >= MAX_SENDS) throw refuse('LIMIT')
@@ -85,17 +86,17 @@ export async function invitationFor(tokenValue: unknown): Promise<InvitationView
   const em = await entityManager()
   const now = new Date()
   const own = await em.findOne(Invitation, { tokenHash: sha256(tokenValue), purpose: 'office_transfer', email: person.email, usedAt: null })
-  const lodgeOf = async () => (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge'
+  const lodgeOf = async (officeId: string) => (await bodyName(asBody(await scopeOfOffice(officeId, em)))) || 'your lodge' // the name of the body whose office it is
   const whoInvited = async (by: string) => (await em.findOne(User, { id: by }, { fields: ['email'] }))?.email ?? null
   if (own && own.expiresAt.getTime() <= now.getTime()) {
     const gone = own.subjectId ? await em.findOne(OfficeTransfer, { id: own.subjectId, status: 'invited', heldAt: null }) : null
-    if (gone && gone.incomingEmail === person.email) return { state: 'expired', lodge: await lodgeOf(), office: (await nameOf(em, gone.officeId)) ?? '', invitedBy: await whoInvited(gone.createdBy) }
+    if (gone && gone.incomingEmail === person.email) return { state: 'expired', lodge: await lodgeOf(gone.officeId), office: (await nameOf(em, gone.officeId)) ?? '', invitedBy: await whoInvited(gone.createdBy) }
     return { state: 'unusable' }
   }
   const invitation = own
   const t = invitation?.subjectId ? await em.findOne(OfficeTransfer, { id: invitation.subjectId, status: 'invited', heldAt: null }) : null
   if (!t || t.incomingEmail !== person.email) return { state: 'unusable' }
-  return { state: 'usable', lodge: await lodgeOf(), office: (await nameOf(em, t.officeId)) ?? '', effectiveAt: t.effectiveAt?.toISOString() ?? null, invitedBy: await whoInvited(t.createdBy) }
+  return { state: 'usable', lodge: await lodgeOf(t.officeId), office: (await nameOf(em, t.officeId)) ?? '', effectiveAt: t.effectiveAt?.toISOString() ?? null, invitedBy: await whoInvited(t.createdBy) }
 }
 
 // ---- The job that makes the token and sends the email (6.3) ----
@@ -111,7 +112,7 @@ export const inviteHandlers: Handlers = {
       const first = await em.findOne(OfficeTransfer, { id: transferId })
       if (!first || first.status !== 'invited' || first.invitationSeq !== seq || first.heldAt) return // the invitation was replaced: nothing is sent
       const token = randomBytes(32).toString('hex')
-      let sending: { to: string; office: string }
+      let sending: { to: string; office: string; officeId: string }
       try {
         sending = await change(scheduleActor, async (tx) => {
           const t = await lockTransfer(tx, transferId)
@@ -119,13 +120,13 @@ export const inviteHandlers: Handlers = {
           const expiresAt = new Date(Date.now() + readPolicy(t.policy).inviteDays * 86_400_000)
           tx.create(Invitation, { tokenHash: sha256(token), email: t.incomingEmail, purpose: 'office_transfer', subjectId: t.id, expiresAt, usedAt: null, createdBy: t.createdBy })
           await tx.flush()
-          return { result: { to: t.incomingEmail, office: (await nameOf(tx, t.officeId)) ?? 'an office' }, entry: transferEntry('transfer.invitation.created', t, { sequence: { from: null, to: seq } }) }
+          return { result: { to: t.incomingEmail, office: (await nameOf(tx, t.officeId)) ?? 'an office', officeId: t.officeId }, entry: transferEntry('transfer.invitation.created', t, { sequence: { from: null, to: seq } }) }
         })
       } catch (error) {
         if ((error as { code?: string }).code === 'SKIPPED') return
         throw error
       }
-      const lodge = (await em.findOne(LodgeSettings, { slot: 1 }, { fields: ['lodgeName'] }))?.lodgeName || 'your lodge'
+      const lodge = (await bodyName(asBody(await scopeOfOffice(sending.officeId, em)))) || 'your lodge'
       const link = `https://${config().hosts[0]}/invite/${token}`
       // From here a throw, or a runner killed at any point, leaves the job `uncertain`: it is never sent again by itself.
       await sendMail(sending.to, `You are invited to be ${sending.office} of ${lodge}`.replace(/[\r\n]+/g, ' '),

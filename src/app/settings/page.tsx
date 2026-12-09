@@ -18,9 +18,9 @@ const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'M
 
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
-  const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
+  const settings = await getSettings('lodge').catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
   if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
-  const [host, mayEdit] = await Promise.all([allowed('updates.manage'), allowed('settings.edit')]) // display only: every service checks again
+  const [host, mayEdit] = await Promise.all([allowed('updates.manage'), allowed('settings.edit', 'lodge')]) // display only: every service checks again
   const last = host ? await lastTick() : undefined
   const zone = await lodgeZone()
   const time = (value: string) => dateTimeIn(value, zone)

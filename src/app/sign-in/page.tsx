@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { CHALLENGE_COOKIE, currentPerson } from '../../modules/auth/session'
-import { personMay, pilotMayAdminister, pilotPermitted } from '../../modules/offices/guard'
+import { personMayAnywhere, pilotMayAdminister, pilotPermitted } from '../../modules/offices/guard'
 import { config } from '../../platform/config'
 import { Solo } from '../_ui/Solo'
 import { LinkButton } from '../_ui/parts'
@@ -16,7 +16,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const next = safeNext((await searchParams).next)
   const person = await currentPerson().catch(() => null)
   if (person) {
-    const administrator = await personMay('settings.view')
+    const administrator = await personMayAnywhere('settings.view')
     const canBegin = !administrator && (await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))
     return <Solo title="Sign in" narrow>
       <h1>Sign in</h1>

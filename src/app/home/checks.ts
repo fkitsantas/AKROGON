@@ -1,4 +1,5 @@
-import { allowed } from '../../modules/offices/guard'
+import { allowed, allowedAnywhere } from '../../modules/offices/guard'
+import type { InstallationPermission } from '../../modules/offices/permissions'
 import { backups } from '../../modules/pilot/backups'
 import { lastScheduledCall } from '../../modules/pilot/tick'
 import { pendingCount, updatesView } from '../../modules/updates/service'
@@ -12,10 +13,11 @@ export type Check = { key: string; name: string; detail: string; ok: boolean | n
 const DAY = 86_400_000
 export const when = (value: string, zone: string) => dateTimeIn(value, zone)
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
-const may = (permission: Parameters<typeof allowed>[0]) => allowed(permission).catch(() => false)
+const may = (permission: Parameters<typeof allowed<InstallationPermission>>[0]) => allowed(permission).catch(() => false)
 
 export async function adminChecks(zone: string, now = Date.now()): Promise<Check[]> {
-  const [apply, backup, update, settings] = await Promise.all((['database.apply', 'backups.manage', 'updates.manage', 'settings.view'] as const).map(may))
+  const [apply, backup, update] = await Promise.all((['database.apply', 'backups.manage', 'updates.manage'] as const).map(may))
+  const settings = await allowedAnywhere('settings.view').catch(() => false)
   const out: Check[] = []
   if (apply) out.push(await pendingCount().then((n): Check => ({ key: 'database', name: n ? 'The lodge’s records need bringing up to date' : 'The lodge’s records are up to date', detail: n ? `${n} ${n === 1 ? 'change is' : 'changes are'} waiting. Until it is done, some pages may not work.` : 'No database change is waiting.', ok: n === 0, href: '/updates', button: 'Open updates' }), (): Check => ({ key: 'database', name: 'The lodge’s records', detail: 'Whether a change is waiting could not be read.', ok: null, href: '/updates', button: 'Open updates' })))
   if (backup) out.push(await backups().then((files): Check => {

@@ -94,8 +94,8 @@ export async function world(server, { mail = true } = {}) {
     await d.q(`insert into sessions (id, user_id, token_hash, created_at, last_seen_at, expires_at) values (?, ?, ?, ${d.ago(minutes * 60)}, ${d.ago(0)}, ${d.ago(-43200)})`, [randomUUID(), userId, sha256(token)])
     return token
   }
-  w.office = async (name, { seats = 1, permissions = [], id = randomUUID() } = {}) => {
-    await d.q(`insert into offices (id, name, seats, sort_order, created_at) values (?, ?, ?, 1, ${d.ago(0)})`, [id, name, seats])
+  w.office = async (name, { seats = 1, permissions = [], id = randomUUID(), body = 'lodge' } = {}) => {
+    await d.q(`insert into offices (id, name, body, seats, sort_order, created_at) values (?, ?, ?, ?, 1, ${d.ago(0)})`, [id, name, body, seats])
     for (const permission of permissions) await d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), id, 'holder', permission])
     return id
   }
@@ -118,6 +118,11 @@ export async function world(server, { mail = true } = {}) {
   }
   w.person = async ({ email = unique('person'), minutes = 1 } = {}) => { const userId = await w.user(email); return { email, userId, session: await w.session(userId, minutes) } }
 
+  // The settings rows of the bodies that are open, as the setup writes them: slot 1 is the lodge's, slot 2 the chapter's. With none, the lodge alone is open.
+  w.openBodies = async (...slots) => {
+    for (const slot of slots) await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (?, 1, ?, ?, 'Test', 1, 1, ${d.ago(0)})`, [slot, slot === 1 ? 'The Test Lodge' : 'The Test Chapter', String(slot)])
+  }
+
   // ---- a handover put in by SQL (for the tests about races and failures) ----
   // approvals: ids of the offices that approved. By default the outgoing holder is the one who gave the holder's approval; `approvedBy` (a user id) says who gave them all. It does not go through the invitation: the road to `accepted` has its own tests.
   w.seed = async ({ office, outgoing = null, incoming, createdBy, status = 'accepted', seat = 1, group = null, effective = null, approvals = [], approvedBy = null, held = false }) => {
@@ -132,9 +137,9 @@ export async function world(server, { mail = true } = {}) {
     for (const officeId of approvals) await d.q(`insert into transfer_approvals (id, transfer_id, required_office_id, decision, decided_by, replaced, decided_at) values (?, ?, ?, 'approved', ?, ${d.postgres ? 'false' : '0'}, ${d.ago(90)})`, [randomUUID(), id, officeId, approvedBy ?? (officeId === office ? (outgoing?.userId ?? null) : null)])
     return id
   }
-  w.group = async (name, createdBy, { effective = null } = {}) => {
+  w.group = async (name, createdBy, { effective = null, body = 'lodge' } = {}) => {
     const id = randomUUID()
-    await d.q(`insert into transfer_groups (id, name, effective_at, status, created_by, created_at) values (?, ?, ${effective ?? 'null'}, 'open', ?, ${d.ago(100)})`, [id, name, createdBy])
+    await d.q(`insert into transfer_groups (id, name, body, effective_at, status, created_by, created_at) values (?, ?, ?, ${effective ?? 'null'}, 'open', ?, ${d.ago(100)})`, [id, name, body, createdBy])
     return id
   }
   w.holders = (officeId) => w.count("office_assignments where office_id = ? and active_marker = 1", [officeId])
