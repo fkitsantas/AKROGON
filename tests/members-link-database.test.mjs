@@ -81,13 +81,15 @@ for (const server of databases) {
       for (const to of ['suspended', 'resigned']) {
         assert.equal((await w.call(0, s.session, 'changeStatus', 'lodge', id, to, {})).ok, true)
         assert.equal(await w.refused(P.session, 'requireMemberOf', 'lodge'), 'FORBIDDEN', `${to}: refused on the very next request, with the session still valid`)
-        assert.equal((await w.ok(P.session, 'ownRecord')).memberships[0].status, to, 'only their own record is still theirs')
+        const mine = await w.session(P.userId) // a resignation also ends their sessions, as nothing else keeps them in
+        assert.equal((await w.ok(mine, 'ownRecord')).memberships[0].status, to, 'only their own record is still theirs')
         assert.equal((await w.call(0, s.session, 'changeStatus', 'lodge', id, 'active', {})).ok, true)
       }
       for (const column of ['anonymised_at', 'deleted_at']) {
         await w.d.q(`update people set ${column} = ${w.d.ago(0)} where id = ?`, [id])
-        assert.equal(await w.refused(P.session, 'requireMemberOf', 'lodge'), 'FORBIDDEN', column)
-        assert.equal(await w.ok(P.session, 'ownRecord'), null, column)
+        const again = await w.session(P.userId)
+        assert.equal(await w.refused(again, 'requireMemberOf', 'lodge'), 'FORBIDDEN', column)
+        assert.equal(await w.ok(again, 'ownRecord'), null, column)
         await w.d.q(`update people set ${column} = null where id = ?`, [id])
       }
       await w.d.q('update lodge_settings set closed_at = ' + w.d.ago(0) + ' where slot = 1')
@@ -128,7 +130,7 @@ for (const server of databases) {
       const second = await member(s)
       assert.equal((await invite(s, 'lodge', second, P.email)).ok, true)
       await w.run()
-      assert.equal(await w.refused(P.session, 'acceptLink', w.linkFor(P.email, 'link')), 'ALREADY_LINKED')
+      assert.equal(await w.refused(await w.session(P.userId), 'acceptLink', w.linkFor(P.email, 'link')), 'ALREADY_LINKED')
       assert.equal(await linked(second), null)
     })
 
@@ -204,6 +206,29 @@ for (const server of databases) {
       assert.equal(await linked(id), P.userId)
       assert.equal((await w.ok(P.session, 'requireMemberOf', 'chapter')).access.body, 'chapter')
       assert.equal((await w.call(0, c.session, 'unlink', 'chapter', id)).error?.code, 'ALSO_ELSEWHERE', 'and the chapter\'s officer may not cut the lodge')
+    })
+
+    test('the link is one for the person: a lodge-only officer cannot invite a person who is also a chapter member, nor can a link they made be accepted; an officer with the permission in both bodies can', async () => {
+      const l = await keeper('lodge'), c = await keeper('chapter'), P = await w.person(), id = await member(l)
+      await w.ok(c.session, 'addMember', 'chapter', { personId: id })
+      const before_ = [await w.count('jobs'), await w.count('invitations')]
+      assert.equal(await w.refused(l.session, 'inviteToLink', 'lodge', id, P.email), 'ALSO_ELSEWHERE')
+      assert.equal(await w.refused(c.session, 'inviteToLink', 'chapter', id, P.email), 'ALSO_ELSEWHERE')
+      assert.deepEqual([await w.count('jobs'), await w.count('invitations')], before_, 'nothing was written')
+      assert.equal((await w.d.q('select email from people where id = ?', [id]))[0].email, null, 'the address was not set')
+      // A link made when the officer held both seats, who then lost the chapter's: dead at Accept.
+      const both = await w.holder(await w.office(`Both lodge ${++n}`, { permissions: LINKING }))
+      const seat = await w.office(`Both chapter ${++n}`, { body: 'chapter', permissions: LINKING })
+      const second = await w.assign(seat, both.userId)
+      assert.equal((await invite(both, 'lodge', id, P.email)).ok, true)
+      await w.run()
+      const token = w.linkFor(P.email, 'link')
+      await w.d.q('delete from office_assignments where id = ?', [second])
+      assert.equal(await w.refused(P.session, 'acceptLink', token), 'INVITATION')
+      assert.equal(await linked(id), null)
+      await w.assign(seat, both.userId)
+      assert.equal((await w.call(0, P.session, 'acceptLink', token)).ok, true)
+      assert.equal(await linked(id), P.userId)
     })
 
     test('a suspended member sees their own record and nothing else', async () => {

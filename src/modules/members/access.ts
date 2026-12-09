@@ -8,7 +8,7 @@ import type { Body } from '../offices/permissions'
 import { Membership, Person } from './entities'
 
 // The single door (docs/research/plan-members-and-files.md, section 3): the only module that decides "is this signed-in user a member of that body". Nothing else reads
-// people.user_id to decide access (a test lists the importers). The link comes only from an accepted invitation (link.ts), never from an address that matches. Offices, titles,
+// people.user_id to decide access. The link comes only from an accepted invitation (link.ts), never from an address that matches. Offices, titles,
 // the Administrator office and a verified email add nothing. Read from the database on every call: never kept in a variable, the session, a cookie or module scope.
 // `rank` is 0 until degrees exist (a later step): 0 opens nothing.
 export type MemberAccess = { personId: string; membershipId: string; body: Body; status: 'active' | 'honorary'; rank: 0 | 1 | 2 | 3 | 4 }

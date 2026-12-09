@@ -28,8 +28,14 @@ const DAYS = 7
 const GOOD = ['active', 'honorary']
 const bodiesOfMemberships = async (em: EntityManager, personId: string, good = false) =>
   (await em.find(Membership, { personId, ...(good ? { currentStatus: { $in: GOOD } } : {}) })).map((m) => m.body as Body).filter((b) => BODIES.includes(b))
+// The link is one for the person, so whoever makes or uses it must hold members.invite in EVERY open body the person belongs to (a closed body gives no right and counts for nothing).
+async function everywhere(em: EntityManager, userId: string, personId: string, lock?: LockMode.PESSIMISTIC_READ): Promise<boolean> {
+  const held = await holdings(em, userId, lock), open = await openBodies(em)
+  for (const b of (await bodiesOfMemberships(em, personId)).filter((x) => open.includes(x))) if (!(await heldHere(em, held, b)).has('members.invite')) return false
+  return true
+}
 const kill = (em: EntityManager, personId: string) => em.nativeUpdate(Invitation, { purpose: 'link_membership', subjectId: personId, usedAt: null, expiresAt: { $gt: new Date() } }, { expiresAt: new Date() })
-const entries = (action: string, bodies: Body[], personId: string, fields: string): Entry[] => bodies.map((body) => ({ action, recordType: 'person', recordId: personId, body, changes: { details: { from: null, to: fields } } }))
+const linkEntry = (action: string, bodies: Body[], personId: string, fields: string): Entry[] => bodies.map((body) => ({ action, recordType: 'person', recordId: personId, body, changes: { details: { from: null, to: fields } } }))
 
 export async function inviteToLink(body: Body, personId: unknown, address: unknown): Promise<{ sent: true }> {
   const actor = await officer('members.invite', body)
@@ -47,11 +53,12 @@ export async function inviteToLink(body: Body, personId: unknown, address: unkno
       if (!person || person.anonymisedAt || person.deletedAt) throw refuse('NOT_FOUND')
       if (person.userId) { if (person.userId === actor.id) throw forbidden(); throw refuse('ALREADY_LINKED') }
       if (!GOOD.includes(membership.currentStatus)) throw refuse('NOT_FOUND') // only a member in good standing is invited
+      if (!(await everywhere(em, actor.id, id, LockMode.PESSIMISTIC_READ))) throw refuse('ALSO_ELSEWHERE')
       person.email = email
       await kill(em, id) // an older link is dead from this commit
       await enqueue(em, { kind: 'member.link.invite', key: `member.link.invite:${id}:${randomUUID()}`, payload: { personId: id, body, by: actor.id } })
       await em.flush()
-      return { result: { sent: true as const }, entry: entries('member.link.invited', [body], id, 'email')[0]! }
+      return { result: { sent: true as const }, entry: linkEntry('member.link.invited', [body], id, 'email')[0]! }
     })
   } catch (error) {
     if (changedByOther(error)) throw refuse('CHANGED')
@@ -74,7 +81,7 @@ export const linkHandlers: Handlers = {
         await kill(em, personId) // the latest request wins
         em.create(Invitation, { tokenHash: sha256(token), email: person.email, purpose: 'link_membership', subjectId: personId, expiresAt: new Date(Date.now() + DAYS * 86_400_000), usedAt: null, createdBy: by })
         await em.flush()
-        return { result: person.email, entry: entries('member.link.created', [body as Body], personId, 'link') }
+        return { result: person.email, entry: linkEntry('member.link.created', [body as Body], personId, 'link') }
       }).catch((error) => { if ((error as { code?: string }).code === 'SKIPPED') return null; throw error })
       if (!sending) return
       const lodge = (await bodyName(body as Body)) || 'your lodge'
@@ -107,7 +114,7 @@ export async function unlink(body: Body, personId: unknown): Promise<{ unlinked:
       person.userId = null
       await kill(em, id)
       await em.flush()
-      return { result: { unlinked: true as const }, entry: entries('member.unlinked', all, id, 'sign-in link') }
+      return { result: { unlinked: true as const }, entry: linkEntry('member.unlinked', all, id, 'sign-in link') }
     })
   } catch (error) {
     if (changedByOther(error)) throw refuse('CHANGED')
@@ -141,13 +148,9 @@ export async function acceptLink(tokenValue: unknown): Promise<{ linked: true }>
       if (!person || person.userId || person.anonymisedAt || person.deletedAt || !person.email || person.email !== user.email) throw refuse('INVITATION')
       const now = new Date()
       const found = await em.findOne(Invitation, { tokenHash: hash, purpose: 'link_membership', subjectId: personId, email: user.email, usedAt: null, expiresAt: { $gt: now } })
-      // Nobody accepts a link they made themselves, and the officer who made it must still hold members.invite in a body the person is a member of in good standing.
+      // Nobody accepts a link they made themselves, and the officer who made it must still hold members.invite in every body the person belongs to, and the person must be in good standing somewhere.
       if (!found || found.createdBy === user.id) throw refuse('INVITATION')
-      const good = await bodiesOfMemberships(em, personId, true)
-      const held = await holdings(em, found.createdBy)
-      let inviter = false
-      for (const body of good) if ((await heldHere(em, held, body)).has('members.invite')) inviter = true
-      if (!inviter) throw refuse('INVITATION')
+      if (!(await bodiesOfMemberships(em, personId, true)).length || !(await everywhere(em, found.createdBy, personId))) throw refuse('INVITATION')
       if (await em.count(Person, { userId: user.id })) throw refuse('ALREADY_LINKED')
       // Of two at once, one wins: the link is spent by a conditional update that names the token, the address, "not used" and "not expired".
       if ((await em.nativeUpdate(Invitation, { tokenHash: hash, purpose: 'link_membership', subjectId: personId, email: user.email, usedAt: null, expiresAt: { $gt: now } }, { usedAt: now })) !== 1) throw refuse('INVITATION')
@@ -155,7 +158,7 @@ export async function acceptLink(tokenValue: unknown): Promise<{ linked: true }>
       await kill(em, personId)
       await em.nativeDelete(Session, { userId: user.id, id: { $ne: user.sessionId } }) // every other browser signs in again
       await em.flush()
-      return { result: { linked: true as const }, entry: entries('member.linked', await bodiesOfMemberships(em, personId), personId, 'sign-in link') }
+      return { result: { linked: true as const }, entry: linkEntry('member.linked', await bodiesOfMemberships(em, personId), personId, 'sign-in link') }
     })
   } catch (error) {
     if (changedByOther(error) || (error as { code?: string }).code === 'NOT_FOUND') throw refuse('INVITATION')
