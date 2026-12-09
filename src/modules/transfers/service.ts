@@ -338,7 +338,7 @@ export async function transferView(id: unknown) {
   const openRequired = items.filter((i) => i.required && !i.completedAt && !i.acceptedRiskBy).length
   // effectiveAt is the date that will be used: an Installation's member has the Installation's. (No trailing comments in these lines: they swallow the fields after them.)
   return {
-    zone: await lodgeZone(), id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '' }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
+    zone: await lodgeZone(), id: t.id, status: t.status, displayStatus, held: !!t.heldAt, office: { id: t.officeId, name: office?.name ?? '', scope: office ? scopeOf(office) : ('installation' as const) }, seat: t.seat, incomingEmail: t.incomingEmail, outgoingEmail: outgoing ? (people.get(outgoing) ?? null) : null, groupId: t.groupId,
     effectiveAt: iso(group ? group.effectiveAt : t.effectiveAt), createdAt: t.createdAt.toISOString(), createdBy: people.get(t.createdBy) ?? null, acceptedAt: iso(t.acceptedAt), completedAt: iso(t.completedAt),
     approvals: approvals.map((a) => ({ requiredOfficeId: a.requiredOfficeId, office: offices.get(a.requiredOfficeId) ?? '', holder: a.requiredOfficeId === t.officeId && !!t.outgoingAssignmentId, nobodyToDecide: !a.decision && !(holdersByOffice.get(a.requiredOfficeId)?.length), decision: a.decision, decidedBy: a.decidedBy ? (people.get(a.decidedBy) ?? null) : null, decidedAt: iso(a.decidedAt), replaced: a.replaced, reason: a.reason })),
     // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.

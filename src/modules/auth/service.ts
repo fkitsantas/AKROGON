@@ -4,7 +4,7 @@ import { raw } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
 import { keys } from '../../platform/keys'
 import { sendMail } from '../../platform/mail'
-import { lodgeNameForMail } from '../lodge/service'
+import { brandForMail } from '../lodge/service'
 import { OfficeAssignment } from '../offices/entities'
 import { Session, SignInChallenge, SignInGate, User } from './entities'
 import { isKnown, KNOWN_EXTRA, knownValue } from './known'
@@ -82,7 +82,7 @@ export async function requestCode(raw_: unknown, browserToken: string | undefine
     return true
   }).catch((error) => { if (changedByOther(error)) return false; throw error })
   if (issued) {
-    await sendMail(email, 'Your Akrogon sign-in code', `Your sign-in code is ${code}\n\nIt works once, for 10 minutes, in the browser where you asked for it. If you did not ask for it, ignore this message: nobody can sign in without it.\n`, await lodgeNameForMail())
+    await sendMail(email, 'Your Akrogon sign-in code', `Your sign-in code is ${code}\n\nIt works once, for 10 minutes, in the browser where you asked for it. If you did not ask for it, ignore this message: nobody can sign in without it.\n`, await brandForMail())
       .catch((error) => console.error('Sending the sign-in code failed:', (error as { code?: string }).code ?? (error as Error).name)) // no address, no code
   }
   return { ok: true, browserToken: browser }

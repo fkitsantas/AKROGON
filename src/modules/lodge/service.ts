@@ -2,6 +2,7 @@ import 'server-only'
 import { LockMode } from '@mikro-orm/core'
 import { cache } from 'react'
 import { changedByOther, entityManager } from '../../platform/db'
+import type { Brand } from '../../platform/mail-html'
 import { audited, changed } from '../audit/service'
 import { openBodies, slotOf } from '../offices/bodies'
 import { forbidden, heldHere, holdings, requirePermission } from '../offices/guard'
@@ -37,9 +38,15 @@ export async function getShared(body: Body): Promise<SharedSaved> {
   const row = await (await entityManager()).findOne(InstallationSettings, { slot: 1 })
   return { values: sharedValues(await sharedSettings()), version: row?.version ?? 0 }
 }
-// For the heading of an email, where nobody has signed in yet: no permission check, only the name, and never an error (a code must still go out).
-export async function lodgeNameForMail(): Promise<string | undefined> {
-  return (await bodyName('lodge')) ?? (await sharedSettings().then((s) => s.sharedName, () => null)) ?? undefined
+// For the heading and the colour of an email, where nobody has signed in yet: no permission check, only a name and a tone, and never an error (a code must still go out).
+// A mail about one body is that body's name and colour. A mail that speaks for the installation (a sign-in code) is the shared name and the blend when both bodies are open, and
+// otherwise the one body that is.
+export async function brandForMail(body?: Body): Promise<Brand> {
+  const shared = await sharedSettings().then((s) => s.sharedName, () => null)
+  const open = body ? [body] : await openBodies().catch((): Body[] => ['lodge'])
+  const tone = open.length > 1 ? 'blend' : open[0] === 'chapter' ? 'red' : 'blue'
+  const name = tone === 'blend' ? (shared ?? (await bodyName('lodge'))) : ((await bodyName(open[0] ?? 'lodge')) ?? shared)
+  return { name: name ?? undefined, tone }
 }
 // Inside the transaction the offices are read with a shared lock (as mayNow does), so a person who has just lost the office does not pass on a plain read.
 const mayNow = async (em: Parameters<typeof holdings>[0], actor: Awaited<ReturnType<typeof requirePermission>>, scope: 'installation' | Body, locked: boolean) =>

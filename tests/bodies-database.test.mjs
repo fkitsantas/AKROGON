@@ -25,8 +25,8 @@ const NOT_BY_A_CALLER = {
   'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'lockGate', 'changeOffices', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
-  'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone', 'bodyName', 'lodgeName'],
-  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView'],
+  'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'brandForMail', 'sharedSettings', 'lodgeZone', 'bodyName', 'lodgeName'],
+  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView', 'colours', 'scopeChoice', 'backTo', 'whoOf'],
 }
 
 for (const server of databases) {
@@ -445,6 +445,54 @@ for (const server of databases) {
       assert.deepEqual(admin.names, { lodge: 'The Test Lodge', chapter: 'The Chapter Of Hope' })
       assert.equal(both.lodge, 'The Test Lodge', 'the heading of a person of both is the name for both, else the lodge\'s')
       assert.equal(cv.lodge, 'The Chapter Of Hope', 'a person of the chapter alone is headed by the chapter')
+    })
+
+    // The colours (PR 5): display only, read through a real session and, for the phone's switch, the stand-in cookie ("token;chapter", see tests/support/transfers-hooks.mjs). NOT YET RUN.
+    test('the colours of a page follow the bodies a person belongs to; a visitor sees what the installation runs; the phone\'s switch counts only for a person of both', async () => {
+      const colours = (session) => w.ok(session, 'colours')
+      await w.d.q('delete from installation_settings')
+      const L = await w.holder(await w.office(`Colour lodge ${++n}`)), C = await w.holder(await w.office(`Colour chapter ${++n}`, { body: 'chapter' }))
+      const userId = await w.user(); await w.assign(await w.office(`Colour both lodge ${++n}`), userId); await w.assign(await w.office(`Colour both chapter ${++n}`, { body: 'chapter' }), userId)
+      const B = await w.session(userId)
+      assert.deepEqual(await colours(L.session), { who: 'lodge', join: null, scope: null }, 'a lodge officer: blue, and nothing of the join')
+      assert.deepEqual(await colours(`${L.session};chapter`), { who: 'lodge', join: null, scope: null }, 'the switch\'s cookie means nothing to a person of one body')
+      assert.deepEqual(await colours(C.session), { who: 'chapter', join: null, scope: null })
+      assert.deepEqual(await colours(`${C.session};lodge`), { who: 'chapter', join: null, scope: null })
+      assert.deepEqual(await colours(B), { who: 'both', join: 'soft', scope: null }, 'a person of both: the blend, with a soft edge unless the installation chose the line')
+      for (const [cookie, scope] of [['chapter', 'chapter'], ['lodge', 'lodge'], ['both', null], ['nonsense', null]]) assert.deepEqual(await colours(`${B};${cookie}`), { who: 'both', join: 'soft', scope }, cookie)
+      assert.deepEqual(await colours(A.session), { who: 'both', join: 'soft', scope: null }, 'the Administrator sees every open body')
+      // A visitor, who may be on the sign-in page: the same for everybody and for any cookie, because it follows only what the installation runs.
+      for (const visitor of [null, ';chapter', ';lodge', ';nonsense']) assert.deepEqual(await colours(visitor), { who: 'both', join: 'soft', scope: null }, `visitor ${visitor}`)
+      await w.d.q(`insert into installation_settings (slot, look, join_style, updated_at) values (1, 'full', 'line', ${w.d.ago(0)})`)
+      assert.equal((await colours(B)).join, 'line')
+      assert.equal((await colours(null)).join, 'line')
+      assert.equal((await colours(L.session)).join, null, 'the join is nothing to a person of one body')
+      await w.openBodies(2)
+      assert.deepEqual(await colours(null), { who: 'chapter', join: null, scope: null }, 'a chapter alone: red for a visitor')
+      await w.openBodies(1)
+      assert.deepEqual(await colours(null), { who: 'lodge', join: null, scope: null }, 'a lodge alone: blue, and nothing there sets the red')
+      assert.deepEqual(await colours(B), { who: 'lodge', join: null, scope: null }, 'a seat of a closed body counts for nothing')
+      await w.openBodies(1, 2)
+      await w.d.q('delete from installation_settings')
+    })
+
+    test('the brand of an email is the body\'s name and colour; a mail for the installation is the shared name and the blend when both are open, and the one body when only one is', async () => {
+      const brand = (body) => w.ok(null, 'brandForMail', ...(body ? [body] : []))
+      const lodgeName = await w.ok(null, 'bodyName', 'lodge'), chapterName = await w.ok(null, 'bodyName', 'chapter')
+      assert.ok(lodgeName && chapterName)
+      await w.d.q('delete from installation_settings')
+      assert.deepEqual(await brand('lodge'), { name: lodgeName, tone: 'blue' })
+      assert.deepEqual(await brand('chapter'), { name: chapterName, tone: 'red' })
+      assert.deepEqual(await brand(), { name: lodgeName, tone: 'blend' }, 'no shared name: the lodge\'s')
+      await w.d.q(`insert into installation_settings (slot, look, shared_name, updated_at) values (1, 'full', 'Fidelity No. 3', ${w.d.ago(0)})`)
+      assert.deepEqual(await brand(), { name: 'Fidelity No. 3', tone: 'blend' })
+      assert.deepEqual(await brand('chapter'), { name: chapterName, tone: 'red' }, 'a mail about one body keeps that body\'s name')
+      await w.openBodies(1)
+      assert.deepEqual(await brand(), { name: lodgeName, tone: 'blue' }, 'a lodge alone')
+      await w.openBodies(2)
+      assert.deepEqual(await brand(), { name: chapterName, tone: 'red' }, 'a chapter alone: its own name, not the lodge\'s')
+      await w.openBodies(1, 2)
+      await w.d.q('delete from installation_settings')
     })
 
     test('a chapter handover is sent to the First Principal, as a lodge\'s is to the Master, and the Administrator office when the chapter has none seated', async () => {

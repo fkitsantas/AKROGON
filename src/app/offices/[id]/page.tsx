@@ -1,4 +1,4 @@
-import { Confirm, Field, Notice, PageHeading, SignedOut } from '../../_ui/parts'
+import { BodyTag, Confirm, Field, Notice, PageHeading, SignedOut, bodyOf } from '../../_ui/parts'
 import { MoreMenu } from '../../_ui/MoreMenu'
 import { Dialog } from '../../_ui/Dialog'
 import { Members } from '../../_ui/Members'
@@ -70,7 +70,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
   </Dialog>
 
   const handoverLink = view.can.handovers && !view.openHandover && !office.archived && <a href={`/handovers/new?office=${office.id}`}>Hand over this office</a>
-  return <Members title="Office" current="/offices"><div className="of-page">
+  return <Members title="Office" current="/offices"><div className="of-page" data-body={bodyOf(office.scope)}><BodyTag scope={office.scope} />
     <PageHeading title={office.name} back={can.viewOffices ? <a className="back" href="/offices">Offices</a> : undefined} lead={office.description ? <span className="notes">{office.description}</span> : undefined} actions={(edit || handoverLink) ? <MoreMenu className="menu"><summary>More</summary><div className="menu-box">{edit && <a href={here('edit')}>Edit office</a>}{handoverLink}</div></MoreMenu> : undefined} />
     {edit}
     <ul className="of-chips" aria-label="At a glance">

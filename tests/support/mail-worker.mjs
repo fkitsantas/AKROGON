@@ -6,6 +6,6 @@ const input = JSON.parse(json)
 if (mode === 'html') console.log('RESULT ' + JSON.stringify(mailHtml(input)))
 else {
   const { sendWith } = await import(new URL('../../src/platform/mail.ts', import.meta.url).href)
-  await sendWith(input.smtp, input.to, input.subject, input.text, input.lodgeName)
+  await sendWith(input.smtp, input.to, input.subject, input.text, input.brand)
   console.log('RESULT "sent"')
 }

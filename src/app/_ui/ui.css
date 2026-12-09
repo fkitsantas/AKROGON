@@ -1,7 +1,7 @@
 /*! Akrogon's look. The glass is recreated from the base layer of Glisse 1.0, (c) 2026 Kelvin Zhang, MIT: licence text in third-party/glisse-LICENSE.txt
    (also in the release). Tint, small blur, colour gain, hairline and lit rim. No WebGL, canvas, SVG filter or script.
    At most three blurred surfaces are on screen at once. Long text, lists and forms sit on a surface where the contrast is certain. */
-:root,[data-look=full]{--t-fast:150ms;--t-base:200ms;--t-slow:300ms;--ease:cubic-bezier(.2,.8,.2,1);
+:root,[data-look=full],[data-body=lodge]{--t-fast:150ms;--t-base:200ms;--t-slow:300ms;--ease:cubic-bezier(.2,.8,.2,1);
   color-scheme:light dark;
   --page:#13325e; --ink:#071a36; --muted:#33455f; --link:#13325e; --accent:#13325e; --on-accent:#fff; --danger:#af1600;
   --sheet:#f2f5f9; --field:#fff; --line:#13325e24; --line-strong:#4d6280; --well:#13325e0f;
@@ -9,15 +9,60 @@
   --tile-a:#0b0d12; --tile-b:#fff; --floor:.86; --glow:#809cba80; --menu-bg:linear-gradient(#ffffffe0,#ffffffd6 70%,#ffffffa6); --panel-bg:var(--glass-panel); --scrim:#02163199;
   --ok:#1c6a45; --warn:#7d5200; --info:#13325e;
 }
-@media (prefers-color-scheme:dark){:root,[data-look=full]{
+@media (prefers-color-scheme:dark){:root,[data-look=full],[data-body=lodge]{
   --page:#071d3c; --ink:#eaf1fa; --muted:#aebfd6; --link:#a9c8f0; --accent:#bcd4f2; --on-accent:#021631; --danger:#ffab9e;
   --sheet:#12305a; --field:#071b37; --line:#e5edf724; --line-strong:#98abc6; --well:#e5edf714;
   --glass:#1f4a82a6; --glass-panel:#1f4a82f0; --glass-solid:#0f294e; --lg:blur(12px) saturate(1.6); --edge:#00000059; --rim-hi:#ffffff80; --rim-lo:#ffffff14; --lift:#00000073;
   --tile-a:#04060a; --tile-b:#c3c8d0; --floor:.6; --glow:#2b568f80; --menu-bg:linear-gradient(160deg,#1f4a82a6,#0f294ea6 45%); --panel-bg:linear-gradient(160deg,#1f4a82f0,#0f294ef0 45%); --ok:#8bd8ad; --warn:#f0c674; --info:#a9c8f0;
 }}
 /* The second look, "Original" (#97): a pale page, light glass, tiles of white and blue. Only tokens change, so the layout, movement and contrast rules are the same. */
-@media (prefers-color-scheme:light){[data-look=original]{--page:#d3e1f2;--sheet:#fff;--tile-a:#13325e;--tile-b:#e5edf7;--floor:.62;--glow:#ffffffb3;--glass:#f3f8ffa3;--glass-panel:#ffffffa3;--menu-bg:var(--glass);--lg:blur(9px) saturate(1.5) brightness(1.06)}}
-@media (prefers-color-scheme:dark){[data-look=original]{--page:#021631;--sheet:#0c2444;--tile-a:#0f294e;--tile-b:#4a6c9c;--floor:.55}}
+@media (prefers-color-scheme:light){[data-look=original],html[data-look=original] [data-body=lodge]{--page:#d3e1f2;--sheet:#fff;--tile-a:#13325e;--tile-b:#e5edf7;--floor:.62;--glow:#ffffffb3;--glass:#f3f8ffa3;--glass-panel:#ffffffa3;--menu-bg:var(--glass);--lg:blur(9px) saturate(1.5) brightness(1.06)}}
+@media (prefers-color-scheme:dark){[data-look=original],html[data-look=original] [data-body=lodge]{--page:#021631;--sheet:#0c2444;--tile-a:#0f294e;--tile-b:#4a6c9c;--floor:.55}}
+/* The chapter's red (UGLE Royal Arch Red #AF2D24: the Brand Book allows it for the Royal Arch only, so nothing in the lodge's look uses it, and errors are amber where it can be on screen, below).
+   Three sets of tokens, picked by the server in the first HTML (data-who on html, data-body on a record, data-scope from the phone's switch), no script: the lodge's blue (above), the chapter's red,
+   and the blend a person of both sees, which is neutral so that blue and red stay pure on the page, which is split down the middle. Every set is checked by tests/ui-contrast.test.mjs. */
+html[data-who=chapter],html[data-who=both][data-scope=chapter],[data-body=chapter]{
+  --page:#af2d24; --ink:#2c0b09; --muted:#5c3532; --link:#9c2820; --accent:#a02720; --on-accent:#fff;
+  --sheet:#f8f4f3; --field:#fff; --line:#af2d2424; --line-strong:#8a524d; --well:#af2d240f;
+  --glass:#ffffffa6; --glass-panel:#f8f4f3e0; --glass-solid:#f9f5f4; --edge:#af2d2440; --lift:#2c0b0929; --glow:#ffffff2e; --menu-bg:linear-gradient(#ffffffe0,#ffffffd6 70%,#ffffffa6); --panel-bg:var(--glass-panel); --scrim:#2c0b0999; --info:#9c2820;
+}
+@media (prefers-color-scheme:dark){html[data-who=chapter],html[data-who=both][data-scope=chapter],[data-body=chapter]{
+  --page:#3a0f0c; --ink:#fdefed; --muted:#f0d6d2; --link:#ebcbc8; --accent:#ebcbc8; --on-accent:#2c0b09;
+  --sheet:#541712; --field:#340e0b; --line:#fdefed24; --line-strong:#d79691; --well:#fdefed14;
+  --glass:#962a22a6; --glass-panel:#962a22f0; --glass-solid:#691b16; --edge:#00000059; --lift:#00000073; --tile-b:#c8c4c4; --glow:#af2d2459; --menu-bg:linear-gradient(160deg,#962a22a6,#691b16a6 45%); --panel-bg:linear-gradient(160deg,#962a22f0,#691b16f0 45%); --info:#ebcbc8;
+}}
+@media (prefers-color-scheme:light){html[data-look=original][data-who=chapter],html[data-look=original][data-who=both][data-scope=chapter],html[data-look=original] [data-body=chapter]{--page:#e9c9c5;--sheet:#fff;--tile-a:#af2d24;--tile-b:#f6e6e4;--floor:.62;--glow:#ffffffb3;--glass:#fcf4f3a3;--glass-panel:#ffffffa3;--menu-bg:var(--glass);--lg:blur(9px) saturate(1.5) brightness(1.06)}}
+@media (prefers-color-scheme:dark){html[data-look=original][data-who=chapter],html[data-look=original][data-who=both][data-scope=chapter],html[data-look=original] [data-body=chapter]{--page:#2c0b09;--sheet:#46120e;--tile-a:#691b16;--tile-b:#a8524b;--floor:.55}}
+html[data-who=both]:not([data-scope=lodge],[data-scope=chapter]){
+  --blue:#13325e; --red:#af2d24; --page:#13325e; --ink:#14161b; --muted:#43474f; --link:#14161b; --accent:#1b1e25; --on-accent:#fff;
+  --sheet:#f5f5f5; --field:#fff; --line:#14161b24; --line-strong:#5c6068; --well:#14161b0f;
+  --glass:#ffffff99; --glass-panel:#f7f7f8e0; --glass-solid:#f7f7f8; --edge:#14161b40; --lift:#0a0b0e33; --glow:#00000000; --menu-bg:linear-gradient(#ffffffe0,#ffffffd6 70%,#ffffffa6); --panel-bg:var(--glass-panel); --scrim:#0a0b0e99; --info:#1b1e25;
+}
+@media (prefers-color-scheme:dark){html[data-who=both]:not([data-scope=lodge],[data-scope=chapter]){
+  --blue:#071d3c; --red:#3a0f0c; --page:#071d3c; --ink:#f1f2f4; --muted:#bdc0c7; --link:#f1f2f4; --accent:#e6e8ec; --on-accent:#0b0d12;
+  --sheet:#22262e; --field:#0d0f13; --line:#f1f2f424; --line-strong:#9da1a9; --well:#f1f2f414;
+  --glass:#1d2026b8; --glass-panel:#1d2026f0; --glass-solid:#1d2026; --edge:#00000059; --lift:#00000073; --glow:#00000000; --menu-bg:linear-gradient(160deg,#2a2e37b8,#1d2026b8 45%); --panel-bg:linear-gradient(160deg,#2a2e37f0,#1d2026f0 45%); --info:#e6e8ec;
+}}
+@media (prefers-color-scheme:light){html[data-look=original][data-who=both]:not([data-scope=lodge],[data-scope=chapter]){--blue:#d3e1f2;--red:#e9c9c5;--sheet:#fff;--tile-a:#2a2d35;--tile-b:#f0f0f2;--floor:.55;--glass:#ffffffa3;--glass-panel:#ffffffa3;--menu-bg:var(--glass);--lg:blur(9px) saturate(1.5) brightness(1.06)}}
+@media (prefers-color-scheme:dark){html[data-look=original][data-who=both]:not([data-scope=lodge],[data-scope=chapter]){--blue:#021631;--red:#2c0b09;--tile-a:#14161b;--tile-b:#5b606b;--floor:.55}}
+/* Where the chapter's red can be on screen, an error or an overdue date is amber with a triangle and a word, never red. */
+html:is([data-who=chapter],[data-who=both]) :is(body,[data-body]){--danger:#7a4700}
+@media (prefers-color-scheme:dark){html:is([data-who=chapter],[data-who=both]) :is(body,[data-body]){--danger:#ffc96b}}
+html:is([data-who=chapter],[data-who=both]) :is(.error,.state.late,.say.bad b,.notice.bad b:first-child)::before{content:"\25B2\00a0";font-size:.8em}
+/* The page of a person of both is split: pure blue on the left, pure red on the right. A soft edge is the default, a thin gold line (UGLE Gold #A89968) the other choice. */
+html[data-who=both]:not([data-scope=lodge],[data-scope=chapter]) .floor{background:radial-gradient(var(--g,60rem 34rem) at 78% -6%,var(--glow),transparent 70%),linear-gradient(90deg,var(--blue) calc(50% - 1.25rem),var(--red) calc(50% + 1.25rem))}
+@supports (background:linear-gradient(in oklab,red,blue)){html[data-who=both]:not([data-scope=lodge],[data-scope=chapter]) .floor{background:radial-gradient(var(--g,60rem 34rem) at 78% -6%,var(--glow),transparent 70%),linear-gradient(90deg in oklab,var(--blue) calc(50% - 1.25rem),var(--red) calc(50% + 1.25rem))}}
+html[data-who=both]:not([data-scope=lodge],[data-scope=chapter])[data-join=line] .floor{background:linear-gradient(90deg,var(--blue) calc(50% - 1.5px),#a89968 0 calc(50% + 1.5px),var(--red) 0)}
+@media (prefers-color-scheme:light){html[data-look=original][data-who=both]:not([data-scope=lodge],[data-scope=chapter])[data-join=line] .floor{background:linear-gradient(90deg,var(--blue) calc(50% - 1.5px),#6f6130 0 calc(50% + 1.5px),var(--red) 0)}}
+.in-body{display:contents}
+.tag{display:none;width:fit-content;align-items:center;gap:.4rem;padding:.2rem .7rem;border-radius:99rem;font-size:.9375rem;font-weight:650;background:var(--sheet);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--accent)}
+.tag::before{content:"";width:.6rem;height:.6rem;background:var(--accent);border-radius:.1rem}
+[data-body=chapter] .tag::before{transform:rotate(45deg)}
+html[data-who=both] .tag{display:inline-flex}
+/* The phone's switch for a person of both: Lodge, Both, Chapter. A plain form, so it works without script. */
+.scope{display:flex;gap:.2rem;padding:.2rem;border-radius:99rem;background:var(--well);box-shadow:inset 0 0 0 1px var(--line)}
+form.scope button{flex:1;min-width:0;min-height:2.75rem;padding:.3rem .5rem;background:none;box-shadow:none;color:var(--ink);font-weight:600;filter:none}
+form.scope button[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
 *{box-sizing:border-box}
 html{container-type:inline-size;background:var(--page);scroll-padding:1rem 0 9rem}
 body{margin:0;min-height:100vh;font:1.0625rem/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);overflow-wrap:anywhere}

@@ -4,7 +4,7 @@ import { entityManager } from '../../platform/db'
 import { sendMail } from '../../platform/mail'
 import { requirePermission } from '../offices/guard'
 import { PilotEvent } from '../pilot/entities'
-import { lodgeNameForMail } from './service'
+import { brandForMail } from './service'
 
 export type MailTest =
   | { status: 'sent'; to: string; seconds: number }
@@ -35,7 +35,7 @@ export async function sendSettingsTestEmail(): Promise<MailTest> {
   await em.flush()
   if ((await em.count(PilotEvent, { kind: KIND, createdAt: { $gte: since } })) > 1) { em.remove(mine); await em.flush(); return { status: 'wait', seconds: 60 } }
   try {
-    const { milliseconds } = await sendMail(smtp.testRecipient, 'Test message from Akrogon', 'This is a test message from Akrogon. If you can read it, Akrogon can send sign-in codes by email. Nothing more is needed.', await lodgeNameForMail())
+    const { milliseconds } = await sendMail(smtp.testRecipient, 'Test message from Akrogon', 'This is a test message from Akrogon. If you can read it, Akrogon can send sign-in codes by email. Nothing more is needed.', await brandForMail())
     return { status: 'sent', to: hide(smtp.testRecipient), seconds: Math.max(1, Math.round(milliseconds / 1000)) }
   } catch (error) {
     const code = (error as { code?: string }).code ?? ''

@@ -6,7 +6,7 @@ import { transferView } from '../../../modules/transfers/service'
 import { Dialog } from '../../_ui/Dialog'
 import { Members } from '../../_ui/Members'
 import { Stepper } from '../../_ui/Stepper'
-import { Confirm, Field, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../../_ui/parts'
+import { BodyTag, Confirm, Field, Notice, PageHeading, Row, Rows, Sheet, SignedOut, bodyOf } from '../../_ui/parts'
 import { ActionForm } from '../../_ui/ActionForm'
 import { approveAction, cancelAction, completeAction, continueAction, refuseAction, replaceAction, resendAction, riskAction, sendAction, tickAction } from '../actions'
 import { whoAmI } from '../me'
@@ -57,7 +57,8 @@ export default async function HandoverPage({ params, searchParams }: { params: P
   const deciders = v.approvals.map((a, i) => ({ a, i })).filter(({ a }) => mayDecide(v, me, a))
   const others = v.approvals.filter((a) => !a.decision && !mayDecide(v, me, a)).map((a) => whoApproves(v, a))
 
-  return <Members title={`${TITLE}: ${v.office.name}`} current="/handovers">
+  return <Members title={`${TITLE}: ${v.office.name}`} current="/handovers"><div className="in-body" data-body={bodyOf(v.office.scope)}>
+    <BodyTag scope={v.office.scope} />
     <PageHeading title={`Handover of ${v.office.name}${seat}`} back={<a href="/handovers">All handovers</a>} />
     <p className="fromto"><span><small>From</small><b title={v.outgoingEmail ?? undefined}>{v.outgoingEmail ?? 'Nobody (the seat is vacant)'}</b></span><span className="arrow" aria-hidden="true">&rarr;</span><span><small>To</small><b title={v.incomingEmail}>{v.incomingEmail}</b></span></p>
     {closed
@@ -172,5 +173,5 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     </dl></Sheet>
       </aside>
     </div>
-  </Members>
+  </div></Members>
 }

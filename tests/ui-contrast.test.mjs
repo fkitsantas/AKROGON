@@ -10,11 +10,32 @@ import { test } from 'node:test'
 
 const css = readFileSync(new URL('../src/app/_ui/ui.css', import.meta.url), 'utf8')
 const block = (text) => Object.fromEntries([...text.matchAll(/--([\w-]+):\s*([^;}]+)/g)].map(([, name, value]) => [name, value.trim()]))
-const light = block(css.match(/:root,\[data-look=full\]\{([^}]*)\}/)[1])
-const dark = { ...light, ...block(css.match(/@media \(prefers-color-scheme:dark\)\{:root,\[data-look=full\]\{([^}]*)\}/)[1]) }
-// The second look (#97) only changes tokens, in light and in dark: the same checks run on it, with its own glass (saturate 1.5 and brightness 1.06 in light).
-const original = (mode) => block(css.match(new RegExp(`@media \\(prefers-color-scheme:${mode}\\)\\{\\[data-look=original\\]\\{([^}]*)\\}`))[1])
-const originalLight = { ...light, ...original('light') }, originalDark = { ...dark, ...original('dark') }
+// Every set of tokens is built the way the cascade builds it: the lodge's blue is the base, "Original" and then the chapter's red or the blend of both are laid over it (the selectors
+// are the CSS's, and a test below makes sure each exists). A page of the chapter or of both shows amber where an error would be red.
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const grab = (selector, mode) => block(css.match(new RegExp(mode ? `@media \\(prefers-color-scheme:${mode}\\)\\{${escape(selector)}\\{([^}]*)\\}` : `^${escape(selector)}\\{([^}]*)\\}`, 'm'))?.[1] ?? assert.fail(`no block for ${selector}`))
+const SETS = {
+  base: ':root,[data-look=full],[data-body=lodge]', original: '[data-look=original],html[data-look=original] [data-body=lodge]',
+  chapter: 'html[data-who=chapter],html[data-who=both][data-scope=chapter],[data-body=chapter]',
+  originalChapter: 'html[data-look=original][data-who=chapter],html[data-look=original][data-who=both][data-scope=chapter],html[data-look=original] [data-body=chapter]',
+  both: 'html[data-who=both]:not([data-scope=lodge],[data-scope=chapter])', originalBoth: 'html[data-look=original][data-who=both]:not([data-scope=lodge],[data-scope=chapter])',
+}
+const amber = { light: css.match(/html:is\(\[data-who=chapter\],\[data-who=both\]\) :is\(body,\[data-body\]\)\{--danger:(#\w+)\}/)[1], dark: css.match(/@media \(prefers-color-scheme:dark\)\{html:is\(\[data-who=chapter\],\[data-who=both\]\) :is\(body,\[data-body\]\)\{--danger:(#\w+)\}/)[1] }
+function tokens(who, look, mode) {
+  let t = grab(SETS.base)
+  if (mode === 'dark') t = { ...t, ...grab(SETS.base, 'dark') }
+  if (look === 'original') t = { ...t, ...grab(SETS.original, mode) }
+  const [full, original] = who === 'chapter' ? [SETS.chapter, SETS.originalChapter] : who === 'both' ? [SETS.both, SETS.originalBoth] : [null, null]
+  if (full) {
+    t = { ...t, ...grab(full) }
+    if (mode === 'dark') t = { ...t, ...grab(full, 'dark') }
+    if (look === 'original') t = { ...t, ...grab(original, mode) }
+    t.danger = amber[mode]
+  }
+  return t
+}
+const VARIANTS = []
+for (const who of ['lodge', 'chapter', 'both']) for (const look of ['full', 'original']) for (const mode of ['light', 'dark']) VARIANTS.push([`${who === 'lodge' ? '' : who + ' '}${look === 'original' ? 'original ' : ''}${mode}`, tokens(who, look, mode)])
 
 const rgba = (hex) => {
   const h = hex.replace('#', '')
@@ -30,15 +51,16 @@ const saturate = (c, s) => {
   return [(0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b].map(clamp)
 }
 // the glass: light saturate(1), dark saturate(1.6); in the second look light is saturate(1.5) and brightness(1.06)
-const gain = (c, name) => (name.endsWith('dark') ? saturate(c, 1.6) : name === 'original light' ? saturate(c, 1.5).map((v) => clamp(v * 1.06)) : c)
+const gain = (c, name) => (name.endsWith('dark') ? saturate(c, 1.6) : name.endsWith('original light') ? saturate(c, 1.5).map((v) => clamp(v * 1.06)) : c)
 
 function surfaces(t, name) {
-  const page = rgba(t.page), strength = Number(t.floor)
-  const tile = (token) => over([...rgba(t[token]).slice(0, 3), strength], page)
-  const floors = [page, tile('tile-a'), tile('tile-b')]
+  // A person of both has a page split in two: the floor is tested over each half.
+  const pages = (t.blue ? [t.blue, t.red] : [t.page]).map(rgba), strength = Number(t.floor)
+  const tile = (token) => pages.map((page) => over([...rgba(t[token]).slice(0, 3), strength], page))
+  const floors = [...pages, ...tile('tile-a'), ...tile('tile-b')]
   // The highlight at the top right is the lightest the floor gets (light: white at 70 %; dark: a lighter blue at 50 %).
-  const highlight = name.endsWith('light') ? [255, 255, 255, 0.7] : [0x2b, 0x56, 0x8f, 0.5]
-  floors.push(over(highlight, floors[2]))
+  const highlight = name.endsWith('light') ? [255, 255, 255, 0.7] : rgba(t.glow)
+  for (const tileB of tile('tile-b')) floors.push(over(highlight, tileB))
   return {
     floor: floors,
     glass: floors.map((f) => over(rgba(t.glass), gain(f, name))),
@@ -50,7 +72,7 @@ function surfaces(t, name) {
 }
 
 const rows = []
-for (const [name, t] of [['light', light], ['dark', dark], ['original light', originalLight], ['original dark', originalDark]]) {
+for (const [name, t] of VARIANTS) {
   const s = surfaces(t, name)
   const color = (token) => rgba(t[token])
   const check = (what, fg, on, needs) => {
@@ -127,4 +149,13 @@ test('the floor is black and white, and the focus ring is kept off it by a halo'
   assert.match(css, /--page:#071d3c;[^}]*--sheet:#12305a;/, 'dark page and cards')
   assert.match(css, /--glow:#809cba80;/, 'the glow at the top of the floor')
   assert.match(css, /\.solo>\.mark\{[^}]*background:var\(--sheet\)/, 'the name of Akrogon above a panel is on a sheet')
+})
+
+test('the gold line stands out from the blue it divides, in both looks and both modes; amber is the only danger colour where the red can be', () => {
+  const lines = { light: css.match(/\[data-join=line\] \.floor\{background:[^}]*(#a89968)/)[1], 'original light': css.match(/prefers-color-scheme:light\)\{html\[data-look=original\][^{]*\[data-join=line\] \.floor\{background:[^}]*(#\w{6}) 0/)[1] }
+  for (const [name, t] of VARIANTS.filter(([n]) => n.startsWith('both'))) {
+    const gold = rgba(lines[name.replace(/^both /, '')] ?? lines.light)
+    assert.ok(ratio(gold, rgba(t.blue)) >= 3, `${name}: ${ratio(gold, rgba(t.blue)).toFixed(2)}`) // the line is a divider, not text: 3 to 1 against the blue, as planned (against the light red it is about 2.3)
+  }
+  for (const [name, t] of VARIANTS) assert.equal(t.danger === amber.light || t.danger === amber.dark, !/^(original )?(light|dark)$/.test(name), `${name} danger`)
 })

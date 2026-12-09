@@ -4,7 +4,7 @@ import { AuditEntry } from '../audit/entities'
 import { User } from '../auth/entities'
 import { currentPerson } from '../auth/session'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
-import { bodyOfOffice } from '../offices/bodies'
+import { bodyOfOffice, scopeOf } from '../offices/bodies'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import { getOffice } from '../offices/service'
 import { listTasks, type TaskView } from '../tasks/service'
@@ -106,7 +106,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   }
 
   return {
-    office: { id: office.id, name: office.name, description: office.description, responsibilities: office.responsibilities, seats: office.seats, archived: !!office.archivedAt },
+    office: { id: office.id, name: office.name, description: office.description, responsibilities: office.responsibilities, seats: office.seats, archived: !!office.archivedAt, scope: scopeOf(office) },
     can,
     holders: assignments.map((a) => ({ seat: a.seat, since: a.startedAt.toISOString(), email: can.present ? (emails.get(a.userId) ?? '') : null })),
     openHandover: open ? { id: open.id, status: open.status, effectiveAt: open.effectiveAt?.toISOString() ?? null, to: can.present ? open.incomingEmail : null } : null,

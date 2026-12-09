@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto'
 import { entityManager } from '../../platform/db'
 import { config } from '../../platform/config'
 import { sendMail } from '../../platform/mail'
-import { lodgeNameForMail } from '../lodge/service'
+import { brandForMail } from '../lodge/service'
 import { bodyName } from '../lodge/identity'
 import { asBody, scopeOfOffice } from '../offices/bodies'
+import type { Scope } from '../offices/permissions'
 import type { Handlers } from '../../platform/jobs'
 import { isToken, sha256 } from '../auth/session'
 import { User } from '../auth/entities'
@@ -76,6 +77,9 @@ async function reply(verb: 'accepted' | 'declined', tokenValue: unknown): Promis
 export const acceptInvitation = (token: unknown) => reply('accepted', token) as Promise<'accepted'>
 export const declineInvitation = (token: unknown) => reply('declined', token) as Promise<'declined'>
 
+// The name of the body an office is in, in a sentence: its own, or "your lodge" and "your chapter" before it has one. The Administrator office speaks as the lodge, as it always did.
+const bodyWords = async (scope: Scope) => { const body = asBody(scope); return (await bodyName(body)) || (body === 'chapter' ? 'your chapter' : 'your lodge') }
+
 // What the invitation page may say. Read only. A person who is not signed in, or who cannot use this link for any reason, gets no detail.
 // `expired` is told only to the signed-in person the invitation was sent to; everybody else gets the one neutral answer.
 export type InvitationView = { state: 'signed_out' } | { state: 'unusable' } | { state: 'expired'; lodge: string; office: string; invitedBy: string | null } | { state: 'usable'; lodge: string; office: string; effectiveAt: string | null; invitedBy: string | null }
@@ -86,7 +90,7 @@ export async function invitationFor(tokenValue: unknown): Promise<InvitationView
   const em = await entityManager()
   const now = new Date()
   const own = await em.findOne(Invitation, { tokenHash: sha256(tokenValue), purpose: 'office_transfer', email: person.email, usedAt: null })
-  const lodgeOf = async (officeId: string) => (await bodyName(asBody(await scopeOfOffice(officeId, em)))) || 'your lodge' // the name of the body whose office it is
+  const lodgeOf = async (officeId: string) => bodyWords(await scopeOfOffice(officeId, em)) // the name of the body whose office it is
   const whoInvited = async (by: string) => (await em.findOne(User, { id: by }, { fields: ['email'] }))?.email ?? null
   if (own && own.expiresAt.getTime() <= now.getTime()) {
     const gone = own.subjectId ? await em.findOne(OfficeTransfer, { id: own.subjectId, status: 'invited', heldAt: null }) : null
@@ -126,11 +130,12 @@ export const inviteHandlers: Handlers = {
         if ((error as { code?: string }).code === 'SKIPPED') return
         throw error
       }
-      const lodge = (await bodyName(asBody(await scopeOfOffice(sending.officeId, em)))) || 'your lodge'
+      const scope = await scopeOfOffice(sending.officeId, em)
+      const lodge = await bodyWords(scope)
       const link = `https://${config().hosts[0]}/invite/${token}`
       // From here a throw, or a runner killed at any point, leaves the job `uncertain`: it is never sent again by itself.
       await sendMail(sending.to, `You are invited to be ${sending.office} of ${lodge}`.replace(/[\r\n]+/g, ' '),
-        `You have been invited to hold the office of ${sending.office} at ${lodge}.\n\nTo accept or decline, open this link and sign in with this email address:\n${link}\n\nNothing is granted until the lodge completes the handover. Opening the link changes nothing.\nIf you did not expect this, ignore this email.\n`, await lodgeNameForMail())
+        `You have been invited to hold the office of ${sending.office} at ${lodge}.\n\nTo accept or decline, open this link and sign in with this email address:\n${link}\n\nNothing is granted until ${asBody(scope) === 'chapter' ? 'the chapter' : 'the lodge'} completes the handover. Opening the link changes nothing.\nIf you did not expect this, ignore this email.\n`, await brandForMail(scope === 'installation' ? undefined : scope))
     },
   },
 }

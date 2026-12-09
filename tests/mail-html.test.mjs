@@ -20,7 +20,7 @@ const code = (n = '12345678') => `Your sign-in code is ${n}\n\nIt works once, fo
 
 test('every value is escaped, including quotes, and nothing in a lodge name or the text becomes markup', () => {
   const evil = `<script>alert("x")</script> 'Lodge' & Co`
-  const out = html({ subject: evil, text: `Hello <b>${evil}</b>\n`, lodgeName: evil, hosts })
+  const out = html({ subject: evil, text: `Hello <b>${evil}</b>\n`, brand: { name: evil }, hosts })
   assert.ok(!out.includes('<script') && !out.includes('<b>'))
   assert.ok(out.includes('&#60;script&#62;alert(&#34;x&#34;)&#60;/script&#62; &#39;Lodge&#39; &#38; Co'))
   assert.ok(out.includes('lang="en-GB"'))
@@ -28,7 +28,7 @@ test('every value is escaped, including quotes, and nothing in a lodge name or t
 
 test('the band says Akrogon without a lodge name', () => {
   assert.match(html({ subject: 's', text: 'Hi\n', hosts }), /font-weight:700">Akrogon<\/td>/)
-  assert.match(html({ subject: 's', text: 'Hi\n', lodgeName: '  ', hosts }), /font-weight:700">Akrogon<\/td>/)
+  assert.match(html({ subject: 's', text: 'Hi\n', brand: { name: '  ' }, hosts }), /font-weight:700">Akrogon<\/td>/)
 })
 
 test('a sign-in code is shown large with no inserted characters, paragraphs follow blank lines', () => {
@@ -51,7 +51,7 @@ test('a link on the site becomes a button with the address written out; every ot
 })
 
 test('no outside resource, script, form or hidden text', () => {
-  const out = html({ subject: 's', text: `${code()}\nhttps://site.example/x\n`, lodgeName: 'Hollow Oak', hosts })
+  const out = html({ subject: 's', text: `${code()}\nhttps://site.example/x\n`, brand: { name: 'Hollow Oak' }, hosts })
   for (const banned of [/<img/i, /<script/i, /<form/i, /<link/i, /<iframe/i, /@import/i, /url\(/i, /@font-face/i, /display:\s*none/i, /<input/i]) assert.ok(!banned.test(out), String(banned))
   assert.deepEqual([...out.matchAll(/(?:src|href)="([^"]*)"/g)].map((m) => m[1]), ['https://site.example/x'])
   assert.ok(/prefers-color-scheme:dark/.test(out) && /max-width:520px/.test(out))
@@ -63,7 +63,7 @@ test('a really sent message has the plain text byte for byte and an HTML part', 
     const hex = (c) => c.repeat(64)
     writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ pilotSecret: hex('a'), tickSecret: hex('b'), hosts, database: { server: 'mariadb', url: 'x' } }), { mode: 0o600 })
     const text = code('87654321')
-    const input = { smtp: { host: smtp.host, port: smtp.port, user: 'mailer', password: 'secret-word', from: 'lodge@site.example' }, to: 'a@example.org', subject: 'Your Akrogon sign-in code', text, lodgeName: 'Hollow Oak Lodge' }
+    const input = { smtp: { host: smtp.host, port: smtp.port, user: 'mailer', password: 'secret-word', from: 'lodge@site.example' }, to: 'a@example.org', subject: 'Your Akrogon sign-in code', text, brand: { name: 'Hollow Oak Lodge' } }
     const send = (input) => new Promise((resolve, reject) => execFile(process.execPath, [...flags, worker, 'send', JSON.stringify(input)], { env: { PATH: process.env.PATH, AKROGON_SHARED: dir, NODE_EXTRA_CA_CERTS: smtp.certificate } }, (e, o, s) => e ? reject(new Error(s)) : resolve(o)))
     assert.equal(parse(await send(input)), 'sent')
     const body = smtp.messages.at(-1).body
@@ -72,7 +72,7 @@ test('a really sent message has the plain text byte for byte and an HTML part', 
     assert.match(body, /Content-Type: text\/html/)
     assert.equal(smtp.codeFor('a@example.org'), '87654321')
     // Who it appears to come from: the lodge, else Akrogon, else what the settings file says. A name cannot add a header.
-    const from = async (lodgeName, address = 'lodge@site.example') => { await send({ ...input, lodgeName, smtp: { ...input.smtp, from: address } }); const head = smtp.messages.at(-1).body.split('\r\n\r\n')[0]; assert.doesNotMatch(head, /^Bcc:/im); return head.match(/^From: (.*)$/m)[1].trim() }
+    const from = async (lodgeName, address = 'lodge@site.example') => { await send({ ...input, brand: { name: lodgeName }, smtp: { ...input.smtp, from: address } }); const head = smtp.messages.at(-1).body.split('\r\n\r\n')[0]; assert.doesNotMatch(head, /^Bcc:/im); return head.match(/^From: (.*)$/m)[1].trim() }
     assert.match(body, /^From: "?Hollow Oak Lodge"? <lodge@site\.example>\r$/m)
     assert.match(await from(undefined), /^"?Akrogon"? <lodge@site\.example>$/)
     assert.match(await from('Hollow Oak', 'The Secretary <lodge@site.example>'), /^"?The Secretary"? <lodge@site\.example>$/)

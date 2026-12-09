@@ -7,7 +7,8 @@ import { register } from 'node:module'
 const standIn = `import { AsyncLocalStorage } from 'node:async_hooks'
 const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 export const headers = async () => ({ get: () => null }) // no pilot header: the pilot secret opens nothing here
-export const cookies = async () => ({ get: (name) => { const token = als.getStore(); return token && String(name).endsWith('akrogon_session') ? { name, value: token } : undefined } })
+// The store is the token, and optionally ";lodge" / ";chapter" / ";both" after it: the phone's switch cookie (an empty token with a switch is a visitor who has one).
+export const cookies = async () => ({ get: (name) => { const [token, scope] = String(als.getStore() ?? '').split(';'); return token && String(name).endsWith('akrogon_session') ? { name, value: token } : scope && name === 'akrogon_scope' ? { name, value: scope } : undefined } })
 `
 register('data:text/javascript,' + encodeURIComponent(`
 export async function resolve(specifier, context, next) {

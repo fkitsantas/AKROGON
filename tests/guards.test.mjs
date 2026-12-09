@@ -18,10 +18,11 @@ const GUARDS = {
   requireSetup: 'modules/setup/access',
   requirePerson: 'modules/auth/session', // a person's own pages: a valid session, no office
 }
-// Deliberate exceptions, each with its own check: health answers anyone, the tick needs its secret, sign-in is how a person gets a session
+// Deliberate exceptions, each with its own check: health answers anyone, the scope switch keeps a display preference in a cookie, the tick needs its secret, sign-in is how a person gets a session
 // (the pilot's and the maintenance page's own sign-in too). Nothing else may be here.
 const EXCEPTIONS = new Set([
-  'src/app/api/health/route.ts', 'src/app/api/internal/tick/route.ts', 'src/app/sign-in/actions.ts',
+  'src/app/api/health/route.ts', 'src/app/api/internal/tick/route.ts', 'src/app/api/scope/route.ts', // scope: sets a display preference, reads and changes no record
+  'src/app/sign-in/actions.ts',
   'src/app/pilot/actions.ts:signIn', 'src/app/maintenance/actions.ts:signIn', 'src/app/setup/actions.ts:enterSetupCode',
 ])
 

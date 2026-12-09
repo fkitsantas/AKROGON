@@ -1,9 +1,19 @@
 // The HTML part of every email, made from the same words as the plain text so the two cannot differ. Pure: no config, no I/O.
 // Tables and inline styles (Outlook), a dark-mode style block, no remote picture, font, script, form or tracking, no hidden preview text.
 // Every colour and size is in `look`: change them here only.
+// A mail is branded for the body it speaks for: blue for the lodge, red for the chapter, and for a mail that speaks for both (a sign-in code) a neutral that keeps blue and red apart.
+// The colours are written inline, since a mail cannot use variables. Only `tones` differs; the rest is the same for every body.
+export type Tone = 'blue' | 'red' | 'blend'
+export type Brand = { name?: string; tone?: Tone }
+type ToneColours = { page: string; band: string; codeBg: string; codeText: string; button: string; dark: { page: string; card: string; codeBg: string } }
+export const tones: Record<Tone, ToneColours> = {
+  blue: { page: '#e5edf7', band: '#13325e', codeBg: '#e5edf7', codeText: '#13325e', button: '#13325e', dark: { page: '#021631', card: '#0c2444', codeBg: '#071b37' } },
+  red: { page: '#f5e6e4', band: '#a02720', codeBg: '#f7e6e4', codeText: '#a02720', button: '#a02720', dark: { page: '#2c0b09', card: '#46120e', codeBg: '#340e0b' } },
+  blend: { page: '#ececee', band: '#1b1e25', codeBg: '#ececee', codeText: '#1b1e25', button: '#1b1e25', dark: { page: '#14161b', card: '#22262e', codeBg: '#0d0f13' } },
+}
 export const look = {
-  page: '#e5edf7', band: '#13325e', bandText: '#ffffff', card: '#ffffff', text: '#0b1f3d', muted: '#435570', codeBg: '#e5edf7', codeText: '#13325e', button: '#13325e', buttonText: '#ffffff',
-  dark: { page: '#021631', card: '#0c2444', text: '#eaf1fa', muted: '#aebfd6', codeBg: '#071b37', codeText: '#ffffff', button: '#eaf1fa', buttonText: '#0b1f3d' },
+  bandText: '#ffffff', card: '#ffffff', text: '#0b1f3d', muted: '#435570', buttonText: '#ffffff',
+  dark: { text: '#eaf1fa', muted: '#aebfd6', codeText: '#ffffff', button: '#eaf1fa', buttonText: '#0b1f3d' },
   font: "-apple-system,'Segoe UI',Roboto,Arial,sans-serif", width: 520,
 }
 const esc = (s: string) => s.replace(/[&<>"'`]/g, (c) => `&#${c.charCodeAt(0)};`)
@@ -15,9 +25,9 @@ function own(line: string, hosts: readonly string[]) {
   try { const u = new URL(line); return u.protocol === 'https:' && !u.username && !u.password && !u.port && hosts.includes(u.hostname) } catch { return false }
 }
 
-export function mailHtml({ subject, text, lodgeName, hosts = [] }: { subject: string; text: string; lodgeName?: string; hosts?: readonly string[] }): string {
-  const L = look, D = L.dark
-  const given = lodgeName?.trim()
+export function mailHtml({ subject, text, brand, hosts = [] }: { subject: string; text: string; brand?: Brand; hosts?: readonly string[] }): string {
+  const T = tones[brand?.tone ?? 'blue'], L = { ...look, ...T }, D = { ...look.dark, ...T.dark }
+  const given = brand?.name?.trim()
   const name = esc(given || 'Akrogon')
   const p = (s: string) => `<p class="t" style="margin:0 0 20px;font-size:17px;line-height:1.55;color:${L.text}">${esc(s).replace(/\n/g, '<br>')}</p>`
   // Letter-spacing, not inserted characters, so a copied code has no spaces. Eight digits fit a 320 px screen.

@@ -30,7 +30,15 @@ function Who({ view }: { view: ShellView }) {
   </div>
 }
 
-export function Shell({ view, current, title, children }: { view: ShellView; current?: string; title: string; children: ReactNode }) {
+// Lodge, Both, Chapter: for a person who belongs to both, to look at one body at a time. A plain form that sets a cookie (api/scope) and comes back to this page.
+function Scope({ scope, current }: { scope: 'lodge' | 'both' | 'chapter'; current?: string }) {
+  return <form className="scope" method="post" action="/api/scope" aria-label="Which body to show">
+    <input type="hidden" name="back" value={current ?? '/home'} />
+    {(['lodge', 'both', 'chapter'] as const).map((s) => <button key={s} type="submit" name="scope" value={s} aria-pressed={s === scope}>{s === 'both' ? 'Both' : s === 'lodge' ? 'Lodge' : 'Chapter'}</button>)}
+  </form>
+}
+
+export function Shell({ view, scope, current, title, children }: { view: ShellView; scope: 'lodge' | 'both' | 'chapter'; current?: string; title: string; children: ReactNode }) {
   const lodge = view.lodge ?? 'Akrogon'
   // Home and the first links this person has, those of the body of this page first when it has links of its own; the rest are under "More"
   const mine = view.menu.groups.find((g) => g.name && g.links.some((l) => l.href === current))
@@ -42,6 +50,7 @@ export function Shell({ view, current, title, children }: { view: ShellView; cur
     <div className="app">
       <div className="side glass">
         <p className="lodge">{lodge}</p>
+        {view.person && view.who === 'both' && <Scope scope={scope} current={current} />}
         {view.menu.links.length > 0 && <nav className="wide" aria-label="Main"><Sections groups={view.menu.groups} current={current} id="m" /></nav>}
         <Who view={view} />
         <nav className="narrow" aria-label="Main">

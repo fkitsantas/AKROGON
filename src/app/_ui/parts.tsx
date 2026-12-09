@@ -5,6 +5,10 @@ import { Children, cloneElement, Fragment, isValidElement, useId, type ReactNode
 
 // The title card of a page: the way back (`back`), the one h1, and the short sentence that says what the page is for, in ONE card. `actions` sits at the h1's
 // right, wrapping under it on a phone.
+// The body a record belongs to, in words, for a person who sees both (CSS shows it only then). The colour of the page already follows `data-body` on the record's wrapper; the word
+// and the shape of the mark mean colour is never the only signal. The Administrator office belongs to the whole installation: no tag, no colour of its own.
+export const bodyOf = (scope: 'installation' | 'lodge' | 'chapter') => (scope === 'installation' ? undefined : scope)
+export const BodyTag = ({ scope }: { scope: 'installation' | 'lodge' | 'chapter' }) => scope === 'installation' ? null : <p className="tag">{scope === 'chapter' ? 'Chapter' : 'Lodge'}</p>
 export function PageHeading({ title, lead, actions, back }: { title: string; lead?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   return <div className="hi">
     {back && <p className="crumb">{back}</p>}
