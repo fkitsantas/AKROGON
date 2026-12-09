@@ -152,7 +152,7 @@ export const visitorPage = () => {
 <body><div class="floor" aria-hidden="true"></div><div class="solo"><p class="mark">Akrogon</p><main class="panel glass"><h1>Back soon</h1>
 <p>This site is closed for now while it is being updated or a problem is put right. Please come back later. Nothing you entered has been lost.</p>
 <p>If you look after this site, <a href="/maintenance">open the maintenance page</a>.</p></main></div></body></html>
-`, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '900', 'cache-control': 'no-store' } })
+`, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'retry-after': '900', 'cache-control': 'no-store, no-transform' } })
 }
 
 // The addresses that still work while the site is closed. Each does its own checking. Health asks nothing of the database, so the
