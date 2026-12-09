@@ -2,12 +2,14 @@
 // and TEST_DATABASES (see tests/database.test.mjs). Every test has a database and an app of its own. Run it also with TZ=Asia/Kolkata:
 // the times in the entries are UTC whatever the computer's zone is.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { backupAction, backupsFolder, sleep } from './support/backups.mjs'
 import { Browser, code as maintenanceCode, codeFile, mark, readState, stateFile } from './support/maintenance.mjs'
+import { putBytes } from './support/files-store.mjs'
 import { downgradeOffices } from './support/offices-down.mjs'
 import { browser, makeAdministrator, ownDatabase, recover } from './support/sign-in.mjs'
 import { current } from './support/update-site.mjs'
@@ -95,6 +97,9 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
   test('the whole-backup download: a stranger gets nothing, each allowed request writes one entry, a range answers 206, an unknown name writes nothing', async () => {
     const { d, app, a } = await fresh()
     try {
+      const id = randomUUID(), bytes = Buffer.from('%PDF-1.4 a file in the whole backup')
+      putBytes(app.shared, id, bytes) // a backup with no file has no bundle: its database part is all there is
+      await d.q(`insert into files (id, body, min_rank, title, file_name, size, kind, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, 'lodge', 1, 't', 'f.pdf', ?, 'pdf', ?, ?, 'x', 'Secretary', ${d.ago(0)})`, [id, bytes.length, 'a'.repeat(64), randomUUID()])
       await a.submit('/backups', 'Make a backup now')
       const [file] = files(app)
       const url = `/api/backups/${file}/bundle`
@@ -103,10 +108,12 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       const whole = await a.get(url)
       assert.equal(whole.status, 200)
       assert.equal(whole.headers['content-type'], 'application/x-tar')
-      assert.equal(Number(whole.headers['content-length']) % 512, 0)
+      // The whole is sent chunked by Next (a streamed body has no Content-Length there); its length is the one in the tag, and a range says it too.
+      const total = Number(/-(\d+)"$/.exec(whole.headers.etag)[1])
+      assert.equal(total % 512, 0)
       const part = await a.get(url, { range: 'bytes=512-1023' })
       assert.equal(part.status, 206)
-      assert.equal(part.headers['content-range'], `bytes 512-1023/${whole.headers['content-length']}`)
+      assert.equal(part.headers['content-range'], `bytes 512-1023/${total}`)
       assert.equal((await a.get(url, { range: 'bytes=99999999999-' })).status, 416)
       assert.equal((await a.get(`/api/backups/akrogon-20200101T000000000Z-0.0.6.ndjson.gz/bundle`)).status, 404)
       const downloaded = await entries(d, "action = 'backup.downloaded'")
@@ -123,8 +130,10 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       await d.q(`update office_assignments set ended_at = ${d.ago(0)}, active_marker = null where user_id = ?`, [user])
       const second = await makeAdministrator(d, 'second@example.org')
       const b = browser(app); await recover(app, b, 'second@example.org')
-      await b.submit('/backups', 'Make a backup now') // after the file: the restore takes it away again
+      const kept = readFileSync(path.join(backupsFolder(app), file))
+      await b.submit('/backups', 'Make a backup now') // after the file: the restore takes it away again; one backup is kept, so the first is put back as it was
       assert.equal(await count(d, "action = 'backup.created'"), 2)
+      writeFileSync(path.join(backupsFolder(app), file), kept, { mode: 0o600 })
 
       const known = files(app)
       const done = await b.submit('/backups', `value="${file}"`, { confirm: 'RESTORE' })
@@ -184,6 +193,7 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       const tables = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'jobs', 'audit_entries', 'lodge_settings']
       for (const table of tables) await d.q(`drop table ${table}${postgres ? ' cascade' : ''}`)
       for (const name of gone) await d.q('delete from mikro_orm_migrations where name = ?', [name])
+      const present = new Set((await d.q('select name from mikro_orm_migrations')).map((r) => r.name)), pending = migrationNames.filter((n) => !present.has(n)) // the helpers above took out the newer ones too
       app = await restart(d, app)
       await backupAction(app) // by the pilot secret: nobody can be an Administrator yet
       const [old] = files(app)
@@ -192,11 +202,13 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
       const applied = await entries(d, "action = 'database.applied'")
       assert.equal(applied.length, 1)
       assert.deepEqual([applied[0].actor_kind, applied[0].actor_name, applied[0].record_type], ['pilot-administrator', 'Pilot administrator', 'migration'])
-      assert.deepEqual([...applied[0].changes.applied.to].sort(), [...gone].sort(), 'every change that was applied is named')
+      assert.deepEqual([...applied[0].changes.applied.to].sort(), [...pending].sort(), 'every change that was applied is named')
 
       await makeAdministrator(d, ADMIN)
       const a = browser(app); await recover(app, a, ADMIN)
-      const done = await a.submit('/backups', `value="${old}"`, { confirm: 'RESTORE' })
+      const [before] = files(app) // the update made a backup of the old schema before it changed anything, and kept only that one
+      assert.notEqual(before, old)
+      const done = await a.submit('/backups', `value="${before}"`, { confirm: 'RESTORE' })
       assert.ok(done.status < 500, done.text.slice(0, 300))
       assert.ok(!existsSync(stateFile(app)), 'the restore finished and the site is open')
       assert.equal(Number((await d.q(`select count(*) as n from information_schema.tables where table_name = 'audit_entries' and table_schema = ${postgres ? 'current_schema()' : 'database()'}`))[0].n), 0, 'the old schema is back: no history table to add an entry to')
