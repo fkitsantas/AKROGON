@@ -1,6 +1,6 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
-import { addDefaultOffices, archiveOffice, assignPerson, createOffice, editOffice, endAssignment, moveOffice, setPermissions, setSeats } from '../../modules/offices/service'
+import { archiveOffice, assignPerson, createOffice, editOffice, endAssignment, moveOffice, setPermissions, setSeats } from '../../modules/offices/service'
 import { MESSAGES } from './messages'
 
 // Each action only passes the form on: the service checks the permission itself, so hiding a button decides nothing.
@@ -38,10 +38,4 @@ export async function assignPersonAction(_: Result, form: FormData): Promise<Res
 }
 export async function endAssignmentAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await endAssignment(field(form, 'assignment')); return { ok: 'The assignment was ended. It stays in the history.' } })
-}
-export async function addDefaultOfficesAction(): Promise<Result> {
-  return run(async () => {
-    const added = await addDefaultOffices()
-    return { ok: added.length ? `Added ${added.length} ${added.length === 1 ? 'office' : 'offices'}: ${added.join(', ')}.` : 'Every office in the starting set already exists, so nothing was added.' }
-  })
 }

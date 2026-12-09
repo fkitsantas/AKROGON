@@ -1,5 +1,5 @@
 import { Solo } from '../_ui/Solo'
-import { ADD_USUAL_OFFICES, emailIsSetUp } from '../../platform/readiness'
+import { emailIsSetUp } from '../../platform/readiness'
 import { cookies, headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { CHALLENGE_COOKIE, FRESH_MS, currentPerson } from '../../modules/auth/session'
@@ -8,7 +8,6 @@ import { setupCookieValid } from '../../modules/setup/access'
 import { isOpen, stage } from '../../modules/setup/stage'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
 import { getSettings } from '../../modules/lodge/service'
-import { listOffices } from '../../modules/offices/service'
 import { AdministratorForm } from '../sign-in/forms'
 import { SignInSteps } from '../sign-in/steps'
 import { RecoveryFile } from '../sign-in/recovery-file'
@@ -140,12 +139,9 @@ async function Administrator({ skipped }: { skipped: boolean }) {
 
 // The end. It says that setup is finished, says what to do first, and lists what is left as things to do, so it cannot be mistaken for another step.
 async function Finished() {
-  const [saved, last, offices] = await Promise.all([
-    getSettings().then((s) => s.updatedAt !== null, () => false), lastTick(),
-    listOffices().then((all) => all.filter((o) => !o.archived).length > 1, () => false),
-  ])
-  const todo = todoFrom(saved, last, offices)
-  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.offices ? `${ADD_USUAL_OFFICES}.` : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
+  const [saved, last] = await Promise.all([getSettings().then((s) => s.updatedAt !== null, () => false), lastTick()])
+  const todo = todoFrom(saved, last)
+  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
   return <Solo title="Setup is finished" narrow>
     <h1>Setup is finished</h1>
     <p>Akrogon is set up and you are its Administrator. Nobody can open the setup again.</p>

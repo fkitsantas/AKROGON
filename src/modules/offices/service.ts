@@ -1,14 +1,13 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
-import { AuditEntry } from '../audit/entities'
 import { audited, changed, type Actor, type Entry } from '../audit/service'
 import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
 import { forbidden, holdings, requirePermission } from './guard'
 import { ADMIN_OFFICE_ID, CAPACITIES, PERMISSIONS, fixedPermissions, isPermission, type Capacity, type Permission } from './permissions'
-import { placeStartingSet, sameName } from './starting-set'
+import { sameName } from './starting-set'
 
 // The office services (docs/office-and-handover-model.md). Each one checks its permission itself, and does its work in one transaction with its audit entry.
 // Every change to an office or to who holds it starts by locking the office's row (docs/database-strategy.md, rule 8) and decides everything after that:
@@ -261,35 +260,6 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
       entry: { action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, officeId: office.id, changes: { person: { from: who, to: null }, office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } },
     }
   })
-}
-
-// The starting set (DEFAULT_OFFICES): the offices of it whose names are not taken, with the permissions it gives (those that some module enforces today).
-// Added by the first Administrator's action and by a button, never by a migration. Offices that exist are left alone, so pressing it twice, or two people
-// pressing it, adds each once. An office is not made again if it exists under that name, archived or not, or if the history says it was renamed away from it.
-// Where they go: see placeStartingSet(). The order is touched only while no office was ever moved by hand. Locks as moveOffice(): the gate, then every office
-// (here the archived ones too, because their names count).
-export async function addDefaultOffices(): Promise<string[]> {
-  const actor = await officer('offices.manage')
-  const result = await orUnchanged(() => change(actor, async (em) => {
-    await gate(em)
-    const all = await em.find(Office, {}, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } })
-    const held = await heldNow(em, actor)
-    const edits = await em.find(AuditEntry, { action: 'office.edited' }, { fields: ['changes'] })
-    const renamedFrom = edits.flatMap((e) => { const from = e.changes?.name?.from; return typeof from === 'string' ? [from] : [] })
-    const tidy = (await em.count(AuditEntry, { action: 'office.moved' })) === 0
-    const { add, renumber } = placeStartingSet(all.map((o) => ({ id: o.id, name: o.name, sortOrder: o.sortOrder, archived: !!o.archivedAt })), renamedFrom, tidy)
-    if (!add.length) throw unchanged() // nothing new: a renumbering alone is not worth an entry
-    for (const { id, sortOrder } of renumber) all.find((o) => o.id === id)!.sortOrder = sortOrder
-    for (const { preset, sortOrder } of add) {
-      mustHoldAll(held, [...preset.holder, ...preset.deputy])
-      const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder })
-      for (const capacity of CAPACITIES) for (const permission of preset[capacity]) em.create(OfficePermission, { officeId: office.id, capacity, permission })
-    }
-    await em.flush() // two at once meet on the names' unique key: one wins
-    const added = add.map((a) => a.preset.name)
-    return { result: added, entry: { action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', changes: { offices: { from: null, to: added.join(', ') }, ...(renumber.length ? { reordered: { from: null, to: String(renumber.length) } } : {}) } } }
-  }))
-  return result === 'unchanged' ? [] : result
 }
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null)
