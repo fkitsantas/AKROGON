@@ -28,7 +28,7 @@ const NOT_BY_A_CALLER = {
   'the one door that services and guards call with an entity manager and a user id they have already checked: it decides member access from the database and gives nothing to a caller': ['memberAccess', 'memberBodies', 'ranksOf', 'styleInputs'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue', 'enqueueDaily'],
   'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'brandForMail', 'sharedSettings', 'lodgeZone', 'bodyName', 'lodgeName'],
-  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView', 'colours', 'scopeChoice', 'backTo', 'whoOf', 'electWork'], // electWork: only about the person themself, for the menu and Home
+  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView', 'colours', 'scopeChoice', 'backTo', 'whoOf', 'electWork', 'filesBodies'], // electWork: only about the person themself, for the menu and Home
 }
 
 for (const server of databases) {
