@@ -7,12 +7,12 @@ import { appliedMigrations, migrateUnderLock, pendingMigrations, snapshot } from
 import { clashingTables } from './db/created'
 import { UPDATE_HISTORY, countRows } from './db/dump'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
-import { currentVersion, pinUpdate, updateState } from './updates'
+import { currentVersion, updateState } from './updates'
 import { verifyBackup } from './verify-backup'
 
 // The one way to apply migrations (docs/deployment-strategy.md, "Upgrades"). The rules, each checked in code:
 //  1. Never without a checked backup from the same attempt. An update made it (the old release, while its tables matched the database).
-//     Without an update (a copy deployed over FTPS, or updated from 0.0.6 with its old page) this release makes it first. An empty
+//     Without an update (a copy deployed over FTPS) this release makes it first. An empty
 //     database, with no migration applied, has nothing to lose and needs none.
 //  2. Never twice. The file says `migrating` before the first SQL. Whatever happens next, the file stays until a restore or success removes it.
 //  3. Only the version the update installed, and only once the launcher has accepted that version, because until then it may go back.
@@ -50,7 +50,7 @@ export async function applyDatabaseChanges(): Promise<string[]> {
 
   const { id } = m
   let started = false
-  const stop = beat(id, () => { if (started) pinUpdate(version) })
+  const stop = beat(id)
   let names: string[]
   try {
     names = await migrateUnderLock({
@@ -76,10 +76,9 @@ export async function applyDatabaseChanges(): Promise<string[]> {
           if (JSON.stringify(await snapshot((read) => countRows(read, Object.keys(rows)))) !== JSON.stringify(rows)) throw fail('CHANGED_SINCE_BACKUP')
         } else if (now.applied.length) throw fail('NO_BACKUP')
         if (pending()) throw fail('UPDATE_NOT_ACCEPTED') // the launcher may still go back to the previous version
-        await sleep(1000) // a copy of the launcher that read the file just before may still write `pending`
+        await sleep(1000) // a launcher that read the file just before may still write `pending`
         change(id, { state: 'migrating', migration: names[0] ?? null, completed: [] }, ['prepared'])
         started = true // from here on, whatever fails is `failed`, except the one check below, which runs before any SQL
-        pinUpdate(version)
         if (pending()) { // nothing ran, so nothing needs a restore: back to `prepared`
           change(id, { state: 'prepared', migration: null }, ['migrating'])
           started = false

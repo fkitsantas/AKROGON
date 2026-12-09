@@ -19,7 +19,7 @@ out.leavesRestoreAlone = heartbeat() === before
 out.stoppedOnLost = stopped.includes(0)
 
 // A restore's beat is for its own run only.
-const r = beat(m.id, () => {}, { states: ['restoring'], run: 'other' })
+const r = beat(m.id, { states: ['restoring'], run: 'other' })
 before = heartbeat(); await sleep(15); ticks[1](); out.beatsOwnRun = heartbeat() !== before
 change(m.id, { restore: { kind: 'backup', run: 'newer', active: true } }, ['restoring'])
 before = heartbeat(); await sleep(15); ticks[1]()

@@ -115,7 +115,7 @@ async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore
   if (kind === 'reset' && !canStartOver(m)) throw fail('NOT_FIRST_INSTALL')
 
   const { run, changed: before } = await claim(m, expect, kind, useFresh, actor)
-  const stop = beat(id, undefined, { states: ['restoring'], run })
+  const stop = beat(id, { states: ['restoring'], run })
   try {
     const onProgress = (p: Progress) => note(id, run, p)
     if (kind === 'backup') await restoreBackup(file!, { onProgress })
