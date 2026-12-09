@@ -2,15 +2,15 @@
 // Needs no release, database or network. The FTP transport (scripts/deploy/deploy.sh release-*) is not covered here.
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpFolder } from '../tests/support/tmp.mjs'
 import path from 'node:path'
 import { after, before, test } from 'node:test'
 import { ftpEnv } from './akrogon-org.mjs'
 import { staticSite } from '../tests/support/update-site.mjs'
 import { publishToSite } from './release-upload.mjs'
 
-const work = mkdtempSync(path.join(tmpdir(), 'akrogon-upload-'))
+const work = tmpFolder('akrogon-upload-')
 const served = path.join(work, 'releases')
 const keys = generateKeyPairSync('ed25519')
 const retry = { attempts: 1, delay: 0 }
