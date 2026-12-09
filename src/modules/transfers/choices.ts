@@ -33,7 +33,8 @@ export async function startChoices(body: Body): Promise<{ choices: Choice[]; smt
   await requirePermission('transfers.manage', body)
   const person = await requireSession()
   const em = await entityManager()
-  const offices = (await officesOfBody(em, body, { archived: false })).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
+  const admin = (await heldHere(em, await holdings(em, person.id), 'installation')).has('transfers.manage') // the Administrator's seats are offered to whoever may hand them over
+  const offices = (await officesOfBody(em, body, { archived: false, admin })).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
   const active = await em.find(OfficeAssignment, { capacity: 'holder', activeMarker: 1 })
   const open = await em.find(OfficeTransfer, { openMarker: 1 }, { fields: ['id', 'officeId', 'seat'] })
   const emails = new Map((await em.find(User, { id: { $in: [...new Set(active.map((a) => a.userId))] } }, { fields: ['id', 'email'] })).map((u) => [u.id, u.email]))

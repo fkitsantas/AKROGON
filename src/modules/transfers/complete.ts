@@ -83,7 +83,10 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
     if (!members.length) throw refuse('NOT_READY', [{ reason: 'The Installation has no handovers.' }])
   } else members = [await lockTransfer(em, known.members[0]!.id)]
   // The person may have lost the permission while they waited. An Installation is asked in its own body, one transfer in its office's (the scope of each office is the locked row's).
-  if (by.userId) await mayNow(em, by.userId, 'transfers.manage', group ? (group.body as Body) : scopeOf(offices.get(members[0]!.officeId)!))
+  if (by.userId) {
+    if (group) await mayNow(em, by.userId, 'transfers.manage', group.body as Body)
+    for (const officeId of new Set(members.map((m) => m.officeId))) await mayNow(em, by.userId, 'transfers.manage', scopeOf(offices.get(officeId)!)) // an Installation may hold the Administrator's handover
+  }
   const now = new Date()
 
   // 3. Is every one ready, in the locked state? One that is not stops all of them.

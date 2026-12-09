@@ -30,6 +30,7 @@ export function settingsTests(databases) {
         await app?.stop()
         await db.query('delete from audit_entries')
         await db.query('delete from lodge_settings')
+        await db.query('delete from installation_settings')
         await db.end()
       })
 
@@ -129,7 +130,8 @@ export function settingsTests(databases) {
         const r = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'gbp', lodgeNumber: ' 77 ' })
         assert.match(r.message, saved)
         const changed = await settingsRow()
-        assert.deepEqual([changed.lodge_name, changed.currency, changed.lodge_number, Number(changed.version)], ['Στοά Ελπίς', 'GBP', '77', 2])
+        assert.deepEqual([changed.lodge_name, changed.lodge_number, Number(changed.version)], ['Στοά Ελπίς', '77', 2])
+        assert.equal((await db.query('select * from installation_settings'))[0].currency, 'GBP', 'the currency is the installation\'s, not the lodge\'s row')
         const all = await entries()
         assert.equal(all.length, 2)
         assert.equal(all[1].action, 'lodge.settings.update')
@@ -180,6 +182,7 @@ export function settingsTests(databases) {
       })
 
       test('a saved currency or time zone that this Node does not know does not block other changes', async () => {
+        await db.query('delete from installation_settings') // so that the value is read from the lodge's own row, where a copy made before bodies kept it
         await db.query("update lodge_settings set currency = 'ZZZ', timezone = 'Mars/Base'")
         const same = { ...good, currency: 'ZZZ', timezone: 'Mars/Base', lodgeNumber: '78' }
         assert.match((await save(app, same)).message, saved)
@@ -199,7 +202,7 @@ export function settingsTests(databases) {
       })
 
       test('a first save made by three people at once is stored once', async () => {
-        await db.query('delete from audit_entries'); await db.query('delete from lodge_settings')
+        await db.query('delete from audit_entries'); await db.query('delete from lodge_settings'); await db.query('delete from installation_settings')
         const form = await openForm(app)
         assert.equal(form.version, 0)
         const results = await Promise.all([1, 2, 3].map((n) => submit(app, form, { ...good, lodgeName: `First ${n}` })))
@@ -208,11 +211,11 @@ export function settingsTests(databases) {
         assert.equal(await count('audit_entries'), 1)
       })
 
-      test('the database allows only one lodge', async () => {
-        const values = (slot) => `insert into lodge_settings values (${slot}, 1, 'x', '1', 'x', 'GBP', 1, 1, 'UTC', 'dd/MM/yyyy', 'en-GB', '2026-01-01 00:00:00')`
-        await assert.rejects(db.query(values(2)), 'a second row')
+      test('the database allows one row for the lodge and one for the chapter, and no other', async () => {
+        const values = (slot) => `insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (${slot}, 1, 'x', '1', 'x', 1, 1, '2026-01-01 00:00:00')`
+        await assert.rejects(db.query(values(3)), 'a third row')
         await assert.rejects(db.query(values(1)), 'the same row twice')
-        await assert.rejects(db.query('update lodge_settings set slot = 2'), 'the one row moved')
+        await assert.rejects(db.query('update lodge_settings set slot = 3'), 'a row moved to a slot that is no body')
         assert.equal(await count('lodge_settings'), 1)
       })
 

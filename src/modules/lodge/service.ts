@@ -1,9 +1,10 @@
 import 'server-only'
+import { LockMode } from '@mikro-orm/core'
 import { cache } from 'react'
 import { changedByOther, entityManager } from '../../platform/db'
 import { audited, changed } from '../audit/service'
 import { openBodies, slotOf } from '../offices/bodies'
-import { forbidden, requirePermission } from '../offices/guard'
+import { forbidden, heldHere, holdings, requirePermission } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { LodgeSettings } from './entities'
 import { bodyName } from './identity'
@@ -18,10 +19,11 @@ export type SaveResult =
   | { status: 'invalid'; values: Values; errors: Errors }
   | { status: 'stale'; values: Values; current: Saved }
 
-// shortcut: the time zone, currency, date format and language are still saved in the body's own row with the rest, until the shared form of the next step saves them once for the
-// installation; a body's row that has none of them (a chapter's, later) shows the installation's.
+// The time zone, currency, date format and language are one for the installation (installation_settings, read by shared.ts): a body's row shows them, never keeps them.
+const SHARED = ['currency', 'timezone', 'dateFormat', 'language'] as const
+const SHARED_REFUSED = 'The time zone, currency, date format and language are shared by the lodge and the chapter. Only a person who holds the right to change settings in every body, such as the Administrator, can change them.'
 const toValues = (row: LodgeSettings, shared: { timezone: string; currency: string; dateFormat: string; language: string }): Values => ({
-  ...row, currency: row.currency ?? shared.currency, timezone: row.timezone ?? shared.timezone, dateFormat: row.dateFormat ?? shared.dateFormat, language: row.language ?? shared.language,
+  ...row, currency: shared.currency, timezone: shared.timezone, dateFormat: shared.dateFormat, language: shared.language,
   financialYearStartMonth: String(row.financialYearStartMonth), financialYearStartDay: String(row.financialYearStartDay),
 })
 // Version 0 means nothing has been saved yet.
@@ -46,26 +48,40 @@ export async function saveSettings(body: Body, input: Record<string, unknown>, v
   const { values, errors } = validate(input, current ? toValues(current, shared) : undefined)
   if (Object.keys(errors).length) return { status: 'invalid', values, errors }
   const stale = async (): Promise<SaveResult> => ({ status: 'stale', values, current: await getSettings(body) })
-  const next = { ...values, financialYearStartMonth: Number(values.financialYearStartMonth), financialYearStartDay: Number(values.financialYearStartDay) }
+  const own = { lodgeName: values.lodgeName, lodgeNumber: values.lodgeNumber, jurisdiction: values.jurisdiction, financialYearStartMonth: Number(values.financialYearStartMonth), financialYearStartDay: Number(values.financialYearStartDay) }
+  // A shared value changed by a person who may not change it refuses the whole save, with nothing written.
+  const sharedChanged = SHARED.filter((f) => values[f] !== shared[f])
+  const sharedRefused = (): SaveResult => ({ status: 'invalid', values, errors: Object.fromEntries(sharedChanged.map((f) => [f, SHARED_REFUSED])) })
+  const maySetShared = async (em: Parameters<typeof holdings>[0]) => actor.kind === 'pilot-administrator' || (!!actor.id && (await heldHere(em, await holdings(em, actor.id), 'installation')).has('settings.edit'))
+  if (sharedChanged.length && !(await maySetShared(await entityManager()))) return sharedRefused()
 
   if (current && current.version === version && !Object.keys(changed(toValues(current, shared), values, fields)).length) return { status: 'unchanged', values, version }
   try {
     const newVersion = await audited(actor, async (em) => {
       const before = await em.findOne(LodgeSettings, { slot })
       if ((before?.version ?? 0) !== version) throw Object.assign(new Error('STALE'), { code: 'STALE' })
+      if (sharedChanged.length) {
+        if (!(await maySetShared(em))) throw Object.assign(new Error('SHARED'), { code: 'SHARED' }) // asked again, in the transaction
+        // All four are written, so that none falls back to an old copy in the lodge's row.
+        const row = await em.findOne(InstallationSettings, { slot: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE })
+        const four = { currency: values.currency, timezone: values.timezone, dateFormat: values.dateFormat, language: values.language, updatedAt: new Date() }
+        if (row) Object.assign(row, four)
+        else em.create(InstallationSettings, { slot: 1, look: 'full', ...four })
+      }
       const entry = { action: before ? 'lodge.settings.update' : 'lodge.settings.create', recordType: 'lodge_settings', recordId: String(slot), body, changes: changed(before && toValues(before, shared), values, fields) }
       if (before) {
         // The condition on the version makes this fail, and the whole change roll back, if anyone saved in between.
-        const rows = await em.nativeUpdate(LodgeSettings, { slot, version }, { ...next, version: version + 1, updatedAt: new Date() })
+        const rows = await em.nativeUpdate(LodgeSettings, { slot, version }, { ...own, version: version + 1, updatedAt: new Date() })
         if (rows !== 1) throw Object.assign(new Error('STALE'), { code: 'STALE' })
       } else {
-        em.create(LodgeSettings, { ...next, slot, version: 1, updatedAt: new Date() })
+        em.create(LodgeSettings, { ...own, slot, version: 1, updatedAt: new Date() })
         await em.flush() // a first save made by two people at once fails here, on the one row allowed
       }
       return { result: version + 1, entry }
     })
     return { status: 'saved', values, version: newVersion }
   } catch (error) {
+    if ((error as { code?: string }).code === 'SHARED') return sharedRefused()
     if ((error as { code?: string }).code === 'STALE' || changedByOther(error)) return stale()
     throw error
   }

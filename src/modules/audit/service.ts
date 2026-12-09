@@ -5,7 +5,8 @@ import { entityManager, transaction } from '../../platform/db'
 import { tableExists } from '../../platform/db/restore'
 import { lodgeZone } from '../lodge/zone'
 import { asBody, bodyOfOffice } from '../offices/bodies'
-import { requirePermission } from '../offices/guard'
+import { ADMIN_OFFICE_ID } from '../offices/permissions'
+import { heldHere, holdings, requirePermission } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { nextDay, startOfDay } from '../../platform/zone'
 import { AuditEntry } from './entities'
@@ -60,11 +61,16 @@ export function changed(before: Record<string, unknown> | null, after: Record<st
 
 // The history of one body. What belongs to no body (everything made before bodies, backups, updates, the first Administrator) is shown with the lodge's: to its
 // holders of audit.view and to the Administrator, never to the chapter's.
-const ofBody = (body: Body): FilterQuery<AuditEntry> => (body === 'lodge' ? { $or: [{ body: 'lodge' }, { body: null }] } : { body })
+// The entries about the Administrator office belong to the whole installation: they are shown only to a person who holds audit.view in that scope (the Administrator, or the one body's officer while it is the only body).
+const ofBody = async (body: Body, actorId: string | null): Promise<FilterQuery<AuditEntry>> => {
+  const em = await entityManager()
+  const mine: FilterQuery<AuditEntry> = body === 'lodge' ? { $or: [{ body: 'lodge' }, { body: null }] } : { body }
+  return actorId && (await heldHere(em, await holdings(em, actorId), 'installation')).has('audit.view') ? mine : { $and: [mine, { $or: [{ subjectOfficeId: null }, { subjectOfficeId: { $ne: ADMIN_OFFICE_ID } }] }] }
+}
 
 export async function recentEntries(body: Body, limit = 100) {
-  await requirePermission('audit.view', body)
-  const rows = await (await entityManager()).find(AuditEntry, ofBody(body), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
+  const actor = await requirePermission('audit.view', body)
+  const rows = await (await entityManager()).find(AuditEntry, await ofBody(body, actor.id), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   return rows.map((r) => ({
     id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action,
     recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result,
@@ -84,8 +90,8 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
   } catch { return null }
 }
 export async function historyPage(body: Body, filter: HistoryFilter, size = 30) {
-  await requirePermission('audit.view', body)
-  const and: FilterQuery<AuditEntry>[] = [ofBody(body)]
+  const actor = await requirePermission('audit.view', body)
+  const and: FilterQuery<AuditEntry>[] = [await ofBody(body, actor.id)]
   if (filter.person?.trim()) and.push({ actorName: contains(filter.person.trim()) })
   if (filter.office?.trim()) and.push({ officeName: contains(filter.office.trim()) })
   if (isKind(filter.kind)) and.push({ $or: KINDS[filter.kind].prefixes.map((prefix) => ({ action: { $like: `${prefix}%` } })) })

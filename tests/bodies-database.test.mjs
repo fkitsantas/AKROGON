@@ -192,6 +192,72 @@ for (const server of databases) {
       } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
     })
 
+    test('an Installation that holds the Administrator\'s handover is acted on only by a person who may act in every member\'s scope', async () => {
+      const group = await w.group('Mixed night', A.userId, { body: 'lodge' })
+      const member = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: await w.person(), createdBy: A.userId, status: 'draft', group })
+      const before_ = await counts()
+      for (const who of [lodge, chapter]) {
+        for (const name of ['submitInstallation', 'cancelInstallation', 'completeInstallation']) {
+          assert.ok(REFUSED.includes(await outcome(who.P.session, name, group)), `${name} by the ${who.body} alone`)
+        }
+      }
+      assert.deepEqual(await counts(), before_, 'nothing was written')
+      assert.equal(await w.status(member), 'draft')
+      assert.equal((await w.ok(A.session, 'cancelInstallation', group)).cancelled, 1, 'the Administrator may')
+      // With only the lodge open, today\'s behaviour: the lodge\'s manager may.
+      const again = await w.group('Lodge only', lodge.P.userId, { body: 'lodge' })
+      await w.seed({ office: ADMIN_OFFICE, outgoing: null, incoming: await w.person(), createdBy: lodge.P.userId, status: 'draft', group: again })
+      await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 2`)
+      try { assert.equal((await w.ok(lodge.P.session, 'cancelInstallation', again)).cancelled, 1) } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+    })
+
+    test('the lists show the Administrator office, its holders and its handovers only to a person who holds the permission in the whole installation', async () => {
+      const draft = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: await w.person(), createdBy: A.userId, status: 'draft' })
+      const offices = async (s, body) => (await w.ok(s, 'listOffices', body)).map((o) => o.id)
+      const transfers = async (s, body) => (await w.ok(s, 'listTransfers', body)).map((t) => t.id)
+      const choices = async (s, body) => (await w.ok(s, 'startChoices', body)).choices.map((c) => c.officeId)
+      for (const who of [lodge, chapter]) {
+        assert.ok(!(await offices(who.P.session, who.body)).includes(ADMIN_OFFICE), `${who.body}: offices`)
+        assert.ok(!(await transfers(who.P.session, who.body)).includes(draft), `${who.body}: handovers, drafts included`)
+        assert.ok(!(await choices(who.P.session, who.body)).includes(ADMIN_OFFICE), `${who.body}: choices`)
+      }
+      assert.ok((await offices(A.session, 'lodge')).includes(ADMIN_OFFICE))
+      assert.ok((await transfers(A.session, 'chapter')).includes(draft))
+      assert.ok((await choices(A.session, 'lodge')).includes(ADMIN_OFFICE))
+      // The history of the Administrator office is the same: not in one body\'s history, while both are open.
+      await w.ok(A.session, 'setPermissions', ADMIN_OFFICE, 'deputy', ['settings.view', 'tasks.manage'])
+      const seen = async (s, body) => (await w.ok(s, 'historyPage', body, {}, 200)).entries.map((e) => e.recordId)
+      assert.ok(!(await seen(lodge.P.session, 'lodge')).includes(ADMIN_OFFICE))
+      assert.ok((await seen(A.session, 'lodge')).includes(ADMIN_OFFICE))
+      // With only the lodge open the lodge\'s officer sees it all, as today.
+      await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 2`)
+      try {
+        assert.ok((await offices(lodge.P.session, 'lodge')).includes(ADMIN_OFFICE))
+        assert.ok((await transfers(lodge.P.session, 'lodge')).includes(draft))
+      } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+    })
+
+    test('the time zone, currency, date format and language are saved once for the installation, and only by a person who holds settings.edit in every open body', async () => {
+      const own = async (s, body, version, extra = {}) => w.ok(s, 'saveSettings', body, { ...SETTINGS, lodgeName: `Own ${++n}`, ...extra }, version)
+      const rows = async () => [await w.count('lodge_settings'), await w.count('installation_settings'), await w.count('audit_entries')]
+      const current = async (body) => (await w.ok(A.session, 'getSettings', body)).version
+      await w.d.q('delete from installation_settings')
+      const before_ = await rows()
+      const refused = await own(lodge.P.session, 'lodge', await current('lodge'), { timezone: 'Asia/Tokyo', currency: 'JPY' })
+      assert.equal(refused.status, 'invalid')
+      assert.ok(refused.errors.timezone && refused.errors.currency, 'both shared values are named')
+      assert.deepEqual(await rows(), before_, 'the whole save is refused: the lodge\'s own fields too, nothing is written')
+      assert.equal((await own(lodge.P.session, 'lodge', await current('lodge'))).status, 'saved', 'a save that leaves the shared values alone is the lodge\'s')
+      const saved = await own(A.session, 'lodge', await current('lodge'), { timezone: 'Asia/Tokyo', currency: 'JPY' })
+      assert.equal(saved.status, 'saved')
+      const installation = (await w.d.q('select timezone, currency, date_format, language from installation_settings'))[0]
+      assert.deepEqual([installation.timezone, installation.currency], ['Asia/Tokyo', 'JPY'])
+      assert.equal((await w.ok(null, 'sharedSettings')).timezone, 'Asia/Tokyo')
+      assert.equal((await w.ok(chapter.P.session, 'getSettings', 'chapter')).values.timezone, 'Asia/Tokyo', 'the chapter shows the installation\'s')
+      await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 2`)
+      try { assert.equal((await own(lodge.P.session, 'lodge', await current('lodge'), { timezone: 'Europe/London', currency: 'GBP' })).status, 'saved', 'with only the lodge open, today\'s behaviour') } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+    })
+
     test('a permission of the whole installation works from any body, a permission of a body does not cross, and a closed body gives the Administrator nothing', async () => {
       const host = await w.holder(await w.office('Chapter host', { body: 'chapter', permissions: ['backups.manage'] }))
       assert.equal(await w.refused(host.session, 'requirePermission', 'backups.manage'), 'OK')
@@ -226,6 +292,7 @@ for (const server of databases) {
       assert.equal((await shared()).timezone, 'Europe/London')
       await w.d.q("update lodge_settings set timezone = 'Asia/Tokyo', currency = 'EUR' where slot = 1")
       assert.deepEqual([(await shared()).timezone, (await shared()).currency], ['Asia/Tokyo', 'EUR'])
+      await w.d.q('delete from installation_settings') // an earlier test saved the look: its row is there
       await w.d.q(`insert into installation_settings (slot, look, timezone, updated_at) values (1, 'full', 'Africa/Cairo', ${w.d.ago(0)})`)
       assert.deepEqual([(await shared()).timezone, (await shared()).currency, (await shared()).joinStyle], ['Africa/Cairo', 'EUR', 'soft'], 'a field that is empty there is read from the lodge')
       await w.d.q('delete from lodge_settings where slot = 1')

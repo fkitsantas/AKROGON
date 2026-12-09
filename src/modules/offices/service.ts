@@ -283,9 +283,11 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null)
 
 export async function listOffices(body: Body) {
-  await officer('offices.view', body)
+  const actor = await officer('offices.view', body)
   const em = await entityManager()
-  const offices = (await officesOfBody(em, body)).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
+  // The Administrator office, with its holders, is shown to a person who may see it as the whole installation's (an officer of one body alone may not, once both are open).
+  const admin = (await heldHere(em, await holdings(em, actor.id), 'installation')).has('offices.view')
+  const offices = (await officesOfBody(em, body, { admin })).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'en'))
   const active = await em.find(OfficeAssignment, { activeMarker: 1 })
   const users = new Map((await em.find(User, { id: { $in: [...new Set(active.map((a) => a.userId))] } })).map((u) => [u.id, u.email]))
   return offices.map((o) => ({

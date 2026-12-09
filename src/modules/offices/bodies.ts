@@ -28,9 +28,9 @@ export async function bodyOfOffice(em: EntityManager, officeId: string): Promise
 }
 export const scopeOfOffice = async (officeId: string, em?: EntityManager): Promise<Scope> => (await bodyOfOffice(em ?? (await entityManager()), officeId)) ?? 'installation'
 
-// The offices a body lists: its own, and the Administrator's, which is in every body's list (it belongs to none).
-export const officesOfBody = (em: EntityManager, body: Body, options: { archived?: boolean } = {}) =>
-  em.find(Office, { $or: [{ body }, { id: ADMIN_OFFICE_ID }], ...(options.archived === false ? { archivedAt: null } : {}) })
+// The offices of a body, and the Administrator's only when asked for: it belongs to none, so a caller adds it only for a person who holds the permission in 'installation'.
+export const officesOfBody = (em: EntityManager, body: Body, options: { archived?: boolean; admin?: boolean } = {}) =>
+  em.find(Office, { $or: [{ body }, ...(options.admin ? [{ id: ADMIN_OFFICE_ID }] : [])], ...(options.archived === false ? { archivedAt: null } : {}) })
 
 // Which of these offices are in which scope, in one query.
 export async function scopesOf(em: EntityManager, officeIds: string[]): Promise<Map<string, Scope>> {

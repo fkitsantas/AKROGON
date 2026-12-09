@@ -351,12 +351,14 @@ export async function listTransfers(body: Body) {
   const { held, holder: holding } = await looking()
   const em = await entityManager()
   const manage = (await heldHere(em, held, body)).has('transfers.manage')
+  const manageAll = (await heldHere(em, held, 'installation')).has('transfers.manage') // the Administrator office's handovers, drafts included, only for this
   const inBody = new Set((await officesOfBody(em, body)).map((o) => o.id))
-  const holder = holding.filter((id) => inBody.has(id))
+  const holder = holding.filter((id) => inBody.has(id) || id === ADMIN_OFFICE_ID)
   if (!manage && !holder.length) throw forbidden()
-  const approving = manage ? [] : (await em.find(TransferApproval, { requiredOfficeId: { $in: holder } }, { fields: ['transferId'] })).map((a) => a.transferId)
-  const only = { officeId: { $in: [...inBody] } }
-  const scope = manage ? only : { $and: [only, { $or: [{ officeId: { $in: holder } }, { id: { $in: approving } }] }, { status: { $ne: 'draft' as const } }] } // drafts are not shown to those who do not manage handovers
+  const approving = manageAll ? [] : (await em.find(TransferApproval, { requiredOfficeId: { $in: holder } }, { fields: ['transferId'] })).map((a) => a.transferId)
+  const restricted = { $and: [{ $or: [{ officeId: { $in: holder } }, { id: { $in: approving } }] }, { status: { $ne: 'draft' as const } }] } // drafts are not shown to those who do not manage handovers
+  const mine = { officeId: { $in: [...inBody] } }, admin = { officeId: ADMIN_OFFICE_ID }
+  const scope = manageAll ? { officeId: { $in: [...inBody, ADMIN_OFFICE_ID] } } : manage ? { $or: [mine, { $and: [admin, restricted] }] } : { $and: [{ $or: [mine, admin] }, restricted] }
   const rows = [...(await em.find(OfficeTransfer, { ...scope, openMarker: 1 }, { orderBy: { createdAt: 'desc', id: 'asc' } })), ...(await em.find(OfficeTransfer, { ...scope, openMarker: null }, { orderBy: { createdAt: 'desc', id: 'asc' }, limit: 20 }))]
   const names = new Map((await em.find(Office, { id: { $in: [...new Set(rows.map((r) => r.officeId))] } })).map((o) => [o.id, o.name]))
   return rows.map((t) => ({ id: t.id, office: { id: t.officeId, name: names.get(t.officeId) ?? '' }, incomingEmail: t.incomingEmail, status: t.status, held: !!t.heldAt, effectiveAt: iso(t.effectiveAt), groupId: t.groupId, open: t.openMarker === 1 }))

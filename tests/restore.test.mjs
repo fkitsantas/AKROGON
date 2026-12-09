@@ -102,9 +102,10 @@ function withoutNewest(lines) {
   return out
 }
 const NEWEST_COLUMNS = {
-  offices: ['description', 'responsibilities', 'seats', 'sort_order', 'archived_at'],
+  offices: ['description', 'responsibilities', 'seats', 'sort_order', 'archived_at', 'body', 'role'],
+  lodge_settings: ['closed_at'],
   office_assignments: ['capacity', 'seat', 'transfer_id'],
-  audit_entries: ['subject_office_id'],
+  audit_entries: ['subject_office_id', 'body'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
