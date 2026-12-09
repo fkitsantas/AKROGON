@@ -1,0 +1,44 @@
+import { Members } from '../_ui/Members'
+import { Empty, PageHeading, SignedOut } from '../_ui/parts'
+import { listFiles } from '../../modules/files/access'
+import { rankName } from '../../modules/levels/ladder'
+import { openBodies } from '../../modules/offices/bodies'
+import { isBody, type Body } from '../../modules/offices/permissions'
+import { currentPerson } from '../../modules/auth/session'
+
+export const dynamic = 'force-dynamic'
+const TITLE = 'Files'
+const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? ''
+const WORDS: Record<Body, string> = { lodge: 'Lodge', chapter: 'Chapter' }
+const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
+
+// The files of one body this person may open. A person who is no member, has no degree or has no files sees the same page, in the same words. Nothing here counts or names a file
+// the person may not open: the service returns only what they may.
+export default async function Files({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const query = await searchParams
+  if (!await currentPerson()) return <Members title={TITLE} current="/files"><PageHeading title={TITLE} /><SignedOut /></Members>
+  const bodies = await openBodies()
+  const want = first(query.body), body: Body = isBody(want) && bodies.includes(want) ? want : (bodies[0] ?? 'lodge')
+  const q = first(query.q).slice(0, 100), cursor = first(query.cursor)
+  const list = await listFiles(body, { query: q, cursor }).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
+  const nothing = !list || (list.count === 0 && !q)
+  return <Members title={TITLE} current="/files">
+    <PageHeading title={TITLE} lead="The files kept for your degree." />
+    {bodies.length > 1 && <nav className="sheet" aria-label="Which files">{bodies.map((b) => <a key={b} className={b === body ? 'btn' : 'btn plain'} href={`/files?body=${b}`} aria-current={b === body ? 'page' : undefined}>{WORDS[b]}</a>)}</nav>}
+    {nothing ? <Empty>No files for you.</Empty> : <>
+      <form method="get" className="sheet" role="search" action="/files">
+        <input type="hidden" name="body" value={body} />
+        <div className="field"><label htmlFor="f-q">Find a file by title</label><input id="f-q" name="q" type="search" defaultValue={q} maxLength={100} autoComplete="off" /></div>
+        <div className="acts"><button type="submit">Search</button>{q && <a className="btn plain" href={`/files?body=${body}`}>Clear the search</a>}</div>
+      </form>
+      <section className="sheet" aria-label="The files">
+        <p role="status" className="quiet">{list.count} {list.count === 1 ? 'file' : 'files'}{q ? ' match' : ''}.</p>
+        {list.items.length === 0 ? <Empty>No file matches. Clear the search.</Empty> : [...new Set(list.items.map((f) => f.minRank))].sort((a, b) => a - b).map((rank) => <div key={rank}>
+          <h2>{rankName(body, rank)} and above</h2>
+          <ul className="rows">{list.items.filter((f) => f.minRank === rank).map((f) => <li key={f.id}><span><a href={`/files/${f.id}/download`}><b>{f.title}</b></a>{f.description && <span className="quiet">{f.description}</span>}</span><span className="state">{size(f.size)}</span></li>)}</ul>
+        </div>)}
+        {list.next && <p><a className="btn plain" href={`/files?${new URLSearchParams({ body, ...(q ? { q } : {}), cursor: list.next })}`}>Older files</a></p>}
+      </section>
+    </>}
+  </Members>
+}

@@ -64,7 +64,7 @@ for (const server of databases) {
     const outcome = async (session, name, ...args) => {
       const answer = await w.call(0, session, name, ...args)
       if (!answer.ok) return answer.error.code ?? answer.error.message
-      return answer.result === false || (answer.result === null && name === 'officeAdmin') ? 'FORBIDDEN' : 'OK'
+      return answer.result === false || (answer.result === null && ['officeAdmin', 'openFile'].includes(name)) ? 'FORBIDDEN' : 'OK'
     }
 
     // One call of every exported service function, as a person of `mine` makes it, about the records of `theirs`.
@@ -81,7 +81,7 @@ for (const server of databases) {
         ['tickItem', theirs.item, true], ['acceptHandoverRisk', theirs.item, 'we accept'],
         ['listTasks', theirs.office], ['addTask', theirs.office, { title: 'x' }], ['completeTask', theirs.office, theirs.task], ['reopenTask', theirs.office, theirs.task], ['editTask', theirs.office, theirs.task, { title: 'y', version: 'x' }],
         ['listMembers', other], ['memberPage', other, randomUUID()], ['addMember', other, { firstName: 'Cross', lastName: `Person ${n}` }], ['suggestMembers', other], ['changeStatus', other, randomUUID(), 'resigned', {}], ['inviteToLink', other, randomUUID(), 'x@example.org'], ['unlink', other, randomUUID()], ['requireMemberOf', other], ['setLevel', other, randomUUID(), 3], ['voidLevel', other, randomUUID(), 'mistake'], ['setTitle', other, randomUUID(), 'W.Bro.'], ['memberDegree', other, randomUUID()],
-        ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
+        ['listFiles', other], ['openFile', randomUUID()], ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
         ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],

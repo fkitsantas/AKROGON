@@ -198,6 +198,9 @@ jobs:
       # Degrees and titles of members: who may set them, never one's own, the rank the one door returns.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/levels-database.test.mjs
+      # Files by degree, the read path: list, count, search and download see only what the person's degree in that body opens.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/files-access-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

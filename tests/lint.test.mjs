@@ -25,6 +25,8 @@ const bad = {
   'driver outside platform (app)': ['src/app/a.ts', "import pg from 'pg'\nexport const a = pg\n", /drivers live only/],
   'driver outside platform (module)': ['src/modules/m/a.ts', "import { MikroORM } from '@mikro-orm/postgresql'\nexport const a = MikroORM\n", /drivers live only/],
   'a module opening its own transaction': ['src/modules/m/a.ts', "import { transaction } from '../../platform/db'\nexport const a = transaction\n", /audited\(\)/],
+  'the files tables read outside the files module (app)': ['src/app/a.ts', "import { File } from '../modules/files/entities'\nexport const a = File\n", /Only src\/modules\/files/],
+  'the files tables read outside the files module (module)': ['src/modules/m/a.ts', "import { File } from '../files/entities'\nexport const a = File\n", /Only src\/modules\/files/],
   'public site importing a private module': ['src/app/(public)/a.ts', "import { x } from '../../modules/finance/service'\nexport const a = x\n", /Public website/],
 }
 
