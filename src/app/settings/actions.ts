@@ -62,7 +62,7 @@ export async function testEmail(): Promise<MailAnswer> {
 
 // The look of the whole installation. The service checks the permission itself; a plain form post works without script.
 export async function lookAction(_: Answer, form: FormData): Promise<Answer> {
-  return answering('Look', { FORBIDDEN: 'Nothing was changed. You may have been signed out, or you may not be allowed to change this.' }, async () => {
+  return answering('Look', { FORBIDDEN: 'Nothing was changed. You may have been signed out, or you may not be allowed to change this.', CHANGED: 'Someone else saved the look at the same moment, so nothing was saved here. The page now shows what is saved. Choose again if you still want to change it.' }, async () => {
     const done = await saveLook(form.get('look'))
     return done === 'invalid' ? { error: 'Choose one of the two looks.' } : { ok: done === 'saved' ? 'The look was saved. Every page now uses it.' : 'That look is already in use.' }
   })

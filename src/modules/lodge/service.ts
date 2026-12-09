@@ -5,7 +5,8 @@ import { audited, changed } from '../audit/service'
 import { requirePermission } from '../offices/guard'
 import { LodgeSettings } from './entities'
 import { InstallationSettings } from './installation'
-import { defaults, fields, isLook, validate, type Errors, type Look, type Values } from './schemas'
+import { sharedLook } from './look'
+import { defaults, fields, isLook, validate, type Errors, type Values } from './schemas'
 
 export type Saved = { values: Values; version: number; updatedAt: string | null }
 export type SaveResult =
@@ -59,29 +60,30 @@ export async function saveSettings(input: Record<string, unknown>, version: numb
   }
 }
 
-// The look of the pages, for every page that is drawn: no permission is needed to know it, and it is never an error and never slow. A table that is not there yet,
-// a database that is down or one that takes longer than a second all give the default look. Read once per request.
-export const currentLook = cache(async (): Promise<Look> => {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    const row = await Promise.race([
-      entityManager().then((em) => em.findOne(InstallationSettings, { slot: 1 })),
-      new Promise<null>((resolve) => { timer = setTimeout(resolve, 1000, null) }),
-    ])
-    return isLook(row?.look) ? row.look : 'full'
-  } catch { return 'full' } finally { clearTimeout(timer) }
+// The look of the pages, for every page that is drawn: no permission is needed to know it, and it is never an error and never slow (look.ts). A table that is not there
+// yet, a database that is down or one that is slow all give the default look. Read once per request. The reader is per copy of this module, which is all it needs to be.
+const readLook = sharedLook(async () => {
+  const row = await (await entityManager()).findOne(InstallationSettings, { slot: 1 })
+  return isLook(row?.look) ? row.look : 'full'
 })
+export const currentLook = cache(readLook)
 
 // One setting for the whole installation. Anything but the two known values is refused. The change and its history entry are written together.
 export async function saveLook(input: unknown): Promise<'saved' | 'unchanged' | 'invalid'> {
   const actor = await requirePermission('settings.edit')
   if (!isLook(input)) return 'invalid'
   if (((await (await entityManager()).findOne(InstallationSettings, { slot: 1 }))?.look ?? 'full') === input) return 'unchanged'
-  return audited(actor, async (em) => {
-    const row = await em.findOne(InstallationSettings, { slot: 1 })
-    const from = row?.look ?? 'full'
-    if (row) Object.assign(row, { look: input, updatedAt: new Date() })
-    else em.create(InstallationSettings, { slot: 1, look: input, updatedAt: new Date() })
-    return { result: 'saved' as const, entry: { action: 'lodge.look.set', recordType: 'installation_settings', recordId: '1', changes: { look: { from, to: input } } } }
-  })
+  try {
+    return await audited(actor, async (em) => {
+      const row = await em.findOne(InstallationSettings, { slot: 1 })
+      const from = row?.look ?? 'full'
+      if (row) Object.assign(row, { look: input, updatedAt: new Date() })
+      else em.create(InstallationSettings, { slot: 1, look: input, updatedAt: new Date() })
+      return { result: 'saved' as const, entry: { action: 'lodge.look.set', recordType: 'installation_settings', recordId: '1', changes: { look: { from, to: input } } } }
+    })
+  } catch (error) {
+    // Two people saving the first look at once meet on the one row: the second is told, as with the settings, and nothing is half done.
+    if (changedByOther(error)) throw Object.assign(new Error('CHANGED'), { code: 'CHANGED' })
+    throw error
+  }
 }

@@ -92,4 +92,20 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
       assert.equal(lookOf(page.text), 'full', 'no table, no look, and no failure')
     } finally { await d.q('alter table installation_settings_away rename to installation_settings') }
   })
+
+  test('two people saving the first look at once: one saves, the other is told it changed, nothing is half done, and no one meets an error page', async () => {
+    await d.q('delete from installation_settings')
+    const before = (await entries()).length
+    await makeAdministrator(d, 'look-admin2@example.org')
+    const b = browser(app); await recover(app, b, 'look-admin2@example.org')
+    const answers = await Promise.all([a, b].map((who) => who.submit('/settings', 'Save the look', { look: 'original' }, { refusal: true })))
+    assert.ok(answers.every((r) => r.status < 500), answers.map((r) => r.status).join(' '))
+    assert.deepEqual((await rows()).map((r) => r.look), ['original'], 'one row')
+    assert.equal((await entries()).length, before + 1, 'one entry')
+    const texts = answers.map((r) => r.text.replaceAll('<!-- -->', ''))
+    assert.ok(texts.every((t) => !/could not be done/.test(t)), 'nobody reads "Nothing was changed. Please try again."')
+    assert.ok(texts.some((t) => /The look was saved/.test(t)), 'the winner')
+    // The loser is either told that someone else saved at the same moment, or came second in line and saw the look already in use.
+    assert.ok(texts.some((t) => /at the same moment|already in use/.test(t)), 'the other')
+  })
 })
