@@ -107,9 +107,14 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
 // authentication-and-permissions.md is planned). Every holder gets tasks.manage and nothing more, except what the Master and the Secretary had before:
 // the Master sees the offices and the settings and manages handovers, the Secretary sees the settings. The Administrator is not here: the first Administrator's action makes it.
 // `key` is stable, for features that must find an office whatever it is called later; it is not stored (no column), so such a feature finds it by name.
-export type DefaultOffice = { key: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
+export type DefaultOffice = { key: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[]; role?: string }
 const office = (key: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ key, name, description, seats, holder, deputy: [] })
-export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
+// What an office is, for the features that must find it whatever it is called (offices.role). Only the offices a feature looks for have one.
+const ROLES: Readonly<Record<string, string>> = {
+  'worshipful-master': 'master', 'senior-warden': 'senior-warden', 'junior-warden': 'junior-warden', 'immediate-past-master': 'immediate-past-master',
+  treasurer: 'treasurer', secretary: 'secretary', 'director-of-ceremonies': 'director-of-ceremonies', tyler: 'tyler',
+}
+export const DEFAULT_OFFICES: readonly DefaultOffice[] = ([
   office('worshipful-master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
   office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),
   office('junior-warden', 'Junior Warden', 'Third in the lodge; looks after the lodge’s order and its refreshment.'),
@@ -132,4 +137,4 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('tyler', 'Tyler', 'Guards the outside of the door of the lodge.'),
   office('royal-arch-representative', 'Royal Arch Representative', 'Keeps the lodge in touch with the Royal Arch chapter attached to it.'),
   office('lodge-preceptor', 'Lodge Preceptor', 'Helps members learn the work of the lodge.'),
-]
+]).map((o) => (ROLES[o.key] ? { ...o, role: ROLES[o.key] } : o))

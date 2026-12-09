@@ -4,7 +4,6 @@ import { entityManager } from '../../platform/db'
 import { columnExists } from '../../platform/db/restore'
 import { LodgeSettings } from '../lodge/entities'
 import { Office } from './entities'
-import { MASTER_OFFICE_NAME } from '../transfers/policy'
 import { ADMIN_OFFICE_ID, isBody, openFrom, type Body, type Scope } from './permissions'
 
 // The one place that says which body an office is in (docs/research/craft-and-royal-arch-design.md). The body of an office is read only through here, so that the
@@ -51,6 +50,6 @@ export async function openBodies(em?: EntityManager): Promise<Body[]> {
   return openFrom(rows)
 }
 
-// The head of a body, for the one office whose approval a handover asks for: the Master of the lodge. The chapter has none until its offices have roles, so it
-// falls back to the Administrator office, as a lodge without a Master does. (Names are only unique in a body, so the body is always part of the question.)
-export const officeByHead = (em: EntityManager, scope: Scope) => em.findOne(Office, { name: MASTER_OFFICE_NAME, body: asBody(scope), archivedAt: null })
+// The head of a body, for the one office whose approval a handover asks for: the Master of the lodge, found by its role and never by its name (an office with no
+// role is not guessed at). The chapter has none until its offices have roles, so it falls back to the Administrator office, as a lodge without a Master does. (Names are only unique in a body, so the body is always part of the question.)
+export const officeByHead = (em: EntityManager, scope: Scope) => em.findOne(Office, { role: 'master', body: asBody(scope), archivedAt: null })

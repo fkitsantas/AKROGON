@@ -19,7 +19,7 @@ export async function seedStartingSet(d) {
   if (done.status !== 0) throw new Error(done.stderr)
   for (const [i, o] of JSON.parse(done.stdout).entries()) {
     const id = randomUUID()
-    await d.q(`insert into offices (id, name, description, created_at, seats, sort_order) values (?, ?, ?, ${d.ago(0)}, ?, ?)`, [id, o.name, o.description, o.seats, i + 1])
+    await d.q(`insert into offices (id, name, description, role, created_at, seats, sort_order) values (?, ?, ?, ?, ${d.ago(0)}, ?, ?)`, [id, o.name, o.description, o.role ?? null, o.seats, i + 1])
     for (const capacity of ['holder', 'deputy']) for (const permission of o[capacity]) await d.q('insert into office_permissions (id, office_id, capacity, permission) values (?, ?, ?, ?)', [randomUUID(), id, capacity, permission])
   }
 }

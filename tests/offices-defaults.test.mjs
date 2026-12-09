@@ -37,3 +37,10 @@ test('every holder gets tasks.manage; only the Master and the Secretary get more
     else assert.deepEqual(o.holder, ['tasks.manage'], o.name)
   }
 })
+
+test('the starting set marks the offices that features look for by role, and the Master by role master', () => {
+  const roles = Object.fromEntries(sets.DEFAULT_OFFICES.filter((o) => o.role).map((o) => [o.key, o.role]))
+  assert.equal(roles['worshipful-master'], 'master')
+  assert.deepEqual(Object.keys(roles).sort(), ['director-of-ceremonies', 'immediate-past-master', 'junior-warden', 'secretary', 'senior-warden', 'treasurer', 'tyler', 'worshipful-master'])
+  assert.ok(sets.DEFAULT_OFFICES.every((o) => !o.role || o.role.length <= 32))
+})

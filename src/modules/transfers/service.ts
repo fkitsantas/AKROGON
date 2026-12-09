@@ -17,7 +17,7 @@ import { ADMIN_OFFICE_ID, type Body, type BodyPermission, type RecordScope } fro
 import { lodgeZone } from '../lodge/zone'
 import { dayKey } from '../../platform/zone'
 import { holdsEvery, seatNeeds } from './cover'
-import { OPEN, afterSubmit, inviteKey, isOpen, notReady, policyFor, readPolicy, refuse, uuid, when } from './policy'
+import { OPEN, afterSubmit, inviteKey, isOpen, notReady, policyFor, readPolicy, refuse, uuid, when, type Policy, type Status } from './policy'
 
 // The handover engine (docs/office-and-handover-model.md). THE RULES EVERY FUNCTION HERE FOLLOWS:
 //  - It checks its own permission before anything else, and again INSIDE the transaction after the locks (mayNow), because a person's office may have
@@ -158,14 +158,19 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
   if (v.seat > office.seats) throw refuse('BAD_INPUT')
   await notInThePast(v.effectiveAt)
   if (await em.count(OfficeTransfer, { officeId: v.officeId, capacity: 'holder', seat: v.seat, openMarker: 1 })) throw refuse('OPEN_TRANSFER')
+  return createTransfer(em, v, office, { userId: who.actor.id!, officeId: who.actor.officeId }, { status: 'draft' })
+}
+// The insert itself, in the caller's transaction, with the office already locked and every check made: one place for every way a transfer is made.
+// `policy` is for a route with its own approvals; none given is the usual one (the holder's and the Master's).
+export async function createTransfer(em: EntityManager, v: Validated, office: Office, by: { userId: string; officeId: string | null }, opts: { status: Status; policy?: Policy }): Promise<{ result: { id: string }; entry: Entry[] }> {
   const outgoing = await em.findOne(OfficeAssignment, { officeId: v.officeId, capacity: 'holder', seat: v.seat, activeMarker: 1 })
-  const master = await officeByHead(em, scope) // the Master of the same body: a chapter's handover is never sent to the lodge's Master
+  const master = await officeByHead(em, scopeOf(office)) // the Master of the same body: a chapter's handover is never sent to the lodge's Master
   const masterOfficeId = master && (await em.count(OfficeAssignment, { officeId: master.id, capacity: 'holder', activeMarker: 1 })) ? master.id : null
   const policy = policyFor({ officeId: v.officeId, hasOutgoing: !!outgoing, masterOfficeId, adminOfficeId: ADMIN_OFFICE_ID })
   const t = em.create(OfficeTransfer, {
     officeId: v.officeId, groupId: v.groupId, outgoingAssignmentId: outgoing?.id ?? null, incomingEmail: v.email, incomingUserId: null, capacity: 'holder', seat: v.seat,
-    status: 'draft', openMarker: 1, policy: { ...policy }, effectiveAt: v.groupId ? null : v.effectiveAt, invitationSeq: 0, invitationRequestedAt: null, acceptedAt: null, heldAt: null,
-    createdBy: who.actor.id, createdByOffice: who.actor.officeId, completedAt: null,
+    status: opts.status, openMarker: 1, policy: { ...(opts.policy ?? policy) }, effectiveAt: v.groupId ? null : v.effectiveAt, invitationSeq: 0, invitationRequestedAt: null, acceptedAt: null, heldAt: null,
+    createdBy: by.userId, createdByOffice: by.officeId, completedAt: null,
   })
   try { await em.flush() } catch (error) {
     if (changedByOther(error)) throw refuse('OPEN_TRANSFER') // the seat's unique key: someone else started one at the same moment

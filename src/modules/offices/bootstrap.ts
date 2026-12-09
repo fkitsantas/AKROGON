@@ -38,7 +38,7 @@ export async function becomeAdministrator(email: string): Promise<Become> {
       // A pilot page may give the seat again to a site that has its offices already: then only the seat is given.
       if (!(await em.count(Office, { id: { $ne: ADMIN_OFFICE_ID } }))) {
         DEFAULT_OFFICES.forEach((preset, i) => {
-          const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: i + 1 })
+          const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: i + 1, role: preset.role ?? null })
           for (const capacity of CAPACITIES) for (const permission of preset[capacity]) em.create(OfficePermission, { officeId: office.id, capacity, permission })
         })
         entry.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', body: 'lodge', changes: { offices: { from: null, to: DEFAULT_OFFICES.map((o) => o.name).join(', ') } } })

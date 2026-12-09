@@ -56,7 +56,16 @@ async function plan(target: { transferId: string } | { groupId: string }): Promi
   return { groupId: target.groupId, members: members.map((m) => ({ id: m.id, officeId: m.officeId })), officeIds }
 }
 
-export async function completeTransfers(target: { transferId: string } | { groupId: string }, by: By, opts: { ignoreDate: boolean }): Promise<Done> {
+// `after` is for a route that has more to do in the same transaction, once every seat has changed and before the notices (the Installation of a Master Elect, later). Its entries join the history.
+export type After = (em: EntityManager, ctx: { members: OfficeTransfer[]; group: TransferGroup | null; now: Date }) => Promise<Entry[]>
+type Options = { ignoreDate: boolean; after?: After }
+
+// The one way an assignment ends (a handover, and later a vacant seat at an Installation): the conditional update says which row it expects, and false means somebody else changed it.
+export async function endAssignmentRow(em: EntityManager, assignmentId: string, now: Date): Promise<boolean> {
+  return (await em.nativeUpdate(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { endedAt: now, activeMarker: null })) === 1
+}
+
+export async function completeTransfers(target: { transferId: string } | { groupId: string }, by: By, opts: Options): Promise<Done> {
   for (let tries = 1; ; tries++) {
     const known = await plan(target)
     try {
@@ -68,7 +77,7 @@ export async function completeTransfers(target: { transferId: string } | { group
   }
 }
 
-async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: boolean }): Promise<{ result: Done; entry: Entry[] }> {
+async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promise<{ result: Done; entry: Entry[] }> {
   // 1. The offices, in id order, one statement each.
   const offices = new Map<string, Office>()
   for (const id of known.officeIds) offices.set(id, await lockOffice(em, id))
@@ -125,7 +134,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
     // 5. The last Administrator is never lost: the successor is made in this same transaction, so the office is never empty at a commit.
     // 6. End the outgoing assignment (all of them, then one flush).
     if (outgoing) {
-      if ((await em.nativeUpdate(OfficeAssignment, { id: outgoing.id, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== 1) throw refuse('HOLDER_CHANGED')
+      if (!(await endAssignmentRow(em, outgoing.id, now))) throw refuse('HOLDER_CHANGED')
       left.add(outgoing.userId)
       leaving.set(t.id, outgoing.userId)
     }
@@ -156,6 +165,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: { ignoreDate: b
     if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'completed' })) !== 1) throw refuse('CHANGED')
     entries.push({ action: 'transfer.group.completed', recordType: 'transfer_group', recordId: group.id, body: group.body as Body })
   }
+  if (opts.after) entries.push(...(await opts.after(em, { members, group, now })))
   // 12. Notices and their emails, in this same transaction.
   for (const t of members) {
     const name = offices.get(t.officeId)!.name

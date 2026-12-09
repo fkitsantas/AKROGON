@@ -38,7 +38,7 @@ for (const server of databases) {
       A = await w.administrator()
       lodge = await records('lodge')
       chapter = await records('chapter')
-      master = await w.office('Worshipful Master', { permissions: ['transfers.manage'] })
+      master = await w.office('Worshipful Master', { permissions: ['transfers.manage'], role: 'master' })
       LM = await w.holder(master)
     })
     after(async () => { await w?.close() })

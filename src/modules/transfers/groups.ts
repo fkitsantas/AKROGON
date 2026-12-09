@@ -80,12 +80,18 @@ export async function cancelInstallation(groupValue: unknown): Promise<{ cancell
     const group = await lockGroup(em, groupId)
     const open = await em.find(OfficeTransfer, { groupId, openMarker: 1 }, { ...write, orderBy: { id: 'asc' } })
     await mayForMembers(em, who.person.id, group.body as Body, open)
-    if (group.status !== 'open') throw refuse(group.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CHANGED')
-    const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: groupId, body: group.body as Body }]
-    for (const t of open) entries.push(await cancelLocked(em, t, await nameOf(em, t.officeId)))
-    if ((await em.nativeUpdate(TransferGroup, { id: groupId, status: 'open' }, { status: 'cancelled' })) !== 1) throw refuse('CHANGED')
-    return { result: { cancelled: open.length }, entry: entries }
+    const { cancelled, entries } = await cancelGroupLocked(em, group, open)
+    return { result: { cancelled }, entry: entries }
   })
+}
+
+// The cancelling itself, after the caller has locked the group and its open members and checked who may: one implementation for every route.
+export async function cancelGroupLocked(em: EntityManager, group: TransferGroup, open: OfficeTransfer[]): Promise<{ cancelled: number; entries: Entry[] }> {
+  if (group.status !== 'open') throw refuse(group.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CHANGED')
+  const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: group.id, body: group.body as Body }]
+  for (const t of open) entries.push(await cancelLocked(em, t, await nameOf(em, t.officeId)))
+  if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'cancelled' })) !== 1) throw refuse('CHANGED')
+  return { cancelled: open.length, entries }
 }
 
 // "Complete all now": every open member at once, ignoring the date; nothing at all if one is not ready (the refusal names it).

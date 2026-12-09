@@ -20,7 +20,7 @@ for (const server of databases) {
     before(async () => {
       w = await world(server)
       A = await w.administrator()
-      master = await w.office('Worshipful Master', { permissions: ['transfers.manage'] })
+      master = await w.office('Worshipful Master', { permissions: ['transfers.manage'], role: 'master' })
       M = await w.holder(master)
     })
     after(async () => { await w?.close() })
@@ -1012,8 +1012,8 @@ for (const server of databases) {
         await w.ok(A.session, 'cancelTransfer', id)
       })
 
-      test('the Master is found by name: when no office has it, the Administrator approves instead; an approval nobody can give says so', async () => {
-        await w.d.q("update offices set name = 'Master of the Lodge' where id = ?", [master])
+      test('the Master is found by role, not by name: when no office has the role, the Administrator approves instead; an approval nobody can give says so', async () => {
+        await w.d.q("update offices set role = null where id = ?", [master])
         const name = `Seat ${++n}`
         try {
           const office = await w.office(name)
@@ -1021,6 +1021,16 @@ for (const server of databases) {
           const { id } = await w.ok(A.session, 'startTransfer', { officeId: office, email: (await w.person()).email })
           await w.ok(A.session, 'submitTransfer', id)
           assert.deepEqual((await w.ok(A.session, 'transferView', id)).approvals.map((a) => a.office).sort(), ['Administrator', name].sort())
+          await w.ok(A.session, 'cancelTransfer', id)
+        } finally { await w.d.q("update offices set role = 'master' where id = ?", [master]) }
+        // Renamed, it is still the Master: the name decides nothing.
+        await w.d.q("update offices set name = 'Master of the Lodge' where id = ?", [master])
+        try {
+          const office = await w.office(`Seat ${++n}`)
+          await w.holder(office)
+          const { id } = await w.ok(A.session, 'startTransfer', { officeId: office, email: (await w.person()).email })
+          await w.ok(A.session, 'submitTransfer', id)
+          assert.ok((await w.ok(A.session, 'transferView', id)).approvals.some((a) => a.office === 'Master of the Lodge'), 'the renamed Master approves')
           await w.ok(A.session, 'cancelTransfer', id)
         } finally { await w.d.q("update offices set name = 'Worshipful Master' where id = ?", [master]) }
         const empty = await w.office(`Nobody ${++n}`)

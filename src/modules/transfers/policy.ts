@@ -13,7 +13,6 @@ export const RESEND_GAP_MS = 60_000
 export const MAX_SENDS = 6
 export const REASON_MAX = 200
 export const NOTE_MAX = 500
-export const MASTER_OFFICE_NAME = 'Worshipful Master' // the starting set's name: no column marks the Master (decision for the owner)
 
 // Copied onto the transfer when it starts and never read from anywhere else afterwards. `holder`: the outgoing holder's own approval (the row whose
 // required office is the transferred office). `office`: a holder of that office approves.

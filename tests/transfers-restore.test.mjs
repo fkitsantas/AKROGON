@@ -33,7 +33,7 @@ for (const server of databases) {
 
     test('open handovers are paused, links expire but stay, jobs are uncertain, sessions are gone, and what happened after the backup is lost', async () => {
       const A = await w.administrator()
-      const master = await w.office('Worshipful Master', { permissions: ['transfers.manage'] })
+      const master = await w.office('Worshipful Master', { permissions: ['transfers.manage'], role: 'master' })
       await w.holder(master)
       const make = async (status, name) => {
         const office = await w.office(name)
