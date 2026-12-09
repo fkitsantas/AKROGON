@@ -4,6 +4,8 @@ import type { EntityMetadata } from '@mikro-orm/core'
 import { appliedMigrations, orm, pendingMigrations, type Run } from '../db'
 import { tablesCreatedBy } from './created'
 import { RETIRED_TABLES } from './restore'
+import { BINARY, pageSize, refuseNull, requiredColumns } from './dump-rules'
+export { BINARY } from './dump-rules'
 
 // How a value is stored in a backup: every value is read from the database as text, never as a JavaScript number or Date,
 // so nothing is rounded or moved to local time.
@@ -14,9 +16,7 @@ import { RETIRED_TABLES } from './restore'
 //   - SQL null is a JSON null. JSON null in a json column is the text "null", an empty string is "".
 //   - Times are UTC: the session is switched to UTC for the snapshot, and set back after.
 // A restore converts the text back using the column types of the schema it has just rebuilt, not the ones in the file.
-const PAGE = 500
-export const BINARY =/^(binary|varbinary|tinyblob|blob|mediumblob|longblob|bit|bytea|geometry\w*|point|linestring|polygon)$/
-
+// Rows are read in pages by primary key: 500, fewer for a table with bytes (dump-rules.ts). A null in a column the model requires refuses the backup.
 const failure = (code: string) => Object.assign(new Error(code), { code })
 type Column = { name: string; type: string }
 
@@ -67,6 +67,8 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
       const keys = meta.primaryKeys.flatMap((key) => (meta.properties[key]?.fieldNames ?? []) as string[])
       const keyAt = keys.map((key) => columns.findIndex((column) => column.name === key))
       if (!keys.length || keyAt.includes(-1) || keyAt.some((i) => BINARY.test(columns[i]!.type))) throw failure('UNSUPPORTED_KEY')
+      const page = pageSize(table, columns) // refuses a table with bytes and no small page, before any of it is written
+      const required = requiredColumns(meta.properties, columns)
       await write(JSON.stringify({ table, columns }) + '\n')
 
       const select = columns.map((column, i) => `${text(table, column)} as ${quote('c' + i)}`).join(', ')
@@ -80,15 +82,16 @@ export async function dumpTables(run: Run, write: (text: string) => Promise<void
         if (after?.some((value, i) => !/int/.test(columns[keyAt[i]!]!.type) && value?.includes('\\'))) throw failure('UNSUPPORTED_KEY')
         const marks = after?.map((value, i) => (/int/.test(columns[keyAt[i]!]!.type) && /^-?\d+$/.test(value ?? '') ? value : '?'))
         const where = after ? `where (${order}) > (${marks!.join(', ')})` : ''
-        const rows = await run(`select ${select} from ${quote(table)} ${where} order by ${order} limit ${PAGE}`, after?.filter((_, i) => marks![i] === '?'))
+        const rows = await run(`select ${select} from ${quote(table)} ${where} order by ${order} limit ${page}`, after?.filter((_, i) => marks![i] === '?'))
         const lines = rows.map((row) => {
           const values = columns.map((_, i) => row['c' + i])
           if (values.some((value) => value !== null && typeof value !== 'string')) throw failure('FAILED') // the driver changed a value: refuse rather than save a wrong one
+          refuseNull(required, values as (string | null)[])
           return JSON.stringify(values) + '\n'
         })
         if (lines.length) await write(lines.join(''))
         counts[table] += lines.length
-        if (rows.length < PAGE) break
+        if (rows.length < page) break
         const lastRow = rows[rows.length - 1]!
         after = keyAt.map((i) => lastRow['c' + i] as string | null)
       }
