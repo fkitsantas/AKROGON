@@ -26,6 +26,8 @@ export const personActor = (person: { id: string; email: string }, officeId: str
   ({ kind: 'person', id: person.id, name: person.email.slice(0, 120), officeId, officeName })
 // For what is done on the maintenance page, where nobody is signed in: the maintenance code is the proof, so the history says so.
 export const maintenanceActor: Actor = { kind: 'maintenance-code', id: null, name: 'Maintenance code', officeId: null, officeName: null }
+// For the setup wizard's question of what the installation runs: nobody has signed in, the setup code is the proof, so the history says so.
+export const setupActor: Actor = { kind: 'setup-code', id: null, name: 'Setup code', officeId: null, officeName: null }
 // For something done by a person who proved themselves with the recovery file: it gives no office, and the history says how they got in.
 export const recoveryActor = (person: { id: string; email: string }): Actor => ({ ...personActor(person, null, null), kind: 'recovery-file' })
 

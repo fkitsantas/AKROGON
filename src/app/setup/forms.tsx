@@ -165,3 +165,38 @@ export function EmailForm({ action }: { action: Run }) {
     {status}
   </form>
 }
+
+// What the installation runs. Every box is on the page whatever is chosen, so the form works without script; the server reads only the boxes of the bodies chosen. The
+// answer keeps what was typed. The way the blue and the red meet matters only for both.
+export function BodiesForm({ action }: { action: Run }) {
+  const { result, run, field, submit, button, status } = useStep(action, 'Saving…')
+  const v = result.values ?? {}
+  return <form action={run} onSubmit={submit}>
+    <fieldset className="pick">
+      <legend>This installation runs</legend>
+      <label><input type="radio" name="run" value="lodge" defaultChecked={!v.run || v.run === 'lodge'} {...field('run')} /> A lodge</label>
+      <label><input type="radio" name="run" value="chapter" defaultChecked={v.run === 'chapter'} /> A chapter</label>
+      <label><input type="radio" name="run" value="both" defaultChecked={v.run === 'both'} /> A lodge and its chapter</label>
+    </fieldset>
+    <p className="quiet">Fill in the boxes of what you run and leave the others empty. You can add or take away a chapter later in Settings.</p>
+    <div className="two">
+      <Field label="Name of the lodge" hint="For example Lodge of Fidelity"><input name="lodgeName" defaultValue={v.lodgeName ?? ''} maxLength={120} autoComplete="off" {...field('lodgeName')} /></Field>
+      <Field label="Number of the lodge" hint="For example No. 3"><input name="lodgeNumber" defaultValue={v.lodgeNumber ?? ''} maxLength={16} autoComplete="off" {...field('lodgeNumber')} /></Field>
+    </div>
+    <div className="two">
+      <Field label="Name of the chapter" hint="For example Chapter of Fidelity"><input name="chapterName" defaultValue={v.chapterName ?? ''} maxLength={120} autoComplete="off" {...field('chapterName')} /></Field>
+      <Field label="Number of the chapter" hint="For example No. 3"><input name="chapterNumber" defaultValue={v.chapterNumber ?? ''} maxLength={16} autoComplete="off" {...field('chapterNumber')} /></Field>
+    </div>
+    <details className="how sheet" open={v.run === 'both' || undefined}>
+      <summary>Only for a lodge and its chapter</summary>
+      <Field label="A name for both" hint="Shown at the top of the menu for a person who belongs to both. Leave empty to use the lodge’s name."><input name="sharedName" defaultValue={v.sharedName ?? ''} maxLength={120} autoComplete="off" {...field('sharedName')} /></Field>
+      <fieldset className="pick">
+        <legend>How the blue of the lodge and the red of the chapter meet</legend>
+        <label><input type="radio" name="joinStyle" value="soft" defaultChecked={v.joinStyle !== 'line'} /> A soft edge, where one colour fades into the other</label>
+        <label><input type="radio" name="joinStyle" value="line" defaultChecked={v.joinStyle === 'line'} {...field('joinStyle')} /> A thin gold line between them</label>
+      </fieldset>
+    </details>
+    <div className="acts"><button {...button}>Save and continue</button></div>
+    {status}
+  </form>
+}

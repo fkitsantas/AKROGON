@@ -8,20 +8,21 @@ import { setupCookieValid } from '../../modules/setup/access'
 import { isOpen, stage } from '../../modules/setup/stage'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
 import { getSettings } from '../../modules/lodge/service'
+import { openBodies } from '../../modules/offices/bodies'
 import { AdministratorForm } from '../sign-in/forms'
 import { SignInSteps } from '../sign-in/steps'
 import { RecoveryFile } from '../sign-in/recovery-file'
-import { createTablesStep, enterSetupCode, saveDatabaseStep, saveEmailStep } from './actions'
+import { createTablesStep, enterSetupCode, saveBodiesStep, saveDatabaseStep, saveEmailStep } from './actions'
 import { LinkButton, Notice, Row } from '../_ui/parts'
 import { lastTick } from '../settings/cron'
 import { Remaining, finished, todoFrom } from '../settings/remaining'
-import { CodeForm, DatabaseForm, EmailForm, SetupForm } from './forms'
+import { BodiesForm, CodeForm, DatabaseForm, EmailForm, SetupForm } from './forms'
 import { Frame, How } from './frame'
 
 export const dynamic = 'force-dynamic'
-const STEPS = 6 // the number in "Step 3 of 6"; the names are in frame.tsx
+const STEPS = 7 // the number in "Step 3 of 7"; the names are in frame.tsx
 
-// Each screen has its own title (the tab, and what a screen reader says first). The h1 is the task; "Step n of 6" is a small line above it.
+// Each screen has its own title (the tab, and what a screen reader says first). The h1 is the task; "Step n of 7" is a small line above it.
 const Heading = ({ n, title }: { n?: number; title: string }) => <>
   <title>{`${n ? `Step ${n} of ${STEPS}: ${title}` : title} - Set up Akrogon`}</title>
   {n && <p className="se-step">Step {n} of {STEPS}</p>}
@@ -99,8 +100,8 @@ async function Administrator({ skipped }: { skipped: boolean }) {
   const email = emailIsSetUp()
   const back = skipped ? '/setup?email=skip' : '/setup' // a skipped email step must not come back after signing in
   if (!email && !skipped) {
-    return <Frame at={5}>
-      <Heading n={5} title="Email for sign-in codes" />
+    return <Frame at={6}>
+      <Heading n={6} title="Email for sign-in codes" />
       <p>Akrogon emails each person a code to sign them in. It needs a mail account of the lodge. Akrogon sends a test email before it keeps anything.</p>
       <EmailForm action={saveEmailStep} />
       <How title="How to find these in cPanel">
@@ -116,8 +117,8 @@ async function Administrator({ skipped }: { skipped: boolean }) {
       </div>
     </Frame>
   }
-  return <Frame at={6}>
-    <Heading n={6} title={person ? `Make ${person.email} the Administrator` : 'The Administrator'} />
+  return <Frame at={7}>
+    <Heading n={7} title={person ? `Make ${person.email} the Administrator` : 'The Administrator'} />
     <p>The Administrator is the person who looks after Akrogon itself: its backups, updates and settings.</p>
     {person ? <>
       <p>You are signed in as <strong>{person.email}</strong>. Make this address the Administrator only if it is yours.</p>
@@ -139,7 +140,8 @@ async function Administrator({ skipped }: { skipped: boolean }) {
 
 // The end. It says that setup is finished, says what to do first, and lists what is left as things to do, so it cannot be mistaken for another step.
 async function Finished() {
-  const [saved, last] = await Promise.all([getSettings('lodge').then((s) => s.updatedAt !== null, () => false), lastTick()])
+  // Details are saved when every open body has its jurisdiction (setup writes the rows, with it empty).
+  const [saved, last] = await Promise.all([openBodies().then((bodies) => Promise.all(bodies.map((body) => getSettings(body).then((s) => s.values.jurisdiction !== '')))).then((all) => all.length > 0 && all.every(Boolean), () => false), lastTick()])
   const todo = todoFrom(saved, last)
   const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
   return <Solo title="Setup is finished" narrow>
@@ -193,6 +195,13 @@ export default async function Setup({ searchParams }: { searchParams: Promise<Re
       <Heading n={4} title="Prepare the database" />
       <p>The database is saved. Akrogon now prepares it to hold the lodge&rsquo;s records. This takes up to a minute. Please keep this page open.</p>
       <SetupForm action={createTablesStep} label="Prepare the database" working="Preparing the database. This takes up to a minute…" />
+    </Frame>
+  }
+  if (now === 'bodies') {
+    return <Frame at={5}>
+      <Heading n={5} title="What this installation runs" />
+      <p>What does this installation run? A lodge, a chapter, or a lodge and its chapter.</p>
+      <BodiesForm action={saveBodiesStep} />
     </Frame>
   }
   return <Administrator skipped={params.email === 'skip'} />

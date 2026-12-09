@@ -33,7 +33,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const email = emailIsSetUp()
   // Short and in plain words, never a wizard: this page is where the lodge keeps these things, not a step that has to be finished.
   const open = [
-    settings.updatedAt === null && <a key="d" href="#lodge-h">the lodge&rsquo;s details</a>,
+    settings.values.jurisdiction === '' && <a key="d" href="#lodge-h">the {body}&rsquo;s details</a>,
     !email && <a key="e" href="#email">email</a>,
     host && schedule(last) !== 'running' && <a key="s" href="#cron">scheduled work</a>,
   ].filter(Boolean)

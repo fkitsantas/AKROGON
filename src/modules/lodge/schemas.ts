@@ -41,6 +41,14 @@ export function validate(input: Record<string, unknown>, body: 'lodge' | 'chapte
   if (!/^\d{1,2}$/.test(values.financialYearStartDay) || day < 1 || (!errors.financialYearStartMonth && day > MONTH_DAYS[month - 1]!)) errors.financialYearStartDay = 'Enter a day that exists in that month.'
   return { values, errors }
 }
+// What setup and "add a chapter" ask of a body: its name and number only (the jurisdiction and the year are filled in on the settings page).
+export function validateBodyNames(input: Record<string, unknown>, body: 'lodge' | 'chapter'): { values: Pick<Values, 'lodgeName' | 'lodgeNumber'>; errors: Errors } {
+  const values = { lodgeName: text(input, 'lodgeName'), lodgeNumber: text(input, 'lodgeNumber') }
+  const errors: Errors = {}
+  words(values, errors, 'lodgeName', `the name of the ${body}`, 120)
+  words(values, errors, 'lodgeNumber', `the ${body} number`, 16)
+  return { values, errors }
+}
 // Another Node version may know fewer currencies or time zones than the one that saved them. A value that is already saved is accepted
 // as it is, so it can never stop other fields being saved; only a changed value is checked against the list.
 export function validateShared(input: Record<string, unknown>, saved?: SharedValues): { values: SharedValues; errors: Errors } {

@@ -1,10 +1,18 @@
 import 'server-only'
 import { randomBytes } from 'node:crypto'
+import { changedByOther } from '../../platform/db'
 import { probeDatabase, type Probe } from '../../platform/db/probe'
 import { sendWith } from '../../platform/mail'
 import { applyDatabaseChanges } from '../../platform/migration'
 import { changeConfig, databaseUrl, ownAddress, withTwin, writeFirstConfig } from '../../platform/setup'
+import { audited } from '../audit/service'
 import { normaliseEmail } from '../auth/service'
+import { LodgeSettings } from '../lodge/entities'
+import { InstallationSettings } from '../lodge/installation'
+import { joinStyles, validateBodyNames } from '../lodge/schemas'
+import { slotOf } from '../offices/bodies'
+import { setupActor } from '../offices/guard'
+import { BODIES } from '../offices/permissions'
 import { requireSetup, setupCookieValid } from './access'
 
 // What a person is told. Plain words, what to do next, never the driver's text and never a password.
@@ -56,6 +64,47 @@ export async function createTables(): Promise<Answer> {
     if (code === 'BUSY' || code === 'MIGRATION_IN_PROGRESS') return { error: 'Another run is using the database. Wait a minute and press the button again.', link: { href: '/setup', text: 'Reload this page' } }
     if (code === 'TABLE_EXISTS') return { error: 'The database already holds a table that Akrogon needs. Make a new, empty database for Akrogon in cPanel and set up again.' }
     return { error: 'The tables could not be made, and the database may be partly changed. Open the maintenance page. It asks for the maintenance code, which is in the file maintenance-code.txt in the shared folder. There you can remove what was made and start again.', link: { href: '/maintenance', text: 'Open the maintenance page' } }
+  }
+}
+
+// Step: what the installation runs. A lodge, a chapter, or both; the name and number of each body it runs, and for both the name used when no body is meant and how the
+// blue and the red meet. One transaction with its entry (the setup code is the actor). Every answer writes a row for the lodge, so a copy is never asked twice: for a chapter
+// alone it is a closed one, with no name (modules/offices/bodies.ts, openFrom). Of two people at once the primary key lets one in; the other is told.
+const ASKED: Answer = { error: 'Somebody else answered this a moment ago.', link: { href: '/setup', text: 'Reload this page to see where setup stands' } }
+export async function saveBodies(form: FormData): Promise<Answer> {
+  await requireSetup(['bodies'])
+  const text = (name: string) => String(form.get(name) ?? '').normalize('NFC').trim()
+  const run = text('run')
+  const values = Object.fromEntries(['run', 'lodgeName', 'lodgeNumber', 'chapterName', 'chapterNumber', 'sharedName', 'joinStyle'].map((name) => [name, text(name)]))
+  if (run !== 'lodge' && run !== 'chapter' && run !== 'both') return { error: 'Choose what this installation runs.', field: 'run', values }
+  const wanted = BODIES.filter((body) => run === 'both' || run === body)
+  const names = {} as Record<(typeof BODIES)[number], { lodgeName: string; lodgeNumber: string }>
+  for (const body of wanted) {
+    const { values: v, errors } = validateBodyNames({ lodgeName: values[`${body}Name`], lodgeNumber: values[`${body}Number`] }, body)
+    if (errors.lodgeName || errors.lodgeNumber) return { error: errors.lodgeName ?? errors.lodgeNumber, field: errors.lodgeName ? `${body}Name` : `${body}Number`, values }
+    names[body] = v
+  }
+  const both = run === 'both'
+  const style = both ? values.joinStyle || 'soft' : 'soft'
+  if (!(joinStyles as readonly string[]).includes(style)) return { error: 'Choose how the blue and the red meet.', field: 'joinStyle', values }
+  const sharedName = both ? (values.sharedName ?? '') : ''
+  if (sharedName.length > 120 || /\p{C}/u.test(sharedName)) return { error: 'The name for both must be 120 characters or fewer, in plain letters.', field: 'sharedName', values }
+  try {
+    await audited(setupActor, async (em) => {
+      const now = new Date()
+      for (const body of BODIES) {
+        if (!wanted.includes(body) && body === 'chapter') continue // a lodge alone has no row for a chapter
+        const n = names[body]
+        em.create(LodgeSettings, { slot: slotOf(body), version: 1, lodgeName: n?.lodgeName ?? '', lodgeNumber: n?.lodgeNumber ?? '', jurisdiction: '', financialYearStartMonth: 1, financialYearStartDay: 1, updatedAt: now, closedAt: n ? null : now })
+      }
+      em.create(InstallationSettings, { slot: 1, look: 'full', updatedAt: now, sharedName: sharedName || null, joinStyle: style })
+      await em.flush() // two answers at once meet on the rows' primary key: one fails
+      return { result: null, entry: { action: 'setup.bodies.saved', recordType: 'lodge_settings', recordId: '1', changes: { runs: { from: null, to: run } } } }
+    })
+    return { done: true }
+  } catch (error) {
+    if (changedByOther(error)) return ASKED
+    throw error
   }
 }
 

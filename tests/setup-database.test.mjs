@@ -51,8 +51,15 @@ function wizard(app) {
     // The page is always the one for this very address, whatever address the form then claims.
     database: async (form, address = 'lodge.test') => { const page = '/setup?step=database&address=lodge.test'; const r = await b.post(app, page, await b.form(app, page, 'Check the database and save', { address, ...form })); return r },
     tables: () => b.submit(app, '/setup', 'Prepare the database'),
+    // The question of what the installation runs (the answer of a lodge by default).
+    bodies: (answer = ANSWER.lodge) => b.submit(app, '/setup', 'Save and continue', answer),
   }
   return self
+}
+const ANSWER = {
+  lodge: { run: 'lodge', lodgeName: 'Lodge of Fidelity', lodgeNumber: 'No. 3' },
+  chapter: { run: 'chapter', chapterName: 'Chapter of Fidelity', chapterNumber: 'No. 3' },
+  both: { run: 'both', lodgeName: 'Lodge of Fidelity', lodgeNumber: 'No. 3', chapterName: 'Chapter of Fidelity', chapterNumber: 'No. 3', sharedName: 'Fidelity', joinStyle: 'line' },
 }
 const bare = (extra = {}) => startApp({ bare: true, ...extra })
 const configOf = (app) => JSON.parse(readFileSync(path.join(app.shared, 'config.json'), 'utf8'))
@@ -299,6 +306,7 @@ for (const server of databases) {
       await w.enter()
       await w.database(db.form)
       await w.tables()
+      await w.bodies()
       return w
     }
     // A person signs in on /setup through the recovery file: no mail server needed.
@@ -475,6 +483,7 @@ for (const server of databases) {
           existsSync(path.join(app.shared, 'config.json')) ? readFileSync(path.join(app.shared, 'config.json'), 'utf8') : null,
           Number((await db.d.q(`select count(*) as n from information_schema.tables where table_name = 'mikro_orm_migrations' and table_schema = ${db.d.postgres ? 'current_schema()' : 'database()'}`))[0].n),
           await rows(db, 'office_assignments').catch(() => 0),
+          await rows(db, 'lodge_settings').catch(() => 0),
         ])
         const bodies = {}
         const outside = async (stageName, own) => { // every action but the stage's own, with the cookie; every action, without it
@@ -495,13 +504,16 @@ for (const server of databases) {
         bodies.tables = await w.b.form(app, '/setup', 'Prepare the database')
         await outside('the tables stage', 'tables')
         await w.tables()
+        bodies.bodies = await w.b.form(app, '/setup', 'Save and continue', ANSWER.lodge)
+        await outside('the question of what it runs', 'bodies')
+        await w.bodies()
         bodies.email = await w.b.form(app, '/setup', 'Send a test email and save', { host: '127.0.0.1', port: '1', user: 'u', password: 'p', from: 'a@example.org', to: 'b@example.org' })
         await outside('the Administrator stage', 'email')
         // The first stage, in a second copy that has made no forms of its own: the others' forms are sent to it.
         const v = wizard(other)
         await v.enter()
         const first = new Browser(); first.cookies = v.b.cookies
-        for (const name of ['tables', 'email']) assert.ok(await first.post(other, '/setup', bodies[name]).then((r) => r.status >= 400 || !r.text.includes('"done":true'), () => true), `${name} in the first stage`)
+        for (const name of ['tables', 'bodies', 'email']) assert.ok(await first.post(other, '/setup', bodies[name]).then((r) => r.status >= 400 || !r.text.includes('"done":true'), () => true), `${name} in the first stage`)
         assert.equal(existsSync(path.join(other.shared, 'config.json')), false, 'nothing was saved in the first stage')
         // Closed: nothing at all, the code form included.
         await recoverOnSetup(app, w.b, 'first@example.org')
@@ -512,6 +524,60 @@ for (const server of databases) {
         }
         assert.equal(await snapshot(), closed)
       } finally { await other.stop(); await app.stop(); await db.drop() }
+    })
+
+    // The question after the tables (issue 123, part of 93). Each answer writes its rows; the Administrator made afterwards gets the starting set of each open body.
+    for (const [run, lodgeRows, chapterRows, offices] of [['lodge', 1, 0, 23], ['chapter', 1, 1, 1], ['both', 1, 1, 23]]) {
+      test(`the answer "${run}" writes the right rows, once, and the Administrator then gets the starting set of the open bodies`, async () => {
+        const db = await limited(server)
+        const app = await bare()
+        try {
+          const w = wizard(app)
+          await w.enter(); await w.database(db.form); await w.tables()
+          assert.match((await w.page()).text, /What does this installation run\? A lodge, a chapter, or a lodge and its chapter/)
+          // The same page again with nothing chosen, or a name missing, changes nothing and says what is wrong.
+          assert.doesNotMatch((await w.bodies({ run: 'sideways' })).text, /"done":true/)
+          assert.doesNotMatch((await w.bodies({ ...ANSWER[run], ...(run === 'chapter' ? { chapterName: '' } : { lodgeName: '' }) })).text, /"done":true/)
+          assert.equal(await rows(db, 'lodge_settings'), 0, 'nothing written by a refused answer')
+          assert.match((await w.bodies(ANSWER[run])).text, /"done":true/)
+          assert.equal(await rows(db, 'lodge_settings', 'slot = 1'), lodgeRows)
+          assert.equal(await rows(db, 'lodge_settings', 'slot = 2'), chapterRows)
+          assert.equal(await rows(db, 'lodge_settings', 'closed_at is not null'), run === 'chapter' ? 1 : 0, 'a chapter alone has a closed row for the lodge')
+          assert.equal(await rows(db, 'lodge_settings', "slot = 1 and lodge_name = ''"), run === 'chapter' ? 1 : 0)
+          assert.equal(await rows(db, 'installation_settings'), 1, 'the shared row once')
+          assert.equal(await rows(db, 'installation_settings', "join_style = 'line'"), run === 'both' ? 1 : 0, 'the join style is kept only for both')
+          assert.equal(await rows(db, 'audit_entries', "action = 'setup.bodies.saved' and body is null and actor_kind = 'setup-code'"), 1)
+          assert.equal(await rows(db, 'audit_entries'), 1)
+          // Asked once: the stage has moved on, and the same form is refused.
+          assert.doesNotMatch((await w.bodies(ANSWER[run]).catch(() => ({ text: '' }))).text, /"done":true/)
+          assert.equal(await rows(db, 'lodge_settings'), lodgeRows + chapterRows)
+          await recoverOnSetup(app, w.b, 'first@example.org')
+          assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
+          assert.equal(await rows(db, 'offices'), offices)
+          assert.equal(await rows(db, 'offices', "body = 'lodge' and id <> '" + ADMIN + "'"), run === 'chapter' ? 0 : 22, 'a chapter alone has no lodge offices')
+          // The settings of each open body read, whatever the answer: the time zone and the name come from the shared row and the defaults.
+          for (const [body, name, open] of [['lodge', 'Lodge of Fidelity', run !== 'chapter'], ['chapter', 'Chapter of Fidelity', run !== 'lodge']]) {
+            const page = await w.b.get(app, `/settings?body=${body}`)
+            if (open) { assert.equal(page.status, 200); assert.match(page.text, new RegExp(name)); assert.match(page.text, /Europe\/London/) }
+          }
+        } finally { await app.stop(); await db.drop() }
+      })
+    }
+
+    test('two people answering at once: one wins, the other is told, and the rows are whole', async () => {
+      const db = await limited(server)
+      const app = await bare()
+      try {
+        const a = wizard(app), c = wizard(app)
+        await a.enter(); await a.database(db.form); await a.tables(); await c.enter()
+        const answers = await Promise.all([a.bodies(ANSWER.both), c.bodies(ANSWER.chapter)])
+        assert.equal(answers.filter((r) => r.text.includes('"done":true')).length, 1, 'exactly one is done')
+        assert.match(answers.find((r) => !r.text.includes('"done":true')).text, /Somebody else answered this a moment ago|Reload this page|not available|404/)
+        assert.equal(await rows(db, 'installation_settings'), 1)
+        assert.equal(await rows(db, 'audit_entries', "action = 'setup.bodies.saved'"), 1)
+        const n = await rows(db, 'lodge_settings')
+        assert.ok(n === 1 || n === 2, 'whole: the rows of one answer')
+      } finally { await app.stop(); await db.drop() }
     })
 
     test('two people press the button at once: one becomes the Administrator', async () => {

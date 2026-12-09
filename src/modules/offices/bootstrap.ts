@@ -7,11 +7,13 @@ import { markSetupDone, removeSetupCode } from '../../platform/setup'
 import { pilotSecretValid } from '../pilot/access'
 import { setupCookieValid } from '../setup/access'
 import { stage } from '../setup/stage'
-import { Office, OfficeAssignment, OfficePermission } from './entities'
+import { openBodies } from './bodies'
+import { Office, OfficeAssignment } from './entities'
 import { personActor, pilotMayAdminister } from './guard'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, DEFAULT_OFFICES } from './permissions'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME } from './permissions'
+import { writeStartingSet } from './starting-set'
 
-// The first Administrator and the usual offices of a Craft lodge (DEFAULT_OFFICES, in their order): the last step of the setup wizard, and still the pilot pages' button. The person has signed in (which proves the
+// The first Administrator and the starting set of each open body (starting-set.ts): the last step of the setup wizard, and still the pilot pages' button. The person has signed in (which proves the
 // address and gives no access) and has either the pilot secret (while nobody holds the office now) or the setup code's cookie (while nobody has
 // EVER held it: setup is closed for good by the first assignment, ended or not). The sign-in must be recent, because this gives the whole
 // installation away. The setup cookie opens nothing else: it never passes requirePermission().
@@ -37,11 +39,11 @@ export async function becomeAdministrator(email: string): Promise<Become> {
       const entry: Entry[] = [{ action: 'office.administrator.first', recordType: 'office', recordId: ADMIN_OFFICE_ID }]
       // A pilot page may give the seat again to a site that has its offices already: then only the seat is given.
       if (!(await em.count(Office, { id: { $ne: ADMIN_OFFICE_ID } }))) {
-        DEFAULT_OFFICES.forEach((preset, i) => {
-          const office = em.create(Office, { name: preset.name, description: preset.description, seats: preset.seats, sortOrder: i + 1 })
-          for (const capacity of CAPACITIES) for (const permission of preset[capacity]) em.create(OfficePermission, { officeId: office.id, capacity, permission })
-        })
-        entry.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', body: 'lodge', changes: { offices: { from: null, to: DEFAULT_OFFICES.map((o) => o.name).join(', ') } } })
+        // Each open body gets its own starting set; a chapter-only installation has no lodge offices.
+        for (const body of await openBodies(em)) {
+          const names = writeStartingSet(em, body)
+          if (names.length) entry.push({ action: 'office.defaults.added', recordType: 'office', recordId: 'defaults', body, changes: { offices: { from: null, to: names.join(', ') } } })
+        }
       }
       return { result: null, entry }
     })
