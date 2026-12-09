@@ -18,7 +18,12 @@ const SCOPES: readonly ScopeChoice[] = ['lodge', 'both', 'chapter']
 export const scopeChoice = (value: unknown): ScopeChoice | null => SCOPES.find((s) => s === value) ?? null
 
 // A place on this site: one slash first, never two (a second would be another site), no backslash, no line break, and a sensible length. Anything else is the home page.
-export const backTo = (value: unknown): string => typeof value === 'string' && /^\/(?![/\\])[^\\\r\n]{0,200}$/.test(value) ? value : '/home'
+// Only a path on this site: no control characters or spaces (browsers drop a tab, so "/\t/evil" would become "//evil"), then resolved to check the origin is ours.
+// Only a path on this site: printable ASCII without spaces or backslashes (browsers drop a tab, so "/\t/evil" would become "//evil"), then resolved to check the origin is ours.
+  if (typeof value !== "string" || !/^\/(?![/\\])[!-[\]-~]{0,200}$/.test(value)) return "/home"
+  const url = new URL(value, "https://here.invalid")
+  return url.origin === "https://here.invalid" ? url.pathname + url.search + url.hash : "/home"
+}
 
 export const whoOf = (bodies: readonly Body[]): Who => (bodies.length > 1 ? 'both' : bodies[0] === 'chapter' ? 'chapter' : 'lodge')
 

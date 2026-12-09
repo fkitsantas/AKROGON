@@ -23,7 +23,7 @@ test('the switch keeps only the three words, and goes back only to a place on th
     }
     console.log(JSON.stringify({
       words: ['lodge', 'both', 'chapter', 'Lodge', 'all', '', null, undefined, 3].map(scopeChoice),
-      back: ['/offices', '/handovers?body=chapter', '//evil.example', '/\\\\evil.example', 'https://evil.example', 'offices', '/a\\r\\nSet-Cookie: x=1', '/' + 'a'.repeat(300), null, 5].map(backTo),
+      back: ['/offices', '/handovers?body=chapter', '//evil.example', '/\\\\evil.example', 'https://evil.example', 'offices', '/a\\r\\nSet-Cookie: x=1', '/\t/evil.example', '/a b', '/' + 'a'.repeat(300), null, 5].map(backTo),
       who: [[], ['lodge'], ['chapter'], ['lodge', 'chapter']].map(whoOf),
       chapter: await post({ scope: 'chapter', back: '/offices' }),
       secure: await post({ scope: 'lodge', back: '/home' }, 'https://site.example/api/scope'),
@@ -33,7 +33,7 @@ test('the switch keeps only the three words, and goes back only to a place on th
       none: await post({}),
     }))`)
   assert.deepEqual(out.words, ['lodge', 'both', 'chapter', null, null, null, null, null, null])
-  assert.deepEqual(out.back, ['/offices', '/handovers?body=chapter', '/home', '/home', '/home', '/home', '/home', '/home', '/home', '/home'])
+  assert.deepEqual(out.back, ['/offices', '/handovers?body=chapter', '/home', '/home', '/home', '/home', '/home', '/home', '/home', '/home', '/home', '/home'])
   assert.deepEqual(out.who, ['lodge', 'lodge', 'chapter', 'both'])
   assert.deepEqual(out.chapter, { status: 303, location: '/offices', cookie: 'akrogon_scope=chapter; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax; Secure' })
   assert.match(out.secure.cookie, /Secure$/)
