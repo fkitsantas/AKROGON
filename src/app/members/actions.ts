@@ -1,6 +1,7 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
 import { addMember } from '../../modules/members/service'
+import { setLevel, setTitle, voidLevel } from '../../modules/levels/service'
 import { inviteToLink, unlink } from '../../modules/members/link'
 import { changeStatus } from '../../modules/members/status'
 import { MESSAGES } from './messages'
@@ -33,5 +34,25 @@ export async function unlinkAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Members', MESSAGES, async () => {
     await unlink('lodge', form.get('personId'))
     return { ok: 'The sign-in is unlinked. It takes effect at the person’s next request.' }
+  })
+}
+
+// Degrees and titles. Each needs levels.set, which the service checks; nobody can do any of them for themselves. Setting or withdrawing a degree needs a sign-in from the last 15 minutes.
+export async function setLevelAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    await setLevel('lodge', form.get('personId'), form.get('rank'), Object.fromEntries(form))
+    return { ok: 'The degree was recorded.' }
+  })
+}
+export async function voidLevelAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    await voidLevel('lodge', form.get('rowId'), form.get('reason'))
+    return { ok: 'The recorded degree was withdrawn. It stays in the history.' }
+  })
+}
+export async function setTitleAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    await setTitle('lodge', form.get('personId'), form.get('title'))
+    return { ok: 'The title was saved.' }
   })
 }

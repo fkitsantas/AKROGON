@@ -85,7 +85,7 @@ function withoutJobs(lines) { // the table line of jobs and its rows
   return [...lines.slice(0, i), ...lines.slice(blockEnd(lines, i))]
 }
 // The tables of the newest migrations (sign-in, offices, installation settings, bodies, files): a backup of the release before them has none of them.
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'file_data', 'people', 'memberships', 'membership_statuses']
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'file_data', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {

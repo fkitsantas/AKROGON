@@ -195,6 +195,9 @@ jobs:
       # Linking a signed-in user to a person, and the one door that decides member access.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/members-link-database.test.mjs
+      # Degrees and titles of members: who may set them, never one's own, the rank the one door returns.
+      - if: ${{ !cancelled() }}
+        run: timeout 600 node tests/levels-database.test.mjs
       # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs

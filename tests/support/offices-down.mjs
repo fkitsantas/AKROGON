@@ -25,9 +25,9 @@ export async function downgradeSignIn(run, postgres) {
   for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']) await run(`drop table ${q(table)}${postgres ? ' cascade' : ''}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_sign_in'`)
 }
-// The three members migrations out (the newest): their tables and their rows.
+// The four members migrations out (the newest but presence): their tables and their rows.
 export async function downgradeMembers(run, postgres) {
-  for (const table of ['membership_statuses', 'memberships', 'people']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
+  for (const table of ['person_titles', 'person_levels', 'membership_statuses', 'memberships', 'people']) await run(`drop table ${postgres ? `"${table}" cascade` : `\`${table}\``}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_members\\_%'`)
 }
 // The files migration out (older than the members ones): its two tables and its row.

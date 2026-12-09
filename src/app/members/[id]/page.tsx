@@ -3,9 +3,12 @@ import { Members } from '../../_ui/Members'
 import { Field, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { longDay } from '../../../platform/zone'
 import { personMay } from '../../../modules/offices/guard'
+import { LADDER, RANKS } from '../../../modules/levels/ladder'
+import { OVERRIDES } from '../../../modules/levels/titles'
+import { memberDegree } from '../../../modules/levels/service'
 import { memberPage } from '../../../modules/members/service'
 import { MOVES, REASONS } from '../../../modules/members/shared'
-import { inviteAction, changeStatusAction, unlinkAction } from '../actions'
+import { inviteAction, changeStatusAction, setLevelAction, setTitleAction, unlinkAction, voidLevelAction } from '../actions'
 import { REASON_WORDS, STATUS_WORDS } from '../messages'
 
 export const dynamic = 'force-dynamic'
@@ -18,8 +21,28 @@ export default async function MemberPageView({ params }: { params: Promise<{ id:
   // Display only: changeStatus() checks the permission again, whatever this page shows.
   const moves = (await personMay('members.status', 'lodge')) ? MOVES[m.status] ?? [] : []
   const mayLink = await personMay('members.invite', 'lodge')
+  const degree = await memberDegree('lodge', id).catch(() => null)
+  const maySet = !!degree?.mayVoid // display only: setLevel() and setTitle() check levels.set again
   return <Members title={m.name} current="/members">
     <PageHeading title={m.name} back={<a href="/members">All members</a>} lead={`${STATUS_WORDS[m.status] ?? m.status}${m.number ? `, number ${m.number}` : ''}${m.knownAs ? `, known as ${m.knownAs}` : ''}`} />
+    {degree && <Sheet title="Degree and title">
+      <p><b>{degree.degree}</b><span className="quiet"> · shown as {degree.style}{degree.chosenStyle ? ' (chosen)' : ''}</span></p>
+      {degree.history.length > 0 && <ul className="rows">{degree.history.map((h) => <li key={h.id}><span>{h.voided ? <s>{h.degree}</s> : <b>{h.degree}</b>}<span className="quiet">{h.onDate ? ` ${longDay(h.onDate)}` : ''}{h.source === 'elsewhere' ? ' elsewhere' : ''}, recorded by {h.setBy}{h.setByOffice ? `, ${h.setByOffice}` : ''}{h.voided ? ', withdrawn' : ''}</span></span>
+        {maySet && !h.voided && <ActionForm action={voidLevelAction} label="Withdraw" tone="danger"><input type="hidden" name="rowId" value={h.id} /><input type="hidden" name="reason" value="mistake" /></ActionForm>}</li>)}</ul>}
+      {maySet && <>
+        <p className="quiet">You cannot set your own degree: another officer must. Needs a sign-in from the last 15 minutes.</p>
+        <ActionForm action={setLevelAction} label="Record the degree">
+          <input type="hidden" name="personId" value={m.id} />
+          <Field label="Degree"><select name="rank" required>{RANKS.map((r) => <option key={r} value={r}>{LADDER.lodge[r]}</option>)}</select></Field>
+          <Field label="Taken in this lodge or elsewhere"><select name="source" defaultValue="here"><option value="here">In this lodge</option><option value="elsewhere">Elsewhere</option></select></Field>
+          <Field label="Date (optional)"><input name="onDate" type="date" /></Field>
+          <Field label="The highest degree opens that degree’s files"><label><input name="confirm" type="checkbox" value="yes" /> I mean the Installed Master degree, if I chose it</label></Field>
+        </ActionForm>
+        <ActionForm action={setTitleAction} label="Save the title">
+          <input type="hidden" name="personId" value={m.id} />
+          <Field label="Title" hint="A Grand rank cannot be worked out from the degree. A title never opens anything."><select name="title" defaultValue={degree.chosenStyle ?? ''}><option value="">As the degree suggests</option>{OVERRIDES.lodge.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+        </ActionForm></>}
+    </Sheet>}
     <Sheet title="Status">
       <ul className="rows">{m.history.map((h, i) => <li key={i}><span><b>{STATUS_WORDS[h.status] ?? h.status}</b><span className="quiet">from {longDay(h.startsOn)}{h.endsOn ? ` to ${longDay(h.endsOn)}` : ''}</span></span></li>)}</ul>
     </Sheet>

@@ -6,6 +6,7 @@ import { Office, OfficeAssignment } from '../offices/entities'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME } from '../offices/permissions'
 import { Session, User } from './entities'
 import { memberBodies } from '../members/access'
+import { styleInputs } from '../levels/rank'
 import { styledName } from '../members/names'
 import type { Body } from '../offices/permissions'
 import { ONLINE_MS, THROTTLE_MS, initialsOf, type Online } from './presence-rules'
@@ -16,7 +17,7 @@ import { IDLE_MS, requirePerson } from './session'
 // A person is shown by style and name when linked to a member record, else by the offices they hold: never by their address.
 const MAX = 50
 
-type Known = { bodies: Set<Body>; offices: string[]; member?: { firstName: string; lastName: string } }
+type Known = { bodies: Set<Body>; offices: string[]; member?: { personId: string; firstName: string; lastName: string } }
 // The bodies each person belongs to, among the open ones: the bodies of the offices they hold now (holder or deputy; the Administrator's office belongs to no body) and the bodies
 // where they are an active or honorary member (the one door, members/access.ts). Read from the database each time.
 async function knownBy(em: EntityManager, userIds: string[]): Promise<Map<string, Known>> {
@@ -52,8 +53,12 @@ export async function whoIsOnline(): Promise<Online> {
   const visible = (await em.find(User, { id: { $in: ids }, appearOffline: false }, { fields: ['id'], limit: MAX })).map((u) => u.id)
   if (!visible.length) return { people: [] }
   const style: Body = mine.has('lodge') ? 'lodge' : 'chapter' // the Craft style for a viewer in the lodge, else the Royal Arch's
-  const people = [...(await knownBy(em, visible)).values()].filter((k) => [...k.bodies].some((b) => mine.has(b))).map((k) => {
-    const name = k.member ? styledName(k.member, style) : k.offices.join(', ') || 'Member' // someone not linked to a member record is shown by their offices
+  const known = [...(await knownBy(em, visible)).entries()].filter(([, k]) => [...k.bodies].some((b) => mine.has(b)))
+  // The style is the one the person has in the viewer's body; a member of the other body only is shown by the plain style of this one.
+  const inBody = known.flatMap(([userId, k]) => k.member && k.bodies.has(style) ? [{ id: k.member.personId, userId }] : [])
+  const looks = await styleInputs(em, inBody, style)
+  const people = known.map(([, k]) => {
+    const name = k.member ? styledName({ ...k.member, ...looks.get(k.member.personId) }, style) : k.offices.join(', ') || 'Member' // someone not linked to a member record is shown by their offices
     return { name, initials: initialsOf(k.member ? `${k.member.firstName} ${k.member.lastName}` : k.offices[0] ?? '') }
   })
   return { people: people.sort((a, b) => a.name.localeCompare(b.name)) }

@@ -28,7 +28,12 @@ const r = run(`
     getNeither: sameOrigin(h({ host: 'lodge.test' }), false),
     getOther: sameOrigin(h({ origin: 'https://evil.test', host: 'lodge.test' }), false),
     initials: ['Junior Warden', 'Master', 'Immediate Past Master', '', 'élan vital', '  ', 'Secretary (Chapter)', '(Chapter)', 'Fotios Kitsantas'].map(initialsOf),
-    styles: [styledName({ firstName: 'Fotios', lastName: 'Kitsantas' }, 'lodge'), styledName({ firstName: 'Brendan', lastName: 'Benney' }, 'chapter')],
+    styles: [
+      styledName({ firstName: 'Fotios', lastName: 'Kitsantas' }, 'lodge'), styledName({ firstName: 'Brendan', lastName: 'Benney' }, 'chapter'),
+      ...[0, 1, 2, 3, 4].map((rank) => styledName({ firstName: 'A', lastName: 'B', rank }, 'lodge')), ...[0, 1, 2, 3, 4].map((rank) => styledName({ firstName: 'A', lastName: 'B', rank }, 'chapter')),
+      styledName({ firstName: 'A', lastName: 'B', rank: 2, override: 'V.W.Bro.' }, 'lodge'), styledName({ firstName: 'A', lastName: 'B', rank: 1, override: 'R.E.Comp.' }, 'chapter'),
+      styledName({ firstName: 'A', lastName: 'B', rank: 4, override: 'E.Comp.' }, 'lodge'), styledName({ firstName: 'A', lastName: 'B', rank: 1, override: null }, 'chapter'),
+    ],
   }))
 `)
 
@@ -42,4 +47,12 @@ test('the write is limited to one in 15 seconds and a person is online for 60', 
 test('initials are the first letters of the first two words of a name or office, and M for nothing to take them from', () => {
   assert.deepEqual(r.initials, ['JW', 'M', 'IP', 'M', 'ÉV', 'M', 'SC', 'C', 'FK'])
 })
-test('a member is shown by the style of the body and the name, never an address', () => assert.deepEqual(r.styles, ['Bro. Fotios Kitsantas', 'Comp. Brendan Benney']))
+test('a member is shown by the style of the degree or title in the body and the name, never an address', () => {
+  assert.deepEqual(r.styles.slice(0, 2), ['Bro. Fotios Kitsantas', 'Comp. Brendan Benney'], 'no degree: the plain style of the body')
+  assert.deepEqual(r.styles.slice(2, 7), ['Bro. A B', 'Bro. A B', 'Bro. A B', 'Bro. A B', 'W.Bro. A B'], 'Craft: only the Installed Master is W.Bro.')
+  assert.deepEqual(r.styles.slice(7, 12), ['Comp. A B', 'Comp. A B', 'E.Comp. A B', 'E.Comp. A B', 'E.Comp. A B'], 'Royal Arch: the three Principals\' chairs are E.Comp.')
+  assert.equal(r.styles[12], 'V.W.Bro. A B', 'a chosen Grand rank wins over the suggestion')
+  assert.equal(r.styles[13], 'R.E.Comp. A B')
+  assert.equal(r.styles[14], 'W.Bro. A B', 'a title of the other body is not a style of this one: the suggestion stands')
+  assert.equal(r.styles[15], 'Comp. A B')
+})
