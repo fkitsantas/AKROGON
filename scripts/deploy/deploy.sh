@@ -257,16 +257,22 @@ release_version() {
     [[ "$name" =~ ^akrogon-$v(\.zip|\.zip\.sha256|-source\.zip)$ && -f "$f" ]] || { echo "release-version: not a file of version $v: $f" >&2; return 2; }
     echo "put \"$f\" -o releases/download/incoming-$v/$name" >> "$WORK/put"
   done
-  # A published version is never replaced. One session, so a dropped connection stops before the rename.
+  # A published version is never replaced. The files go up in one session and the rename is a session of its own: a dropped connection
+  # before it leaves only the folder the website does not serve.
   if exists "releases/download/v$v"; then echo "release-version: v$v is already published" >&2; return 1; fi
-  echo "mv releases/download/incoming-$v releases/download/v$v" >> "$WORK/put"
   ftp_script "$WORK/put"
+  fault release_before_rename
+  ftp "mv releases/download/incoming-$v releases/download/v$v"
 }
 release_feed() {
   local file="$1" remote="$2"
   case "$remote" in latest/download/latest.json | download/preview/latest.json) ;; *) echo "release-feed: not a feed: $remote" >&2; return 2 ;; esac
   [ -f "$file" ] || { echo "release-feed: no file $file" >&2; return 2; }
-  ftp "mkdir -pf releases/$(dirname "$remote"); put \"$file\" -o releases/$remote.new; mv releases/$remote.new releases/$remote"
+  # Under a name the website does not serve, then renamed: a reader sees the old file or the whole new one.
+  printf 'mkdir -pf releases/%s\nput "%s" -o releases/%s.new\n' "$(dirname "$remote")" "$file" "$remote" > "$WORK/feed"
+  ftp_script "$WORK/feed"
+  fault release_feed_before_rename
+  ftp "mv releases/$remote.new releases/$remote"
 }
 
 case "${1:-}" in
