@@ -1,3 +1,4 @@
+import { types } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
 // oxlint-disable-next-line no-restricted-imports -- pilot only: the ORM must register the pilot entity; Phase 1 should pass entities in from outside
 import { PilotEvent } from '../modules/pilot/entities.ts'
@@ -22,6 +23,9 @@ import { PersonLevel, PersonTitle } from '../modules/levels/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { InstallationPlan, InstallationChair, InstallationItem, InstallationMail } from '../modules/installation/entities.ts'
 import { Job } from './db/job.ts'
+
+// The ORM names a column's type object by its class name, and the build shortens class names: a bigint column then got the name of an entity's class ("D") and discovery refused it.
+Object.defineProperty(types.bigint, 'name', { value: 'BigIntType' })
 
 // Shared by the app and the migration generator, so both always see the same models.
 export const ormOptions = (postgres: boolean) => ({
