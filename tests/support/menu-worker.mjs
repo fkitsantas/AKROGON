@@ -47,5 +47,20 @@ out.seatWithoutTasks = !menuFor([['settings.view']], true, ITEMS, [seat('a', 'Al
 out.oneSeatEnough = menuFor([['settings.view'], ['tasks.manage']], true, ITEMS, [seat('a', 'Alpha', 'settings.view'), seat('a', 'Alpha', 'tasks.manage')]).links.some((l) => l.href === '/offices/a')
 out.handoversNeedASeat = !labels(menuFor([], true)).includes('Handovers') && labels(menuFor([['settings.view']], true)).includes('Handovers') && !labels(menuFor([['settings.view']], false)).includes('Handovers')
 out.strangerNoOffices = menuFor([['tasks.manage']], false, ITEMS, [seat('a', 'Alpha', 'tasks.manage')]).links.length === 0
+// Bodies: one section for each body the person belongs to, the chapter's links carry ?body=chapter, the lodge's addresses are the ones they always had.
+const hrefs = (menu) => menu.links.map((l) => l.href), headed = (menu) => menu.groups.map((g) => g.name)
+const both2 = ['lodge', 'chapter']
+out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/offices', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
+  && JSON.stringify(hrefs(menuFor([PERMISSIONS], true, ITEMS, [], { scopes: ['lodge'], open: ['lodge'] }))) === JSON.stringify(hrefs(menuFor([PERMISSIONS], true)))
+const chapterOnly = menuFor([['settings.view', 'audit.view']], true, ITEMS, [], { scopes: ['chapter'], open: both2 })
+out.oneBodyOneSection = JSON.stringify(headed(chapterOnly)) === JSON.stringify([null, 'Chapter', 'You']) && JSON.stringify(hrefs(chapterOnly)) === JSON.stringify(['/home', '/settings?body=chapter', '/handovers?body=chapter', '/audit?body=chapter', '/account/sessions'])
+const joined = menuFor([['settings.view'], ['audit.view', 'offices.view']], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2 })
+out.bothBodiesJoined = JSON.stringify(headed(joined)) === JSON.stringify([null, 'Lodge', 'Chapter', 'You'])
+  && JSON.stringify(hrefs(joined)) === JSON.stringify(['/home', '/settings', '/handovers', '/offices?body=chapter', '/handovers?body=chapter', '/audit?body=chapter', '/account/sessions'])
+const admin2 = menuFor([PERMISSIONS], true, ITEMS, [], { scopes: ['installation'], open: both2 })
+out.administratorSeesOpenBodies = JSON.stringify(headed(admin2)) === JSON.stringify([null, 'Lodge', 'Chapter', 'Akrogon', 'You']) && hrefs(admin2).filter((h) => h === '/backups').length === 1
+out.aClosedBodyHasNoSection = !headed(menuFor([['settings.view']], true, ITEMS, [], { scopes: ['chapter'], open: ['lodge'] })).includes('Chapter')
+out.aSeatInOneBodyGivesNothingInTheOther = !hrefs(menuFor([['settings.view'], ['audit.view']], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2 })).includes('/settings?body=chapter')
+out.installationLinksNeedAnySeat = hrefs(menuFor([['backups.manage']], true, ITEMS, [], { scopes: ['chapter'], open: both2 })).includes('/backups')
 console.log('RESULT ' + JSON.stringify(out))
 process.exit(0)

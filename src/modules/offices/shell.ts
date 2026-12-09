@@ -1,24 +1,29 @@
 import 'server-only'
 import { cache } from 'react'
 import { currentPerson } from '../auth/session'
-import { lodgeName } from '../lodge/identity'
+import { bodyName } from '../lodge/identity'
+import { sharedSettings } from '../lodge/shared'
 import { entityManager } from '../../platform/db'
+import { openBodies } from './bodies'
 import { Office, OfficeAssignment } from './entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
 import { ITEMS, menuFor, type Menu } from './menu'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, PERMISSIONS, type Capacity, type Permission, type Scope } from './permissions'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, BODIES, PERMISSIONS, type Body, type Capacity, type Permission, type Scope } from './permissions'
 
 // What the menu and the top of the page show. This decides what is SHOWN, never what is ALLOWED: every service still calls requirePermission()
 // itself, and every page keeps its own refusal. A layout is not drawn again on every move inside the site, so a link can be stale until a reload
 // after an office ends. That is safe, because the service refuses anyway.
-export type Held = { id: string; office: string; capacity: Capacity; body: Scope; permissions: readonly Permission[] } // the menu does not use the body yet
+export type Held = { id: string; office: string; capacity: Capacity; body: Scope; open: boolean; permissions: readonly Permission[] }
 export type ShellView = {
-  lodge: string | null
+  lodge: string | null // the heading: the name of the person's one body, or the name for both
+  bodies: Body[] // the bodies the person belongs to (the Administrator: every body that is open)
+  names: Record<Body, string> // each body's name for a sentence, "the lodge" and "the chapter" until it has a name of its own
+  who: 'lodge' | 'chapter' | 'both' // what the colours of the page follow
   person: { email: string; offices: string[] } | null
   pilot: boolean // only the pilot secret: nobody holds the Administrator office yet
   menu: Menu
 }
-const nobody: ShellView = { lodge: null, person: null, pilot: false, menu: { groups: [], links: [] } }
+const nobody: ShellView = { lodge: null, bodies: [], names: { lodge: 'the lodge', chapter: 'the chapter' }, who: 'lodge', person: null, pilot: false, menu: { groups: [], links: [] } }
 
 // Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
 // guard makes). Several are allowed: the menu is the sum of them.
@@ -33,17 +38,38 @@ export async function officesHeld(userId: string): Promise<Held[]> {
     office: names.get(a.officeId) ?? (a.officeId === ADMIN_OFFICE_ID ? ADMIN_OFFICE_NAME : 'Office'),
     capacity: a.capacity as Capacity,
     body: grants.find((g) => g.officeId === a.officeId)?.body ?? 'lodge',
+    open: grants.find((g) => g.officeId === a.officeId)?.open ?? true,
     permissions: grants.find((g) => g.officeId === a.officeId && g.capacity === a.capacity)?.permissions ?? [],
   }))
 }
 
+// The one source of what the shell and the colours follow: the bodies of a person's active seats, as holder or deputy. The Administrator office counts for none (it belongs to
+// the installation), and a seat of a closed body counts for none. `administrator` is true when the person holds that office. Memberships join this union in a later phase.
+export async function bodiesOf(userId: string): Promise<{ bodies: Body[]; administrator: boolean }> {
+  const holds = await holdings(await entityManager(), userId)
+  return { bodies: BODIES.filter((b) => holds.some((h) => h.body === b && h.open)), administrator: holds.some((h) => h.body === 'installation') }
+}
+// What a person is shown of bodies: their own, and for the Administrator every body that is open (the Administrator pages show them all). Display only.
+export async function visibleBodies(userId: string): Promise<Body[]> {
+  const { bodies, administrator } = await bodiesOf(userId)
+  return administrator ? openBodies() : bodies
+}
 // Once per request. Anything that fails (a table that is not there yet, a database that is down, a restore) shows nobody, never a crash.
 export const shellView = cache(async (): Promise<ShellView> => {
   try {
     const person = await currentPerson().catch(() => null)
     if (person) {
       const held = await officesHeld(person.id)
-      return { lodge: await lodgeName(), person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
+      const bodies = await visibleBodies(person.id)
+      const [lodge, chapter, shared] = await Promise.all([bodyName('lodge'), bodyName('chapter'), sharedSettings().catch(() => null)]) // never an error: before an update's migration is applied the table is not there, and the menu is how the Administrator reaches it
+      const who = bodies.length > 1 ? 'both' : (bodies[0] ?? 'lodge')
+      const live = held.filter((h) => h.open) // a seat of a closed body is no seat for the menu
+      return {
+        lodge: who === 'chapter' ? chapter : who === 'both' ? (shared?.sharedName ?? lodge) : lodge, bodies, who,
+        names: { lodge: lodge ?? 'the lodge', chapter: chapter ?? 'the chapter' },
+        person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false,
+        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { scopes: live.map((h) => h.body), open: bodies }),
+      }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }
   } catch (error) { console.error('The menu could not be built:', (error as { code?: string }).code ?? (error as Error).name) }

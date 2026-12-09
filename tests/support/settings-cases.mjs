@@ -4,7 +4,7 @@ import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { secret, startApp, tickSecret } from './app.mjs'
 import { auth, backupAction, backupsFolder, connect, readBackup, row, sleep } from './backups.mjs'
-import { good, openForm, save, submit } from './settings.mjs'
+import { good, goodShared, openForm, openShared, save, saveShared, submit } from './settings.mjs'
 import { mailSettings, smtpServer } from './sign-in.mjs'
 
 const fileName = /akrogon-\d{8}T\d{9}Z-[^"]+\.ndjson\.gz/
@@ -54,9 +54,9 @@ export function settingsTests(databases) {
         }
       })
 
-      test('the page is in three groups that say what they are for, and the email and scheduled work are in words', async () => {
+      test('the page is in groups that say what they are for, and the email and scheduled work are in words', async () => {
         const page = (await app.request('GET', '/settings', auth)).text
-        for (const heading of ['The lodge', 'Money and dates', 'Language and time', 'Email', 'Scheduled work']) assert.match(page, new RegExp(`<h2[^>]*>${heading}</h2>`), heading)
+        for (const heading of ['The lodge', 'Financial year', 'Money, dates and time', 'Email', 'Scheduled work']) assert.match(page, new RegExp(`<h2[^>]*>${heading}</h2>`), heading)
         assert.doesNotMatch(page, /Finish setting up/, 'settings is never shown as an unfinished step')
         assert.match(page, /Not seen yet|Running|Stopped\?|Cannot tell/, 'the scheduled work has a state in words')
         assert.match(page, /id="settings-form"/, 'the bar of unsaved changes has a form to follow')
@@ -71,12 +71,8 @@ export function settingsTests(databases) {
           lodgeName: [{ lodgeName: '' }, { lodgeName: ' '.repeat(5) }, { lodgeName: 'x'.repeat(121) }, { lodgeName: 'a\u0000b' }, { lodgeName: 'a​b' }],
           lodgeNumber: [{ lodgeNumber: '' }, { lodgeNumber: '1'.repeat(17) }],
           jurisdiction: [{ jurisdiction: '' }],
-          currency: [{ currency: 'XXY' }, { currency: 'POUNDS' }, { currency: '' }, { currency: '1' }],
           financialYearStartMonth: [{ financialYearStartMonth: '0' }, { financialYearStartMonth: '13' }, { financialYearStartMonth: 'April' }, { financialYearStartMonth: '1.5' }],
           financialYearStartDay: [{ financialYearStartDay: '0' }, { financialYearStartDay: '32' }, { financialYearStartDay: '-1' }, { financialYearStartMonth: '2', financialYearStartDay: '29' }, { financialYearStartMonth: '4', financialYearStartDay: '31' }],
-          timezone: [{ timezone: 'Mars/Base' }, { timezone: '+01:00' }, { timezone: 'europe/athens' }, { timezone: '' }],
-          dateFormat: [{ dateFormat: 'dd.MM.yy' }],
-          language: [{ language: 'fr' }, { language: '' }],
         }
         const form = await openForm(app)
         await noChange([0, 0], async () => {
@@ -111,7 +107,7 @@ export function settingsTests(databases) {
         assert.equal(saving.lodge_name, good.lodgeName)
         assert.equal(saving.jurisdiction, good.jurisdiction)
         assert.equal(Number(saving.version), 1)
-        assert.equal((await db.query('select * from installation_settings'))[0].timezone, 'Europe/Athens', 'the time zone is the installation\'s, not the lodge\'s row')
+        assert.ok((await db.query('select * from installation_settings')).every((x) => x.timezone !== 'Europe/Athens'), 'the lodge form does not write what the lodge and the chapter share')
         assert.ok(r.text.includes(`value="${good.lodgeName}"`), 'the page shows what was saved')
         const [entry, ...rest] = await entries()
         assert.equal(rest.length, 0)
@@ -127,18 +123,17 @@ export function settingsTests(databases) {
       })
 
       test('a change writes one entry that holds only what changed, and a repeat writes none', async () => {
-        const r = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'gbp', lodgeNumber: ' 77 ' })
+        const r = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', lodgeNumber: ' 77 ' })
         assert.match(r.message, saved)
         const changed = await settingsRow()
         assert.deepEqual([changed.lodge_name, changed.lodge_number, Number(changed.version)], ['Στοά Ελπίς', '77', 2])
-        assert.equal((await db.query('select * from installation_settings'))[0].currency, 'GBP', 'the currency is the installation\'s, not the lodge\'s row')
         const all = await entries()
         assert.equal(all.length, 2)
         assert.equal(all[1].action, 'lodge.settings.update')
-        assert.deepEqual(all[1].changes, { lodgeName: { from: good.lodgeName, to: 'Στοά Ελπίς' }, lodgeNumber: { from: '1234', to: '77' }, currency: { from: 'EUR', to: 'GBP' } })
+        assert.deepEqual(all[1].changes, { lodgeName: { from: good.lodgeName, to: 'Στοά Ελπίς' }, lodgeNumber: { from: '1234', to: '77' } })
         const page = (await app.request('GET', '/audit', auth)).text
-        for (const line of [`Name of the lodge: ${good.lodgeName} to Στοά Ελπίς`, "Lodge number: 1234 to 77", "Currency: EUR to GBP", `Name of the lodge: was empty, now ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
-        const again = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77' })
+        for (const line of [`Name of the lodge: ${good.lodgeName} to Στοά Ελπίς`, "Lodge number: 1234 to 77", `Name of the lodge: was empty, now ${good.lodgeName}`]) assert.ok(page.includes(line), `the history page shows "${line}"`)
+        const again = await save(app, { ...good, lodgeName: 'Στοά Ελπίς', lodgeNumber: '77' })
         assert.match(again.message, /Nothing was different/)
         assert.equal(await count('audit_entries'), 2)
         assert.equal(Number((await settingsRow()).version), 2)
@@ -146,7 +141,7 @@ export function settingsTests(databases) {
 
       test('an edit made on a stale page is refused and the other person keeps their change', async () => {
         const mine = await openForm(app)
-        const theirs = { ...good, lodgeName: 'Στοά Ελπίς', currency: 'GBP', lodgeNumber: '77', jurisdiction: 'Changed by someone else' }
+        const theirs = { ...good, lodgeName: 'Στοά Ελπίς', lodgeNumber: '77', jurisdiction: 'Changed by someone else' }
         assert.match((await save(app, theirs)).message, saved)
         const before = (await entries()).length
         const r = await submit(app, mine, { ...theirs, lodgeName: 'My edit', jurisdiction: good.jurisdiction })
@@ -168,7 +163,7 @@ export function settingsTests(databases) {
         try {
           await other.query('begin')
           await other.query('select * from lodge_settings for update')
-          const pending = submit(app, form, { ...good, lodgeName: 'Late edit', currency: 'GBP', lodgeNumber: '77' })
+          const pending = submit(app, form, { ...good, lodgeName: 'Late edit', lodgeNumber: '77' })
           await sleep(1500) // the save has read the row and is waiting for the lock
           await other.query("update lodge_settings set version = version + 1, lodge_name = 'Theirs'")
           await other.query('commit')
@@ -182,19 +177,68 @@ export function settingsTests(databases) {
       })
 
       test('a saved currency or time zone that this Node does not know does not block other changes', async () => {
-        await db.query('delete from installation_settings') // so that the value is read from the lodge's own row, where a copy made before bodies kept it
-        await db.query("update lodge_settings set currency = 'ZZZ', timezone = 'Mars/Base'")
-        const same = { ...good, currency: 'ZZZ', timezone: 'Mars/Base', lodgeNumber: '78' }
-        assert.match((await save(app, same)).message, saved)
-        assert.equal((await settingsRow()).lodge_number, '78')
-        assert.match((await save(app, { ...same, currency: 'ZZY' })).message, /Nothing was saved/, 'a changed value is still checked')
-        assert.match((await save(app, { ...same, timezone: 'Mars/Other' })).message, /Nothing was saved/)
-        assert.match((await save(app, { ...good, lodgeNumber: '78', currency: 'GBP' })).message, saved, 'and can be put right')
+        await db.query('delete from installation_settings')
+        await db.query("insert into installation_settings (slot, look, updated_at, version, currency, timezone) values (1, 'full', '2026-01-01 00:00:00', 0, 'ZZZ', 'Mars/Base')")
+        const same = { ...goodShared, currency: 'ZZZ', timezone: 'Mars/Base' }
+        assert.match((await saveShared(app, same)).message, saved)
+        assert.equal((await saveShared(app, { ...same, currency: 'ZZY' })).message.startsWith('Nothing was saved'), true, 'a changed value is still checked')
+        assert.match((await saveShared(app, { ...same, timezone: 'Mars/Other' })).message, /Nothing was saved/)
+        assert.match((await saveShared(app, { ...same, currency: 'GBP', timezone: 'Europe/London' })).message, saved, 'and can be put right')
+      })
+
+      test('the shared settings: refused values, one row for both bodies, one entry with no body, and the lodge\'s own details untouched', async () => {
+        await db.query('delete from installation_settings'); await db.query('delete from audit_entries')
+        const lodgeBefore = await settingsRow()
+        const bad = {
+          currency: [{ currency: 'XXY' }, { currency: 'POUNDS' }, { currency: '' }, { currency: '1' }],
+          timezone: [{ timezone: 'Mars/Base' }, { timezone: '+01:00' }, { timezone: 'europe/athens' }, { timezone: '' }],
+          dateFormat: [{ dateFormat: 'dd.MM.yy' }],
+          language: [{ language: 'fr' }, { language: '' }],
+          sharedName: [{ sharedName: 'x'.repeat(121) }, { sharedName: 'a\u0000b' }],
+          joinStyle: [{ joinStyle: 'purple' }],
+        }
+        const form = await openShared(app)
+        assert.equal(form.version, 0)
+        await noChange([await count('lodge_settings'), 0], async () => {
+          for (const [field, cases] of Object.entries(bad)) for (const change of cases) {
+            const r = await submit(app, form, { ...goodShared, ...change })
+            assert.match(r.message, /Nothing was saved/, JSON.stringify(change))
+            if (!['sharedName', 'joinStyle'].includes(field)) assert.match(r.text, new RegExp(`id="shared-${field}-error"`), field) // those two are not drawn with one body open
+          }
+        })
+        assert.equal(await count('installation_settings'), 0)
+        const r = await saveShared(app, { ...goodShared, currency: 'eur' })
+        assert.match(r.message, saved)
+        const [shared] = await db.query('select * from installation_settings')
+        assert.deepEqual([shared.currency, shared.timezone, shared.date_format, Number(shared.version), shared.join_style, shared.shared_name], ['EUR', 'Europe/Athens', 'dd/MM/yyyy', 1, 'soft', null])
+        assert.deepEqual(await settingsRow(), lodgeBefore, 'the lodge row is the same')
+        const [entry, ...rest] = await entries()
+        assert.equal(rest.length, 0)
+        assert.deepEqual([entry.action, entry.record_type, entry.body ?? null], ['lodge.shared.update', 'installation_settings', null])
+        assert.deepEqual(Object.keys(entry.changes).sort(), ['currency', 'dateFormat', 'timezone'])
+        assert.match((await saveShared(app, goodShared)).message, /Nothing was different/)
+        assert.equal(await count('audit_entries'), 1)
+        assert.match((await app.request('GET', '/audit', auth)).text, /changed the settings that the lodge and the chapter share/)
+      })
+
+      test('the way the colours meet is offered only when both bodies are open, and two people saving the shared settings at once: one wins', async () => {
+        const join = /name="joinStyle"/
+        assert.doesNotMatch((await app.request('GET', '/settings', auth)).text, join, 'one body: no choice of how they meet')
+        await db.query("insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (2, 1, 'Ο Ναός', '7', 'x', 1, 1, '2026-01-01 00:00:00')")
+        try {
+          assert.match((await app.request('GET', '/settings', auth)).text, join, 'both bodies: the choice is there')
+          const form = await openShared(app)
+          const results = await Promise.all([{ joinStyle: 'line', sharedName: 'Και οι δύο' }, { joinStyle: 'soft', sharedName: 'Both' }, { joinStyle: 'line', sharedName: 'Three' }].map((c) => submit(app, form, { ...goodShared, ...c })))
+          assert.equal(results.filter((x) => saved.test(x.message)).length, 1, results.map((x) => x.message).join('|'))
+          assert.equal(results.filter((x) => stale.test(x.message)).length, 2)
+          assert.equal(Number((await db.query('select * from installation_settings'))[0].version), form.version + 1)
+          assert.equal((await db.query('select * from lodge_settings where slot = 2'))[0].lodge_name, 'Ο Ναός', 'the chapter\'s own details are not touched')
+        } finally { await db.query('delete from lodge_settings where slot = 2') }
       })
 
       test('three saves from the same page at once: one wins, two are refused', async () => {
         const form = await openForm(app)
-        const results = await Promise.all(['A', 'B', 'C'].map((n) => submit(app, form, { ...good, lodgeName: `Race ${n}`, currency: 'GBP' })))
+        const results = await Promise.all(['A', 'B', 'C'].map((n) => submit(app, form, { ...good, lodgeName: `Race ${n}` })))
         assert.equal(results.filter((r) => saved.test(r.message)).length, 1, results.map((r) => r.message).join('|'))
         assert.equal(results.filter((r) => stale.test(r.message)).length, 2)
         assert.equal(Number((await settingsRow()).version), form.version + 1)

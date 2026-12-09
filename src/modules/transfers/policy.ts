@@ -13,7 +13,10 @@ export const RESEND_GAP_MS = 60_000
 export const MAX_SENDS = 6
 export const REASON_MAX = 200
 export const NOTE_MAX = 500
-export const MASTER_OFFICE_NAME = 'Worshipful Master' // the starting set's name: no column marks the Master (decision for the owner)
+// The head of each body, found by its role when an office has one (offices.role: 'master' in the lodge, 'first-principal' in the chapter), else by the starting set's name, until
+// the starting sets write roles. Names are only unique within a body.
+export const HEAD_ROLES = { lodge: 'master', chapter: 'first-principal' } as const
+export const HEAD_OFFICE_NAMES = { lodge: 'Worshipful Master', chapter: 'First Principal' } as const
 
 // Copied onto the transfer when it starts and never read from anywhere else afterwards. `holder`: the outgoing holder's own approval (the row whose
 // required office is the transferred office). `office`: a holder of that office approves.

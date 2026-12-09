@@ -17,15 +17,16 @@ if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' 
 const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
 const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations']
-const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', currency: 'GBP', financialYearStartMonth: '1', financialYearStartDay: '1', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
+const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', financialYearStartMonth: '1', financialYearStartDay: '1' }
+const SHARED = { currency: 'GBP', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
 
 // Exported functions that no caller can reach to act on a record, and why. Everything else exported by the services has a case in `cases`.
 const NOT_BY_A_CALLER = {
   'a helper inside a service\'s own transaction or its own guard': ['applySubmit', 'cancelLocked', 'change', 'expireInvitations', 'holdersOf', 'incomingUser', 'insertTransfer', 'lockGroup', 'lockOffice', 'lockTransfer', 'managersOf', 'mayNow', 'mayOrNotFound', 'nameOf', 'notify', 'officeOfTransfer', 'outgoingUser', 'queueInvite', 'scopeOfGroup', 'scopeOfOfficeValue', 'scopeOfTransfer', 'transferEntry', 'validateStart', 'completeTransfers', 'holdsAll', 'seatPermissions', 'audited', 'changed', 'record', 'heldHere', 'holdings', 'forbidden', 'personActor', 'recoveryActor', 'pilotMayAdminister', 'pilotPermitted', 'requirePilot', 'requireSession'],
   'the person\'s own invitation or notices, by the secret link or by the person': ['acceptInvitation', 'declineInvitation', 'invitationFor', 'myInvitations', 'addNotice', 'addNotices', 'markAllRead', 'markNoticeRead', 'noticesFor', 'unreadCount', 'sendNow'],
   'the schedule: no person, and each record is looked at in its own body inside': ['findDue', 'transfersDue'],
-  'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone'],
-  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere'],
+  'public: the name, the zone and the look are on every page, and the shared settings need no permission': ['currentLook', 'lodgeNameForMail', 'sharedSettings', 'lodgeZone', 'bodyName', 'lodgeName'],
+  'display only: they say what to show, and no service uses them': ['allowedAnywhere', 'personMayAnywhere', 'officesHeld', 'bodiesOf', 'visibleBodies', 'shellView'],
 }
 
 for (const server of databases) {
@@ -80,7 +81,7 @@ for (const server of databases) {
         ['tickItem', theirs.item, true], ['acceptHandoverRisk', theirs.item, 'we accept'],
         ['listTasks', theirs.office], ['addTask', theirs.office, { title: 'x' }], ['completeTask', theirs.office, theirs.task], ['reopenTask', theirs.office, theirs.task], ['editTask', theirs.office, theirs.task, { title: 'y', version: 'x' }],
         ['workspace', theirs.office], ['officeAdmin', theirs.office, true],
-        ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['saveLook', 'original'],
+        ['historyPage', other, {}], ['recentEntries', other], ['getSettings', other], ['saveSettings', other, SETTINGS, 1], ['getShared', other], ['saveShared', other, SHARED, 0], ['saveLook', 'original'],
         ['requirePermission', 'settings.edit', other], ['requireForRecord', 'offices.manage', other], ['requirePermissionIn', 'tasks.manage', theirs.office], ['requireHolder', theirs.office],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
       ]
@@ -238,24 +239,48 @@ for (const server of databases) {
     })
 
     test('the time zone, currency, date format and language are saved once for the installation, and only by a person who holds settings.edit in every open body', async () => {
-      const own = async (s, body, version, extra = {}) => w.ok(s, 'saveSettings', body, { ...SETTINGS, lodgeName: `Own ${++n}`, ...extra }, version)
       const rows = async () => [await w.count('lodge_settings'), await w.count('installation_settings'), await w.count('audit_entries')]
-      const current = async (body) => (await w.ok(A.session, 'getSettings', body)).version
+      const current = async (body) => (await w.ok(A.session, 'getShared', body)).version
       await w.d.q('delete from installation_settings')
       const before_ = await rows()
-      const refused = await own(lodge.P.session, 'lodge', await current('lodge'), { timezone: 'Asia/Tokyo', currency: 'JPY' })
-      assert.equal(refused.status, 'invalid')
-      assert.ok(refused.errors.timezone && refused.errors.currency, 'both shared values are named')
-      assert.deepEqual(await rows(), before_, 'the whole save is refused: the lodge\'s own fields too, nothing is written')
-      assert.equal((await own(lodge.P.session, 'lodge', await current('lodge'))).status, 'saved', 'a save that leaves the shared values alone is the lodge\'s')
-      const saved = await own(A.session, 'lodge', await current('lodge'), { timezone: 'Asia/Tokyo', currency: 'JPY' })
+      assert.equal(await w.refused(lodge.P.session, 'saveShared', 'lodge', { ...SHARED, timezone: 'Asia/Tokyo', currency: 'JPY' }, 0), 'FORBIDDEN', 'a lodge officer alone cannot change what the chapter also sees')
+      assert.equal(await w.refused(chapter.P.session, 'saveShared', 'chapter', { ...SHARED, timezone: 'Asia/Tokyo', currency: 'JPY' }, 0), 'FORBIDDEN')
+      assert.deepEqual(await rows(), before_, 'nothing is written')
+      const lodgeBefore = (await w.d.q('select * from lodge_settings where slot = 1'))[0]
+      const saved = await w.ok(A.session, 'saveShared', 'lodge', { ...SHARED, timezone: 'Asia/Tokyo', currency: 'JPY' }, await current('lodge'))
       assert.equal(saved.status, 'saved')
-      const installation = (await w.d.q('select timezone, currency, date_format, language from installation_settings'))[0]
-      assert.deepEqual([installation.timezone, installation.currency], ['Asia/Tokyo', 'JPY'])
+      const installation = (await w.d.q('select timezone, currency, date_format, language, version from installation_settings'))[0]
+      assert.deepEqual([installation.timezone, installation.currency, Number(installation.version)], ['Asia/Tokyo', 'JPY', 1])
+      assert.deepEqual((await w.d.q('select * from lodge_settings where slot = 1'))[0], lodgeBefore, 'the lodge\'s own row is the same')
       assert.equal((await w.ok(null, 'sharedSettings')).timezone, 'Asia/Tokyo')
-      assert.equal((await w.ok(chapter.P.session, 'getSettings', 'chapter')).values.timezone, 'Asia/Tokyo', 'the chapter shows the installation\'s')
+      assert.equal((await w.ok(chapter.P.session, 'getShared', 'chapter')).values.timezone, 'Asia/Tokyo', 'the chapter shows the installation\'s')
+      assert.equal((await w.ok(lodge.P.session, 'getShared', 'lodge')).values.currency, 'JPY')
+      await w.d.q('select 1'); await assert.rejects(w.d.q('select timezone from lodge_settings'), 'the old column is gone: nothing keeps a second copy')
+      const entry = (await w.d.q("select body, subject_office_id from audit_entries where action = 'lodge.shared.update'"))[0]
+      assert.deepEqual([entry.body, entry.subject_office_id], [null, null], 'the entry belongs to no body')
       await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 2`)
-      try { assert.equal((await own(lodge.P.session, 'lodge', await current('lodge'), { timezone: 'Europe/London', currency: 'GBP' })).status, 'saved', 'with only the lodge open, today\'s behaviour') } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+      try { assert.equal((await w.ok(lodge.P.session, 'saveShared', 'lodge', { ...SHARED, timezone: 'Europe/London', currency: 'GBP' }, await current('lodge'))).status, 'saved', 'with only the lodge open, today\'s behaviour') } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 2') }
+    })
+
+    test('saving a body\'s own details leaves the shared ones, and a name saved for the chapter never changes the lodge\'s', async () => {
+      const shared = (await w.d.q('select * from installation_settings'))[0], lodgeRow = (await w.d.q('select lodge_name from lodge_settings where slot = 1'))[0]
+      const version = (await w.ok(chapter.P.session, 'getSettings', 'chapter')).version
+      assert.equal((await w.ok(chapter.P.session, 'saveSettings', 'chapter', { ...SETTINGS, lodgeName: 'The Chapter Of Hope' }, version)).status, 'saved')
+      assert.deepEqual((await w.d.q('select * from installation_settings'))[0], shared)
+      assert.equal((await w.d.q('select lodge_name from lodge_settings where slot = 1'))[0].lodge_name, lodgeRow.lodge_name)
+      assert.equal((await w.d.q('select lodge_name from lodge_settings where slot = 2'))[0].lodge_name, 'The Chapter Of Hope')
+      assert.equal((await w.d.q("select body from audit_entries where action = 'lodge.settings.update' order by created_at desc, id desc limit 1"))[0].body, 'chapter')
+    })
+
+    test('two people saving the shared settings at once: one wins, the other is told, and the name and the join style are kept', async () => {
+      const { version } = await w.ok(A.session, 'getShared', 'lodge')
+      const answers = await Promise.all([{ joinStyle: 'line', sharedName: 'Both one' }, { joinStyle: 'soft', sharedName: 'Both two' }].map((c) => w.ok(A.session, 'saveShared', 'lodge', { ...SHARED, ...c }, version)))
+      assert.deepEqual(answers.map((x) => x.status).sort(), ['saved', 'stale'])
+      const winner = answers.find((x) => x.status === 'saved').values
+      const row = (await w.d.q('select shared_name, join_style, version from installation_settings'))[0]
+      assert.deepEqual([row.shared_name, row.join_style, Number(row.version)], [winner.sharedName, winner.joinStyle, version + 1])
+      assert.equal((await w.ok(null, 'sharedSettings')).joinStyle, winner.joinStyle)
+      assert.equal((await w.ok(A.session, 'saveShared', 'lodge', { currency: 'GBP', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }, version + 1)).values.joinStyle, winner.joinStyle, 'a form that does not offer them keeps what is saved')
     })
 
     test('a lodge that never saved its settings is open when only the chapter has a row; a closed lodge is closed', async () => {
@@ -366,20 +391,71 @@ for (const server of databases) {
       assert.equal(await w.refused(lodge.P.session, 'historyPage', 'chapter', {}), 'FORBIDDEN')
     })
 
-    test('the shared settings come from the installation\'s row, field by field, then from the lodge\'s old row, then from the defaults, and a chapter alone still has a time zone', async () => {
+    test('the shared settings come from the installation\'s row, field by field, then from the defaults, and a chapter alone still has a time zone', async () => {
       const shared = () => w.ok(null, 'sharedSettings')
       await w.d.q('delete from installation_settings') // an earlier test saved shared values or the look
-      assert.equal((await shared()).timezone, 'Europe/London')
-      await w.d.q("update lodge_settings set timezone = 'Asia/Tokyo', currency = 'EUR' where slot = 1")
-      assert.deepEqual([(await shared()).timezone, (await shared()).currency], ['Asia/Tokyo', 'EUR'])
-      await w.d.q('delete from installation_settings') // an earlier test saved the look: its row is there
+      assert.deepEqual([(await shared()).timezone, (await shared()).currency, (await shared()).joinStyle], ['Europe/London', 'GBP', 'soft'])
       await w.d.q(`insert into installation_settings (slot, look, timezone, updated_at) values (1, 'full', 'Africa/Cairo', ${w.d.ago(0)})`)
-      assert.deepEqual([(await shared()).timezone, (await shared()).currency, (await shared()).joinStyle], ['Africa/Cairo', 'EUR', 'soft'], 'a field that is empty there is read from the lodge')
+      assert.deepEqual([(await shared()).timezone, (await shared()).currency], ['Africa/Cairo', 'GBP'], 'a field that is empty there is the default')
       await w.d.q('delete from lodge_settings where slot = 1')
       assert.deepEqual([(await shared()).timezone, (await shared()).currency], ['Africa/Cairo', 'GBP'], 'a chapter alone: no lodge row, and still a zone and a currency')
       await w.d.q('delete from installation_settings')
       assert.equal((await shared()).timezone, 'Europe/London')
       await w.openBodies(1)
+    })
+
+    // What each person is shown: the menu the shell draws, from the real seats, through a real session (src/modules/offices/shell.ts).
+    test('a seat in one body shows only that body\'s menu, a person in both sees both sections joined, and the Administrator sees every open body', async () => {
+      const view = (session) => w.ok(session, 'shellView')
+      const sections = (v) => v.menu.groups.map((g) => g.name)
+      const links = (v, name) => v.menu.groups.find((g) => g.name === name)?.links.map((l) => l.href) ?? []
+      const full = ['offices.view', 'settings.view', 'audit.view']
+      const L = await w.holder(await w.office(`Menu lodge ${++n}`, { permissions: full })), C = await w.holder(await w.office(`Menu chapter ${++n}`, { body: 'chapter', permissions: full }))
+      const lv = await view(L.session), cv = await view(C.session)
+      assert.deepEqual([sections(lv), lv.bodies, lv.who], [[null, 'Lodge', 'You'], ['lodge'], 'lodge'])
+      assert.deepEqual(links(lv, 'Lodge'), ['/settings', '/offices', '/handovers', '/audit'], 'the lodge\'s addresses are the ones it always had')
+      assert.deepEqual([sections(cv), cv.bodies, cv.who], [[null, 'Chapter', 'You'], ['chapter'], 'chapter'])
+      assert.deepEqual(links(cv, 'Chapter'), ['/settings?body=chapter', '/offices?body=chapter', '/handovers?body=chapter', '/audit?body=chapter'])
+      const userId = await w.user(), lodgeSeat = await w.office(`Both lodge ${++n}`, { permissions: ['settings.view'] }), chapterSeat = await w.office(`Both chapter ${++n}`, { body: 'chapter', permissions: ['audit.view'] })
+      await w.assign(lodgeSeat, userId); const ended = await w.assign(chapterSeat, userId)
+      const both = await view(await w.session(userId))
+      assert.deepEqual([sections(both), both.bodies, both.who], [[null, 'Lodge', 'Chapter', 'You'], ['lodge', 'chapter'], 'both'])
+      assert.deepEqual([links(both, 'Lodge'), links(both, 'Chapter')], [['/settings', '/handovers'], ['/handovers?body=chapter', '/audit?body=chapter']], 'each body gets the links its own seat allows, and the lodge\'s settings right gives nothing in the chapter')
+      await w.d.q(`update office_assignments set active_marker = null, ended_at = ${w.d.ago(0)} where id = ?`, [ended])
+      const rest = await view(await w.session(userId))
+      assert.deepEqual([rest.bodies, rest.who, sections(rest)], [['lodge'], 'lodge', [null, 'Lodge', 'You']], 'an ended seat is ignored')
+      const admin = await view(A.session)
+      assert.deepEqual([admin.bodies, admin.who, sections(admin)], [['lodge', 'chapter'], 'both', [null, 'Lodge', 'Chapter', 'Your offices', 'Akrogon', 'You']], 'the Administrator office counts for no body, and the Administrator sees every open body')
+      assert.deepEqual(links(admin, 'Akrogon'), ['/backups', '/updates'], 'the installation\'s links are made once')
+      assert.deepEqual(await w.ok(A.session, 'bodiesOf', A.userId), { bodies: [], administrator: true }, 'the Administrator office belongs to no body')
+      const deputy = await w.user(); await w.assign(await w.office(`Menu deputy ${++n}`, { body: 'chapter' }), deputy, { capacity: 'deputy' })
+      assert.deepEqual(await w.ok(null, 'bodiesOf', deputy), { bodies: ['chapter'], administrator: false }, 'a deputy seat counts')
+      assert.deepEqual(admin.names, { lodge: 'The Test Lodge', chapter: 'The Chapter Of Hope' })
+      assert.equal(both.lodge, 'The Test Lodge', 'the heading of a person of both is the name for both, else the lodge\'s')
+      assert.equal(cv.lodge, 'The Chapter Of Hope', 'a person of the chapter alone is headed by the chapter')
+    })
+
+    test('a chapter handover is sent to the First Principal, as a lodge\'s is to the Master, and the Administrator office when the chapter has none seated', async () => {
+      const approvalsOf = async (id) => {
+        const policy = (await w.d.q('select policy from office_transfers where id = ?', [id]))[0].policy
+        return (typeof policy === 'string' ? JSON.parse(policy) : policy).approvals.map((a) => a.officeId).sort()
+      }
+      const target = await w.office(`Chapter target ${++n}`, { body: 'chapter' }); await w.holder(target)
+      const principal = await w.office('First Principal', { body: 'chapter' })
+      const empty = await w.ok(chapter.P.session, 'startTransfer', { officeId: target, email: w.email() })
+      assert.deepEqual(await approvalsOf(empty.id), [ADMIN_OFFICE, target].sort(), 'nobody seated: the Administrator office')
+      const head = await w.holder(principal)
+      const other = await w.office(`Chapter target ${++n}`, { body: 'chapter' }); await w.holder(other)
+      const sent = await w.ok(chapter.P.session, 'startTransfer', { officeId: other, email: w.email() })
+      assert.deepEqual(await approvalsOf(sent.id), [principal, other].sort(), 'the First Principal approves a chapter handover')
+      const lodgeTarget = await w.office(`Lodge target ${++n}`); await w.holder(lodgeTarget)
+      assert.deepEqual(await approvalsOf((await w.ok(lodge.P.session, 'startTransfer', { officeId: lodgeTarget, email: w.email() })).id), [master, lodgeTarget].sort(), 'the lodge\'s is still the Master\'s')
+      assert.ok(head.userId)
+      // An office with the role is the head whatever it is called, and wins over one that only has the name.
+      const renamed = await w.office(`Chapter lead ${++n}`, { body: 'chapter' }); await w.holder(renamed)
+      await w.d.q("update offices set role = 'first-principal' where id = ?", [renamed])
+      const third = await w.office(`Chapter target ${++n}`, { body: 'chapter' }); await w.holder(third)
+      assert.deepEqual(await approvalsOf((await w.ok(chapter.P.session, 'startTransfer', { officeId: third, email: w.email() })).id), [renamed, third].sort(), 'the role is found before the name')
     })
   })
 }

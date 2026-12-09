@@ -2,11 +2,14 @@
 import { refresh } from 'next/cache'
 import { sendSettingsTestEmail } from '../../modules/lodge/mail-test'
 import { answering, type Answer } from '../_ui/answer'
-import { saveLook, saveSettings } from '../../modules/lodge/service'
-import { validate, type Errors, type Values } from '../../modules/lodge/schemas'
+import { saveLook, saveSettings, saveShared } from '../../modules/lodge/service'
+import { validate, validateShared, type Errors, type SharedValues, type Values } from '../../modules/lodge/schemas'
+import { isBody } from '../../modules/offices/permissions'
 
 export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values; signedOut?: boolean; at?: number }
 
+// The body comes from the hidden box of the form; a value that is no body is the lodge, and the service checks who may change that body.
+const bodyOf = (form: FormData) => (isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge')
 // `at` makes every answer a new one, so the form is drawn again even when the answer says the same as the last.
 export async function save(previous: State, form: FormData): Promise<State> {
   return { ...(await trySave(previous, form)), at: Date.now() }
@@ -17,7 +20,7 @@ async function trySave(previous: State, form: FormData): Promise<State> {
   const version = Number(form.get('version'))
   const input = Object.fromEntries(form)
   try {
-    const result = await saveSettings('lodge', input, Number.isInteger(version) && version >= 0 ? version : -1)
+    const result = await saveSettings(bodyOf(form), input, Number.isInteger(version) && version >= 0 ? version : -1)
     if (result.status === 'invalid') {
       const n = Object.keys(result.errors).length
       return { values: result.values, version: previous.version, errors: result.errors, message: `Nothing was saved. ${n === 1 ? '1 box needs' : `${n} boxes need`} attention:` }
@@ -32,14 +35,31 @@ async function trySave(previous: State, form: FormData): Promise<State> {
     // A session that has ended is refused like a missing permission. The answer keeps what was typed (it never goes in an address, a cookie or the log),
     // so signing in again in another tab loses nothing.
     if ((error as Error).message === 'FORBIDDEN') return {
-      values: validate(input).values, version: previous.version, signedOut: true,
+      values: validate(input, bodyOf(form)).values, version: previous.version, signedOut: true,
       message: 'Nothing was saved. You may have been signed out, or you may not be allowed to change this. What you typed is still here. Sign in again in a new tab, then come back here and press Save.',
     }
     console.error('Saving the settings failed:', (error as { code?: string }).code ?? (error as Error).name)
-    return { values: validate(input).values, version: previous.version, message: 'The settings could not be saved. Nothing was changed. Please try again.' }
+    return { values: validate(input, bodyOf(form)).values, version: previous.version, message: 'The settings could not be saved. Nothing was changed. Please try again.' }
   }
 }
 
+// The choices of the whole installation: their own form, their own version.
+export type SharedState = { values: SharedValues; version: number; errors?: Errors; message?: string; saved?: boolean; current?: SharedValues; at?: number }
+export async function saveSharedAction(previous: SharedState, form: FormData): Promise<SharedState> {
+  const version = Number(form.get('version'))
+  const input = Object.fromEntries(form)
+  try {
+    const result = await saveShared(bodyOf(form), input, Number.isInteger(version) && version >= 0 ? version : -1)
+    if (result.status === 'invalid') return { values: result.values, version: previous.version, errors: result.errors, message: `Nothing was saved. ${Object.keys(result.errors).length === 1 ? '1 box needs' : `${Object.keys(result.errors).length} boxes need`} attention.`, at: Date.now() }
+    if (result.status === 'stale') return { values: result.values, version: result.current.version, current: result.current.values, message: 'Someone else changed these settings after you opened this page, so nothing was saved. What is saved now is shown below. Check your entries, then save again to replace it.', at: Date.now() }
+    refresh()
+    return { values: result.values, version: result.version, saved: true, message: result.status === 'saved' ? 'The settings were saved.' : 'Nothing was different, so nothing was changed.', at: Date.now() }
+  } catch (error) {
+    if ((error as Error).message === 'FORBIDDEN') return { values: validateShared(input).values, version: previous.version, message: 'Nothing was saved. You may have been signed out, or you may not be allowed to change this. Sign in again in a new tab, then come back here and press Save.', at: Date.now() }
+    console.error('Saving the shared settings failed:', (error as { code?: string }).code ?? (error as Error).name)
+    return { values: validateShared(input).values, version: previous.version, message: 'The settings could not be saved. Nothing was changed. Please try again.', at: Date.now() }
+  }
+}
 export type MailAnswer = { text?: string; ok?: boolean }
 const WHY = {
   login: 'The mail server refused the user name or password it was given. Nothing was sent.',

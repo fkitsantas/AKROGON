@@ -24,8 +24,14 @@ export async function downgradeSignIn(run, postgres) {
   for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments']) await run(`drop table ${q(table)}${postgres ? ' cascade' : ''}`)
   await run(`delete from mikro_orm_migrations where name like '%\\_sign_in'`)
 }
-// The bodies migration out (the newest): its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here.
+// The shared settings migration out (the newest): the four columns it dropped from lodge_settings come back, empty, and its row goes.
+export async function downgradeSharedSettings(run) {
+  await run('alter table lodge_settings add currency varchar(3) null, add date_format varchar(16) null, add language varchar(8) null, add timezone varchar(64) null')
+  await run(`delete from mikro_orm_migrations where name like '%\\_shared_settings'`)
+}
+// The bodies migration out: its columns, keys and checks, and its row. The shared settings table is dropped by downgradeOffices, so it is not repaired here. The shared settings migration is newer, so it goes first.
 export async function downgradeBodies(run, postgres) {
+  await downgradeSharedSettings(run)
   await run('alter table audit_entries drop column body')
   await run('delete from lodge_settings where slot <> 1')
   await run('alter table lodge_settings drop constraint lodge_settings_slots')

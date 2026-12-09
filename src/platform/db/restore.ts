@@ -18,6 +18,9 @@ export const family = () => (postgres() ? 'postgres' : 'mysql')
 // names are checked against the models. Change both in the same migration: add the old table name here and teach restore.ts the
 // retired names. tests/restore.test.mjs fails if a migration creates a table that is neither a model nor listed.
 export const RETIRED_TABLES: string[] = []
+// The same for a column a migration dropped: a backup made by the release before it still has the column, and is restored into the schema of its own migrations, which has
+// it too, then the migration that drops it is applied. Add the names in the same migration (the shared settings of lodge_settings moved to installation_settings).
+export const RETIRED_COLUMNS: Record<string, string[]> = { lodge_settings: ['currency', 'timezone', 'date_format', 'language'] }
 
 // The tables and columns of this release, from its models. A test compares them with a database made by the migrations.
 export async function knownSchema(): Promise<Schema> {

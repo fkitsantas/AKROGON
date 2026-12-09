@@ -1,6 +1,6 @@
 import 'server-only'
 import { exclusive } from './db'
-import { applied, dropOwn, family, knownSchema, liveSchema, load, maxPacket, rebuild, releaseMigrations, resetMigrations, type Schema } from './db/restore'
+import { applied, dropOwn, family, knownSchema, liveSchema, load, maxPacket, rebuild, releaseMigrations, resetMigrations, RETIRED_COLUMNS, type Schema } from './db/restore'
 import { MAX_LINE, verifyBackup } from './verify-backup'
 
 // Puts a backup file (docs/deployment-strategy.md, "Backup and recovery") into the database, replacing what is there.
@@ -82,7 +82,7 @@ function inspect(known: Schema, release: string[], handle: { onTable: (table: st
     if (typeof table !== 'string' || Object.keys(extra).length || !Array.isArray(described) || seen.has(table)) throw failure('BAD_BACKUP')
     const names = described.map((column) => (typeof column?.name === 'string' && typeof column.type === 'string' ? column.name : undefined))
     if (!names.length || names.some((name) => name === undefined) || new Set(names).size !== names.length) throw failure('BAD_BACKUP')
-    const allowed = known.get(table)
+    const current = known.get(table), allowed = current && [...current, ...(RETIRED_COLUMNS[table] ?? [])] // a column the release dropped is still in a backup of the one before
     if (!allowed || names.some((name) => !allowed.includes(name as string))) throw failure('UNKNOWN_SCHEMA')
     seen.add(table)
     columns = names as string[]

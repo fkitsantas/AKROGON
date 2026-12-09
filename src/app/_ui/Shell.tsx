@@ -32,7 +32,9 @@ function Who({ view }: { view: ShellView }) {
 
 export function Shell({ view, current, title, children }: { view: ShellView; current?: string; title: string; children: ReactNode }) {
   const lodge = view.lodge ?? 'Akrogon'
-  const bar = view.menu.links.slice(0, 4) // Home and the first links this person has; the rest are under "More"
+  // Home and the first links this person has, those of the body of this page first when it has links of its own; the rest are under "More"
+  const mine = view.menu.groups.find((g) => g.name && g.links.some((l) => l.href === current))
+  const bar = (mine ? [...view.menu.links.slice(0, 1), ...mine.links] : view.menu.links).slice(0, 4)
   return <>
     <title>{`${title} - ${lodge}`}</title>
     <a className="skip" href="#main">Skip to the page</a>

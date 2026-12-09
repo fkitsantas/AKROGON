@@ -1,6 +1,7 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
 import { archiveOffice, assignPerson, createOffice, editOffice, endAssignment, moveOffice, setPermissions, setSeats } from '../../modules/offices/service'
+import { isBody } from '../../modules/offices/permissions'
 import { MESSAGES } from './messages'
 
 // Each action only passes the form on: the service checks the permission itself, so hiding a button decides nothing.
@@ -12,7 +13,7 @@ const field = (form: FormData, name: string) => form.get(name) ?? undefined
 const said = (result: string, saved: string): Result => ({ ok: result === 'unchanged' ? 'Nothing was different, so nothing was changed.' : saved })
 
 export async function createOfficeAction(_: Result, form: FormData): Promise<Result> {
-  return run(async () => ({ ok: 'The office was created.', id: (await createOffice('lodge', Object.fromEntries(form))).id }))
+  return run(async () => ({ ok: 'The office was created.', id: (await createOffice(isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge', Object.fromEntries(form))).id }))
 }
 // The two things on the Edit dialog, one button. What the form carries is what is done: the details when it has a name, the seats when it has seats. The details
 // go first; if the seats are then refused, the details stay saved, and the answer names the seats.

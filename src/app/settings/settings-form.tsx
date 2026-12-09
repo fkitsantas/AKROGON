@@ -3,33 +3,27 @@ import { useActionState, useEffect, useRef, useState, type ReactNode } from 'rea
 import { ActionButton } from '../_ui/ActionButton'
 import { Field } from '../_ui/parts'
 import { SaveBar } from '../_ui/SaveBar'
+import type { Body } from '../../modules/offices/permissions'
 import { save, type State } from './actions'
 
-export type Lists = { currencies: string[]; timezones: string[]; dateFormats: string[]; languages: string[] }
-type Name = keyof typeof labels
+type Name = keyof ReturnType<typeof labelsOf>
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-const labels = {
-  lodgeName: 'Name of the lodge', lodgeNumber: 'Lodge number', jurisdiction: 'Jurisdiction', currency: 'Currency',
-  financialYearStartMonth: 'Financial year starts in', financialYearStartDay: 'Day of the month the year starts', timezone: 'Time zone',
-  dateFormat: 'Date format', language: 'Language',
-} as const
-const example: Record<string, string> = { 'd MMMM yyyy': '7 March 2026', 'dd/MM/yyyy': '07/03/2026', 'MM/dd/yyyy': '03/07/2026', 'yyyy-MM-dd': '2026-03-07' }
-const hints: Partial<Record<Name, string>> = {
+const labelsOf = (body: Body) => ({
+  lodgeName: `Name of the ${body}`, lodgeNumber: `${body === 'lodge' ? 'Lodge' : 'Chapter'} number`, jurisdiction: 'Jurisdiction',
+  financialYearStartMonth: 'Financial year starts in', financialYearStartDay: 'Day of the month the year starts',
+}) as const
+const hintsOf = (body: Body): Partial<Record<Name, string>> => ({
   lodgeName: 'Shown in the menu, the titles of pages and the emails Akrogon sends.',
-  jurisdiction: 'For example the name of the Grand Lodge the lodge belongs to.',
-  currency: 'Three letters, for example GBP. Start typing and choose from the list.',
-  timezone: 'For example Europe/London. Start typing the name of a city to see the list.',
-}
-const required: Partial<Record<Name, string>> = { lodgeName: 'the name of the lodge', lodgeNumber: 'the lodge number', jurisdiction: 'the jurisdiction, for example the name of the Grand Lodge' }
+  jurisdiction: body === 'lodge' ? 'For example the name of the Grand Lodge the lodge belongs to.' : 'For example the name of the Supreme Grand Chapter the chapter belongs to.',
+})
+const requiredOf = (body: Body): Partial<Record<Name, string>> => ({ lodgeName: `the name of the ${body}`, lodgeNumber: `the ${body} number`, jurisdiction: body === 'lodge' ? 'the jurisdiction, for example the name of the Grand Lodge' : 'the jurisdiction, for example the name of the Supreme Grand Chapter' })
 
 // What the person is told while typing. The server checks again with the same words: this only saves a round trip, and a script that fails changes nothing.
-function problem(name: Name, form: HTMLFormElement, lists: Lists, saved: Record<string, string>): string {
+function problem(name: Name, form: HTMLFormElement, required: Partial<Record<Name, string>>): string {
   const value = (n: Name) => String((form.elements.namedItem(n) as HTMLInputElement | null)?.value ?? '').trim()
   const v = value(name)
   if (name in required) return v ? '' : `Enter ${required[name]}.`
-  if (name === 'currency') return v.toUpperCase() === saved.currency || lists.currencies.includes(v.toUpperCase()) ? '' : 'Enter a three-letter currency code, for example GBP.'
-  if (name === 'timezone') return v === saved.timezone || lists.timezones.includes(v) ? '' : 'Choose a time zone from the list, for example Europe/London.'
   if (name === 'financialYearStartDay' || name === 'financialYearStartMonth') {
     const month = Number(value('financialYearStartMonth')), day = Number(value('financialYearStartDay'))
     return /^\d{1,2}$/.test(value('financialYearStartDay')) && day >= 1 && day <= (monthDays[month - 1] ?? 31) ? '' : 'Enter a day that exists in that month.'
@@ -45,8 +39,9 @@ function Group({ id, title, why, children }: { id: string; title: string; why: s
   </section>
 }
 
-export function SettingsForm({ initial, lists, readOnly }: { initial: State; lists: Lists; readOnly?: boolean }) {
+export function SettingsForm({ initial, body, readOnly }: { initial: State; body: Body; readOnly?: boolean }) {
   const [state, action] = useActionState<State, FormData>(save, initial)
+  const labels = labelsOf(body), hints = hintsOf(body), required = requiredOf(body)
   const { values, errors = {} } = state
   // What the browser found while the person typed; it wins over the server's answer, until the next answer comes.
   const [found, setFound] = useState<{ at: State; map: Partial<Record<Name, string>> }>({ at: state, map: {} })
@@ -59,7 +54,7 @@ export function SettingsForm({ initial, lists, readOnly }: { initial: State; lis
   const shown = (name: Name) => (name in typed ? typed[name] : errors[name]) || undefined
   const check = (name: Name) => (e: { currentTarget: { form: HTMLFormElement | null } }) => {
     const form = e.currentTarget.form
-    if (form) { const target = name === 'financialYearStartMonth' ? 'financialYearStartDay' : name; setFound({ at: state, map: { ...typed, [target]: problem(target, form, lists, initial.values) } }) }
+    if (form) { const target = name === 'financialYearStartMonth' ? 'financialYearStartDay' : name; setFound({ at: state, map: { ...typed, [target]: problem(target, form, required) } }) }
   }
   // Once a box shows a fault it is checked at every key, so the fault goes as soon as it is put right. Before that it waits for the person to leave the box.
   const live = (name: Name) => (e: { currentTarget: { form: HTMLFormElement | null } }) => { if (shown(name === 'financialYearStartMonth' ? 'financialYearStartDay' : name)) check(name)(e) }
@@ -77,34 +72,29 @@ export function SettingsForm({ initial, lists, readOnly }: { initial: State; lis
     <form className="form se-form" id="settings-form" key={key} action={action} noValidate>
       <fieldset className="plain-set" disabled={readOnly}>
       <input type="hidden" name="version" value={state.version} />
+      <input type="hidden" name="body" value={body} />
       {failed && <p ref={message} tabIndex={-1} role="alert" className="say bad">{state.message}</p>}
       {failed && bad.length > 0 && <ul className="se-fix">{bad.map((n) => <li key={n}><a href={`#${n}`}>{labels[n]}</a></li>)}</ul>}
       {state.signedOut && <p><a href="/sign-in" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a></p>}
-      <Group id="lodge" title="The lodge" why="Who the lodge is. Akrogon uses this in the menu, in page titles and in the emails it sends.">
+      <Group id="lodge" title={body === 'lodge' ? 'The lodge' : 'The chapter'} why={`Who the ${body} is. Akrogon uses this in the menu, in page titles and in the emails it sends.`}>
         {text('lodgeName', { maxLength: 120 })}
         {text('lodgeNumber', { maxLength: 16, className: 'short' })}
         {text('jurisdiction', { maxLength: 120 })}
       </Group>
-      <Group id="money" title="Money and dates" why="How the lodge counts its money and writes its dates.">
-        {field('currency', <><input className="short" name="currency" defaultValue={values.currency} list="currencies" maxLength={3} required autoCapitalize="characters" {...handlers('currency')} /><datalist id="currencies">{lists.currencies.map((c) => <option key={c} value={c} />)}</datalist></>)}
+      <Group id="year" title="Financial year" why={`When the ${body}'s financial year starts.`}>
         <div className="two se-year">
           {choose('financialYearStartMonth', months.map((m, i) => [String(i + 1), m]), handlers('financialYearStartMonth'))}
           {text('financialYearStartDay', { inputMode: 'numeric', maxLength: 2, className: 'short' })}
         </div>
-        {choose('dateFormat', lists.dateFormats.map((f) => [f, example[f] ?? f]))}
-      </Group>
-      <Group id="time" title="Language and time" why="The language of the pages, and the time zone that decides what time Akrogon shows.">
-        {choose('language', lists.languages.map((l) => [l, l === 'en-GB' ? 'English (British)' : l]))}
-        {field('timezone', <><input name="timezone" defaultValue={values.timezone} list="timezones" required autoCapitalize="none" spellCheck={false} {...handlers('timezone')} /><datalist id="timezones">{lists.timezones.map((z) => <option key={z} value={z} />)}</datalist></>)}
       </Group>
       {state.current && <section className="sheet" aria-labelledby="se-now"><h2 id="se-now">What is saved now</h2><dl>
         {(Object.keys(labels) as Name[]).map((name) => <div key={name}><dt>{labels[name]}</dt><dd>{state.current![name]}</dd></div>)}
       </dl></section>}
       </fieldset>
       {readOnly ? <p className="quiet">You can see these settings. Only a person who may change them can save a change.</p> : <div className="acts"><ActionButton working="Saving…">Save the settings</ActionButton>
-        <p ref={done} tabIndex={-1} role="status" className={state.saved ? 'say ok' : 'say'}>{state.saved && state.message}{state.saved && <> <a href="/audit">See it in the history</a></>}</p>
+        <p ref={done} tabIndex={-1} role="status" className={state.saved ? 'say ok' : 'say'}>{state.saved && state.message}{state.saved && <> <a href={body === 'lodge' ? '/audit' : '/audit?body=chapter'}>See it in the history</a></>}</p>
       </div>}
     </form>
-    {!readOnly && <SaveBar key={key} form="settings-form" what="the settings" />}
+    {!readOnly && <SaveBar key={key} form="settings-form" what={`the ${body}'s details`} />}
   </>
 }

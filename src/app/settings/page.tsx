@@ -2,25 +2,31 @@ import { lodgeZone } from '../../modules/lodge/zone'
 import { dateTimeIn } from '../../platform/zone'
 import { emailIsSetUp } from '../../platform/readiness'
 import { currencies, dateFormats, languages, timezones } from '../../modules/lodge/schemas'
-import { currentLook, getSettings } from '../../modules/lodge/service'
+import { currentLook, getSettings, getShared } from '../../modules/lodge/service'
+import { openBodies } from '../../modules/offices/bodies'
 import { allowed } from '../../modules/offices/guard'
+import { bodyFrom, hrefIn } from '../_ui/body'
 import { Members } from '../_ui/Members'
 import { Notice, PageHeading, SignedOut, Sheet } from '../_ui/parts'
 import { JumpList } from './JumpList'
 import { Cron, lastTick, schedule } from './cron'
 import { LookChoice } from './look'
 import { SettingsForm } from './settings-form'
+import { SharedForm } from './shared-form'
 
 export const dynamic = 'force-dynamic'
-const TITLE = 'Lodge settings'
 
-const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'Money and dates' }, { id: 'time-h', label: 'Language and time' }, { id: 'look-h', label: 'Look' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
+const jumps = (body: string) => [{ id: 'lodge-h', label: `The ${body}` }, { id: 'year-h', label: 'Financial year' }, { id: 'shared-h', label: 'Money, dates and time' }, { id: 'look-h', label: 'Look' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
 
-export default async function Settings() {
+export default async function Settings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const body = await bodyFrom(searchParams)
+  const TITLE = body === 'lodge' ? 'Lodge settings' : 'Chapter settings'
+  const here = hrefIn('/settings', body)
   // The service decides who may see this. Nothing is shown to anyone it refuses.
-  const settings = await getSettings('lodge').catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
-  const [host, mayEdit] = await Promise.all([allowed('updates.manage'), allowed('settings.edit', 'lodge')]) // display only: every service checks again
+  const settings = await getSettings(body).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
+  if (!settings) return <Members title={TITLE} current={here}><PageHeading title={TITLE} /><SignedOut /></Members>
+  const [host, mayEdit] = await Promise.all([allowed('updates.manage'), allowed('settings.edit', body)]) // display only: every service checks again
+  const [shared, mayShare, bodies] = await Promise.all([getShared(body), allowed('settings.edit', 'installation'), openBodies()])
   const last = host ? await lastTick() : undefined
   const zone = await lodgeZone()
   const time = (value: string) => dateTimeIn(value, zone)
@@ -31,13 +37,14 @@ export default async function Settings() {
     !email && <a key="e" href="#email">email</a>,
     host && schedule(last) !== 'running' && <a key="s" href="#cron">scheduled work</a>,
   ].filter(Boolean)
-  return <Members title={TITLE} current="/settings">
-    <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</>} />
+  return <Members title={TITLE} current={here}>
+    <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href={hrefIn('/audit', body)}>history</a>.</>} />
     {open.length > 0 && <Notice label="Still to do:">{open.map((item, i) => <span key={i}>{i > 0 && (i === open.length - 1 ? ' and ' : ', ')}{item}</span>)}.</Notice>}
     <div className="sidelayout">
-    <JumpList items={JUMPS.filter((j) => host || !['cron', 'checks'].includes(j.id))} />
+    <JumpList items={jumps(body).filter((j) => host || !['cron', 'checks'].includes(j.id))} />
     <div>
-    <SettingsForm initial={{ values: settings.values, version: settings.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} readOnly={!mayEdit} />
+    <SettingsForm initial={{ values: settings.values, version: settings.version }} body={body} readOnly={!mayEdit} />
+    <SharedForm initial={{ values: shared.values, version: shared.version }} lists={{ currencies, timezones, dateFormats: [...dateFormats], languages: [...languages] }} body={body} both={bodies.length > 1} readOnly={!mayShare} />
     <LookChoice current={await currentLook()} readOnly={!mayEdit} />
     <Sheet title="Email" id="email">
       <p className="quiet">Akrogon emails each person a code to sign them in.</p>

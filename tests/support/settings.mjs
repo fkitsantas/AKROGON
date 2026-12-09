@@ -4,27 +4,30 @@ import { auth } from './backups.mjs'
 
 const decode = (text) => text.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
-export const good = {
-  lodgeName: 'Ακρογωνιαίος Λίθος', lodgeNumber: '1234', jurisdiction: 'Μεγάλη Στοά της Ελλάδος', currency: 'EUR',
-  financialYearStartMonth: '4', financialYearStartDay: '1', timezone: 'Europe/Athens', dateFormat: 'dd/MM/yyyy', language: 'en-GB',
-}
+// The lodge's own details (its form), and what the lodge and the chapter share (the form of its own).
+export const good = { lodgeName: 'Ακρογωνιαίος Λίθος', lodgeNumber: '1234', jurisdiction: 'Μεγάλη Στοά της Ελλάδος', financialYearStartMonth: '4', financialYearStartDay: '1' }
+export const goodShared = { currency: 'EUR', timezone: 'Europe/Athens', dateFormat: 'dd/MM/yyyy', language: 'en-GB' }
 
 // The hidden fields of the form on the page, as the signed-in administrator sees it.
-export async function openForm(app) {
-  const html = (await app.request('GET', '/settings', auth)).text
-  const own = html.split('<form').find((part) => part.includes('name="lodgeName"')) ?? '' // the page also holds the look's form
+export async function openForm(app, { path = '/settings', field = 'name="lodgeName"' } = {}) {
+  const html = (await app.request('GET', path, auth)).text
+  const own = html.split('<form').find((part) => part.includes(field)) ?? '' // the page also holds the other forms
   const hidden = [...own.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?\/>/g)].map(([, name, value]) => [name, decode(value ?? '')])
   if (!hidden.some(([name]) => name.startsWith('$ACTION_REF'))) throw new Error('The form was not found. ' + app.log().slice(-500))
   return { hidden, html, version: Number(hidden.find(([name]) => name === 'version')?.[1]) }
 }
 
-export async function submit(app, form, fields, { headers = auth, origin = 'http://lodge.test', version } = {}) {
+export const openShared = (app, options = {}) => openForm(app, { field: 'name="timezone"', ...options })
+
+// The page holds the answer of each form: the message is the first one that says something.
+export async function submit(app, form, fields, { headers = auth, origin = 'http://lodge.test', version, path = '/settings' } = {}) {
   const data = new FormData()
   for (const [name, value] of form.hidden) data.append(name, name === 'version' && version !== undefined ? String(version) : value)
   for (const [name, value] of Object.entries(fields)) data.append(name, value)
   const encoded = new Response(data)
-  const response = await app.request('POST', '/settings', { ...headers, origin, 'content-type': encoded.headers.get('content-type') }, await encoded.text())
-  return { ...response, message: decode(response.text.match(/<p[^>]*role="(?:alert|status)"[^>]*>([^<]*)</)?.[1] ?? '') }
+  const response = await app.request('POST', path, { ...headers, origin, 'content-type': encoded.headers.get('content-type') }, await encoded.text())
+  return { ...response, message: decode([...response.text.matchAll(/<p[^>]*role="(?:alert|status)"[^>]*>([^<]*)</g)].map((m) => m[1]).find(Boolean) ?? '') }
 }
 
 export const save = async (app, fields, options) => submit(app, await openForm(app), fields, options)
+export const saveShared = async (app, fields, options) => submit(app, await openShared(app), fields, options)

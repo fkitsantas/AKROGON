@@ -1,5 +1,6 @@
 import { Dialog } from '../_ui/Dialog'
 import { FilterBar } from '../_ui/FilterBar'
+import { bodyFrom } from '../_ui/body'
 import { Members } from '../_ui/Members'
 import { Empty, Field, LinkButton, PageHeading, SignedOut } from '../_ui/parts'
 import { personMay } from '../../modules/offices/guard'
@@ -11,11 +12,11 @@ import { holderLine, initials, plural } from './words'
 export const dynamic = 'force-dynamic'
 
 type Office = Awaited<ReturnType<typeof listOffices>>[number]
-type Params = { q?: string; group?: string; dialog?: string; order?: string }
+type Params = { q?: string; group?: string; dialog?: string; order?: string; body?: string }
 
 // The address of this page with its filter, for the opener of a dialog in a browser without script.
-const here = (p: Params, more: Record<string, string> = {}) => {
-  const query = new URLSearchParams(Object.entries({ q: p.q, group: p.group, ...more }).filter((e): e is [string, string] => !!e[1]))
+const hereIn = (body: string, p: Params, more: Record<string, string> = {}) => {
+  const query = new URLSearchParams(Object.entries({ body: body === 'lodge' ? undefined : body, q: p.q, group: p.group, ...more }).filter((e): e is [string, string] => !!e[1]))
   return `/offices${query.size ? `?${query}` : ''}`
 }
 const detail = (o: Office) => o.holders.length ? holderLine(o.holders) : 'Nobody holds it yet.'
@@ -23,9 +24,12 @@ const seats = (o: Office) => [o.seats > 1 && `${o.seats} seats`, o.deputies > 0 
 
 export default async function Offices({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams
-  if (!(await personMay('offices.view', 'lodge'))) return <Members title="Offices" current="/offices"><PageHeading title="Offices" /><SignedOut>Only someone who holds an office that may see the offices can open it.</SignedOut></Members>
-  const all = await listOffices('lodge')
-  const manage = await personMay('offices.manage', 'lodge')
+  const body = await bodyFrom(searchParams as Promise<Record<string, string | undefined>>)
+  const here = (q: Params, more: Record<string, string> = {}) => hereIn(body, q, more)
+  const base = here({})
+  if (!(await personMay('offices.view', body))) return <Members title="Offices" current={base}><PageHeading title="Offices" /><SignedOut>Only someone who holds an office that may see the offices can open it.</SignedOut></Members>
+  const all = await listOffices(body)
+  const manage = await personMay('offices.manage', body)
   const active = all.filter((o) => !o.archived), archived = all.filter((o) => o.archived)
   const vacant = active.filter((o) => o.holders.length === 0)
   const q = (p.q ?? '').trim().toLowerCase(), group = p.group === 'vacant' ? 'vacant' : ''
@@ -35,6 +39,7 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
 
   const add = manage && <Dialog id="add" title="Add an office" opener="Add an office" open={p.dialog === 'add'} href={here(p, { dialog: 'add' })}>
     <ActionForm action={createOfficeAction} label="Add the office" closes>
+      <input type="hidden" name="body" value={body} />
       <Field label="Name"><input name="name" required maxLength={120} autoComplete="off" data-first /></Field>
       <Field label="Seats" hint="How many people hold it at once"><input name="seats" type="number" min={1} max={20} defaultValue={1} required className="short" /></Field>
       <details className="of-fold"><summary>Add a description</summary>
@@ -71,14 +76,14 @@ export default async function Offices({ searchParams }: { searchParams: Promise<
     </li>
   }
 
-  return <Members title="Offices" current="/offices"><div className="of-page">
-    <PageHeading title="Offices" lead="The posts of your lodge and the people who hold them." actions={add || undefined} />
+  return <Members title="Offices" current={base}><div className="of-page">
+    <PageHeading title="Offices" lead={`The posts of your ${body} and the people who hold them.`} actions={add || undefined} />
     <>
       {active.length < 6 && <p className="of-summary"><>{plural(active.length, 'office')}{vacant.length === 0 ? ', every one held' : <>, <a href={here({ ...p, q: '', group: 'vacant' })}>{vacant.length} vacant</a></>}</></p>}
       {active.length >= 6 && <FilterBar target="of-list" summary={<>{plural(active.length, 'office')}{vacant.length === 0 ? ', every one held' : <>, <a href={here({ ...p, q: '', group: 'vacant' })}>{vacant.length} vacant</a></>}</>} label="Find an office or a person" noun="offices" chips={[{ value: 'vacant', label: 'Vacant' }]} q={p.q ?? ''} group={group} />}
       <section className="sheet of-sheet" aria-label="The offices">
         <ul id="of-list" className="of-list" aria-busy="false">{active.map(row)}</ul>
-        {active.filter(shown).length === 0 && <Empty>No office or person matches. <a href="/offices">Show every office</a>.</Empty>}
+        {active.filter(shown).length === 0 && <Empty>No office or person matches. <a href={base}>Show every office</a>.</Empty>}
       </section>
       {archived.length > 0 && !ordering && <details className="of-fold sheet"><summary>Archived offices ({archived.length})</summary>
         <ul className="of-list">{archived.map((o) => <li key={o.id} className="of-row of-old"><span className="of-badge of-empty" aria-hidden="true" /><span className="of-who"><a className="of-name" href={`/offices/${o.id}`}>{o.name}</a><span className="quiet">Archived. Kept with its history; it cannot be held or changed.</span></span><span className="of-chev" aria-hidden="true" /></li>)}</ul>

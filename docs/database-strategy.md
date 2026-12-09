@@ -85,8 +85,8 @@ A lodge and a chapter are two bodies in one installation ([#93](https://github.c
 - `offices.body` (`lodge` or `chapter`, default `lodge`) and `offices.role`; the name is unique within a body (`offices_body_name_unique` replaces `offices_name_unique`). The Administrator office is the installation's and belongs to neither body: it is known by its fixed id.
 - `transfer_groups.body`: an Installation is of one body.
 - `audit_entries.body`, empty for what concerns the whole installation (backups, updates, the Administrator). Empty entries are shown to the lodge, never to the chapter.
-- `lodge_settings` holds one row per body (`slot` 1 the lodge, 2 the chapter); `closed_at` marks a closed body, which gives no right of any kind. Currency, date format, language and time zone became nullable there: they are the installation's.
-- `installation_settings` gains `version`, `shared_name`, `join_style` and the four shared values (`timezone`, `currency`, `date_format`, `language`), saved once for both bodies. A field that is empty there is read from the lodge's row, then from the defaults.
+- `lodge_settings` holds one row per body (`slot` 1 the lodge, 2 the chapter); `closed_at` marks a closed body, which gives no right of any kind. Currency, date format, language and time zone are not there: a later migration (`_shared_settings`) dropped them, because they are the installation's and must not be stored twice.
+- `installation_settings` gains `version`, `shared_name`, `join_style` and the four shared values (`timezone`, `currency`, `date_format`, `language`), saved once for both bodies, by their own form with their own `version` (0: not saved by that form yet). A field that is empty there is read from the defaults.
 
 New columns are last in each entity, in the order the migration adds them, because a test compares the live column order with the model's. Until the migration is applied the permission checks and the history work without the new columns, so that the update screens can be reached.
 

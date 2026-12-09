@@ -157,8 +157,8 @@ for (const server of databases) {
         assert.equal((await app.act(1)).status, 200)
         // The state of the present Development branch: everything but the sign-in migration, with records in it.
         await d.q(`insert into pilot_events (id, kind, process_id, detail, created_at) values (?, 'data', 'p', ?, ${d.ago(0)})`, ['22222222-2222-4222-8222-222222222222', '{"x":1}'])
-        await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, currency, financial_year_start_month, financial_year_start_day, timezone, date_format, language, updated_at) values (1, 1, 'Test', '1', 'J', 'GBP', 4, 1, 'Europe/London', 'dd/mm/yyyy', 'en-GB', ${d.ago(0)})`)
         await downgradeBodies((sql) => d.q(sql), d.postgres) // the newest change goes first
+        await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, currency, financial_year_start_month, financial_year_start_day, timezone, date_format, language, updated_at) values (1, 1, 'Test', '1', 'J', 'GBP', 4, 1, 'Europe/London', 'dd/mm/yyyy', 'en-GB', ${d.ago(0)})`)
         const q = (name) => (d.postgres ? `"${name}"` : `\`${name}\``)
         for (const table of ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings']) await d.q(`drop table ${q(table)}${d.postgres ? ' cascade' : ''}`)
         await d.q('alter table audit_entries drop column subject_office_id') // the offices migration is taken out too, so its column goes with it
