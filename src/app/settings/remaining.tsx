@@ -3,9 +3,10 @@ import { LinkButton, Row, Rows, Sheet } from '../_ui/parts'
 import { schedule } from './cron'
 
 // What is left to do after the setup wizard. `lastCall` is the time of the last scheduled call (null: none yet, undefined: it could not be read).
-export type Todo = { details: boolean; email: boolean; scheduled: boolean }
-export const todoFrom = (saved: boolean, lastCall: string | null | undefined): Todo =>
-  ({ details: saved, email: emailIsSetUp(), scheduled: schedule(lastCall) === 'running' })
+export type Todo = { details: boolean; what: string; email: boolean; scheduled: boolean }
+// `what`: what the details are of, from the open bodies: "lodge", "chapter" or "lodge and chapter".
+export const todoFrom = (saved: boolean, lastCall: string | null | undefined, what = 'lodge'): Todo =>
+  ({ details: saved, what, email: emailIsSetUp(), scheduled: schedule(lastCall) === 'running' })
 export const finished = (t: Todo) => t.details && t.email && t.scheduled
 const count = (t: Todo) => [t.details, t.email, t.scheduled].filter(Boolean).length
 
@@ -16,7 +17,7 @@ export function Remaining({ todo }: { todo: Todo }) {
   return <Sheet title="Finish setting up" id="remaining">
     <p className="se-progress" role="group" aria-label="Progress"><progress max={3} value={count(todo)} aria-label="Steps done" /> <span>{count(todo)} of 3 done</span></p>
     <Rows>
-      <Row name="The lodge’s details" detail={todo.details ? 'Saved.' : 'The name, number and jurisdiction of the lodge, and its financial year.'} {...done(todo.details)}>{!todo.details && <LinkButton plain href="/settings#lodge-h">Fill in</LinkButton>}</Row>
+      <Row name={`Details of the ${todo.what}`} detail={todo.details ? 'Saved.' : `The name, number and jurisdiction of the ${todo.what}, and the financial year.`} {...done(todo.details)}>{!todo.details && <LinkButton plain href="/settings#lodge-h">Fill in</LinkButton>}</Row>
       <Row name="Email" detail={todo.email ? 'Akrogon can email sign-in codes.' : 'Sign-in codes cannot be emailed yet. Until it is, a person who looks after the hosting account can sign in with the recovery file.'} {...done(todo.email)} />
       <Row name="Scheduled work" detail={todo.scheduled ? 'Running.' : 'Akrogon needs your hosting account to call it every 15 minutes. The page shows how.'} {...done(todo.scheduled)}>{!todo.scheduled && <LinkButton plain href="/settings#cron">See how</LinkButton>}</Row>
     </Rows>

@@ -4,7 +4,7 @@ import type { EntityManager, FilterQuery } from '@mikro-orm/core'
 import { entityManager, transaction } from '../../platform/db'
 import { columnExists, tableExists } from '../../platform/db/restore'
 import { lodgeZone } from '../lodge/zone'
-import { asBody, bodyOfOffice } from '../offices/bodies'
+import { asBody, bodyOfOffice, openBodies } from '../offices/bodies'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
 import { heldHere, holdings, requirePermission } from '../offices/guard'
 import type { Body } from '../offices/permissions'
@@ -59,13 +59,14 @@ export function changed(before: Record<string, unknown> | null, after: Record<st
   return result
 }
 
-// The history of one body. What belongs to no body (everything made before bodies, backups, updates, the first Administrator) is shown with the lodge's: to its
-// holders of audit.view and to the Administrator, never to the chapter's.
+// The history of one body. What belongs to no body (backups, updates, setup, a body closed) is shown with the lodge's, and with the chapter's only while the lodge is not open
+// (a chapter-only installation, or a lodge that is closed), so somebody always sees it: the Administrator, who may open the history of any open body, included.
 // The entries about the Administrator office belong to the whole installation: they are shown only to a person who holds audit.view in that scope (the Administrator, or the one body's officer while it is the only body).
 const ofBody = async (body: Body, actorId: string | null): Promise<FilterQuery<AuditEntry>> => {
   if (!(await columnExists('audit_entries', 'body'))) return {} // a copy whose bodies change is still waiting has one body and no such columns: all the history is the lodge's, as before
   const em = await entityManager()
-  const mine: FilterQuery<AuditEntry> = body === 'lodge' ? { $or: [{ body: 'lodge' }, { body: null }] } : { body }
+  const noBody = body === 'lodge' || !(await openBodies(em)).includes('lodge')
+  const mine: FilterQuery<AuditEntry> = noBody ? { $or: [{ body }, { body: null }] } : { body }
   return actorId && (await heldHere(em, await holdings(em, actorId), 'installation')).has('audit.view') ? mine : { $and: [mine, { $or: [{ subjectOfficeId: null }, { subjectOfficeId: { $ne: ADMIN_OFFICE_ID } }] }] }
 }
 

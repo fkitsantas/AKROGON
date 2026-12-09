@@ -392,6 +392,17 @@ for (const server of databases) {
       assert.equal(await w.refused(lodge.P.session, 'historyPage', 'chapter', {}), 'FORBIDDEN')
     })
 
+    test('with the lodge closed, the entries with no body are shown in the chapter\'s history, to the Administrator and to the chapter\'s officer', async () => {
+      const marker = randomUUID()
+      await w.d.q(`insert into audit_entries (id, actor_kind, actor_name, action, record_type, record_id, result, created_at) values (?, 'person', 'x', 'backup.created', 'backup', ?, 'success', ${w.d.ago(0)})`, [randomUUID(), marker])
+      await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot = 1`)
+      try {
+        const ids = async (session) => (await w.ok(session, 'historyPage', 'chapter', {}, 200)).entries.map((e) => e.recordId)
+        assert.ok((await ids(A.session)).includes(marker), 'the Administrator')
+        assert.ok((await ids(chapter.P.session)).includes(marker), 'the chapter\'s officer')
+      } finally { await w.d.q('update lodge_settings set closed_at = null where slot = 1') }
+    })
+
     test('the shared settings come from the installation\'s row, field by field, then from the defaults, and a chapter alone still has a time zone', async () => {
       const shared = () => w.ok(null, 'sharedSettings')
       await w.d.q('delete from installation_settings') // an earlier test saved shared values or the look
@@ -521,7 +532,7 @@ for (const server of databases) {
       assert.deepEqual(await counts(), before_)
     }))
 
-    test('adding a chapter makes its row and its starting offices (none yet) and one entry with no body, and gives nobody access', () => using(async (w) => {
+    test('adding a chapter makes its row and its starting offices and one entry with no body, and gives nobody access', () => using(async (w) => {
       await w.openBodies(1)
       const A = await w.administrator()
       const officer = await w.holder(await w.office('Lodge officer', { permissions: ['settings.view', 'settings.edit', 'offices.manage', 'offices.view'] }))
@@ -532,7 +543,11 @@ for (const server of databases) {
       assert.equal((await w.d.q("select join_style from installation_settings"))[0].join_style, 'line')
       const entries = await w.d.q("select action, body, subject_office_id, actor_id from audit_entries where action like 'body.%'")
       assert.deepEqual(entries.map((e) => [e.action, e.body, e.subject_office_id, e.actor_id]), [['body.added', null, null, A.userId]])
-      assert.equal(await w.count("offices where body = 'chapter'"), 0, 'the Royal Arch starting set is the next step: no office is made for it yet')
+      assert.equal(await w.count("offices where body = 'chapter'"), 17, 'the chapter\'s 17 offices of the Royal Arch, and no Membership Officer')
+      assert.equal(await w.count("offices where body = 'chapter' and name = 'Membership Officer'"), 0)
+      assert.equal(await w.count("offices where body = 'chapter' and role = 'first-principal'"), 1)
+      assert.equal(await w.count("offices where body = 'chapter' and role is null"), 0, 'every one has its role')
+      assert.equal(await w.count("audit_entries where action = 'office.defaults.added' and body = 'chapter'"), 1)
       assert.equal(await w.count(`office_assignments where active_marker = 1 and office_id <> '${ADMIN_OFFICE}'`), 1, 'nobody was given a seat')
       assert.equal(await w.refused(officer.session, 'getSettings', 'chapter'), 'FORBIDDEN', 'a lodge officer gains nothing of the chapter')
       assert.equal(await w.refused(officer.session, 'createOffice', 'chapter', { name: 'Treasurer' }), 'FORBIDDEN')
@@ -552,6 +567,7 @@ for (const server of databases) {
       const row = (await w.d.q('select lodge_name, closed_at, version from lodge_settings where slot = 1'))[0]
       assert.deepEqual([row.lodge_name, row.closed_at, Number(row.version)], ['Lodge of Fidelity', null, 2])
       assert.equal(await w.count("offices where body = 'lodge'") - 1, 22, 'the lodge\'s starting set, besides the Administrator office')
+      assert.equal(await w.count("offices where body = 'lodge' and role = 'master'"), 1, 'the lodge\'s head has its role')
       assert.equal(await w.count("audit_entries where action = 'office.defaults.added' and body = 'lodge'"), 1)
     }))
 

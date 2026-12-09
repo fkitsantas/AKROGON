@@ -9,6 +9,7 @@ import { isOpen, stage } from '../../modules/setup/stage'
 import { behindProxy, ensureSetupCode, ownAddress, removeSetupCode, systemChecks } from '../../platform/setup'
 import { getSettings } from '../../modules/lodge/service'
 import { openBodies } from '../../modules/offices/bodies'
+import type { Body } from '../../modules/offices/permissions'
 import { AdministratorForm } from '../sign-in/forms'
 import { SignInSteps } from '../sign-in/steps'
 import { RecoveryFile } from '../sign-in/recovery-file'
@@ -141,9 +142,10 @@ async function Administrator({ skipped }: { skipped: boolean }) {
 // The end. It says that setup is finished, says what to do first, and lists what is left as things to do, so it cannot be mistaken for another step.
 async function Finished() {
   // Details are saved when every open body has its jurisdiction (setup writes the rows, with it empty).
-  const [saved, last] = await Promise.all([openBodies().then((bodies) => Promise.all(bodies.map((body) => getSettings(body).then((s) => s.values.jurisdiction !== '')))).then((all) => all.length > 0 && all.every(Boolean), () => false), lastTick()])
-  const todo = todoFrom(saved, last)
-  const first = !todo.details ? 'Fill in the lodge’s details.' : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
+  const bodies = await openBodies().catch(() => [] as Body[])
+  const [saved, last] = await Promise.all([Promise.all(bodies.map((body) => getSettings(body).then((s) => s.values.jurisdiction !== ''))).then((all) => all.length > 0 && all.every(Boolean), () => false), lastTick()])
+  const todo = todoFrom(saved, last, bodies.join(' and ') || 'lodge')
+  const first = !todo.details ? `Fill in the details of the ${todo.what}.` : !todo.scheduled ? 'Set up the scheduled work.' : !todo.email ? 'Ask whoever looks after the hosting account to add email.' : null
   return <Solo title="Setup is finished" narrow>
     <h1>Setup is finished</h1>
     <p>Akrogon is set up and you are its Administrator. Nobody can open the setup again.</p>

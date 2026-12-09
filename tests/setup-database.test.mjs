@@ -527,7 +527,7 @@ for (const server of databases) {
     })
 
     // The question after the tables (issue 123, part of 93). Each answer writes its rows; the Administrator made afterwards gets the starting set of each open body.
-    for (const [run, lodgeRows, chapterRows, offices] of [['lodge', 1, 0, 23], ['chapter', 1, 1, 1], ['both', 1, 1, 23]]) {
+    for (const [run, lodgeRows, chapterRows, offices] of [['lodge', 1, 0, 23], ['chapter', 1, 1, 18], ['both', 1, 1, 40]]) {
       test(`the answer "${run}" writes the right rows, once, and the Administrator then gets the starting set of the open bodies`, async () => {
         const db = await limited(server)
         const app = await bare()
@@ -555,6 +555,10 @@ for (const server of databases) {
           assert.equal((await w.b.post(app, '/setup?email=skip', await w.b.form(app, '/setup?email=skip', press('first@example.org')))).status, 200)
           assert.equal(await rows(db, 'offices'), offices)
           assert.equal(await rows(db, 'offices', "body = 'lodge' and id <> '" + ADMIN + "'"), run === 'chapter' ? 0 : 22, 'a chapter alone has no lodge offices')
+          assert.equal(await rows(db, 'offices', "body = 'chapter' and id <> '" + ADMIN + "'"), run === 'lodge' ? 0 : 17, 'the chapter\'s 17 offices, and none for a lodge alone')
+          assert.equal(await rows(db, 'offices', "role = 'master' and body = 'lodge'"), run === 'chapter' ? 0 : 1, 'the lodge\'s head has its role')
+          assert.equal(await rows(db, 'offices', "role = 'first-principal' and body = 'chapter'"), run === 'lodge' ? 0 : 1, 'the chapter\'s head has its role')
+          assert.equal(await rows(db, 'offices', "role is null and id <> '" + ADMIN + "'"), 0, 'every office of the starting set has a role')
           // The settings of each open body read, whatever the answer: the time zone and the name come from the shared row and the defaults.
           for (const [body, name, open] of [['lodge', 'Lodge of Fidelity', run !== 'chapter'], ['chapter', 'Chapter of Fidelity', run !== 'lodge']]) {
             const page = await w.b.get(app, `/settings?body=${body}`)

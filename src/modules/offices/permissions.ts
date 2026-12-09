@@ -106,11 +106,11 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
 // Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in
 // authentication-and-permissions.md is planned). Every holder gets tasks.manage and nothing more, except what the Master and the Secretary had before:
 // the Master sees the offices and the settings and manages handovers, the Secretary sees the settings. The Administrator is not here: the first Administrator's action makes it.
-// `key` is stable, for features that must find an office whatever it is called later; it is not stored (no column), so such a feature finds it by name.
-export type DefaultOffice = { key: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
-const office = (key: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ key, name, description, seats, holder, deputy: [] })
+// `role` is stored on the office (offices.role), for features that must find it whatever it is called later; a lookup never uses a name.
+export type DefaultOffice = { role: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
+const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder, deputy: [] })
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
-  office('worshipful-master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
+  office('master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
   office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),
   office('junior-warden', 'Junior Warden', 'Third in the lodge; looks after the lodge’s order and its refreshment.'),
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
@@ -132,4 +132,30 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('tyler', 'Tyler', 'Guards the outside of the door of the lodge.'),
   office('royal-arch-representative', 'Royal Arch Representative', 'Keeps the lodge in touch with the Royal Arch chapter attached to it.'),
   office('lodge-preceptor', 'Lodge Preceptor', 'Helps members learn the work of the lodge.'),
+]
+
+// The chapter's starting set: the offices of the Royal Arch and nothing else (owner's decision, 8 December 2026), in the order of Regulation 48 as the design lists it
+// (docs/research/craft-and-royal-arch-design.md, section 5). No Membership Officer: Scribe E. does that work. No past-principals office, and none of the letters Z, H, J.
+// Every holder has tasks.manage. The First Principal is the chapter's head, as the Master is the lodge's, so gets the same four. Scribe E. gets the Secretary's.
+// NOTE for the branches that add more permissions: members and levels permissions (members.view, levels.set, adding a member) are for Scribe E. (and the First Principal for
+// levels.set), and installation.elect (the Master Elect's setting) for the First Principal and Scribe E., the equivalent of the Master and the Secretary. They are not invented here.
+// [CHECK] marks what the owner must check against the Royal Arch Regulations: the names, the order, the seats, and the descriptions.
+export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
+  office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage']),
+  office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),
+  office('third-principal', 'Third Principal', 'Third in the chapter; helps the First and Second Principals.'),
+  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage']), // [CHECK] the name "Scribe E."
+  office('scribe-n', 'Scribe N.', 'Keeps the chapter’s second record and helps the Scribe E.'), // [CHECK] the name "Scribe N." and the description
+  office('treasurer', 'Treasurer', 'Keeps the chapter’s accounts and its money.'),
+  office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the chapter.'),
+  office('almoner', 'Almoner', 'Looks after the welfare of companions, their families and widows.'),
+  office('charity-steward', 'Charity Steward', 'Looks after the chapter’s giving to charity.'),
+  office('mentor', 'Mentor', 'Helps new companions learn and settle into the chapter.'), // [CHECK] that Regulation 48 lists a Mentor, and its place in the order
+  office('principal-sojourner', 'Principal Sojourner', 'Guides and presents the candidates in the ceremony of exaltation.'), // [CHECK] description and precedence
+  office('assistant-sojourner', 'Assistant Sojourner', 'Helps the Principal Sojourner.', 2), // [CHECK] two seats
+  office('assistant-director-of-ceremonies', 'Assistant Director of Ceremonies', 'Helps the Director of Ceremonies.'), // [CHECK] that the chapter has one
+  office('organist', 'Organist', 'Plays the music for the chapter.'), // [CHECK] that the chapter has one
+  office('assistant-scribe-e', 'Assistant Scribe E.', 'Helps the Scribe E.'), // [CHECK] the name and the order
+  office('steward', 'Steward', 'Helps with the arrangements and the refreshment of the chapter.', 2), // [CHECK] two seats (the design's own assumption)
+  office('janitor', 'Janitor', 'Guards the outside of the door of the chapter.'), // [CHECK] precedence: last
 ]

@@ -12,7 +12,7 @@ export async function BodiesAdmin({ body }: { body: Body }) {
   const here = body === 'lodge' ? 'lodge' : 'chapter'
   return <>
     {view.addable.map((b) => <Sheet key={`add-${b}`} title={`Add the ${b}`} id={`add-${b}-h`}>
-      <p className="quiet">{b === 'chapter' ? 'This installation runs a lodge. Add its chapter and both are run from here.' : 'This installation runs a chapter. Add the lodge and both are run from here.'} The {b} starts with its offices empty: nobody gains access until you seat them. This needs a sign-in from the last 15 minutes.</p>
+      <p className="quiet">{b === 'chapter' ? 'This installation runs a lodge. Add its chapter and both are run from here.' : 'This installation runs a chapter. Add the lodge and both are run from here.'} The {b} starts with its usual offices, all empty: nobody gains access until you seat them. This needs a sign-in from the last 15 minutes.</p>
       <ActionForm action={addBodyAction} label={`Add the ${b}`} working="Adding…">
         <input type="hidden" name="body" value={b} />
         <Field label={`Name of the ${b}`} hint={b === 'chapter' ? 'For example Chapter of Fidelity' : 'For example Lodge of Fidelity'}><input name="lodgeName" maxLength={120} required autoComplete="off" /></Field>
