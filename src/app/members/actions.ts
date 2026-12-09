@@ -3,6 +3,7 @@ import { answering, type Answer } from '../_ui/answer'
 import { addMember } from '../../modules/members/service'
 import { setLevel, setTitle, voidLevel } from '../../modules/levels/service'
 import { inviteToLink, unlink } from '../../modules/members/link'
+import { eraseMember } from '../../modules/members/personal'
 import { changeStatus } from '../../modules/members/status'
 import { MESSAGES } from './messages'
 
@@ -54,5 +55,13 @@ export async function setTitleAction(_: Answer, form: FormData): Promise<Answer>
   return answering('Members', MESSAGES, async () => {
     await setTitle('lodge', form.get('personId'), form.get('title'))
     return { ok: 'The title was saved.' }
+  })
+}
+
+// Erasure needs a sign-in from the last 15 minutes and cannot be undone. No redirect(): the page is drawn again, and says the data is gone.
+export async function eraseMemberAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => {
+    await eraseMember('lodge', form.get('personId'))
+    return { ok: 'The personal data was erased. The membership and its history stay, with no name. A backup made earlier still holds it.' }
   })
 }

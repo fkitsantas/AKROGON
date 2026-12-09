@@ -33,7 +33,7 @@ test('every holder gets tasks.manage; only the Master, the Secretary, the Member
     assert.ok(o.holder.includes('tasks.manage'), o.name)
     assert.deepEqual(o.deputy, [], o.name)
     if (o.name === 'Worshipful Master') assert.deepEqual([...o.holder].sort(), ['levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-    else if (o.name === 'Secretary') assert.deepEqual([...o.holder].sort(), ['files.manage', 'levels.set', 'members.create', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
+    else if (o.name === 'Secretary') assert.deepEqual([...o.holder].sort(), ['files.manage', 'levels.set', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
     else if (o.name === 'Membership Officer') assert.deepEqual([...o.holder].sort(), ['levels.set', 'members.create', 'members.invite', 'members.view', 'tasks.manage'])
     else if (o.name === 'Mentor') assert.deepEqual([...o.holder].sort(), ['files.manage', 'tasks.manage'])
     else assert.deepEqual(o.holder, ['tasks.manage'], o.name)

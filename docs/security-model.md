@@ -74,7 +74,7 @@ Structured logs with a request id. Codes, tokens, credentials, message content a
 ## Privacy
 
 - **Minimise:** optional fields are off until a lodge turns them on. Welfare, candidate and emergency-contact data have their own permissions and are excluded from general search, exports and reports.
-- **Member rights:** export of a member's own data; deletion or anonymisation that keeps financial and minute records lawful and consistent.
+- **Member rights:** export of a member's own data; deletion or anonymisation that keeps financial and minute records lawful and consistent. The member downloads their own data from Your record; an officer with the permission to erase anonymises a former member (see the [guide](guides/personal-data-and-erasure.md)). An erasure does not reach the backup the server keeps or any copy downloaded, and a restore of an older backup brings the person back.
 - **Retention:** configurable by record type, with a review list before anything is removed.
 - **Public site:** no member lists by default; publishing a person's name is deliberate.
 - **Email:** recipients never see each other's addresses. Lodge business is kept separate from appeals, newsletters and social mail, which need recorded consent and an unsubscribe link.

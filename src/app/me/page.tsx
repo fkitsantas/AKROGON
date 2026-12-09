@@ -18,5 +18,10 @@ export default async function Me() {
       <h2 id="bodies">Your membership</h2>
       <ul className="rows">{record.memberships.map((m) => <li key={m.body}><span><b>{m.body === 'lodge' ? 'Lodge' : 'Chapter'}</b><span className="quiet">{STATUS_WORDS[m.status] ?? m.status}{m.number ? `, number ${m.number}` : ''}</span></span></li>)}</ul>
     </section>
+    <section className="sheet" aria-labelledby="mine">
+      <h2 id="mine">Your data</h2>
+      <p className="quiet">Everything this lodge keeps about you, as one file: your record, your sign-in (with when you were last seen online) and your degrees. It needs a sign-in from the last 15 minutes. Files are not part of it: nobody’s opening of a file is recorded.</p>
+      <p><a href="/me/export" download>Download my data</a></p>
+    </section>
   </Members>
 }

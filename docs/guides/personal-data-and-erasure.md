@@ -1,0 +1,28 @@
+# Personal data and erasure
+
+**Status: *Implemented* ([#94](https://github.com/fkitsantas/AKROGON/issues/94), step P8). Its database tests are written and have not run on any server. Not tried on a real host.**
+
+This guide is for the Secretary (or whoever holds the permission **Erase a former member's data**, `members.delete`) and for members who want their own data.
+
+## A member's own data
+
+A member whose sign-in is linked to their record opens **Your record** (`/me`) and presses **Download my data**. They get one file with their record (names, email), their sign-in (the address, when each browser session started and was last used, when it last asked who is online, and whether they chose to appear offline), their memberships with every status and date, their degrees and their title. It needs a sign-in from the last 15 minutes. Nobody else's data is in it, and no officer is told. Files are not part of it: nobody's opening of a file is recorded.
+
+## Erasing a former member
+
+1. Every membership of the person must have ended (resigned, ceased, excluded, deceased or transferred out). Record that first on the member's page.
+2. The person's sign-in must not hold an office. Hand the office over first.
+3. On the member's page press **Erase the personal data**. You need a sign-in from the last 15 minutes. You cannot erase yourself: another officer must. A person who belongs to both the lodge and the chapter is erased by an officer who holds the permission in both.
+
+What goes: the name (it becomes "Former member" and a short number), the known-as name, the email, the link to the sign-in, the sign-in's address, its sessions (and with them the last time it asked who is online), unused invitations and codes, notices, and the choice to appear offline. The name copied into the history (who added a file, who set a degree or a status, the name on history entries) becomes "Former member".
+
+What stays, so that the records remain true: the membership, its dates and statuses, the degrees, the membership number, and every history entry. Records belong to offices, and each action keeps the id of the person who did it, without the name. One history entry says that an erasure was made, with the person's id and no other detail.
+
+## What erasure cannot reach
+
+- **Backups.** A backup made before the erasure still holds the data. Akrogon keeps one backup on the server, until a newer one replaces it; make a new backup after an erasure if you want the old one gone. Any backup copy somebody has downloaded cannot be recalled.
+- **A restore.** Restoring an older backup brings an erased person back, with their data, and Akrogon does not erase them again by itself. Erase them again after the restore.
+- **Files.** A file a former member added stays: it belongs to the body. Its metadata can hold names (a PDF's own properties), which Akrogon does not look at.
+- **The hosting account and the email provider.** Mail that was sent is in the mailboxes of whoever received it.
+
+How long a lodge keeps the data of a former member is the lodge's decision. This guide is not legal advice.
