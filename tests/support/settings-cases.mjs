@@ -301,7 +301,7 @@ export function settingsTests(databases) {
         }
       })
 
-      test('a link to a restore window names its backup, so a newer backup does not change what it opens', async () => {
+      test('a link to a restore window names its backup, so a newer backup never changes what it opens', async () => {
         const opened = (html) => [...html.matchAll(/<dialog id="(restore-[^"]*)"[^>]*\bopen=""/g)].map((m) => m[1])
         await backupAction(app); await sleep(1100)
         const first = (await app.request('GET', '/backups', auth)).text.match(/data-file="([^"]+)"/)?.[1]
@@ -310,8 +310,8 @@ export function settingsTests(databases) {
         assert.deepEqual(opened((await app.request('GET', `/backups?dialog=${id}`, auth)).text), [id], 'the link opens its own backup')
         await backupAction(app)
         const later = (await app.request('GET', `/backups?dialog=${id}`, auth)).text
-        assert.deepEqual(opened(later), [id], 'after a newer backup the same link still opens the same one, and no other')
-        assert.ok([...later.matchAll(/data-file="/g)].length >= 2, 'there are two backups now')
+        assert.deepEqual(opened(later), [], 'the newer backup replaced the first, and the link still names the first: it opens nothing, never the newer one')
+        assert.equal([...later.matchAll(/data-file="/g)].length, 1, 'only the newest backup is kept')
         assert.deepEqual(opened((await app.request('GET', '/backups?dialog=restore-0', auth)).text), [], 'an old link by position opens nothing')
         assert.deepEqual(opened((await app.request('GET', '/backups?dialog=restore-akrogon-gone-0.0.0-ndjson-gz', auth)).text), [], 'a backup that does not exist opens nothing')
       })

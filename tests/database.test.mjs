@@ -1,7 +1,7 @@
 // Needs EMPTY throwaway databases: TEST_DATABASES='[{"server":"mariadb","url":"mysql://..."}]'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -9,6 +9,8 @@ import { after, before, describe, test } from 'node:test'
 import mysql from 'mysql2/promise'
 import pg from 'pg'
 import { startApp, tickSecret } from './support/app.mjs'
+import { tmpFolder } from './support/tmp.mjs'
+import { Browser, clear, codeFile, mark, readState } from './support/maintenance.mjs'
 import { settingsTests } from './support/settings-cases.mjs'
 import { auth, backupAction, backupsFolder, connect, download, killBackup, listed, lockHolder, patchServer, readBackup, row, waitForData } from './support/backups.mjs'
 
@@ -114,8 +116,8 @@ for (const database of databases) {
     test('a stranger, or another website, cannot make a backup, and an old folder is made private', async () => {
       assert.ok((await backupAction(app, {})).status >= 400, 'the action checks access itself')
       assert.ok((await backupAction(app, auth, 'http://other.test')).status >= 400, 'a request from another address is refused')
-      assert.equal(existsSync(folder), false, 'nothing was made, not even the folder')
-      mkdirSync(folder, { mode: 0o755 }); chmodSync(folder, 0o755)
+      assert.deepEqual(names(), [], 'nothing was made') // the page itself makes the folder, to test that files can be linked into it
+      mkdirSync(folder, { recursive: true }); chmodSync(folder, 0o755)
     })
 
     test('a backup keeps every value exactly, in a private file that can be downloaded', async () => {
@@ -197,12 +199,15 @@ for (const database of databases) {
       assert.notEqual(made, old)
       assert.deepEqual(names(), [made], 'the old one went when the new one was checked')
       assert.deepEqual(await listed(app), [made])
-      const marker = path.join(path.dirname(folder), 'maintenance.json'), now = new Date().toISOString()
-      writeFileSync(marker, JSON.stringify({ id: 'a', state: 'failed', from: null, to: '9.9.9', backup: made, applied: [], migration: null, completed: [], failure: 'MIGRATION', startedAt: now, heartbeat: now }))
+      // While an update waits on `made` the site is closed and the Backups page is not there: the maintenance page makes the newer one, and `made` is pinned until that is done.
+      mark(app, { state: 'prepared', from: null, to: JSON.parse(readFileSync('package.json', 'utf8')).version, backup: made, migration: null, failure: null })
       try {
-        const newer = await backup()
+        const b = new Browser(); await b.submit(app, '/maintenance', 'Open', { code: readFileSync(codeFile(app), 'utf8').trim() })
+        await b.submit(app, '/maintenance', 'Make a new backup first')
+        const newer = readState(app).backup
+        assert.notEqual(newer, made)
         assert.deepEqual(names(), [made, newer].sort(), 'the pinned backup survives a newer one')
-      } finally { rmSync(marker, { force: true }) }
+      } finally { clear(app) }
       const last = await backup()
       assert.deepEqual(names(), [last], 'once nothing is pinned, only the newest remains')
     })
@@ -247,17 +252,23 @@ for (const database of databases) {
         // if the backup takes longer the migration is refused and nothing runs: that is right, so the effect is what is checked, and the button is
         // pressed again after both requests have ended.
         const jobsTable = `select 1 as n from information_schema.tables where table_name = 'jobs' and table_schema = ${db.postgres ? 'current_schema()' : 'database()'}`
-        let first
+        let first, copy
         let migrating
         try {
           assert.notEqual(await lockHolder(db), undefined, 'the backup holds the lock')
           migrating = app.act(1)
           await sleep(500)
           assert.equal((await db.query(jobsTable)).length, 0, 'the migration did not run during the backup')
-        } finally { first = await running; await migrating?.catch(() => {}) }
-        const name = first.text.match(fileName)?.[0]
-        assert.ok(name, first.text.slice(0, 300))
-        const { tables, hashMatches } = readBackup(path.join(folder, name))
+        } finally {
+          first = await running
+          // Copied at once: the update the button runs makes a backup of its own, which replaces this one when it is complete (one backup is kept).
+          const name = first.text.match(fileName)?.[0]
+          if (name) copyFileSync(path.join(folder, name), (copy = path.join(tmpFolder('akrogon-copy-'), name)))
+          await migrating?.catch(() => {})
+        }
+        assert.ok(copy, first.text.slice(0, 300))
+        const { tables, hashMatches } = readBackup(copy)
+        rmSync(path.dirname(copy), { recursive: true, force: true })
         assert.equal(row(tables.pilot_events, last), undefined, 'the row written during the backup is absent')
         assert.equal(tables.pilot_events.rows.length, total)
         assert.ok(!tables.jobs, 'the table the migration made is not in the backup')
