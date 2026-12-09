@@ -1,17 +1,17 @@
 import 'server-only'
 import { LockMode, type FilterQuery } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
-import { AuditEntry } from '../audit/entities'
 import { audited, type Entry } from '../audit/service'
-import { Session, SignInChallenge, User } from '../auth/entities'
+import { Session, User } from '../auth/entities'
 import { requirePerson, requireRecentCode } from '../auth/session'
 import { rankName } from '../levels/ladder'
 import { PersonLevel, PersonTitle } from '../levels/entities'
-import { renameAdder } from '../files/service'
-import { Invitation, Notice, OfficeTransfer } from '../offices/entities'
+import { OfficeTransfer } from '../offices/entities'
 import { openBodies } from '../offices/bodies'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
+import { recordErasure, withdrawErasure } from '../../platform/revocations'
+import { anonymisePerson, FORMER } from './anonymise'
 import { Membership, MembershipStatus, Person } from './entities'
 import { ENDS_ACCESS, officer, refuse, uuid } from './shared'
 
@@ -20,7 +20,7 @@ import { ENDS_ACCESS, officer, refuse, uuid } from './shared'
 // What is NOT erased, and why: the membership rows, their statuses and dates, the degrees (they hold no name once the names are gone, and attendance and clearance need them), the membership
 // number, and every history entry (records belong to offices and actions keep the person who did them: the user id stays, the name copy becomes FORMER). A backup made earlier still holds the data:
 // the one backup kept on the server until it is replaced, and any copy somebody downloaded. Files are not part of a person's data, and nobody's opening of one is recorded.
-export const FORMER = 'Former member'
+export { FORMER }
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 
 export type OwnData = {
@@ -64,6 +64,7 @@ export async function eraseMember(body: Body, personId: unknown): Promise<{ eras
   const actor = await officer('members.delete', body)
   await requireRecentCode()
   const id = uuid(personId)
+  let line: string | undefined
   try {
     return await audited(actor, async (em) => {
       // The lodge's membership is locked first, then the chapter's, as changeStatus does.
@@ -85,31 +86,13 @@ export async function eraseMember(body: Body, personId: unknown): Promise<{ eras
       // A handover or an Installation item that is still open and names this person (by sign-in or by address) would seat them, or keep their address, after the erasure: refused, never cancelled here.
       const named: FilterQuery<OfficeTransfer>[] = [...(userId ? [{ incomingUserId: userId }] : []), ...(emails.length ? [{ incomingEmail: { $in: emails.map((e) => e.toLowerCase()) } }] : [])]
       if (named.length && (await em.count(OfficeTransfer, { openMarker: { $ne: null }, $or: named }))) throw refuse('IN_HANDOVER')
-      person.firstName = FORMER
-      person.lastName = `#${id.slice(0, 8)}`
-      person.knownAs = null
-      person.email = null
-      person.userId = null
-      person.anonymisedAt = new Date()
-      await em.nativeUpdate(Membership, { personId: id }, { linkedAt: null })
-      if (emails.length) {
-        await em.nativeDelete(Invitation, { email: { $in: emails } })
-        await em.nativeDelete(SignInChallenge, { email: { $in: emails } })
-      }
-      if (userId) {
-        if (user) { user.email = `erased-${userId}@erased.invalid`; user.appearOffline = false }
-        await em.nativeDelete(Session, { userId })
-        await em.nativeDelete(Notice, { userId })
-        await renameAdder(em, userId, FORMER)
-        await em.nativeUpdate(PersonLevel, { setByUserId: userId }, { setByName: FORMER })
-        await em.nativeUpdate(MembershipStatus, { setByUserId: userId }, { setByName: FORMER })
-        await em.nativeUpdate(AuditEntry, { actorId: userId }, { actorName: FORMER })
-      }
-      await em.flush()
+      await anonymisePerson(em, person)
+      line = recordErasure(id) // the last step before the commit (see src/platform/revocations.ts)
       const entry: Entry = { action: 'member.erased', recordType: 'person', recordId: id, body, changes: { details: { from: null, to: 'personal data' } } }
       return { result: { erased: true as const }, entry }
     })
   } catch (error) {
+    if (line) { try { withdrawErasure(line) } catch { /* the line stays: it names a person an officer meant to erase */ } } // the commit did not happen: the line must not erase a person who was not erased
     if (changedByOther(error)) throw refuse('CHANGED')
     throw error
   }

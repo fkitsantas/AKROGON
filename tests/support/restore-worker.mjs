@@ -38,6 +38,8 @@ try {
       },
     })
     say('RESULT', result)
+  } else if (action === 'reapply') { // what the restore's finish does for people erased after the backup
+    say('RESULT', await (await src('db/erasures.ts')).reapplyErasures({ kind: 'system', id: null, name: 'Akrogon', officeId: null, officeName: null }))
   } else if (action === 'load') { // the engine's loader on a table of the test's own, to cover column types the release has no table for
     const { load } = await src('db/restore.ts')
     const live = new Map(Object.entries(args.live))

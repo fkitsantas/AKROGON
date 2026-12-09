@@ -6,6 +6,7 @@ import { home } from './config'
 import { appliedMigrations, migrateUnderLock, pendingMigrations, snapshot } from './db'
 import { clashingTables } from './db/created'
 import { UPDATE_HISTORY, countRows } from './db/dump'
+import { reapplyErasures } from './db/erasures'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
 import { currentVersion, updateState } from './updates'
 import { verifyBackup } from './verify-backup'
@@ -103,5 +104,7 @@ export async function applyDatabaseChanges(): Promise<string[]> {
   } finally { stop() }
   // Not started: nothing was left to apply once the lock was ours, so the site opens again. Otherwise LOST: marked `failed` meanwhile, and it stays closed.
   if (!leave(id, [started ? 'migrating' : 'prepared'])) throw fail('LOST')
+  // A backup of an older release that was restored had to wait for its schema (recovery.ts, finish): the erasures made since are applied now. A failure is logged and the lines stay for the next time.
+  if (names.length) await reapplyErasures({ kind: 'system', id: null, name: 'Akrogon', officeId: null, officeName: null }).catch((error) => console.error('Applying erasures again failed:', code(error)))
   return names
 }

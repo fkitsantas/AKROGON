@@ -3,8 +3,23 @@
 // taken): if a test fails, read the first failure before judging the code or the test. The permission cases for eraseMember and exportOwnData in both bodies are in tests/bodies-database.test.mjs.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { world } from './support/transfers.mjs'
+
+const root = path.resolve(import.meta.dirname, '..')
+// One command of the restore worker (tests/support/restore-worker.mjs), run to its end: the engine, from the source.
+async function command(shared, body) {
+  const child = spawn(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', path.join(root, 'tests/support/ts-hooks.mjs'), path.join(root, 'tests/support/restore-worker.mjs'), JSON.stringify(body)], { env: { PATH: process.env.PATH, AKROGON_SHARED: shared, AKROGON_VERSION: '9.9.9' }, cwd: root })
+  let out = '', err = ''
+  child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (err += d))
+  const code = await new Promise((resolve) => child.once('exit', resolve))
+  assert.equal(code, 0, `${out}${err}`)
+  const result = out.match(/^RESULT (.*)$/m)
+  return result && JSON.parse(result[1])
+}
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('members erase tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -153,6 +168,44 @@ for (const server of databases) {
       const answers = await Promise.all([w.call(0, s.session, 'eraseMember', 'lodge', a.id), w.call(1, t.session, 'eraseMember', 'lodge', a.id)])
       assert.equal(answers.filter((x) => x.ok).length, 1, JSON.stringify(answers))
       assert.equal(await w.count("audit_entries where action = 'member.erased'"), before_ + 1)
+    })
+    // What recovery.ts does after a restore, with the restore engine itself: a backup, then the erasure, then the older data back, then the step.
+    test('a restore of a backup made before the erasure brings the person back, and the step that follows it erases them again; the file holds the id and no name', async () => {
+      const s = await keeper(), a = await linked(s); await end(s, a.id)
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      const lines = readFileSync(path.join(w.shared, 'revocations.jsonl'), 'utf8')
+      assert.ok(lines.includes(a.id) && !lines.includes('Ann') && !lines.includes(a.P.email), 'ids and times only')
+      await command(w.shared, { action: 'restore', file })
+      assert.equal((await person(a.id)).first_name, 'Ann', 'the restore alone brings the person back')
+      assert.equal(await command(w.shared, { action: 'reapply' }), 1)
+      const p = await person(a.id)
+      assert.deepEqual([p.first_name, p.known_as, p.email, p.user_id], ['Former member', null, null, null]); assert.ok(p.anonymised_at)
+      assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
+      assert.equal(await command(w.shared, { action: 'reapply' }), 0, 'repeating writes nothing more')
+      assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
+    })
+
+    test('an erasure that did not happen leaves nothing that a restore applies: refused attempts write no line, and a withdrawn line is ignored', async () => {
+      const s = await keeper(), a = await linked(s) // still a member: refused
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      assert.equal(await w.refused(s.session, 'eraseMember', 'lodge', a.id), 'STILL_MEMBER')
+      assert.ok(!existsSync(path.join(w.shared, 'revocations.jsonl')) || !readFileSync(path.join(w.shared, 'revocations.jsonl'), 'utf8').includes(a.id))
+      await command(w.shared, { action: 'restore', file })
+      assert.equal(await command(w.shared, { action: 'reapply' }), 0)
+      assert.equal((await person(a.id)).first_name, 'Ann')
+    })
+
+    test('the name copies of a person who was unlinked before the erasure become Former member too, found by the sign-in their link was made with', async () => {
+      const s = await keeper(), a = await linked(s)
+      await w.d.q(`insert into audit_entries (id, actor_kind, actor_id, actor_name, action, record_type, record_id, result, created_at) values (?, 'person', ?, 'Ann Smith', 'member.linked', 'person', ?, 'success', ${w.d.ago(0)})`, [randomUUID(), a.P.userId, a.id])
+      await w.d.q('update membership_statuses set set_by_user_id = ?, set_by_name = ? where membership_id in (select id from memberships where person_id = ?)', [a.P.userId, 'Ann Smith', a.id])
+      await end(s, a.id)
+      await w.ok(s.session, 'unlink', 'lodge', a.id)
+      assert.equal((await person(a.id)).user_id, null, 'unlinked first')
+      await w.ok(s.session, 'eraseMember', 'lodge', a.id)
+      assert.equal(await w.count("membership_statuses where set_by_name = 'Ann Smith'"), 0)
+      assert.equal(await w.count("audit_entries where actor_name = 'Ann Smith'"), 0)
     })
   })
 }
