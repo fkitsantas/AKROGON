@@ -468,6 +468,80 @@ for (const server of databases) {
       assert.equal(await w.count('sessions where user_id in (?, ?)', [a.userId, b.userId]), 2, 'both still signed in')
     })
 
+    // Offices with several seats (issue 95): a person's old seat must have ended before their new one in the same office is looked at.
+    const stewards = async (count) => {
+      const office = await w.office(`Stewards ${++n}`, { seats: count })
+      const people = []
+      for (let seat = 1; seat <= count; seat++) {
+        const email = w.email('steward'), userId = await w.user(email)
+        people.push({ email, userId, assignment: await w.assign(office, userId, { seat }), session: await w.session(userId) })
+      }
+      return { office, people }
+    }
+    const seatsOf = async (office) => (await w.d.q('select user_id, seat from office_assignments where office_id = ? and active_marker = 1 order by seat', [office])).map((r) => [r.user_id, Number(r.seat)])
+    const move = (group, office, seat, outgoing, incoming) => w.seed({ office, outgoing, incoming, createdBy: A.userId, group, seat, approvals: [office, master] })
+
+    test('two seats of one office exchange people in one Installation: both complete, nobody is signed out', async () => {
+      const { office, people: [p1, p2] } = await stewards(2)
+      const group = await w.group('Exchange', A.userId)
+      await move(group, office, 1, p1, p2); await move(group, office, 2, p2, p1)
+      await w.ok(A.session, 'completeInstallation', group)
+      assert.deepEqual(await seatsOf(office), [[p2.userId, 1], [p1.userId, 2]])
+      assert.equal(await w.count('sessions where user_id in (?, ?)', [p1.userId, p2.userId]), 2)
+      assert.equal(await w.count("audit_entries where action = 'office.assignment.ended' and subject_office_id = ?", [office]), 2)
+      assert.equal(await w.count("audit_entries where action = 'office.assignment.started' and subject_office_id = ?", [office]), 2)
+      assert.equal(await w.count("office_transfers where group_id = ? and status = 'completed'", [group]), 2)
+    })
+
+    test('a chain of three seats of one office moves everybody along', async () => {
+      const { office, people: [p1, p2, p3] } = await stewards(3)
+      const group = await w.group('Chain', A.userId)
+      await move(group, office, 1, p1, p2); await move(group, office, 2, p2, p3); await move(group, office, 3, p3, p1)
+      await w.ok(A.session, 'completeInstallation', group)
+      assert.deepEqual(await seatsOf(office), [[p2.userId, 1], [p3.userId, 2], [p1.userId, 3]])
+    })
+
+    test('the Master becomes Immediate Past Master while a new Master enters', async () => {
+      const mastery = await w.office(`Master ${++n}`), past = await w.office(`Immediate Past Master ${++n}`)
+      const m = await w.holder(mastery), i = await w.holder(past), fresh = await w.person()
+      const group = await w.group('Installation', A.userId)
+      await move(group, mastery, 1, m, fresh); await move(group, past, 1, i, m)
+      await w.ok(A.session, 'completeInstallation', group)
+      assert.deepEqual(await holder(mastery), [fresh.userId])
+      assert.deepEqual(await holder(past), [m.userId])
+      assert.equal(await w.count('sessions where user_id = ?', [m.userId]), 1)
+      assert.equal(await w.count('sessions where user_id = ?', [i.userId]), 0, 'the one who holds nothing now is signed out')
+    })
+
+    test('a person who would really hold two seats of one office is still refused, and nothing changes', async () => {
+      const office = await w.office(`Stewards ${++n}`, { seats: 2 })
+      const p1 = await w.holder(office) // seat 1; seat 2 is vacant
+      const group = await w.group('Twice', A.userId)
+      const clean = await handover({ group })
+      await w.seed({ office, outgoing: null, incoming: p1, createdBy: A.userId, group, seat: 2, approvals: [master] }) // p1 keeps seat 1
+      assert.equal(code(await w.call(0, A.session, 'completeInstallation', group)), 'ALREADY_HOLDS')
+      assert.deepEqual(await holder(clean.office), [clean.P.userId])
+      assert.deepEqual(await holder(office), [p1.userId])
+      assert.equal((await w.d.q('select status from transfer_groups where id = ?', [group]))[0].status, 'open')
+    })
+
+    test('an exchange with one failing member in the same Installation changes nothing, and completes when the failure is gone', async () => {
+      const { office, people: [p1, p2] } = await stewards(2)
+      const group = await w.group('Exchange and failure', A.userId)
+      await move(group, office, 1, p1, p2); await move(group, office, 2, p2, p1)
+      const bad = await handover({ group })
+      const remove = await w.inject({ table: 'office_assignments', event: 'insert', when: { office_id: bad.office } })
+      const answer = await w.call(0, A.session, 'completeInstallation', group)
+      await remove()
+      assert.equal(answer.ok, false)
+      assert.deepEqual(await seatsOf(office), [[p1.userId, 1], [p2.userId, 2]], 'the exchange was rolled back')
+      assert.deepEqual(await holder(bad.office), [bad.P.userId])
+      assert.equal(await w.count("office_transfers where group_id = ? and status = 'accepted'", [group]), 3)
+      assert.equal(await w.count('sessions where user_id in (?, ?)', [p1.userId, p2.userId]), 2)
+      await w.ok(A.session, 'completeInstallation', group)
+      assert.deepEqual(await seatsOf(office), [[p2.userId, 1], [p1.userId, 2]])
+    })
+
     test('the same person appointed again: access is never absent while it completes, and the session stays', async () => {
       const office = await w.office(`Again ${++n}`)
       const P = await w.holder(office)
