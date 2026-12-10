@@ -24,7 +24,7 @@ import { electWarnings, type ElectWarning } from './warnings'
 //  - The elect route skips the seat rule (the election recorded here is the authority), and the Elect is welcomed by one notice email; nothing else is emailed.
 // Offices are found by role, never by name. A body whose head has no role gets NO_ROLE: the feature says so and does nothing.
 // Lock order (the transfers service's, written there): the offices ascending by id, then the group, then the plan, then the group's transfers ascending, then the rows of the plan.
-// Left out here: the meeting at which the election happened (meetings do not exist yet: #89 step A2), arranging the officers and confirming (B4), cancelling the plan (B4).
+// Not here: arranging the officers, confirming and cancelling the plan (arrange.ts). The meeting at which the election happened is not recorded: electedMeetingId is written as null.
 const SUGGESTED_FROM: Record<string, string> = { master: 'senior-warden', 'first-principal': 'second-principal', 'second-principal': 'third-principal' }
 const CHOICES = ['suggested', 'other', 'continues'], HOWS = ['ballot', 'sole_nominee']
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
@@ -40,7 +40,9 @@ async function elector(bodyValue: unknown): Promise<{ body: Body; actor: Actor &
   return { body: bodyValue, actor: actor as Actor & { id: string } }
 }
 
-// What the page shows: for each chair, who holds it, who is suggested, and who has been chosen. Read by a holder of installation.elect in that body.
+/**
+ * What the page shows: for each chair, who holds it, who is suggested, and who has been chosen. Read by a holder of installation.elect in that body.
+ */
 export async function electView(bodyValue: unknown) {
   const { body } = await elector(bodyValue)
   const em = await entityManager()
@@ -64,7 +66,12 @@ export async function electView(bodyValue: unknown) {
   return { plan: plan ? { id: plan.id, state: plan.state, reason: plan.reason } : null, headSeatEmpty: !!head && !(await holderOf(em, head.id)), chairs: out }
 }
 
+/** What the Elect form sends, as typed: nothing in it is trusted yet. */
 export type ElectInput = { choice: unknown; email?: unknown; how?: unknown; dispensationNote?: unknown; reason?: unknown }
+/**
+ * Sets or changes the Elect of one chair. Needs installation.elect in the body and a sign-in within 15 minutes; asked again after the locks (mayElectNow). Locks the offices, the group, then the plan.
+ * Refuses SELF, NO_ROLE, NO_HOLDER, NO_SUGGESTION, CHANGED. A confirmed plan goes back to a draft when the person changes. History, notices and mail are in the same transaction. Returns the plan, its state and the warnings (which never refuse).
+ */
 export async function setElect(bodyValue: unknown, chairOfficeValue: unknown, input: ElectInput): Promise<{ planId: string; state: string; warnings: ElectWarning[] }> {
   const { body, actor } = await elector(bodyValue)
   const person = await requireSession(true)

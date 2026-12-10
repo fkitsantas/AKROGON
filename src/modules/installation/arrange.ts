@@ -30,7 +30,7 @@ import { CHAIRS, HEAD, mayArrange, mayCompleteNow, mayElectNow, secretaryOf } fr
 // Every function here asks for the signed-in person (within 15 minutes) and asks the right again after the locks. LOCK ORDER (transfers/service.ts): the offices of the body ascending
 // (the Administrator's first, which no body holds), then the group, then the plan, then the transfers in id order.
 // The day of the Installation is the end of its meeting (B5, issue 124): confirm takes the meeting, and meeting.ts keeps the date in step. Left out: the emails for a changed arrangement (the owner
-// asked for the welcome only; a cancelled plan keeps its cancellation email); screens (B7); the warning of too many offices for one person (question Q5 of the plan); no "keep every office" button for the chair seats.
+// asked for the welcome only; a cancelled plan keeps its cancellation email); the warning of too many offices for one person (question Q5 of the plan); no "keep every office" button for the chair seats.
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const OUTCOMES = ['person', 'kept', 'vacant']
 const seatOf = (value: unknown): number => {
@@ -114,9 +114,11 @@ async function makeTransfer(c: Ctx, item: InstallationItem, entries: Entry[]) {
 // The seats of the body that matter: every active office but the Administrator's, each seat.
 const seatsOf = (c: Ctx) => [...c.offices.values()].filter((o) => o.id !== ADMIN_OFFICE_ID && !o.archivedAt && scopeOf(o) === c.plan.body).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)).flatMap((o) => Array.from({ length: o.seats }, (_, i) => ({ office: o, seat: i + 1 })))
 
-// What the page shows: every seat, its holder, what is arranged, the state of the welcome; the chairs; the meeting and the Installation meetings that could be linked (the Elect holds no
-// right to read the calendar, so the plan's page reads them here). Read by the Elect or by a holder of installation.elect (it shows addresses). `viewer`: elect (may arrange), manager
-// (reads; arranging is the Elect's, or an Administrator's when the Elect's place is empty).
+/**
+ * What the page shows: every seat, its holder, what is arranged, the state of the welcome; the chairs; the meeting and the Installation meetings that could be linked (the Elect holds no
+ * right to read the calendar, so the plan's page reads them here). Read by the Elect or by a holder of installation.elect (it shows addresses). `viewer`: elect (may arrange), manager
+ * (reads; arranging is the Elect's, or an Administrator's when the Elect's place is empty).
+ */
 export async function planView(bodyValue: unknown) {
   if (!isBody(bodyValue)) throw refuse('BAD_INPUT')
   const person = await requireSession()
@@ -157,9 +159,11 @@ export async function planView(bodyValue: unknown) {
   return { plan: { id: plan.id, state: plan.state, effectiveAt: plan.effectiveAt?.toISOString() ?? null, dateCame: dateCame(plan.effectiveAt, now) }, seats, chairs, meeting: linked ? shown(linked) : null, meetings: meetings.map(shown), viewer, canElect }
 }
 
-// One seat: the present holder stays (kept), a person (an address) takes it, or it is left empty. `expectedUpdatedAt` is what the page showed (null for a seat not yet arranged):
-// two people editing the same seat, one wins and the other is told CHANGED. A person typed with the present holder's address is the holder staying. A confirmed plan changes its handover
-// at once: the old one is cancelled, the new one is made, the new person is welcomed.
+/**
+ * One seat: the present holder stays (kept), a person (an address) takes it, or it is left empty. `expectedUpdatedAt` is what the page showed (null for a seat not yet arranged):
+ * two people editing the same seat, one wins and the other is told CHANGED. A person typed with the present holder's address is the holder staying. A confirmed plan changes its handover
+ * at once: the old one is cancelled, the new one is made, the new person is welcomed.
+ */
 export async function setItem(planValue: unknown, officeValue: unknown, seatValue: unknown, expectedUpdatedAt: unknown, input: { outcome: unknown; email?: unknown; reason?: unknown }): Promise<{ outcome: string }> {
   const officeId = uuid(officeValue), seat = seatOf(seatValue)
   if (typeof input?.outcome !== 'string' || !OUTCOMES.includes(input.outcome)) throw refuse('BAD_INPUT')
@@ -211,7 +215,9 @@ export async function setItem(planValue: unknown, officeValue: unknown, seatValu
   })
 }
 
-// "Keep everyone who is not decided": every seat that has a holder and no decision becomes `kept`, in one press.
+/**
+ * "Keep everyone who is not decided": every seat that has a holder and no decision becomes `kept`, in one press.
+ */
 export async function keepAllUndecided(planValue: unknown, reasonValue?: unknown): Promise<{ kept: number }> {
   return inPlan(planValue, reasonValue, async (c) => {
     let kept = 0
@@ -228,9 +234,11 @@ export async function keepAllUndecided(planValue: unknown, reasonValue?: unknown
   })
 }
 
-// Confirm: the Installation meeting (given, or the one already linked), every seat decided, every chair recorded. The moment is the meeting's planned end, copied to the plan and its group
-// and kept there by meeting.ts when the meeting moves; the meeting is locked first and must be planned and still to come. One group, one arranged handover per seat whose person changes, one
-// welcome each. A kept or empty seat is applied on the day by the completion (apply.ts). Pressing it again, or after a restore, makes only what is missing, whatever the meeting is by then.
+/**
+ * Confirm: the Installation meeting (given, or the one already linked), every seat decided, every chair recorded. The moment is the meeting's planned end, copied to the plan and its group
+ * and kept there by meeting.ts when the meeting moves; the meeting is locked first and must be planned and still to come. One group, one arranged handover per seat whose person changes, one
+ * welcome each. A kept or empty seat is applied on the day by the completion (apply.ts). Pressing it again, or after a restore, makes only what is missing, whatever the meeting is by then.
+ */
 export async function confirm(planValue: unknown, input: { meeting?: unknown; reason?: unknown } = {}): Promise<{ transfers: number }> {
   return inPlan(planValue, input?.reason, async (c, meeting) => {
     const body = c.plan.body as Body
@@ -267,8 +275,10 @@ export async function confirm(planValue: unknown, input: { meeting?: unknown; re
   }, input?.meeting ?? 'linked')
 }
 
-// "Send again" for a welcome whose job failed or is uncertain (it died, and nobody can tell whether the mail left): a new row and job, at most three sends in all, 60 seconds apart.
-// Never automatic. A welcome that was handed to the mail server is not sent again, and neither is one for an address that is no longer in the list (the item's revision is the guard).
+/**
+ * "Send again" for a welcome whose job failed or is uncertain (it died, and nobody can tell whether the mail left): a new row and job, at most three sends in all, 60 seconds apart.
+ * Never automatic. A welcome that was handed to the mail server is not sent again, and neither is one for an address that is no longer in the list (the item's revision is the guard).
+ */
 export async function resendMail(itemValue: unknown, reasonValue?: unknown): Promise<{ sequence: number }> {
   await requireSession(true) // before anything is looked up: nobody signed in learns whether an item exists
   const itemId = uuid(itemValue)
@@ -291,8 +301,10 @@ export async function resendMail(itemValue: unknown, reasonValue?: unknown): Pro
   })
 }
 
-// "Link another meeting": the Installation meeting was cancelled or is wrong. The Elect (or the Administrator, with a reason, when no Elect is recorded) names a planned Installation meeting of the
-// body still to come; a confirmed plan and its group take its end at once, and the people are told it moved, as when the meeting moves.
+/**
+ * "Link another meeting": the Installation meeting was cancelled or is wrong. The Elect (or the Administrator, with a reason, when no Elect is recorded) names a planned Installation meeting of the
+ * body still to come; a confirmed plan and its group take its end at once, and the people are told it moved, as when the meeting moves.
+ */
 export async function linkMeeting(planValue: unknown, meetingValue: unknown, reasonValue?: unknown): Promise<'linked'> {
   const meetingId = uuid(meetingValue)
   return inPlan(planValue, reasonValue, async (c, meeting) => {
@@ -307,7 +319,9 @@ export async function linkMeeting(planValue: unknown, meetingValue: unknown, rea
   }, meetingId)
 }
 
-// Cancelling the whole Installation: the Master (or an Administrator while the Master's seat is empty, with a reason). The present officers stay; the arrangements and the handovers are cancelled.
+/**
+ * Cancelling the whole Installation: the Master or the Secretary (mayElectNow, right.ts), or an Administrator only while both seats are empty, with a reason. The present officers stay; the arrangements and the handovers are cancelled.
+ */
 export async function cancelPlan(planValue: unknown, reasonValue?: unknown): Promise<'cancelled'> {
   const planId = uuid(planValue)
   const known = await (await entityManager()).findOne(InstallationPlan, { id: planId }, { fields: ['id', 'body', 'groupId'] })
@@ -340,8 +354,10 @@ export async function cancelPlan(planValue: unknown, reasonValue?: unknown): Pro
   })
 }
 
-// "Complete now" by the Elect, once the day has come (the engine asks, with the plan's lock: mayCompleteNow). Starts from the plan and finds its group; a plan with no handover at all is
-// finished by finishPlan. A manager of handovers may use the existing "Complete all now" of the Installation, which also applies the kept and empty seats.
+/**
+ * "Complete now" by the Elect, once the day has come (the engine asks, with the plan's lock: mayCompleteNow). Starts from the plan and finds its group; a plan with no handover at all is
+ * finished by finishPlan. A manager of handovers may use the existing "Complete all now" of the Installation, which also applies the kept and empty seats.
+ */
 export async function completeNowByElect(planValue: unknown): Promise<Done | { completed: string[]; groupId: null }> {
   const person = await requireSession(true)
   const planId = uuid(planValue)

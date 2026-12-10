@@ -1,24 +1,34 @@
 // Permissions are defined in code (docs/authentication-and-permissions.md). A lodge chooses which office holds which of these, and cannot invent others.
 // Only a permission that some module enforces today is in PERMISSIONS, and only those are offered on the screens. The others are in PLANNED_PERMISSIONS,
 // for the documents: a lodge must not be shown a switch that does nothing.
+
+/** The fixed id of the Administrator office. No migration makes its row: the first Administrator's action does. */
 export const ADMIN_OFFICE_ID = 'a3d1c0de-0000-4000-8000-000000000001'
+/** Its name. No other office, in either body, may take it. */
 export const ADMIN_OFFICE_NAME = 'Administrator'
 
-// A body is a lodge or a chapter (docs/research/craft-and-royal-arch-design.md). Offices, handovers and what they grant belong to one body. The Administrator office
-// belongs to the whole installation: its scope is 'installation', and its holder acts in every open body.
+/**
+ * A body is a lodge or a chapter (docs/research/craft-and-royal-arch-design.md). Offices, handovers and what they grant belong to one body. The Administrator office
+ * belongs to the whole installation: its scope is 'installation', and its holder acts in every open body.
+ */
 export const BODIES = ['lodge', 'chapter'] as const
 export type Body = (typeof BODIES)[number]
+/** A body, or 'installation' for the Administrator office, which belongs to both. */
 export type Scope = Body | 'installation'
+/** Narrows an unknown value to a body. */
 export const isBody = (value: unknown): value is Body => (BODIES as readonly unknown[]).includes(value)
 
-// Four permissions are about the whole installation and are held through any seat. The others are held in one body: a permission granted by a lodge office
-// opens nothing of the chapter's, and the reverse.
+/**
+ * Four permissions are about the whole installation and are held through any seat. The others are held in one body: a permission granted by a lodge office
+ * opens nothing of the chapter's, and the reverse.
+ */
 export const INSTALLATION_PERMISSIONS = [
   'backups.manage', // make, list and download backups
   'backups.restore',
   'updates.manage', // check for and install updates
   'database.apply', // apply database changes
 ] as const
+/** Permissions held in one body: a lodge seat grants nothing in the chapter. Each is enforced by some service. */
 export const BODY_PERMISSIONS = [
   'settings.view',
   'settings.edit',
@@ -43,23 +53,26 @@ export const BODY_PERMISSIONS = [
   'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
   'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
 ] as const
+/** Every permission a lodge may give, and the only ones offered on the screens. */
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
 export type BodyPermission = (typeof BODY_PERMISSIONS)[number]
 export type Permission = InstallationPermission | BodyPermission
+/** True for a permission of the whole installation, which needs no body. */
 export const isInstallationPermission = (permission: Permission): permission is InstallationPermission => (INSTALLATION_PERMISSIONS as readonly string[]).includes(permission)
-// What a call of the guard must say besides the permission: nothing for an installation permission, and the body (or, for a record of the Administrator office,
-// 'installation') for any other. A call without it does not compile.
-// What a person holds in one scope, from their seats (each with the scope of its office and what it grants), given the bodies that are open. The one place that adds seats
-// together: nothing else may flat-map the permissions of the seats. The scopes:
-//  - a body ('lodge', 'chapter'): the seats of that body and the Administrator's, and only while that body is open: a closed body counts for nothing;
-//  - 'installation' (a record of the Administrator office, or what is done to the whole installation): everything from a seat of the Administrator office, the permissions
-//    of the whole installation from any seat, and a permission of a body only when it is held in EVERY open body. A lodge's officer, or a chapter's, alone does not
-//    count for what belongs to both. With one body open this is that body's;
-//  - 'any' (a record that does not exist): what is held in at least one open body, so that nobody learns anything from the answer.
-// With no body open, or none that can be read, only the Administrator's seat holds anything, and only the host's permissions.
+/** The scope a record is asked in: a body, 'installation' or 'any' (see heldIn). */
 export type RecordScope = Scope | 'any'
 type Seat = { body: Scope; permissions: readonly Permission[] }
+/**
+ * What a person holds in one scope, from their seats (each with the scope of its office and what it grants), given the bodies that are open. The one place that adds seats
+ * together: nothing else may flat-map the permissions of the seats. The scopes:
+ *  - a body ('lodge', 'chapter'): the seats of that body and the Administrator's, and only while that body is open: a closed body counts for nothing;
+ *  - 'installation' (a record of the Administrator office, or what is done to the whole installation): everything from a seat of the Administrator office, the permissions
+ *    of the whole installation from any seat, and a permission of a body only when it is held in EVERY open body. A lodge's officer, or a chapter's, alone does not
+ *    count for what belongs to both. With one body open this is that body's;
+ *  - 'any' (a record that does not exist): what is held in at least one open body, so that nobody learns anything from the answer.
+ * With no body open, or none that can be read, only the Administrator's seat holds anything, and only the host's permissions.
+ */
 export function heldIn(holds: readonly Seat[], scope: RecordScope, open: readonly Body[]): Set<Permission> {
   // A closed body gives no right, whatever the permission: its seats do not count, the Administrator's always does.
   const live = holds.filter((h) => h.body === 'installation' || open.includes(h.body as Body))
@@ -73,21 +86,30 @@ export function heldIn(holds: readonly Seat[], scope: RecordScope, open: readonl
   return new Set([...admin.flatMap((h) => h.permissions), ...host(live), ...BODY_PERMISSIONS.filter((p) => everywhere.every((set) => set.has(p)))])
 }
 
-// The bodies that are open, from the rows of lodge_settings (slot 1 the lodge, slot 2 the chapter). The lodge is open unless its row exists and is closed (a lodge that never
-// saved its settings has no row); the chapter is open only if its row exists and is not closed. An installation with only a chapter says so by a closed row for the lodge.
+/**
+ * The bodies that are open, from the rows of lodge_settings (slot 1 the lodge, slot 2 the chapter). The lodge is open unless its row exists and is closed (a lodge that never
+ * saved its settings has no row); the chapter is open only if its row exists and is not closed. An installation with only a chapter says so by a closed row for the lodge.
+ */
 export const openFrom = (rows: readonly { slot: number; closedAt?: Date | null }[]): Body[] => {
   const lodge = rows.find((r) => r.slot === 1), chapter = rows.find((r) => r.slot === 2)
   return [...(lodge?.closedAt ? [] : ['lodge' as const]), ...(chapter && !chapter.closedAt ? ['chapter' as const] : [])]
 }
 
+/**
+ * What a call of the guard must say besides the permission: nothing for an installation permission, and the body (or, for a record of the Administrator office,
+ * 'installation') for any other. A call without it does not compile.
+ */
 export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermission] ? [] : [RecordScope] // not spread over a union: a permission that might be a body's needs a scope
 
-// What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
+/**
+ * What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
+ */
 export const PLANNED_PERMISSIONS = [
   'members.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
   'welfare.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
 ] as const
 
+/** The words each permission has on the screens. */
 export const LABELS: Record<Permission, string> = {
   'backups.manage': 'Make, list and download backups (whole installation, both bodies)',
   'backups.restore': 'Restore a backup (whole installation, both bodies)',
@@ -117,26 +139,35 @@ export const LABELS: Record<Permission, string> = {
   'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
 }
 
+/** Whether a seat is the holder's or a deputy's. Each has its own permissions. */
 export type Capacity = 'holder' | 'deputy'
+/** Both capacities, holder first. */
 export const CAPACITIES: readonly Capacity[] = ['holder', 'deputy']
+/** Narrows an unknown value to a permission that is offered. */
 export const isPermission = (value: unknown): value is Permission => (PERMISSIONS as readonly unknown[]).includes(value)
 
-// The holder of the Administrator office always has these, whatever the table says: it is the floor that cannot be lost, and the only way to get into a copy whose
-// permission table is empty or missing (a restored older backup, or an update not yet applied). The office is for looking after the website, so its set is a WRITTEN
-// list, not "every permission": a permission added later is not in it unless somebody adds it here, or says in NOT_FOR_ADMINISTRATOR that it is not for the office
-// (a test fails until one of the two is done). Today the list holds every permission there is except the calendar's. Every other grant is a row.
+/**
+ * The holder of the Administrator office always has these, whatever the table says: it is the floor that cannot be lost, and the only way to get into a copy whose
+ * permission table is empty or missing (a restored older backup, or an update not yet applied). The office is for looking after the website, so its set is a WRITTEN
+ * list, not "every permission": a permission added later is not in it unless somebody adds it here, or says in NOT_FOR_ADMINISTRATOR that it is not for the office
+ * (a test fails until one of the two is done). Today it holds the host's permissions and settings, history, offices, tasks, handovers and the Elect; every one in NOT_FOR_ADMINISTRATOR is left out. Every other grant is a row.
+ */
 export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
+/** Permissions that are not for the Administrator office (members, files, calendar, minutes). The Administrator may seat OTHER people who hold them, never themself (assignPerson). */
 export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+/** What a seat always grants, whatever the table says: only the Administrator office's holder has any. */
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
-// The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
-// Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in
-// authentication-and-permissions.md is planned). Every holder gets tasks.manage and the calendar to see (the Master, the Secretary and the Director of Ceremonies also edit it), and nothing more, except what the Master and the Secretary had before:
-// the Master sees the offices and the settings and manages handovers, the Secretary sees the settings; and the members: the Master sees them, the Secretary sees, adds, changes the status of and links them, the Membership Officer sees, adds and links them. The Master, the Secretary and the Membership Officer also set degrees (owner's decision, 8 December 2026: the Master sets the Secretary's own). The Master and the Secretary also set the Master Elect (installation.elect). The Administrator is not here: the first Administrator's action makes it.
-// `role` is stored on the office (offices.role), for features that must find it whatever it is called later; a lookup never uses a name.
+/**
+ * The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
+ * Added by the first Administrator's action and by a button, never by a migration. Only permissions that some module enforces today (the rest of the table in
+ * authentication-and-permissions.md is planned). Every holder gets tasks.manage and the calendar to see (the Master, the Secretary and the Director of Ceremonies also edit it), and nothing more, except what the Master and the Secretary had before:
+ * the Master sees the offices and the settings and manages handovers, the Secretary sees the settings; and the members: the Master sees them, the Secretary sees, adds, changes the status of and links them, the Membership Officer sees, adds and links them. The Master, the Secretary and the Membership Officer also set degrees (owner's decision, 8 December 2026: the Master sets the Secretary's own). The Master and the Secretary also set the Master Elect (installation.elect). The Administrator is not here: the first Administrator's action makes it.
+ * `role` is stored on the office (offices.role), for features that must find it whatever it is called later; a lookup never uses a name.
+ */
 export type DefaultOffice = { role: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
 // Every officer sees the calendar; the Master, the Secretary and the Director of Ceremonies also make it.
 const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(role) ? ['meetings.edit' as const] : []), ...(SUMMONERS.includes(role) ? ['meetings.summon' as const] : []), ...(ATTENDANCE.includes(role) ? ['meetings.attend' as const] : [])], deputy: [] })
@@ -144,8 +175,11 @@ const CALENDAR_MAKERS = ['master', 'secretary', 'director-of-ceremonies', 'first
 // The Secretary (Scribe E.) prepares and sends the summons; with the Director of Ceremonies, sees the replies and records who was present (#146).
 const SUMMONERS = ['secretary', 'scribe-e']
 const ATTENDANCE = ['secretary', 'scribe-e', 'director-of-ceremonies']
-// The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
+/**
+ * The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
+ */
 export const HEAD_ROLES: readonly string[] = ['master', 'first-principal']
+/** The lodge's starting set, written by writeStartingSet (starting-set.ts). */
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('master', 'Worshipful Master', 'Presides over the lodge and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect', 'members.view', 'levels.set']),
   office('senior-warden', 'Senior Warden', 'Second in the lodge; helps the Master and takes the chair when asked.'),
@@ -171,11 +205,13 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('lodge-preceptor', 'Lodge Preceptor', 'Helps members learn the work of the lodge.'),
 ]
 
-// The chapter's starting set: the offices of the Royal Arch and nothing else (owner's decision, 8 December 2026), in the order of Regulation 48 as the design lists it
-// (docs/research/craft-and-royal-arch-design.md, section 5). No Membership Officer: Scribe E. does that work. No past-principals office, and none of the letters Z, H, J.
-// Every holder has tasks.manage. The First Principal is the chapter's head, as the Master is the lodge's, so gets the same four. Scribe E. gets the Secretary's.
-// The members and levels permissions are Scribe E.'s (and the First Principal's members.view and levels.set), and installation.elect (the Principals Elect's setting) is the First Principal's and Scribe E.'s, the equivalent of the Master's and the Secretary's.
-// The offices of a private chapter and their precedence, as in Royal Arch Regulation 48 (UGLE, July 2026 edition): the Principals, Scribes, Treasurer, Principal Sojourner and two Assistant Sojourners are regular; the rest are additional ("if any"). Checked by the owner on 9 December 2026.
+/**
+ * The chapter's starting set: the offices of the Royal Arch and nothing else (owner's decision, 8 December 2026), in the order of Regulation 48 as the design lists it
+ * (docs/research/craft-and-royal-arch-design.md, section 5). No Membership Officer: Scribe E. does that work. No past-principals office, and none of the letters Z, H, J.
+ * Every holder has tasks.manage. The First Principal is the chapter's head, as the Master is the lodge's, so gets the same four. Scribe E. gets the Secretary's.
+ * The members and levels permissions are Scribe E.'s (and the First Principal's members.view and levels.set), and installation.elect (the Principals Elect's setting) is the First Principal's and Scribe E.'s, the equivalent of the Master's and the Secretary's.
+ * The offices of a private chapter and their precedence, as in Royal Arch Regulation 48 (UGLE, July 2026 edition): the Principals, Scribes, Treasurer, Principal Sojourner and two Assistant Sojourners are regular; the rest are additional ("if any"). Checked by the owner on 9 December 2026.
+ */
 export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
   office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect', 'members.view', 'levels.set']),
   office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),

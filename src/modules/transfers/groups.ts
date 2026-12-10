@@ -17,7 +17,9 @@ import { applySubmit, cancelLocked, change, lockGroup, lockOffice, lockTransfer,
 // takes it out of the count. A group of 5 offices is a single transaction in complete.ts, so a failure at the fourth changes none of them.
 const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 
-// An Installation is of one body: the page's.
+/**
+ * An Installation is of one body: the page's.
+ */
 export async function createInstallation(body: Body, input: { name: unknown; effectiveAt?: unknown }): Promise<{ id: string }> {
   if (!isBody(body)) throw refuse('BAD_INPUT')
   const who = await manager(body, false)
@@ -30,7 +32,9 @@ export async function createInstallation(body: Body, input: { name: unknown; eff
   })
 }
 
-// A new handover for the Installation (the same fields as startTransfer), or an existing draft that is not in one yet ({ transferId }).
+/**
+ * A new handover for the Installation (the same fields as startTransfer), or an existing draft that is not in one yet ({ transferId }).
+ */
 export async function addToInstallation(groupValue: unknown, input: StartInput | { transferId: unknown }): Promise<{ id: string }> {
   const groupId = uuid(groupValue)
   if (!('transferId' in input)) return startTransfer({ ...input, groupId })
@@ -58,7 +62,9 @@ async function mayForMembers(em: EntityManager, userId: string, body: Body, memb
   for (const officeId of new Set(members.map((m) => m.officeId))) await mayNow(em, userId, 'transfers.manage', await scopeOfOffice(officeId, em))
 }
 
-// "Send all": every draft of the Installation goes (to approval, or straight to its invitation). One of them refusing refuses all.
+/**
+ * "Send all": every draft of the Installation goes (to approval, or straight to its invitation). One of them refusing refuses all.
+ */
 export async function submitInstallation(groupValue: unknown): Promise<{ sent: number }> {
   const who = await manager(await scopeOfGroup(groupValue))
   const groupId = uuid(groupValue)
@@ -76,6 +82,7 @@ export async function submitInstallation(groupValue: unknown): Promise<{ sent: n
   })
 }
 
+/** Cancels an Installation and its open handovers together. Needs transfers.manage in its body. Returns how many handovers were cancelled. */
 export async function cancelInstallation(groupValue: unknown): Promise<{ cancelled: number }> {
   const who = await manager(await scopeOfGroup(groupValue))
   const groupId = uuid(groupValue)
@@ -89,7 +96,9 @@ export async function cancelInstallation(groupValue: unknown): Promise<{ cancell
   })
 }
 
-// The cancelling itself, after the caller has locked the group and its open members and checked who may: one implementation for every route.
+/**
+ * The cancelling itself, after the caller has locked the group and its open members and checked who may: one implementation for every route.
+ */
 export async function cancelGroupLocked(em: EntityManager, group: TransferGroup, open: OfficeTransfer[]): Promise<{ cancelled: number; entries: Entry[] }> {
   if (group.status !== 'open') throw refuse(group.status === 'cancelled' ? 'ALREADY_CANCELLED' : 'CHANGED')
   const entries: Entry[] = [{ action: 'transfer.group.cancelled', recordType: 'transfer_group', recordId: group.id, body: group.body as Body }]
@@ -98,7 +107,9 @@ export async function cancelGroupLocked(em: EntityManager, group: TransferGroup,
   return { cancelled: open.length, entries }
 }
 
-// "Complete all now": every open member at once, ignoring the date; nothing at all if one is not ready (the refusal names it).
+/**
+ * "Complete all now": every open member at once, ignoring the date; nothing at all if one is not ready (the refusal names it).
+ */
 export async function completeInstallation(groupValue: unknown): Promise<Done> {
   const who = await manager(await scopeOfGroup(groupValue))
   const done = await completeTransfers({ groupId: uuid(groupValue) }, { actor: who.actor, userId: who.person.id, sessionId: who.person.sessionId }, { ignoreDate: true, after: afterInstallation })
@@ -106,6 +117,7 @@ export async function completeInstallation(groupValue: unknown): Promise<Done> {
   return done
 }
 
+/** An Installation with its handovers, for its page. Needs transfers.manage in its body (NOT_FOUND for another body's). The Administrator office's handovers show only to who may manage them for the whole installation, or is a party to one. */
 export async function installationView(groupValue: unknown) {
   const actor = await requireForRecord('transfers.manage', await scopeOfGroup(groupValue))
   if (actor.kind !== 'person') throw forbidden()

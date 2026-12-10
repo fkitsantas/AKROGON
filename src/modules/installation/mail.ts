@@ -14,12 +14,14 @@ import { mailWords, type MailKind } from './mail-words'
 // The emails of the Master Elect's route besides the Elect's own, all to an address the Master Elect typed, by the address and not by an account. Never a code, a token or a name typed by
 // anybody; never repeated by itself (a second send is worse than none).
 //  - welcome: the person arranged takes over the office on the day of the Installation. It says "from its present holder": naming the holder by styled name when they are a linked member
-//    needs the members module, which this branch does not have (owner's call on B4; wire it where `holder` is read below when the branches meet). Not sent when the arrangement changed since (another address) or the plan is no longer confirmed.
+//    is not done: only whether the seat has a holder is read below (`holder`). Not sent when the arrangement changed since (another address) or the plan is no longer confirmed.
 //  - moved: the Installation moved with its meeting; the day is read when it is sent, and an older "moved" for the same address is not sent when a newer one exists.
 //  - withdrawn: the person was replaced, or the seat was left to its holder or emptied, after the list was confirmed. Sent only while the item no longer carries that address (it is
 //    read by the old address and the old revision, which is why it is checked before the others).
 //  - cancelled: KEPT when a confirmed plan is cancelled. A person who was told they take over must be told it is off, and nobody else knows: the notice in the app reaches only those with an account.
 // The state is read with jobStateByKey (the page shows "not sent yet").
+
+/** The job 'installation.mail': sends one InstallationMail, but only if its item and plan still match (a stale email is never sent). Not repeatable. */
 export const mailHandlers: Handlers = {
   'installation.mail': {
     repeatable: false,

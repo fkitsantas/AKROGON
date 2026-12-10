@@ -37,7 +37,7 @@ export class InstallationPlan extends InstallationPlanSchema.class {}
 InstallationPlanSchema.setClass(InstallationPlan)
 
 // A chair filled by election (lodge: the Master; chapter: the three Principals). choice: suggested, other, continues. electedHow: ballot, sole_nominee;
-// the result and the meeting are required unless the choice is continues (a service rule).
+// electedHow is required unless the choice is continues (a service rule); electedMeetingId is not set yet (setElect writes null).
 const InstallationChairSchema = defineEntity({
   name: 'InstallationChair',
   tableName: 'installation_chairs',

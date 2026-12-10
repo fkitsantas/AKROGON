@@ -15,7 +15,10 @@ import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, BODIES, PERMISSIONS, type Body, typ
 // What the menu and the top of the page show. This decides what is SHOWN, never what is ALLOWED: every service still calls requirePermission()
 // itself, and every page keeps its own refusal. A layout is not drawn again on every move inside the site, so a link can be stale until a reload
 // after an office ends. That is safe, because the service refuses anyway.
+
+/** A seat the person holds, for the menu: the office, its capacity and body, and what it grants. */
 export type Held = { id: string; office: string; capacity: Capacity; body: Scope; open: boolean; permissions: readonly Permission[] }
+/** Everything the page frame needs: the heading, the person's bodies and colours, who they are, and the menu. */
 export type ShellView = {
   lodge: string | null // the heading: the name of the person's one body, or the name for both
   bodies: Body[] // the bodies the person belongs to (the Administrator: every body that is open)
@@ -27,8 +30,10 @@ export type ShellView = {
 }
 const nobody: ShellView = { lodge: null, bodies: [], names: { lodge: 'the lodge', chapter: 'the chapter' }, who: 'lodge', person: null, pilot: false, menu: { groups: [], links: [] } }
 
-// Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
-// guard makes). Several are allowed: the menu is the sum of them.
+/**
+ * Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
+ * guard makes). Several are allowed: the menu is the sum of them.
+ */
 export async function officesHeld(userId: string): Promise<Held[]> {
   const em = await entityManager()
   const assignments = (await em.find(OfficeAssignment, { userId, activeMarker: 1 })).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
@@ -45,18 +50,24 @@ export async function officesHeld(userId: string): Promise<Held[]> {
   }))
 }
 
-// The one source of what the shell and the colours follow: the bodies of a person's active seats, as holder or deputy. The Administrator office counts for none (it belongs to
-// the installation), and a seat of a closed body counts for none. `administrator` is true when the person holds that office. Memberships join this union in a later phase.
+/**
+ * The one source of what the shell and the colours follow: the bodies of a person's active seats, as holder or deputy. The Administrator office counts for none (it belongs to
+ * the installation), and a seat of a closed body counts for none. `administrator` is true when the person holds that office. Memberships join this union in a later phase.
+ */
 export async function bodiesOf(userId: string): Promise<{ bodies: Body[]; administrator: boolean }> {
   const holds = await holdings(await entityManager(), userId)
   return { bodies: BODIES.filter((b) => holds.some((h) => h.body === b && h.open)), administrator: holds.some((h) => h.body === 'installation') }
 }
-// What a person is shown of bodies: their own, and for the Administrator every body that is open (the Administrator pages show them all). Display only.
+/**
+ * What a person is shown of bodies: their own, and for the Administrator every body that is open (the Administrator pages show them all). Display only.
+ */
 export async function visibleBodies(userId: string): Promise<Body[]> {
   const { bodies, administrator } = await bodiesOf(userId)
   return administrator ? openBodies() : bodies
 }
-// Once per request. Anything that fails (a table that is not there yet, a database that is down, a restore) shows nobody, never a crash.
+/**
+ * Once per request. Anything that fails (a table that is not there yet, a database that is down, a restore) shows nobody, never a crash.
+ */
 export const shellView = cache(async (): Promise<ShellView> => {
   try {
     const person = await currentPerson().catch(() => null)

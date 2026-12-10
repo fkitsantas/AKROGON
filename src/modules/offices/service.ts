@@ -22,7 +22,7 @@ import { HEAD, SECRETARY } from '../installation/right'
 // that decides is read after it. What the lock does not protect, the actor's own assignments and permissions in other offices, is read with a shared
 // locking read, which sees the latest committed rows. LOCK ORDER, everywhere, and the first statement of every transaction is
 // the first of these that the function takes: (1) the Administrator office's row, the one gate for everything that depends on all the names (create,
-// rename, the starting set, a move); (2) the office's own row (a move: every office that is not archived, in id order); (3) the actor's own assignment
+// rename, the starting set, a move); (2) the office's own row (a move: every office of its body that is not archived, in id order); (3) the actor's own assignment
 // and permission rows, shared. A function that takes 2 without 1 never takes 1 later. Names are unique ignoring case, which the database key does not
 // know (it compares bytes), so the gate is what makes "Chaplain" and "chaplain" at once come out as one winner. A deadlock, a lock wait that ran out
 // (1205) or a refused write (changedByOther) is answered CHANGED, never a failure. Where an office's id has to be looked up from something else (an assignment), it is looked up before the
@@ -36,6 +36,7 @@ import { HEAD, SECRETARY } from '../installation/right'
 // Errors are Error objects with a `code` (the screens say what each means): FORBIDDEN, NOT_FOUND, BAD_INPUT, NAME_TAKEN, FIXED, HAS_HOLDERS, SEATS_IN_USE,
 // SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, NOT_FOR_ADMINISTRATOR (the Administrator seating themself in an office with permissions they lack), LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
 const refuse = (code: string) => Object.assign(new Error(code), { code })
+/** The most seats an office may have. */
 export const MAX_SEATS = 20
 
 // The scope of an office, read for the guard. Nobody is signed in: refused before any record is read.
@@ -60,7 +61,9 @@ async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ re
 
 // The gate: the Administrator office's row, whether or not it is the office at hand. It is missing only in a copy made by hand.
 const gate = (em: EntityManager) => em.findOne(Office, { id: ADMIN_OFFICE_ID }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
+/** Locks the Administrator office row for writing: step 1 of the lock order, shared with the services of the bodies (modules/lodge/bodies-admin.ts). */
 export const lockGate = gate // for the services of the bodies (modules/lodge/bodies-admin.ts): the same first lock
+/** Runs `work` as one audited transaction. A deadlock, a lock wait that ran out or a refused write comes back as CHANGED. */
 export const changeOffices = change
 const lock = async (em: EntityManager, id: string) => {
   const office = await em.findOne(Office, { id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
@@ -73,10 +76,12 @@ async function heldNow(em: EntityManager, actor: Officer, scope: RecordScope): P
   if (!held.has('offices.manage')) throw forbidden()
   return held
 }
+/** What a seat of the office grants: the fixed floor and the rows of office_permissions, read fresh. */
 export async function seatPermissions(em: EntityManager, officeId: string, capacity: Capacity): Promise<Set<Permission>> {
   const rows = await em.find(OfficePermission, { officeId, capacity }, { refresh: true })
   return new Set([...fixedPermissions(officeId, capacity), ...rows.map((r) => r.permission).filter(isPermission)])
 }
+/** True when `held` has every one of `needed`. */
 export const holdsAll = (held: Set<Permission>, needed: Iterable<Permission>) => { for (const permission of needed) if (!held.has(permission)) return false; return true }
 const mustHoldAll = (held: Set<Permission>, needed: Iterable<Permission>, code = 'NOT_GRANTABLE') => { if (!holdsAll(held, needed)) throw refuse(code) }
 
@@ -112,7 +117,9 @@ const orUnchanged = async <T>(work: () => Promise<T>): Promise<T | 'unchanged'> 
   try { return await work() } catch (error) { if ((error as { code?: string }).code === 'UNCHANGED') return 'unchanged'; throw error }
 }
 
-// The body is the page's, and has to be open: an office cannot be added to a body that was never made or has been taken away.
+/**
+ * The body is the page's, and has to be open: an office cannot be added to a body that was never made or has been taken away.
+ */
 export async function createOffice(body: Body, input: Record<string, unknown>): Promise<{ id: string }> {
   if (!isBody(body)) throw refuse('BAD_INPUT')
   const actor = await officer('offices.manage', body)
@@ -128,6 +135,10 @@ export async function createOffice(body: Body, input: Record<string, unknown>): 
   })
 }
 
+/**
+ * Changes an office's name, description and responsibilities. Needs offices.manage in its body; takes the gate, then the office row.
+ * Refuses ARCHIVED, FIXED (the Administrator's name), NAME_TAKEN; 'unchanged' when nothing differs. The audit entry is in the same transaction.
+ */
 export async function editOffice(id: unknown, input: Record<string, unknown>): Promise<'saved' | 'unchanged'> {
   const officeId = uuid(id), v = details(input)
   const actor = await officer('offices.manage', await scopeOfId(officeId), true)
@@ -148,6 +159,10 @@ export async function editOffice(id: unknown, input: Record<string, unknown>): P
   return result
 }
 
+/**
+ * Sets how many people hold an office at once (1 to MAX_SEATS). Needs offices.manage in its body.
+ * Refuses ARCHIVED, and SEATS_IN_USE while an active assignment sits in a seat above the new number.
+ */
 export async function setSeats(id: unknown, value: unknown): Promise<'saved' | 'unchanged'> {
   const officeId = uuid(id), seats = number(value, 1, MAX_SEATS)
   const actor = await officer('offices.manage', await scopeOfId(officeId), true)
@@ -166,8 +181,10 @@ export async function setSeats(id: unknown, value: unknown): Promise<'saved' | '
   }))
 }
 
-// Moves an office one place up or down the list of offices that are not archived. All of them are locked, in id order, so that two moves at once
-// are taken one after the other and each starts from the order the other left.
+/**
+ * Moves an office one place up or down the list of offices that are not archived. All of them are locked, in id order, so that two moves at once
+ * are taken one after the other and each starts from the order the other left.
+ */
 export async function moveOffice(id: unknown, direction: unknown): Promise<'saved' | 'unchanged'> {
   const officeId = uuid(id)
   if (direction !== 'up' && direction !== 'down') throw refuse('BAD_INPUT')
@@ -194,7 +211,9 @@ export async function moveOffice(id: unknown, direction: unknown): Promise<'save
   }))
 }
 
-// Archived, never deleted: its history stays. Only an office with nobody in it, and never the Administrator.
+/**
+ * Archived, never deleted: its history stays. Only an office with nobody in it, and never the Administrator.
+ */
 export async function archiveOffice(id: unknown): Promise<'saved'> {
   const officeId = uuid(id)
   const actor = await officer('offices.manage', await scopeOfId(officeId), true)
@@ -211,8 +230,10 @@ export async function archiveOffice(id: unknown): Promise<'saved'> {
   })
 }
 
-// What the holder, or a deputy, of an office may do. The Administrator's holder set is fixed in code. Only what is offered (PERMISSIONS) can be set,
-// and only what the actor holds can be added or taken away.
+/**
+ * What the holder, or a deputy, of an office may do. The Administrator's holder set is fixed in code. Only what is offered (PERMISSIONS) can be set,
+ * and only what the actor holds can be added or taken away.
+ */
 export async function setPermissions(id: unknown, capacityValue: unknown, requested: unknown): Promise<'saved' | 'unchanged'> {
   const officeId = uuid(id), capacity = capacityOf(capacityValue)
   const actor = await officer('offices.manage', await scopeOfId(officeId), true)
@@ -237,8 +258,10 @@ export async function setPermissions(id: unknown, capacityValue: unknown, reques
   }))
 }
 
-// A person by email into a seat, as the holder or as a deputy. An address that has never signed in gets a user with no access of its own: the access
-// comes from this assignment and ends with it. (Until invitations exist, whoever can sign in with that address holds the seat: check the address.)
+/**
+ * A person by email into a seat, as the holder or as a deputy. An address that has never signed in gets a user with no access of its own: the access
+ * comes from this assignment and ends with it. (Until invitations exist, whoever can sign in with that address holds the seat: check the address.)
+ */
 export async function assignPerson(id: unknown, emailValue: unknown, capacityValue: unknown, seatValue: unknown): Promise<{ id: string }> {
   const officeId = uuid(id), capacity = capacityOf(capacityValue), email = normaliseEmail(emailValue)
   const actor = await officer('offices.manage', await scopeOfId(officeId), true)
@@ -278,7 +301,9 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
   })
 }
 
-// The row stays, as history. The last holder of the Administrator office cannot be ended (a successor must come first).
+/**
+ * The row stays, as history. The last holder of the Administrator office cannot be ended (a successor must come first).
+ */
 export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
   const id = uuid(assignmentId)
   await requireSession()
@@ -305,6 +330,7 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
 
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null)
 
+/** The offices of a body with their holders, for the offices page. Needs offices.view in the body. The Administrator office is listed only for a person who may see it as the whole installation's. */
 export async function listOffices(body: Body) {
   const actor = await officer('offices.view', body)
   const em = await entityManager()
@@ -320,6 +346,10 @@ export async function listOffices(body: Body) {
   }))
 }
 
+/**
+ * One office with what its seats grant, its active assignments and the last 100 ended ones. Needs offices.view in its body (NOT_FOUND for another body's).
+ * `mayGrant` is what the person could add to or take from its seats.
+ */
 export async function getOffice(id: unknown) {
   const officeId = uuid(id)
   const actor = await officer('offices.view', await scopeOfId(officeId), true)

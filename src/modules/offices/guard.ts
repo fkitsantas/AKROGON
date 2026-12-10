@@ -18,22 +18,34 @@ import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, BODIES, fixedPermissions, heldIn, i
 //     Administrator's seat belongs to the whole installation and grants in every body that is open. A call that names no body does not compile.
 //  2. The pilot secret, ONLY while there is no active Administrator (see pilotMayAdminister). The host checks use requirePilot().
 // Nothing else, and never an error: if the database cannot answer, nobody passes.
+
+/** The error every refusal throws: the message is FORBIDDEN and nothing more, so a refusal says nothing about why. */
 export const forbidden = () => new Error('FORBIDDEN')
 const pilotActor: Actor = { kind: 'pilot-administrator', id: null, name: 'Pilot administrator', officeId: null, officeName: null }
 
-// Used only here and by the first Administrator's action: the only other place that makes a person's Actor.
+/**
+ * Used only here and by the first Administrator's action: the only other place that makes a person's Actor.
+ */
 export const personActor = (person: { id: string; email: string }, officeId: string | null, officeName: string | null): Actor =>
   ({ kind: 'person', id: person.id, name: person.email.slice(0, 120), officeId, officeName })
-// For what is done on the maintenance page, where nobody is signed in: the maintenance code is the proof, so the history says so.
+/**
+ * For what is done on the maintenance page, where nobody is signed in: the maintenance code is the proof, so the history says so.
+ */
 export const maintenanceActor: Actor = { kind: 'maintenance-code', id: null, name: 'Maintenance code', officeId: null, officeName: null }
-// For the setup wizard's question of what the installation runs: nobody has signed in, the setup code is the proof, so the history says so.
+/**
+ * For the setup wizard's question of what the installation runs: nobody has signed in, the setup code is the proof, so the history says so.
+ */
 export const setupActor: Actor = { kind: 'setup-code', id: null, name: 'Setup code', officeId: null, officeName: null }
-// For something done by a person who proved themselves with the recovery file: it gives no office, and the history says how they got in.
+/**
+ * For something done by a person who proved themselves with the recovery file: it gives no office, and the history says how they got in.
+ */
 export const recoveryActor = (person: { id: string; email: string }): Actor => ({ ...personActor(person, null, null), kind: 'recovery-file' })
 
-// The sign-in migration is named in the migrations table, and read from there: never guessed from an error.
-// Pending: the tables do not exist yet, so nobody can be Administrator, and the update that installs them must be possible.
-// Applied: only a query that succeeds and finds nobody counts as "no Administrator". Anything else, an error included, refuses.
+/**
+ * The sign-in migration is named in the migrations table, and read from there: never guessed from an error.
+ * Pending: the tables do not exist yet, so nobody can be Administrator, and the update that installs them must be possible.
+ * Applied: only a query that succeeds and finds nobody counts as "no Administrator". Anything else, an error included, refuses.
+ */
 export async function pilotMayAdminister(): Promise<boolean> {
   const name = (await releaseMigrations()).find((n) => n.endsWith('_sign_in'))
   if (!name) return false
@@ -42,13 +54,16 @@ export async function pilotMayAdminister(): Promise<boolean> {
   return (await (await entityManager()).count(OfficeAssignment, { officeId: ADMIN_OFFICE_ID, activeMarker: 1 })) === 0
 }
 
-// What a person holds right now, and what each seat grants: the fixed floor (the Administrator's holder) and the rows of office_permissions.
-// Read for every request, so an ended assignment or a changed permission acts at once. Until the migration of the bodies is applied (an update not yet pressed) the scope
-// of an office cannot be read: each is then the lodge's, so that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after
-// that migration (a failed query ends a PostgreSQL transaction).
-// `body` is the scope of the seat's office: its body, or 'installation' for the Administrator's.
-// `open` is false for a seat of a closed body: it grants nothing (permissions is empty) and the person does not hold the office for any purpose.
+/**
+ * What a person holds right now, and what each seat grants: the fixed floor (the Administrator's holder) and the rows of office_permissions.
+ * Read for every request, so an ended assignment or a changed permission acts at once. Until the migration of the bodies is applied (an update not yet pressed) the scope
+ * of an office cannot be read: each is then the lodge's, so that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after
+ * that migration (a failed query ends a PostgreSQL transaction).
+ * `body` is the scope of the seat's office: its body, or 'installation' for the Administrator's.
+ * `open` is false for a seat of a closed body: it grants nothing (permissions is empty) and the person does not hold the office for any purpose.
+ */
 export type Holding = { officeId: string; capacity: Capacity; body: Scope; open: boolean; permissions: Permission[] }
+/** Every active seat the person holds, with what it grants, read from the database each time. `lockMode` takes shared locks, for a read inside a transaction after the office lock. */
 export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
   const options = lockMode ? { lockMode, refresh: true } : {}
   let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = [], scopes = new Map<string, Scope>()
@@ -81,7 +96,9 @@ export async function holdings(em: EntityManager, userId: string, lockMode?: Loc
   })
 }
 
-// What the seats grant in a scope, given the bodies that are open NOW (permissions.ts, heldIn, has the rule). An error in reading them is an error, never a yes.
+/**
+ * What the seats grant in a scope, given the bodies that are open NOW (permissions.ts, heldIn, has the rule). An error in reading them is an error, never a yes.
+ */
 export const heldHere = async (em: EntityManager, holds: readonly Holding[], scope: RecordScope): Promise<Set<Permission>> => heldIn(holds, scope, await openBodies(em))
 
 // The seat that grants the permission in the scope, and so is named in the history: the Administrator's when it grants, else the first by office id, always the same
@@ -107,6 +124,10 @@ const attempt = async <T>(work: () => Promise<T>): Promise<T | null> => {
   try { return await work() } catch (error) { console.error('Permission check failed:', (error as { code?: string }).code ?? (error as Error).name); return null }
 }
 
+/**
+ * The guard that every service calls first. Returns the Actor (the person and the seat that grants it) or throws FORBIDDEN.
+ * `scope` names the body; an installation permission takes none. The pilot secret passes only while nobody is the Administrator. A database failure refuses, never allows.
+ */
 export async function requirePermission<P extends Permission>(permission: P, ...scope: ScopeArgs<P>): Promise<Actor> {
   const person = await attempt(() => viaSession(permission, scope[0]))
   if (person) return person
@@ -114,8 +135,10 @@ export async function requirePermission<P extends Permission>(permission: P, ...
   throw forbidden()
 }
 
-// For a record the caller named by its id: the scope came from reading the record (or is 'any' when there is none). Refused for the body of the record, the person
-// who holds the permission somewhere else is told NOT_FOUND, exactly as for an id that does not exist, so nothing is learnt about the other body's records.
+/**
+ * For a record the caller named by its id: the scope came from reading the record (or is 'any' when there is none). Refused for the body of the record, the person
+ * who holds the permission somewhere else is told NOT_FOUND, exactly as for an id that does not exist, so nothing is learnt about the other body's records.
+ */
 export async function requireForRecord(permission: BodyPermission, scope: RecordScope): Promise<Actor> {
   try { return await requirePermission(permission, scope) } catch (error) {
     if ((error as Error).message === 'FORBIDDEN' && scope !== 'any' && (await personMay(permission, 'any'))) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' })
@@ -123,17 +146,24 @@ export async function requireForRecord(permission: BodyPermission, scope: Record
   }
 }
 
-// The host checks (pilot page, test row, test email, restart, redirect probe, report, stream, after, jobs of the pilot's own kinds).
-// They read nothing of the lodge's and change nothing of it, so they keep working after the first Administrator exists.
+/**
+ * The host checks (pilot page, test row, test email, restart, redirect probe, report, stream, after, jobs of the pilot's own kinds).
+ * They read nothing of the lodge's and change nothing of it, so they keep working after the first Administrator exists.
+ */
 export async function requirePilot(): Promise<void> {
   if (!(await pilotSecretValid())) throw forbidden()
 }
+/** Whether the request carries the pilot secret. */
 export const pilotPermitted = () => pilotSecretValid()
 
-// Whether the signed-in person themself holds an office that grants it (never the pilot secret): for the sign-in page.
+/**
+ * Whether the signed-in person themself holds an office that grants it (never the pilot secret): for the sign-in page.
+ */
 export const personMay = async <P extends Permission>(permission: P, ...scope: ScopeArgs<P>): Promise<boolean> => !!(await attempt(() => viaSession(permission, scope[0])))
 
-// For pages: refusal is an answer, anything else is a real failure.
+/**
+ * For pages: refusal is an answer, anything else is a real failure.
+ */
 export async function allowed<P extends Permission>(permission: P, ...scope: ScopeArgs<P>): Promise<boolean> {
   try { await requirePermission(permission, ...scope); return true } catch (error) {
     if ((error as Error).message === 'FORBIDDEN') return false
@@ -141,18 +171,23 @@ export async function allowed<P extends Permission>(permission: P, ...scope: Sco
   }
 }
 
-// For a page that asks about no body in particular (the sign-in page, "has anyone set this up", the home page's first line): does the person hold it in ANY open body?
-// For what is shown, never for what is allowed: no service uses these.
+/**
+ * For a page that asks about no body in particular (the sign-in page, "has anyone set this up", the home page's first line): does the person hold it in ANY open body?
+ * For what is shown, never for what is allowed: no service uses these.
+ */
 export const personMayAnywhere = async (permission: BodyPermission): Promise<boolean> => (await Promise.all(BODIES.map((body) => personMay(permission, body)))).some(Boolean)
+/** As personMayAnywhere, but through requirePermission (so the pilot secret counts while nobody is the Administrator). For what is shown only. */
 export const allowedAnywhere = async (permission: BodyPermission): Promise<boolean> => (await Promise.all(BODIES.map((body) => allowed(permission, body)))).some(Boolean)
 
-// The permission, held through an active assignment in THAT office (docs/office-and-handover-model.md: tasks and the workspace belong to the office).
-// The same permission through another office does not count, and the Administrator office is no exception: its holder has every permission in the
-// Administrator office only. What an Administrator may do in an office they do not hold is what offices.manage, offices.view and audit.view say,
-// through their own guards, and nothing more: no tasks. They are not walled off: an Administrator may give themselves a seat in the office and the
-// permission (offices.manage), and both are recorded in the history and are seen by the office's holders. It is never implied (docs/authentication-and-permissions.md:
-// "Administrator does not mean sees everything").
-// A person only: the pilot secret never passes. Read from the database on every call, so a holder who has just been replaced is refused at once.
+/**
+ * The permission, held through an active assignment in THAT office (docs/office-and-handover-model.md: tasks and the workspace belong to the office).
+ * The same permission through another office does not count, and the Administrator office is no exception: its holder has every permission in the
+ * Administrator office only. What an Administrator may do in an office they do not hold is what offices.manage, offices.view and audit.view say,
+ * through their own guards, and nothing more: no tasks. They are not walled off: an Administrator may give themselves a seat in the office and the
+ * permission (offices.manage), and both are recorded in the history and are seen by the office's holders. It is never implied (docs/authentication-and-permissions.md:
+ * "Administrator does not mean sees everything").
+ * A person only: the pilot secret never passes. Read from the database on every call, so a holder who has just been replaced is refused at once.
+ */
 export async function requirePermissionIn(permission: Permission, officeId: string): Promise<Actor> {
   const person = await attempt(async () => {
     const found = await currentPerson()
@@ -168,19 +203,25 @@ export async function requirePermissionIn(permission: Permission, officeId: stri
 
 // ---- Added by the handover engine (src/modules/transfers) ----
 
-// The system actor for what the tick does by date (docs/office-and-handover-model.md, "Scheduled transfer"). It holds nothing: the authority was the
-// approvals and the acceptance, which the service checks again inside its transaction.
+/**
+ * The system actor for what the tick does by date (docs/office-and-handover-model.md, "Scheduled transfer"). It holds nothing: the authority was the
+ * approvals and the acceptance, which the service checks again inside its transaction.
+ */
 export const scheduleActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled handover', officeId: null, officeName: null }
 
-// The signed-in person, and nothing else: no office needed. `fresh` also needs a sign-in within the last 15 minutes (SIGN_IN_AGAIN, as for the first Administrator).
-// The pilot secret is never a person. Used for what belongs to the person themself: accepting an invitation, their own notices.
+/**
+ * The signed-in person, and nothing else: no office needed. `fresh` also needs a sign-in within the last 15 minutes (SIGN_IN_AGAIN, as for the first Administrator).
+ * The pilot secret is never a person. Used for what belongs to the person themself: accepting an invitation, their own notices.
+ */
 export async function requireSession(fresh = false): Promise<Person> {
   const person = await attempt(() => currentPerson())
   if (!person) throw forbidden()
   return fresh ? requireRecentCode(person) : person
 }
 
-// The signed-in person holds, right now, an active assignment in this office (holder or deputy). Read from the database on every call, never from the session.
+/**
+ * The signed-in person holds, right now, an active assignment in this office (holder or deputy). Read from the database on every call, never from the session.
+ */
 export async function requireHolder(officeId: string): Promise<Actor> {
   const person = await attempt(() => currentPerson())
   const found = person && (await attempt(async () => (await holdings(await entityManager(), person.id)).find((h) => h.officeId === officeId && h.open)))

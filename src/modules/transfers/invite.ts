@@ -25,6 +25,10 @@ import { change, expireInvitations, lockTransfer, manager, mayNow, nameOf, notif
 // Every way an invitation can be unusable has the one answer INVITATION, so nobody learns which.
 
 // ---- Resend (row 8) ----
+/**
+ * Sends the invitation again: the old link dies and a new send is queued. Needs transfers.manage and a sign-in within 15 minutes.
+ * Refuses CHANGED (not invited or expired), HELD, LIMIT (MAX_SENDS) and TOO_SOON (RESEND_GAP_MS). Returns the number of the send.
+ */
 export async function resendInvitation(id: unknown): Promise<{ sequence: number }> {
   const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
@@ -74,15 +78,20 @@ async function reply(verb: 'accepted' | 'declined', tokenValue: unknown): Promis
     throw error
   }
 }
+/** Accepts by the token of the emailed link, as the signed-in person (within 15 minutes) whose address the invitation names. Grants no access: that comes when the handover is completed. Any unusable link is INVITATION. */
 export const acceptInvitation = (token: unknown) => reply('accepted', token) as Promise<'accepted'>
+/** Declines by the token of the emailed link, under the same rules as acceptInvitation. The handover ends and its starter and the outgoing holder are told. */
 export const declineInvitation = (token: unknown) => reply('declined', token) as Promise<'declined'>
 
 // The name of the body an office is in, in a sentence: its own, or "your lodge" and "your chapter" before it has one. The Administrator office speaks as the lodge, as it always did.
 const bodyWords = async (scope: Scope) => { const body = asBody(scope); return (await bodyName(body)) || (body === 'chapter' ? 'your chapter' : 'your lodge') }
 
-// What the invitation page may say. Read only. A person who is not signed in, or who cannot use this link for any reason, gets no detail.
-// `expired` is told only to the signed-in person the invitation was sent to; everybody else gets the one neutral answer.
+/**
+ * What the invitation page may say. Read only. A person who is not signed in, or who cannot use this link for any reason, gets no detail.
+ * `expired` is told only to the signed-in person the invitation was sent to; everybody else gets the one neutral answer.
+ */
 export type InvitationView = { state: 'signed_out' } | { state: 'unusable' } | { state: 'expired'; lodge: string; office: string; invitedBy: string | null } | { state: 'usable'; lodge: string; office: string; effectiveAt: string | null; invitedBy: string | null }
+/** Reads what the invitation page may say for a token. Changes nothing, and tells a person who may not use the link nothing about it. */
 export async function invitationFor(tokenValue: unknown): Promise<InvitationView> {
   const person = await requireSession().catch(() => null)
   if (!person) return { state: 'signed_out' }
@@ -106,6 +115,7 @@ export async function invitationFor(tokenValue: unknown): Promise<InvitationView
 // ---- The job that makes the token and sends the email (6.3) ----
 // Key transfer.invite:<transfer>:<sequence>, payload { transferId, seq } and nothing else. Not repeatable.
 const skipped = () => refuse('SKIPPED')
+/** The job 'transfer.invite': makes the token, stores only its hash and sends the email once. Not repeatable: a send that failed or was killed stays uncertain until somebody presses Send again. */
 export const inviteHandlers: Handlers = {
   'transfer.invite': {
     repeatable: false,
@@ -140,7 +150,9 @@ export const inviteHandlers: Handlers = {
   },
 }
 
-// The signed-in person's own waiting invitations, for Home: the office, and from when it would be held. No token is read or returned (it is in the email only).
+/**
+ * The signed-in person's own waiting invitations, for Home: the office, and from when it would be held. No token is read or returned (it is in the email only).
+ */
 export async function myInvitations(): Promise<{ office: string; effectiveAt: string | null }[]> {
   const person = await requireSession()
   const em = await entityManager()

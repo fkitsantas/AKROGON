@@ -21,10 +21,9 @@ import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from 
 // says: nothing here is the authority for anything. The invitation's expiry is decided by its own row (accepting tests expires_at), so a late tick
 // changes only a label. A completion by date is the same function as "Complete now", run with the schedule as actor: it checks the approvals and
 // the acceptance again inside its transaction, and a refusal leaves everything as it was.
+/** What the tick found, as ids: invitations to expire, handovers and Installations to complete, handovers stalled (the starter lost the right), plans to finish and late Installations to tell of. */
 export type Due = { expire: string[]; single: string[]; groups: string[]; stalled: string[]; plans: string[]; late: string[] }
 
-// The cheap question: is there anything to do? The tick makes a job only when there is, and a handover that cannot be completed (the holder changed,
-// an approval missing) never makes one, so it does not fill the queue every minute.
 // Does the person who started it still manage handovers, in the body of the office? (The schedule completes nothing otherwise.)
 const starterManages = async (em: EntityManager, t: OfficeTransfer) => (await heldHere(em, await holdings(em, t.createdBy), await scopeOfOffice(t.officeId, em))).has('transfers.manage')
 const alreadyTold = async (em: EntityManager, id: string) => (await em.count(Notice, { kind: 'transfer.stalled', recordId: id })) > 0
@@ -43,6 +42,7 @@ async function ready(em: EntityManager, t: OfficeTransfer): Promise<boolean> {
   return t.route === 'installation' && (await em.count(OfficeAssignment, seatRow)) === 0
 }
 
+/** Reads what the tick has to do and lists the ids by kind. A handover that cannot be completed now (the holder changed, an approval missing) is not listed, so it does not fill the queue every minute. Read only. */
 export async function findDue(em: EntityManager): Promise<Due> {
   const now = new Date()
   const due: Due = { expire: [], single: [], groups: [], stalled: [], plans: [], late: [] }
@@ -76,6 +76,7 @@ export async function findDue(em: EntityManager): Promise<Due> {
   for (const plan of await em.find(InstallationPlan, { state: 'confirmed', effectiveAt: { $ne: null, $lte: new Date(now.getTime() - LATE_MS) } })) if (open.includes(plan.body as Body) && !(await em.count(Notice, { kind: 'installation.late', recordId: plan.id }))) due.late.push(plan.id)
   return due
 }
+/** The cheap question: is there anything to do? The tick makes a job only when there is. */
 export async function transfersDue(): Promise<boolean> {
   const due = await findDue(await entityManager())
   return !!(due.expire.length || due.single.length || due.groups.length || due.stalled.length || due.plans.length || due.late.length)
@@ -121,4 +122,5 @@ const due = {
     for (const id of found.late) await lateOne(id).catch((error) => log('Telling of a late Installation', error)) // refuses (CHANGED) when the completions above took effect
   },
 }
+/** The job handlers for handovers: invitations, notices, Installation and summons mail, and 'transfers.due', the tick's work. */
 export const transferHandlers: Handlers = { ...inviteHandlers, ...noticeHandlers, ...mailHandlers, ...summonsHandlers, 'transfers.due': due }

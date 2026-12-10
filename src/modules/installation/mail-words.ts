@@ -1,9 +1,13 @@
 // The words of the emails to an address the Master Elect typed. No imports: the handler fills them in, and a test reads them. Never a code, a token, a link that changes
 // anything or the name of another person. The sign-in address is alone on its line, which the branded email draws as a button.
+
+/** The four emails to an address the Master Elect typed. */
 export type MailKind = 'welcome' | 'withdrawn' | 'moved' | 'cancelled'
+/** What the words need. None of it is a code, a token or another person's name. */
 export type MailFacts = { office: string; lodge: string | null; when: string; signIn: string; holder: boolean }
 const of = (f: MailFacts) => (f.lodge ? `${f.office} of ${f.lodge}` : f.office)
 
+/** The subject and body of an email, from the facts. Pure. */
 export function mailWords(kind: MailKind, f: MailFacts): { subject: string; body: string } {
   switch (kind) {
     case 'welcome': return {
