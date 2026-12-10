@@ -23,7 +23,7 @@ for (const server of databases) {
     // A mailbox of the Secretary's office (mailbox.send), the Assistant's office with a grant of level 2, and a reader with level 1.
     async function setup() {
       for (const t of ['mail_outbox', 'mail_drafts', 'mailbox_messages', 'mailbox_threads', 'mailbox_folders', 'mailbox_grants', 'mailboxes']) await w.d.q(`delete from ${t}`)
-      await w.d.q("delete from jobs where kind = 'mailbox.send'")
+      await w.d.q("delete from jobs where kind in ('mailbox.send', 'notice.email')"); await w.d.q('delete from notices'); await w.d.q('delete from mail_draft_revisions')
       const secretary = await w.office(`Secretary ${++n}`, { permissions: ['mailbox.send', 'mailbox.connect'] }), assistant = await w.office(`Assistant ${++n}`), reader = await w.office(`Reader ${++n}`)
       const SEC = await w.holder(secretary), AS = await w.holder(assistant), RD = await w.holder(reader)
       const { id } = await w.ok(SEC.session, 'connectMailbox', secretary, { address: `sec${n}@lodge.example.org`, imapHost: 'mail.example.org', imapPort: '993', smtpHost: 'mail.example.org', smtpPort: '465', username: 'sec', password: 'Correct-Horse-9 battery' })
@@ -219,7 +219,7 @@ for (const server of databases) {
       const thread = randomUUID(), folder = randomUUID(), no = w.d.postgres ? 'false' : '0'
       await w.d.q('insert into mailbox_folders (id, mailbox_id, path, uid_validity, last_uid, failures) values (?, ?, ?, 1, 1, 0)', [folder, x.id, 'INBOX'])
       await w.d.q(`insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, 'Question', ${w.d.ago(600)}, 1, 'shared', 'open')`, [thread, x.id])
-      const add = (seq) => w.d.q(`insert into mailbox_messages (id, mailbox_id, folder_id, thread_id, uid, seq, message_id_hash, message_id, subject, from_address, from_name, to_addresses, sent_at, seen, flagged, size, has_attachments, preview, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'Question', 'brother@example.org', 'A Brother', 'sec@lodge.example.org', ${w.d.ago(600 - seq)}, ${no}, ${no}, 10, ${no}, null, ${w.d.ago(600)})`, [randomUUID(), x.id, folder, thread, seq, seq, String(seq).padEnd(64, 'd'), `<m${seq}@example.org>`])
+      const add = (seq, automatic = false) => w.d.q(`insert into mailbox_messages (id, mailbox_id, folder_id, thread_id, uid, seq, message_id_hash, message_id, subject, from_address, from_name, to_addresses, sent_at, automatic, seen, flagged, size, has_attachments, preview, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'Question', 'brother@example.org', 'A Brother', 'sec@lodge.example.org', ${w.d.ago(600 - seq)}, ${automatic ? (w.d.postgres ? 'true' : '1') : no}, ${no}, ${no}, 10, ${no}, null, ${w.d.ago(600)})`, [randomUUID(), x.id, folder, thread, seq, seq, String(seq).padEnd(64, 'd'), `<m${seq}@example.org>`])
       await add(1)
       return { thread, add }
     }
@@ -246,6 +246,7 @@ for (const server of databases) {
       const held = await outboxOf(id)
       assert.equal(held.status, 'held'); assert.equal(held.last_error, 'NEW_MESSAGE'); assert.equal(Number(held.attempts), 0, 'nothing was tried')
       assert.ok((await notices(id)).some((n) => n.kind === 'mail.held' && n.user_id === x.SEC.userId), 'the Secretary is told')
+      assert.equal(await w.count("jobs where kind = 'notice.email'"), 0, 'a held mail is told in Akrogon only')
       assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).newer.messages.length, 1, 'only what came after the approval is shown')
       assert.equal(await w.refused(x.SEC.session, 'releaseDraft', id), 'NEW_MESSAGE')
       await w.ok(x.SEC.session, 'releaseDraft', id, 3)
@@ -280,6 +281,8 @@ for (const server of databases) {
       assert.ok(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id).includes(x.AS.userId), 'the author too')
       assert.equal(new Set(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id)).size, told.filter((n) => n.kind === 'mail.failed').length, 'each person once')
       assert.ok(!JSON.stringify(await w.d.q('select * from notices')).match(/Thursday|brother/))
+      assert.ok((await w.count("jobs where kind = 'notice.email'")) >= 3, 'a given-up mail is also emailed, by the existing notice job')
+      assert.ok(!JSON.stringify(await w.d.q("select payload from jobs where kind = 'notice.email'")).match(/Thursday|brother|@/), 'the job holds the notice id only')
     })
 
     test('the copy in the Sent folder: only for a sent message of an active mailbox; a failure is a code on the outbox and is asked for again for three days', async () => {
@@ -297,6 +300,45 @@ for (const server of databases) {
       await w.d.q(`update mail_outbox set copied_at = ${w.d.ago(5)}, copy_error = null where id = ?`, [o.id]); await w.ok(null, 'saveSentCopy', o.id)
       assert.equal((await outboxOf(id)).copy_error, null, 'a copy that is made is left alone')
       assert.ok(!JSON.stringify(await w.d.q('select * from audit_entries')).match(/Thursday|brother/))
+    })
+
+    test('automatic mail (Auto-Submitted, bulk, a bounce) does not count as a message to read: it neither blocks approval nor holds a mail', async () => {
+      const x = await setup()
+      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [x.id])
+      const c = await conversation(x)
+      const id = (await w.ok(x.AS.session, 'createDraft', x.id, draft({ thread: c.thread }))).id
+      await w.ok(x.AS.session, 'submitDraft', id, 1)
+      await c.add(2, true)
+      assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).newer, null, 'not shown as something to read')
+      await w.ok(x.SEC.session, 'approveDraft', id, 1)
+      assert.equal(Number((await outboxOf(id)).ack_seq), 1)
+      await c.add(3, true)
+      const o = await makeDue(id); await w.ok(null, 'sendOutbox', o.id)
+      assert.equal((await outboxOf(id)).status, 'queued', 'not held'); assert.equal(Number((await outboxOf(id)).attempts), 1, 'it went on to be tried')
+    })
+
+    test('the approver is shown what was changed after the author submitted, word by word, and the author sees it afterwards; the copies are sealed and only added to', async () => {
+      const x = await setup()
+      const id = await create(x, x.AS, { body: 'Dear Brother, the meeting is on Tuesday. Fraternally' })
+      await w.ok(x.AS.session, 'submitDraft', id, 1)
+      assert.deepEqual((await w.ok(x.SEC.session, 'readDraft', id)).changes, [], 'nothing changed yet')
+      const { revision } = await w.ok(x.SEC.session, 'saveDraft', id, { ...draft({ to: 'brother@example.org', body: 'Dear Brother, the meeting is on Thursday. Fraternally' }), subject: (await w.ok(x.SEC.session, 'readDraft', id)).subject, revision: 1 })
+      const view = await w.ok(x.SEC.session, 'readDraft', id)
+      const message = view.changes.find((f) => f.field === 'Message')
+      assert.ok(message && view.changes.length === 1, 'only the field that changed')
+      assert.deepEqual(message.parts.filter((p) => p.op !== 'same').map((p) => [p.op, p.text]), [['del', 'Tuesday.'], ['add', 'Thursday.']])
+      await w.ok(x.SEC.session, 'approveDraft', id, revision)
+      const theirs = await w.ok(x.AS.session, 'readDraft', id)
+      assert.equal(theirs.changes.length, 1, 'the Assistant sees the same afterwards')
+      assert.deepEqual(theirs.history.map((h) => h.event), ['submitted', 'edited', 'approved'])
+      const shots = await w.d.q('select event, content from mail_draft_revisions where draft_id = ?', [id])
+      assert.equal(shots.length, 3); assert.ok(shots.every((r) => /^v1\.1\./.test(r.content) && !r.content.includes('Thursday') && !r.content.includes('Tuesday')))
+      assert.ok(!JSON.stringify(await w.d.q('select * from audit_entries')).match(/Thursday|Tuesday/))
+      const stranger = await w.holder(await w.office(`Treasurer ${++n}`, { permissions: ['tasks.manage'] }))
+      assert.equal(await w.refused(stranger.session, 'readDraft', id), 'NOT_FOUND')
+      // sent back by the Secretary: a snapshot with the note
+      const back = await create(x); await w.ok(x.AS.session, 'submitDraft', back, 1); await w.ok(x.SEC.session, 'returnDraft', back, 1, 'Please check the date.')
+      assert.deepEqual((await w.ok(x.AS.session, 'readDraft', back)).history.map((h) => h.event), ['submitted', 'returned'])
     })
 
     test('an ended grant ends the Assistant\'s access to drafts at once, while the draft stays with the office', async () => {

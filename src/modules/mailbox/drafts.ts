@@ -9,7 +9,8 @@ import { Office } from '../offices/entities'
 import { forbidden, requireSession } from '../offices/guard'
 import { levelFor, requireMailbox, type Access } from './access'
 import { cautions, contentOf, hashOf, noteOf, type Content } from './draft-content'
-import { Mailbox, MailboxMessage, MailboxThread, MailDraft, MailOutbox } from './entities'
+import { contentDiff, type FieldDiff } from './draft-diff'
+import { Mailbox, MailboxMessage, MailboxThread, MailDraft, MailDraftRevision, MailOutbox } from './entities'
 import { DRAFT, MANAGE, SEND } from './levels'
 import { STALE_MS } from './send'
 import { newestSeq } from './thread-seq'
@@ -63,6 +64,11 @@ async function load(em: EntityManager, c: Ctx, id: string): Promise<MailDraft> {
   return draft
 }
 const open = async (em: EntityManager, c: Ctx) => { if (await em.count(Office, { id: c.mailbox.officeId, archivedAt: { $ne: null } })) throw refuse('ARCHIVED') }
+// A copy of what the draft says now, with who did what: when it is submitted, edited by someone else than its author, returned and approved.
+async function snapshot(em: EntityManager, c: Ctx, draft: MailDraft, event: 'submitted' | 'edited' | 'returned' | 'approved'): Promise<void> {
+  const id = randomUUID()
+  em.create(MailDraftRevision, { id, draftId: draft.id, revision: draft.revision, event, byUserId: c.a.actor.id, byOfficeId: c.actingOffice, content: seal(`mail_draft_revisions:${id}:content`, unseal(where(draft.id, 'content'), draft.content)) })
+}
 const read = (draft: MailDraft): Content => JSON.parse(unseal(where(draft.id, 'content'), draft.content)) as Content
 
 // A conversation with a message newer than the one the draft was started on (or than the last one the person acknowledged) cannot be approved until the person has read it:
@@ -80,6 +86,7 @@ async function queue(em: EntityManager, c: Ctx, draft: MailDraft, approver: stri
   const now = new Date(), outbox = randomUUID(), notBefore = new Date(now.getTime() + UNDO_SECONDS * 1000)
   em.create(MailOutbox, { id: outbox, draftId: draft.id, mailboxId: c.mailbox.id, status: 'queued', messageId: `<${randomUUID()}@${domainOf(c.mailbox.address)}>`, sentDate: now, notBefore, contentHash: draft.contentHash, approvedBy: approver, ackSeq: seen, attempts: 0, activeMarker: 1 })
   draft.state = 'approved'; draft.approvedBy = approver; draft.approvedRevision = draft.revision; draft.updatedAt = now
+  await snapshot(em, c, draft, 'approved')
   await em.flush()
   await enqueue(em, { kind: 'mailbox.send', key: `mailbox.send:${outbox}:0`, payload: { outboxId: outbox }, runAt: notBefore })
 }
@@ -120,6 +127,7 @@ export async function saveDraft(idValue: unknown, input: Record<string, unknown>
     draft.revision += 1
     if (draft.state === 'returned') draft.state = 'editing'
     draft.updatedAt = new Date()
+    if (draft.authorUserId !== c.a.actor.id) await snapshot(em, c, draft, 'edited') // someone else's words: kept, so the author and the approver can see them
     return { result: { revision: draft.revision }, entry: entry(c, draft, 'mail.draft.saved', { revision: { from, to: draft.revision } }) }
   })
 }
@@ -132,6 +140,7 @@ export async function submitDraft(idValue: unknown, revision: unknown, ack?: unk
     await open(em, c)
     const draft = await load(em, c, id)
     if (!(EDITABLE as readonly string[]).includes(draft.state) || draft.revision !== seen) throw refuse('CHANGED')
+    await snapshot(em, c, draft, 'submitted')
     if (c.level >= SEND && draft.authorUserId === c.a.actor.id) {
       await queue(em, c, draft, c.a.actor.id, ack)
       return { result: { state: 'approved' as const }, entry: [entry(c, draft, 'mail.draft.submitted', { state: { from: 'editing', to: 'approved' } }), entry(c, draft, 'mail.draft.approved', { revision: { from: null, to: draft.revision } })] }
@@ -159,6 +168,7 @@ export async function returnDraft(idValue: unknown, revision: unknown, noteValue
     const draft = await load(em, c, id)
     if (draft.state !== 'submitted' || draft.revision !== seen) throw refuse('CHANGED')
     draft.state = 'returned'; draft.note = seal(where(draft.id, 'note'), note); draft.updatedAt = new Date()
+    await snapshot(em, c, draft, 'returned')
     return { result: undefined, entry: entry(c, draft, 'mail.draft.returned') }
   })
 }
@@ -227,7 +237,7 @@ async function requeue(em: EntityManager, draft: MailDraft, outbox: MailOutbox, 
 }
 
 export type DraftSummary = { id: string; state: string; revision: number; subject: string; to: string; updatedAt: string; mine: boolean }
-export type DraftView = DraftSummary & { cc: string; body: string; inReplyTo: boolean; threadId: string | null; note: string | null; cautions: string[]; outbox: { status: string; notBefore: string; error: string | null; copied: boolean } | null; newer: { newest: number; messages: { fromName: string; fromAddress: string; sentAt: string; preview: string | null }[] } | null; mayEdit: boolean; maySend: boolean; own: boolean }
+export type DraftView = DraftSummary & { cc: string; body: string; inReplyTo: boolean; threadId: string | null; note: string | null; cautions: string[]; outbox: { status: string; notBefore: string; error: string | null; copied: boolean } | null; changes: FieldDiff[]; history: { event: string; revision: number; at: string }[]; newer: { newest: number; messages: { fromName: string; fromAddress: string; sentAt: string; preview: string | null }[] } | null; mayEdit: boolean; maySend: boolean; own: boolean }
 const summary = (d: MailDraft, c: Content | null, me: string): DraftSummary => ({ id: d.id, state: d.state, revision: d.revision, subject: c?.subject ?? '(cannot be read)', to: c?.to.join(', ') ?? '', updatedAt: d.updatedAt.toISOString(), mine: d.authorUserId === me })
 const safe = (d: MailDraft): Content | null => { try { return read(d) } catch { return null } } // the keys changed: nothing to show, not an error
 
@@ -254,14 +264,19 @@ export async function readDraft(idValue: unknown): Promise<DraftView> {
   let newer: DraftView['newer'] = null
   if (d.threadId && ['editing', 'returned', 'submitted', 'held'].includes(d.state)) {
     const since = d.state === 'held' && outbox?.lastError === 'NEW_MESSAGE' ? (outbox.ackSeq ?? 0) : (d.baseSeq ?? 0)
-    const rows = await em.find(MailboxMessage, { mailboxId: a.mailbox.id, threadId: d.threadId, seq: { $gt: since } }, { orderBy: { seq: 'asc' }, limit: 20, refresh: true })
+    const rows = await em.find(MailboxMessage, { mailboxId: a.mailbox.id, threadId: d.threadId, automatic: false, seq: { $gt: since } }, { orderBy: { seq: 'asc' }, limit: 20, refresh: true })
     if (rows.length) newer = { newest: await newestSeq(em, a.mailbox.id, d.threadId), messages: rows.map((m) => { let preview: string | null = null; try { preview = m.preview ? unseal(`mailbox_messages:${m.id}:preview`, m.preview) : null } catch { preview = null } return { fromName: m.fromName, fromAddress: m.fromAddress, sentAt: m.sentAt.toISOString(), preview } }) }
   }
+  // What changed since the author submitted (the Secretary's edits, for the approver and for the author afterwards), and the record of the snapshots.
+  const shots = await em.find(MailDraftRevision, { draftId: d.id }, { orderBy: { createdAt: 'desc', id: 'desc' }, refresh: true })
+  let changes: FieldDiff[] = []
+  const submitted = shots.find((r) => r.event === 'submitted')
+  if (submitted && c) { try { changes = contentDiff(JSON.parse(unseal(`mail_draft_revisions:${submitted.id}:content`, submitted.content)) as Content, c) } catch { changes = [] } }
   let note: string | null = null
   try { note = d.note ? unseal(where(d.id, 'note'), d.note) : null } catch { note = null }
   return {
     ...summary(d, c, a.actor.id), cc: c?.cc.join(', ') ?? '', body: c?.body ?? '', inReplyTo: !!c?.inReplyTo, threadId: d.threadId ?? null, note,
-    newer, cautions: a.level >= SEND && c && box ? cautions(c, box.address, earlier) : [],
+    changes, history: shots.map((r) => ({ event: r.event, revision: r.revision, at: r.createdAt.toISOString() })).reverse(), newer, cautions: a.level >= SEND && c && box ? cautions(c, box.address, earlier) : [],
     outbox: outbox ? { status: outbox.status === 'sending' && Date.now() - outbox.updatedAt.getTime() > STALE_MS ? 'uncertain' : outbox.status, notBefore: outbox.notBefore.toISOString(), error: outbox.lastError ?? null, copied: !!outbox.copiedAt } : null,
     mayEdit: (EDITABLE as readonly string[]).includes(d.state) || (d.state === 'submitted' && a.level >= SEND), maySend: a.level >= SEND, own: d.authorUserId === a.actor.id,
   }

@@ -125,6 +125,7 @@ const MailboxMessageSchema = defineEntity({
     fromName: p.string().length(255),
     toAddresses: p.text(), // plain addresses, comma separated, at most 20
     sentAt: p.datetime().length(3),
+    automatic: p.boolean().default(false), // Auto-Submitted, bulk or a bounce: not counted as a message to read before answering
     seen: p.boolean(),
     flagged: p.boolean(),
     size: p.integer(),
@@ -198,3 +199,25 @@ const MailOutboxSchema = defineEntity({
 })
 export class MailOutbox extends MailOutboxSchema.class {}
 MailOutboxSchema.setClass(MailOutbox)
+
+// A copy of what a draft said at a moment that matters: when it was submitted, edited by someone other than its author, returned and approved (docs/research/mailbox-approval-design.md,
+// section 2). The approver is shown the difference between what the author submitted and what is to be sent; the author sees the same afterwards. The content is sealed to its own
+// row ("mail_draft_revisions:<id>:content"). Rows are only added.
+const MailDraftRevisionSchema = defineEntity({
+  name: 'MailDraftRevision',
+  tableName: 'mail_draft_revisions',
+  indexes: [{ properties: ['draftId', 'createdAt'] }],
+  checks: [{ name: 'mail_draft_revisions_event', expression: "event is not null and event in ('submitted', 'edited', 'returned', 'approved')" }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    draftId: p.uuid(),
+    revision: p.integer(),
+    event: p.string().length(9),
+    byUserId: p.uuid(),
+    byOfficeId: p.uuid(),
+    content: p.text(), // sealed
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MailDraftRevision extends MailDraftRevisionSchema.class {}
+MailDraftRevisionSchema.setClass(MailDraftRevision)

@@ -90,7 +90,7 @@ export async function ingestBatch(mailboxId: string, folderId: string, from: num
       const id = randomUUID()
       const row = tx.create(MailboxMessage, {
         id, mailboxId, folderId, threadId: thread.id, uid: m.uid, seq: ++seq, messageIdHash: m.idHash, messageId: m.messageId, inReplyToHash: m.replyHash, subject: m.subject, fromAddress: m.fromAddress,
-        fromName: m.fromName, toAddresses: m.to, sentAt: m.sentAt, seen: m.seen, flagged: m.flagged, size: m.size, hasAttachments: m.hasAttachments,
+        fromName: m.fromName, toAddresses: m.to, sentAt: m.sentAt, automatic: m.automatic, seen: m.seen, flagged: m.flagged, size: m.size, hasAttachments: m.hasAttachments,
         preview: m.preview ? seal(previewWhere(id), m.preview) : null,
       })
       known.set(m.idHash, row)
@@ -155,7 +155,7 @@ export async function syncMailbox(mailboxId: string): Promise<void> {
         for (let n = 0; n < BATCHES && last + 1 < next && Date.now() < deadline - 3000; n++) {
           const from = last + 1, to = Math.min(from + BATCH - 1, next - 1)
           const got: Fetched[] = []
-          for await (const m of client.fetch(`${from}:${to}`, { uid: true, flags: true, envelope: true, size: true, bodyStructure: true, internalDate: true, headers: ['references'] }, { uid: true })) got.push(m as unknown as Fetched)
+          for await (const m of client.fetch(`${from}:${to}`, { uid: true, flags: true, envelope: true, size: true, bodyStructure: true, internalDate: true, headers: ['references', 'auto-submitted', 'precedence'] }, { uid: true })) got.push(m as unknown as Fetched)
           const ready: Ready[] = []
           for (const raw of got) {
             const m = incoming(raw)

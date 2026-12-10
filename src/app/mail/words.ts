@@ -12,6 +12,7 @@ export const MAIL_MESSAGES: Record<string, string> = {
 export const STATE_WORDS: Record<string, string> = {
   editing: 'Being written', submitted: 'Waiting for approval', returned: 'Sent back', approved: 'Approved, waiting to be sent', held: 'Held', sending: 'Being sent', sent: 'Sent', uncertain: 'Not known whether it was sent', failed: 'Could not be sent', withdrawn: 'Withdrawn',
 }
+export const EVENT_WORDS: Record<string, string> = { submitted: 'Submitted', edited: 'Changed by someone else', returned: 'Sent back', approved: 'Approved' }
 export const HELD_WORDS: Record<string, string> = {
   HASH_MISMATCH: 'The text is not what was approved.', UNREADABLE: 'The saved text or password cannot be read; the website’s keys may have changed.', PAUSED: 'The mailbox is paused.', ARCHIVED: 'The office is archived.',
   NEW_MESSAGE: 'A new message came into the conversation after this was approved. Read it, then release the mail or withdraw it.',

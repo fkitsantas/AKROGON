@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './support/ts-hooks.mjs' // resolves 'server-only' and extensionless imports, as for a worker
-const { clean, cutoff, hasAttachment, idHash, incoming, previewOf, referencesOf, textPartOf, KEEP_DAYS, MAX_MESSAGES } = await import('../src/modules/mailbox/parse.ts')
+const { wordDiff, contentDiff } = await import('../src/modules/mailbox/draft-diff.ts')
+const { automaticOf, headerOf, clean, cutoff, hasAttachment, idHash, incoming, previewOf, referencesOf, textPartOf, KEEP_DAYS, MAX_MESSAGES } = await import('../src/modules/mailbox/parse.ts')
 const { withImap } = await import('../src/platform/imap.ts')
 const { addressesOf, contentOf, hashOf, noteOf, cautions } = await import('../src/modules/mailbox/draft-content.ts')
 const { sendMessage, composeMessage } = await import('../src/platform/mail.ts')
@@ -56,7 +57,7 @@ test('the preview is 160 characters of the text, quotes and line breaks removed,
 
 test('references: the Message-IDs of the header, at most the last 20, none from nothing', () => {
   assert.deepEqual(referencesOf(Buffer.from('References: <a@x> <b@x>\r\n <c@x>\r\n\r\n')), ['<a@x>', '<b@x>', '<c@x>'])
-  assert.equal(referencesOf(Buffer.from(Array.from({ length: 40 }, (_, i) => `<m${i}@x>`).join(' '))).length, 20)
+  assert.equal(referencesOf(Buffer.from('References: ' + Array.from({ length: 40 }, (_, i) => `<m${i}@x>`).join(' '))).length, 20)
   assert.deepEqual(referencesOf(undefined), []); assert.deepEqual(referencesOf(Buffer.from('')), [])
 })
 
@@ -112,4 +113,35 @@ test('the copy for the Sent folder carries the Message-ID and Date it was sent w
   const raw = (await composeMessage({ from: 'sec@lodge.example.org', to: ['a@example.org'], cc: ['b@example.org'], subject: 'Moved', text: 'Dear Brother', messageId: '<fixed@lodge.example.org>', date: new Date('2026-12-10T12:00:00Z'), inReplyTo: '<q1@example.org>' })).toString()
   assert.match(raw, /^Message-ID: <fixed@lodge\.example\.org>$/mi); assert.match(raw, /^Date: Thu, 10 Dec 2026 12:00:00 \+0000$/mi); assert.match(raw, /^In-Reply-To: <q1@example\.org>$/mi)
   assert.match(raw, /^To: a@example\.org$/mi); assert.match(raw, /^Cc: b@example\.org$/mi); assert.match(raw, /Dear Brother/); assert.ok(!/^Bcc:/mi.test(raw))
+})
+
+test('a word-level difference: what stays, what goes and what is added, spaces kept, nothing lost either way', () => {
+  const parts = wordDiff('Dear Brother, the meeting is on Tuesday. Fraternally', 'Dear Brother, the meeting is on Thursday at seven. Fraternally')
+  assert.deepEqual(parts.filter((p) => p.op === 'del').map((p) => p.text), ['Tuesday.'])
+  assert.ok(/Thursday/.test(parts.filter((p) => p.op === 'add').map((p) => p.text).join('|')) && /seven\./.test(parts.filter((p) => p.op === 'add').map((p) => p.text).join('|')))
+  assert.equal(parts.find((p) => p.op === 'del') && parts.indexOf(parts.find((p) => p.op === 'del')) < parts.indexOf(parts.find((p) => p.op === 'add')), true, 'removed before added')
+  assert.equal(parts.filter((p) => p.op !== 'add').map((p) => p.text).join(''), 'Dear Brother, the meeting is on Tuesday. Fraternally', 'the before text can be rebuilt')
+  assert.equal(parts.filter((p) => p.op !== 'del').map((p) => p.text).join(''), 'Dear Brother, the meeting is on Thursday at seven. Fraternally', 'the after text can be rebuilt')
+  assert.deepEqual(wordDiff('same', 'same'), [{ op: 'same', text: 'same' }]); assert.deepEqual(wordDiff('', ''), [])
+  assert.deepEqual(wordDiff('', 'new'), [{ op: 'add', text: 'new' }]); assert.deepEqual(wordDiff('old', ''), [{ op: 'del', text: 'old' }])
+  const big = Array.from({ length: 3000 }, (_, i) => `w${i}`).join(' '), other = Array.from({ length: 3000 }, (_, i) => `v${i}`).join(' ')
+  assert.deepEqual(wordDiff(big, other).map((p) => p.op), ['del', 'add'], 'a very long text is shown as replaced, not computed')
+  const html = wordDiff('a <b>bold</b> move', 'a <i>bold</i> move'); assert.ok(html.every((p) => typeof p.text === 'string'), 'text only: markup is shown as text by the screen')
+})
+
+test('only the fields that differ are listed', () => {
+  const a = { to: ['a@example.org'], cc: [], subject: 'S', body: 'one two', inReplyTo: null }
+  assert.deepEqual(contentDiff(a, a), [])
+  assert.deepEqual(contentDiff(a, { ...a, body: 'one three', to: ['b@example.org'] }).map((f) => f.field), ['To', 'Message'])
+})
+
+test('automatic mail is told by its headers and by the mail system\'s own address; a person\'s mail is not', () => {
+  const h = (text) => Buffer.from(text.replace(/\n/g, '\r\n'))
+  assert.equal(automaticOf(h('Auto-Submitted: auto-replied\n'), 'a@example.org'), true)
+  assert.equal(automaticOf(h('Auto-Submitted: no\n'), 'a@example.org'), false)
+  assert.equal(automaticOf(h('Precedence: bulk\n'), 'a@example.org'), true); assert.equal(automaticOf(h('Precedence: first-class\n'), 'a@example.org'), false)
+  assert.equal(automaticOf(undefined, 'MAILER-DAEMON@example.org'.toLowerCase()), true); assert.equal(automaticOf(undefined, 'postmaster@example.org'), true)
+  assert.equal(automaticOf(h(''), 'brother@example.org'), false)
+  assert.equal(headerOf(h('References: <a@x>\n <b@x>\nOther: y\n'), 'references'), '<a@x> <b@x>', 'a folded header is joined')
+  assert.deepEqual(referencesOf(h('Auto-Submitted: <x@y>\nReferences: <a@x> <b@x>\n')), ['<a@x>', '<b@x>'], 'only the References header')
 })

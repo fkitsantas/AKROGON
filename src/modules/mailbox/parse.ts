@@ -11,7 +11,7 @@ export type Fetched = {
 export type Node = { part?: string; type?: string; disposition?: string; childNodes?: Node[] }
 export type Incoming = {
   uid: number; messageId: string | null; idHash: string; replyHash: string | null; referenceHashes: string[]; subject: string; fromAddress: string; fromName: string; to: string
-  sentAt: Date; seen: boolean; flagged: boolean; size: number; hasAttachments: boolean; textPart: string | null
+  sentAt: Date; automatic: boolean; seen: boolean; flagged: boolean; size: number; hasAttachments: boolean; textPart: string | null
 }
 
 export const KEEP_DAYS = 730, MAX_MESSAGES = 50_000, PREVIEW_CHARS = 160
@@ -31,8 +31,19 @@ export function hasAttachment(node: Node | undefined): boolean {
   return node.disposition?.toLowerCase() === 'attachment' || !!node.childNodes?.some(hasAttachment)
 }
 
+// One header's value from the raw header lines the server sent (folded lines joined), or '' when it is not there.
+export function headerOf(headers: Buffer | undefined, name: string): string {
+  const text = headers?.toString('latin1').replace(/\r?\n[ \t]+/g, ' ') ?? ''
+  return new RegExp(`^${name}:[ \\t]*(.*)$`, 'im').exec(text)?.[1]?.trim() ?? ''
+}
 // The Message-IDs of a References header, oldest first.
-export const referencesOf = (headers: Buffer | undefined): string[] => (headers?.toString('latin1').match(/<[^<>\s]{1,998}>/g) ?? []).slice(-20)
+export const referencesOf = (headers: Buffer | undefined): string[] => (headerOf(headers, 'references').match(/<[^<>\s]{1,998}>/g) ?? []).slice(-20)
+// Mail that no person wrote: Auto-Submitted other than "no", Precedence bulk, junk or auto_reply, and the mail system's own bounces. It does not hold a reply that is waiting
+// for approval (a bounce or an out-of-office is not a message to read before answering).
+export function automaticOf(headers: Buffer | undefined, fromAddress: string): boolean {
+  const auto = headerOf(headers, 'auto-submitted').toLowerCase(), precedence = headerOf(headers, 'precedence').toLowerCase()
+  return (!!auto && auto !== 'no') || ['bulk', 'junk', 'auto_reply'].includes(precedence) || /^(mailer-daemon|postmaster)@/.test(fromAddress)
+}
 
 const day = 86_400_000
 export function incoming(m: Fetched, now = new Date()): Incoming {
@@ -51,6 +62,7 @@ export function incoming(m: Fetched, now = new Date()): Incoming {
     subject: clean(e.subject, 255),
     fromAddress: clean(from?.address, 254).toLowerCase(),
     fromName: clean(from?.name, 255),
+    automatic: automaticOf(m.headers, clean(from?.address, 254).toLowerCase()),
     to: (e.to ?? []).slice(0, 20).map((a) => clean(a.address, 254).toLowerCase()).filter(Boolean).join(', '),
     sentAt: Number.isNaN(sentAt.getTime()) ? now : sentAt,
     seen: !!m.flags?.has('\\Seen'), flagged: !!m.flags?.has('\\Flagged'),

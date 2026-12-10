@@ -6,7 +6,7 @@ import { ActionForm } from '../../../../_ui/ActionForm'
 import { Members } from '../../../../_ui/Members'
 import { Confirm, Field, Notice, PageHeading, Sheet, SignedOut } from '../../../../_ui/parts'
 import { approveDraftAction, recallDraftAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
-import { HELD_WORDS, NOT_HERE, STATE_WORDS } from '../../../words'
+import { EVENT_WORDS, HELD_WORDS, NOT_HERE, STATE_WORDS } from '../../../words'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Mail'
@@ -37,6 +37,11 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
     </Sheet>}
     {d.outbox?.status === 'sent' && <Notice tone="ok" label="Sent.">{d.outbox.copied ? 'A copy is in the mailbox’s Sent folder.' : 'A copy has not been saved in the mailbox’s Sent folder yet.'}</Notice>}
 
+    {d.changes.length > 0 && <Sheet title="What was changed after it was submitted" id="changes">
+      <p className="quiet">Added words are underlined and removed words are struck through, and each is also announced as added or removed.</p>
+      {d.changes.map((f) => <p key={f.field}><b>{f.field}:</b> {f.parts.map((part, i) => part.op === 'same' ? <span key={i}>{part.text}</span> : part.op === 'add' ? <ins key={i}><span className="sr">[added: </span>{part.text}<span className="sr">]</span></ins> : <del key={i}><span className="sr">[removed: </span>{part.text}<span className="sr">]</span></del>)}</p>)}
+    </Sheet>}
+
     {d.mayEdit ? <Sheet title="The message" id="edit">
       <ActionForm action={saveDraftAction} label="Save changes">
         {hidden}
@@ -65,5 +70,6 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
         {['editing', 'returned', 'submitted'].includes(d.state) || (waiting && d.maySend && d.outbox?.status !== 'sending' && d.outbox?.status !== 'uncertain') ? <ActionForm action={withdrawDraftAction} label={d.state === 'approved' || d.state === 'held' ? 'Withdraw, nothing will be sent' : 'Withdraw this draft'} tone="danger"><input type="hidden" name="draft" value={d.id} /></ActionForm> : null}
       </div>
     </Sheet>
+    {d.history.length > 0 && <Sheet title="Record of this draft" id="history"><ul className="rows">{d.history.map((h, i) => <li key={i}><span><b>{EVENT_WORDS[h.event] ?? h.event}</b><span className="quiet">Version {h.revision}, {dateTimeIn(new Date(h.at), zone)}</span></span></li>)}</ul></Sheet>}
   </Members>
 }
