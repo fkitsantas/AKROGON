@@ -86,7 +86,7 @@ function withoutJobs(lines) { // the table line of jobs and its rows
 }
 // "Newest" is every migration from the sign-in one on: the release before it had only the pilot, the lodge's settings and audit, and the jobs. A backup of that release has none of their tables and columns.
 const NEWEST = migrationNames.length - migrationNames.findIndex((n) => n.endsWith('_sign_in'))
-const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails']
+const NEWEST_TABLES = ['users', 'sign_in_challenges', 'sessions', 'sign_in_gate', 'offices', 'office_assignments', 'office_permissions', 'office_transfers', 'transfer_approvals', 'handover_items', 'office_tasks', 'invitations', 'transfer_groups', 'notices', 'installation_settings', 'files', 'people', 'memberships', 'membership_statuses', 'person_levels', 'person_titles', 'file_uploads', 'file_upload_parts', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails', 'passkeys', 'passkey_challenges']
 function withoutNewest(lines) {
   let out = lines
   for (const table of NEWEST_TABLES) {

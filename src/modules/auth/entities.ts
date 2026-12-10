@@ -68,3 +68,42 @@ const SignInGateSchema = defineEntity({
 })
 export class SignInGate extends SignInGateSchema.class {}
 SignInGateSchema.setClass(SignInGate)
+
+// A passkey (docs/authentication-and-permissions.md, Passkeys): it identifies a user and gives no access, as an emailed code does not. Only the public half is kept.
+// `credentialId` is base64url of at most 191 bytes; `publicKey` is the SPKI of the key (ES256 or RS256, `alg` -7 or -257).
+const PasskeySchema = defineEntity({
+  name: 'Passkey',
+  tableName: 'passkeys',
+  indexes: [{ properties: ['userId'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    userId: p.uuid(),
+    credentialId: p.string().length(255).unique(),
+    publicKey: p.text(),
+    alg: p.smallint(),
+    signCount: p.bigint('number'),
+    name: p.string().length(60),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    lastUsedAt: p.datetime().length(3).nullable(),
+  },
+})
+export class Passkey extends PasskeySchema.class {}
+PasskeySchema.setClass(Passkey)
+
+// One challenge for a registration (`userId` set) or a sign-in. Only the hash of the random bytes is stored. It lives 5 minutes and is taken once, by a conditional update, before anything is checked.
+const PasskeyChallengeSchema = defineEntity({
+  name: 'PasskeyChallenge',
+  tableName: 'passkey_challenges',
+  indexes: [{ properties: ['createdAt'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    purpose: p.string().length(16), // 'register' or 'sign-in'
+    userId: p.uuid().nullable(),
+    challengeHash: p.string().length(64).unique(),
+    expiresAt: p.datetime().length(3),
+    consumedAt: p.datetime().length(3).nullable(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class PasskeyChallenge extends PasskeyChallengeSchema.class {}
+PasskeyChallengeSchema.setClass(PasskeyChallenge)

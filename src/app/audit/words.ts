@@ -102,6 +102,10 @@ const SAYINGS: Record<string, Say> = {
   'auth.session.ended': () => 'signed out of a browser',
   'auth.presence.changed': (e) => e.changes?.appearOffline?.to === true ? 'chose to appear offline' : 'chose to appear online',
   'auth.sessions.others.ended': () => 'signed out of every other browser',
+  'auth.passkey.added': (e) => `added a passkey${text(e.changes?.name?.to) ? ` called ${text(e.changes?.name?.to)}` : ''}`,
+  'auth.passkey.renamed': (e) => `renamed a passkey to ${text(e.changes?.name?.to)}`,
+  'auth.passkey.removed': () => 'removed a passkey',
+  'auth.passkey.refused': () => 'was refused a sign-in with a passkey that may have been copied',
 }
 export const KNOWN = Object.keys(SAYINGS)
 
