@@ -384,5 +384,17 @@ for (const server of databases) {
       await w.ok(x.AS.session, 'submitDraft', id, 2)
       assert.equal((await row(id)).editor_user_id, null, 'submitting ends the lease')
     })
+
+    test('a handover of an office that owns a mailbox has a required line for it, with the address and nothing else of the mailbox', async () => {
+      const x = await setup()
+      const manager = await w.holder(await w.office(`Manager ${++n}`, { permissions: ['transfers.manage'] }))
+      const secretary = (await one('select office_id from mailboxes where id = ?', [x.id])).office_id
+      const { id } = await w.ok(manager.session, 'startTransfer', { officeId: secretary, email: w.email() })
+      const items = await w.d.q('select title, required from handover_items where transfer_id = ? order by sort_order', [id])
+      const line = items.find((i) => i.title.startsWith('Mailbox sec'))
+      assert.ok(line, 'one line for the mailbox'); assert.ok(line.required === true || Number(line.required) === 1)
+      assert.ok(line.title.includes('@lodge.example.org') && !line.title.includes('Correct-Horse'), 'the address, never the password')
+      assert.equal(items.filter((i) => i.title.startsWith('Mailbox ')).length, 1)
+    })
   })
 }

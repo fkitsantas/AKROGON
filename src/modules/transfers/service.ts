@@ -184,7 +184,7 @@ export async function createTransfer(em: EntityManager, v: Validated, office: Of
     if (changedByOther(error)) throw refuse('OPEN_TRANSFER') // the seat's unique key: someone else started one at the same moment
     throw error
   }
-  createItems(em, t.id, office.name)
+  await createItems(em, t.id, office.name, v.officeId)
   await em.flush()
   const entries = [entry('transfer.created', t, { office: { from: null, to: office.name }, incoming: { from: null, to: v.email }, seat: { from: null, to: v.seat }, ...(route === 'installation' ? { route: { from: null, to: route } } : {}) })]
   if (v.groupId) entries.push({ action: 'transfer.group.added', recordType: 'transfer_group', recordId: v.groupId, officeId: v.officeId })

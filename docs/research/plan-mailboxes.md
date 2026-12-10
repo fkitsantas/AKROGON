@@ -103,6 +103,13 @@ Akrogon downloads mail and never deletes it on the server by itself. **Sync is r
 - Served only through `/mail/<mailbox>/drafts/<draft>/attachments/<file>`, which asks `attachmentOf` on every request (the draft level, which includes mailbox.view, the author's office or a sender, and level 4 for a private conversation). Always `Content-Disposition: attachment`, `application/octet-stream`, `nosniff`, a sandbox CSP, never cached; never drawn in a page.
 - shortcut: the bytes are not sealed (as for the files module); seal them if a sealing file store is built. Attachments of received mail are not stored or forwarded.
 
+## Clean-up, note, editing lease and handover (10 December 2026)
+
+- Removing a mailbox also removes its drafts, outbox, revisions and attachment rows in the same transaction as its history entry; the bytes of attached files go with the next daily sweep.
+- A draft may carry an optional note for the approver on submit (sealed in the draft's note, shown while it waits, never in the history). The approver's "send back" note replaces it, and a new submission clears it.
+- Editing lease: one editor at a time. Starting to edit, or any save or change of attachments, takes a lease of 5 minutes on the draft (`editor_user_id`, `editor_office_id`, `lease_until`); every save renews it; others see the office that is editing and the time, and can edit once it has run out. Submitting waits for it and ends it. shortcut: no release button; add one if five minutes of waiting is too long in practice.
+- Handover: starting a handover of an office adds a required checklist line for each mailbox the office owns ("Mailbox <address>: login handed over and still working"); it tracks, and never delays the transfer of access.
+
 ## Open questions for the owner (recommended default)
 
 1. **Who may connect a mailbox?** Default: only the Administrator (`mailbox.connect`), as the design says; the lodge can give it to the Secretary. 
