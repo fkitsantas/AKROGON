@@ -49,8 +49,8 @@ const SessionSchema = defineEntity({
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     lastSeenAt: p.datetime().length(3),
     expiresAt: p.datetime().length(3),
-    method: p.string().length(16).default('code'), // how it started: 'code' (emailed or recovery file) or 'passkey'. Only a code is a recent code (requireRecentCode)
     contactAt: p.datetime().length(3).nullable(), // the last time a page of this session asked who is online (#115): overwritten, never a history; null once the page was left
+    method: p.string().length(16).default('code'), // how it started: 'code' (emailed or recovery file) or 'passkey'. Only a code is a recent code (requireRecentCode)
   },
 })
 export class Session extends SessionSchema.class {}
