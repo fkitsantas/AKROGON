@@ -93,7 +93,7 @@ for (const server of databases) describe(`history on ${server.server} ${server.u
     } finally { await app.stop(); await d.drop() }
   })
 
-  // NOT YET RUN (written with the code, no database was started): the whole-backup download has the same permission and entry as the database-only one.
+  // The whole-backup download has the same permission and entry as the database-only one.
   test('the whole-backup download: a stranger gets nothing, each allowed request writes one entry, a range answers 206, an unknown name writes nothing', async () => {
     const { d, app, a } = await fresh()
     try {

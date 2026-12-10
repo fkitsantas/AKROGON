@@ -1,4 +1,6 @@
 // How the maintainer's computer reaches akrogon.org: the same FTP account file and the same lftp commands (scripts/deploy/deploy.sh) as a deployment.
+// Used by publish-release.mjs. Needs lftp (through deploy.sh) and the FTP account file, mode 600, outside the repository.
+// Never prints or logs the FTP password, and never puts it in this process's own environment.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'

@@ -1,5 +1,7 @@
 // Runs the pilot checks against a deployed copy and prints a report to paste into docs/pilot.
 //   PILOT_SECRET=... [TICK_SECRET=...] npm run pilot:check -- https://pilot.example.org
+// Needs a copy that is already deployed and past setup. It presses the pilot buttons, so run it on a pilot or test site, not on a lodge in use.
+// The secret is sent only in the x-akrogon-pilot header, over https (or to localhost), and a redirect is refused so it cannot be handed to another site. It is never printed.
 const base = process.argv[2]?.replace(/\/$/, '')
 const secret = process.env.PILOT_SECRET
 if (!base || !secret) throw new Error('Usage: PILOT_SECRET=... npm run pilot:check -- https://host')

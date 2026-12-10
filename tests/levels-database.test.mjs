@@ -1,6 +1,5 @@
-// Degrees (levels) and titles of members (issue 120, step P4 of 94) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs).
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first
-// failure before judging the code or the test. The cross-body refusal of every function is in tests/bodies-database.test.mjs.
+// Degrees (levels) and titles of members (issue 120, step P4 of 94) on a real database, through the real services and guards in worker processes
+// (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). The cross-body refusal of every function is in tests/bodies-database.test.mjs.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

@@ -1,3 +1,5 @@
+// Starts a built release (dist/akrogon or dist/slot, copied to a short temporary folder) as a real process on a unix socket, for the tests that need the app itself.
+// Needs a release in dist/ (npm run release). Every test file that talks to the app starts it through startApp().
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -13,7 +15,9 @@ export function actionId(home, file, name) {
   if (!found) throw new Error(`${file} ${name} is not in the build`)
   return found[0]
 }
+/** The pilot secret written into config.json by startApp(); tests send it as x-akrogon-pilot. */
 export const secret = 'a'.repeat(64)
+/** The tick secret written into config.json by startApp(), for POST /api/internal/tick. */
 export const tickSecret = 'b'.repeat(64)
 
 // Runs the built release from a copied folder, so nothing can resolve back into the repository.

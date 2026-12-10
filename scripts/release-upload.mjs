@@ -1,5 +1,6 @@
 // The upload order for akrogon.org, apart from the transport so that a test can run it against a folder and break it half way.
 // `remote` is { versions(), uploadVersion(version, files), replaceFeed(file, path) } (scripts/akrogon-org.mjs).
+// It uploads only what its caller names. It never holds a key: the feed is signed before it gets here, and it only checks that signature with the public key.
 import { createHash, verify } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 

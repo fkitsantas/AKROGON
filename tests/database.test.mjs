@@ -1,3 +1,5 @@
+// The main database file: migrations, writes and the tick, backups, and (through tests/support/settings-cases.mjs) the settings and history, on each server in TEST_DATABASES.
+// Also needs a release in dist/ (npm run release): it starts the built app. Without TEST_DATABASES every test is skipped.
 // Needs EMPTY throwaway databases: TEST_DATABASES='[{"server":"mariadb","url":"mysql://..."}]'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -257,7 +259,7 @@ for (const database of databases) {
         try {
           assert.notEqual(await lockHolder(db), undefined, 'the backup holds the lock')
           migrating = app.act(1)
-          await sleep(500)
+          await sleep(500) // long enough for a migration that ignored the lock to have written its job
           assert.equal((await db.query(jobsTable)).length, 0, 'the migration did not run during the backup')
         } finally {
           first = await running

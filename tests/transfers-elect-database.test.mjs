@@ -1,10 +1,8 @@
-// The elect route of the handover engine (issue 116, step B2 of #90) on a real database: handovers with status arranged and route installation, in a group
-// that has a plan, completed by the schedule or by "Complete all now" with no invitation, no approval, no acceptance and no starter. Needs TEST_DATABASES (see
-// tests/database.test.mjs). Belongs in the CI job that gives each server a runner of its own (it holds locks). NOT YET RUN on any server when it was written (the one
-// slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and the worker's log) before judging the code or the test.
-// What it holds to: the plan's record is the whole authority (the seat rule and the starter are not asked), a person known by address only gets an account inside the
-// completion, all of an Installation or none, a holder ended before the date is a vacant seat, somebody else in the seat refuses, completing twice completes once,
-// a plan with no handover is finished by the tick at its date, and the old route is not reached from here.
+// The elect route of the handover engine (issue 116, step B2 of #90) on a real database: handovers with status arranged and route installation, in a group that has a plan,
+// completed by the schedule or by "Complete all now" with no invitation, no approval, no acceptance and no starter. Needs TEST_DATABASES (see tests/database.test.mjs). Belongs
+// in the CI job that gives each server a runner of its own (it holds locks). What it holds to: the plan's record is the whole authority (the seat rule and the starter are not
+// asked), a person known by address only gets an account inside the completion, all of an Installation or none, a holder ended before the date is a vacant seat, somebody else in
+// the seat refuses, completing twice completes once, a plan with no handover is finished by the tick at its date, and the old route is not reached from here.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

@@ -1,6 +1,5 @@
-// The sweep and the scrub of the file store (src/modules/files/jobs.ts) on a real database, run as the jobs do, in a worker (tests/support/transfers-worker.mjs).
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure
-// before judging the code or the test.
+// The sweep and the scrub of the file store (src/modules/files/jobs.ts) on a real database, run as the jobs do, in a worker (tests/support/transfers-worker.mjs). Needs
+// TEST_DATABASES (see tests/database.test.mjs).
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs'

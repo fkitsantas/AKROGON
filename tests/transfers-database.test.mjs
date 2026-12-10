@@ -1,8 +1,6 @@
-// The handover engine (issue 73) on a real database: the services with the real guards and real sessions, in worker processes (tests/support/transfers-worker.mjs), no
-// screens. Needs TEST_DATABASES (see tests/database.test.mjs). Each server gets a database of its own, and the file belongs in the CI job that gives each
-// server a runner of its own, because the races hold locks. NOT YET RUN on any server when it was written: if a test fails, read the first failure
-// (they carry the answer of the service and the worker's log) before judging the code or the test.
-// The races hold a lock from this file's own connection, wait until the database says the requests are queued behind it, and let go: the order is
+// The handover engine (issue 73) on a real database: the services with the real guards and real sessions, in worker processes (tests/support/transfers-worker.mjs), no screens.
+// Needs TEST_DATABASES (see tests/database.test.mjs). Each server gets a database of its own, and the file belongs in the CI job that gives each server a runner of its own,
+// because the races hold locks. The races hold a lock from this file's own connection, wait until the database says the requests are queued behind it, and let go: the order is
 // certain, and nothing depends on how fast a request is. Failures and kills are placed by a trigger in the database on the statement of one step.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'

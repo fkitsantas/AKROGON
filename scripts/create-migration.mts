@@ -1,6 +1,8 @@
 // npm run migration:create -- <name>
 // Writes one migration per database family from the entities. Needs no database once a snapshot exists.
 // The first ever run needs MIGRATION_MYSQL_URL and MIGRATION_POSTGRES_URL pointing at empty databases.
+// Run it after changing an entity, then read the SQL of both families and add the new files to src/migrations/index.ts (see docs/database-strategy.md).
+// It writes only under src/migrations. The two databases of the first ever run must be empty throwaway ones, never a lodge's.
 import { existsSync } from 'node:fs'
 import { ormOptions } from '../src/platform/orm-options.ts'
 

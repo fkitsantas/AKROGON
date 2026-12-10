@@ -1,7 +1,6 @@
-// A restore while handovers are in progress (issue 73; specification section 8): every handover that is open when the data is loaded is paused (held_at),
-// every unused invitation expires but keeps its row, the jobs that were queued or running become uncertain, every session is gone, and what was done after
-// the backup is gone with it. Needs TEST_DATABASES (see tests/database.test.mjs). No release is needed: the restore engine and the services run from the source.
-// NOT YET RUN on any server when it was written: read the first failure before judging the code or the test.
+// A restore while handovers are in progress (issue 73; specification section 8): every handover that is open when the data is loaded is paused (held_at), every unused invitation
+// expires but keeps its row, the jobs that were queued or running become uncertain, every session is gone, and what was done after the backup is gone with it. Needs
+// TEST_DATABASES (see tests/database.test.mjs). No release is needed: the restore engine and the services run from the source.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'

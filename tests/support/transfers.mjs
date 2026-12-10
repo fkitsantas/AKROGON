@@ -13,6 +13,7 @@ import { tmpFolder } from './tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const flags = ['-r', path.join(root, 'tests/support/die-with-parent.cjs'), '--experimental-strip-types', '--no-warnings', '--import']
+/** SHA-256 of a value, in hex: how the app stores a session token. */
 export const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 export { ADMIN_OFFICE }
 
@@ -57,6 +58,11 @@ async function migrate(shared) {
   if (code !== 0 || !/^RESULT /m.test(out)) throw new Error(`the migrations failed: ${out}${err}`)
 }
 
+/**
+ * A world for one test file: a database of its own with this release's migrations applied, a test mail server unless mail is false, a shared folder with config.json,
+ * and worker processes (w.worker(i)) that run the real services with the real guards. w.close() stops it all; call it in after().
+ * Also on w: user, session, person, office, assign, holder, seed (a handover put in by SQL), ok and refused (a call that must pass or must be refused), kill, inject (a failure in the database).
+ */
 export async function world(server, { mail = true } = {}) {
   const d = await ownDatabase(server, 'transfers')
   const smtp = mail ? await smtpServer() : null

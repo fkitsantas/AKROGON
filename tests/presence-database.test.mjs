@@ -85,7 +85,7 @@ for (const server of databases) {
       assert.deepEqual((await online(l)).people.map((p) => p.initials), ['BB'], 'the initials come from the name, not the style')
     })
 
-    // #134: the lodge erased the person but the chapter still has them, so the shared record keeps the name. NOT RUN when written (no database was allowed).
+    // #134: the lodge erased the person but the chapter still has them, so the shared record keeps the name.
     test('a person the lodge erased is listed to the lodge as Former member and to the chapter by name', async () => {
       const [el, ec, eg] = [unique('lodge'), unique('chapter'), unique('gone')]
       const l = await signInAs(el, null), c = await signInAs(ec, null), g = await signInAs(eg, null)

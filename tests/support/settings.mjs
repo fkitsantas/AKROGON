@@ -2,6 +2,7 @@
 // fields (which name the action and carry the version) plus the typed ones, so the real action is reached through the real page.
 import { auth } from './backups.mjs'
 
+// The page escapes quotes and angle brackets; decode() undoes that so messages can be compared as typed.
 const decode = (text) => text.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
 
 // The lodge's own details (its form), and what the lodge and the chapter share (the form of its own).
@@ -17,6 +18,7 @@ export async function openForm(app, { path = '/settings', field = 'name="lodgeNa
   return { hidden, html, version: Number(hidden.find(([name]) => name === 'version')?.[1]) }
 }
 
+/** The hidden fields of the shared-settings form (currency, time zone, date format, language). */
 export const openShared = (app, options = {}) => openForm(app, { field: 'name="timezone"', ...options })
 
 // The page holds the answer of each form: the message is the first one that says something.
@@ -29,5 +31,7 @@ export async function submit(app, form, fields, { headers = auth, origin = 'http
   return { ...response, message: decode([...response.text.matchAll(/<p[^>]*role="(?:alert|status)"[^>]*>([^<]*)</g)].map((m) => m[1]).find(Boolean) ?? '') }
 }
 
+/** Opens the lodge's own form and submits it with these fields. */
 export const save = async (app, fields, options) => submit(app, await openForm(app), fields, options)
+/** Opens the shared form and submits it with these fields. */
 export const saveShared = async (app, fields, options) => submit(app, await openShared(app), fields, options)

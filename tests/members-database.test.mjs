@@ -1,6 +1,6 @@
-// Members of a body (issue 94, steps P1 and P2: the end of a membership) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs).
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the
-// first failure before judging the code or the test. "Backup holds all three tables" is tests/database.test.mjs ("a backup holds every table the models create").
+// Members of a body (issue 94, steps P1 and P2: the end of a membership) on a real database, through the real services and guards in worker processes
+// (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). "Backup holds all three tables" is tests/database.test.mjs ("a backup holds every
+// table the models create").
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

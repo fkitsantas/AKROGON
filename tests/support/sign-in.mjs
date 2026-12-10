@@ -6,8 +6,11 @@ import { secret } from './app.mjs'
 import { connect } from './backups.mjs'
 import { smtpServer } from './smtp.mjs'
 
+/** The name of the session cookie. */
 export const SESSION = '__Host-akrogon_session'
+/** The name of the cookie that ties a sign-in code to the browser that asked for it. */
 export const CHALLENGE = '__Host-akrogon_challenge'
+/** The pilot header, for tests that reach a page without signing in. */
 export const pilot = { 'x-akrogon-pilot': secret }
 
 // A database of its own for one test file, so files can run side by side.
@@ -28,6 +31,7 @@ export async function ownDatabase(server, prefix) {
   }
 }
 
+/** The smtp block of config.json that points the app at the test mail server. */
 export async function mailSettings(smtp) {
   return { smtp: { host: smtp.host, port: smtp.port, user: smtp.user, password: smtp.password, from: 'lodge@lodge.test', testRecipient: 'test@lodge.test' } }
 }
@@ -35,6 +39,10 @@ export { smtpServer }
 
 const unescape = (s) => s.replaceAll('&quot;', '"').replaceAll('&amp;', '&').replaceAll('&#x27;', "'")
 
+/**
+ * A browser without JavaScript: keeps its own cookies and submits the forms of a page with the hidden fields Next puts in them.
+ * submit() throws on a 5xx unless `refusal` is set, so a crash is never mistaken for a refusal. signIn(smtp, email) goes through the real code by mail.
+ */
 export function browser(app, { pilotHeader = false } = {}) {
   const jar = new Map()
   const headers = (extra = {}) => ({ ...(pilotHeader ? pilot : {}), ...(jar.size ? { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {}), ...extra })
@@ -88,6 +96,7 @@ export async function recover(app, b, email, { press = true } = {}) {
   await b.submit('/sign-in', 'Use the recovery code', { code })
   return code
 }
+/** The id the Administrator office has in every installation. */
 export const ADMIN_OFFICE = 'a3d1c0de-0000-4000-8000-000000000001'
 // A person who holds the Administrator office, put in the tables directly.
 export async function makeAdministrator(d, email) {

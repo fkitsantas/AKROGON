@@ -1,11 +1,8 @@
 // Bodies (issue 93, step 1.8) on a real database: a lodge and a chapter in one installation, the services with the real guards and real sessions, in worker processes
-// (tests/support/transfers-worker.mjs), no screens. Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy
-// work was taken): if a test fails, read the first failure (it carries the answer of the service and the worker's log) before judging the code or the test.
-//
-// What it holds to: a person who holds an office in one body can do nothing to the other body's records, through ANY exported function; the Administrator office belongs to
-// the whole installation, so one body's officers alone cannot change it once both are open; the same name may be used in both bodies; a handover of the chapter is never sent
-// to the lodge's Master; history is kept apart. Every exported function of the services has a case, or is named below as not reachable by a caller, with the reason: a new
-// one fails the first test until it is given one of the two.
+// (tests/support/transfers-worker.mjs), no screens. Needs TEST_DATABASES (see tests/database.test.mjs). What it holds to: a person who holds an office in one body can do nothing
+// to the other body's records, through ANY exported function; the Administrator office belongs to the whole installation, so one body's officers alone cannot change it once both
+// are open; the same name may be used in both bodies; a handover of the chapter is never sent to the lodge's Master; history is kept apart. Every exported function of the
+// services has a case, or is named below as not reachable by a caller, with the reason: a new one fails the first test until it is given one of the two.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'
@@ -510,7 +507,7 @@ for (const server of databases) {
       assert.equal(cv.lodge, 'The Chapter Of Hope', 'a person of the chapter alone is headed by the chapter')
     })
 
-    // The colours (PR 5): display only, read through a real session and, for the phone's switch, the stand-in cookie ("token;chapter", see tests/support/transfers-hooks.mjs). NOT YET RUN.
+    // The colours (PR 5): display only, read through a real session and, for the phone's switch, the stand-in cookie ("token;chapter", see tests/support/transfers-hooks.mjs).
     const only = async (slot) => { await w.openBodies(1, 2); await w.d.q(`update lodge_settings set closed_at = ${w.d.ago(0)} where slot <> ?`, [slot]) } // one body alone is open: the other's row says closed
     test('the colours of a page follow the bodies a person belongs to; a visitor sees what the installation runs; the phone\'s switch counts only for a person of both', async () => {
       const colours = (session) => w.ok(session, 'colours')
@@ -585,8 +582,7 @@ for (const server of databases) {
   })
 }
 
-// Adding a chapter, closing it and bringing it back (issue 123, part of 93). Its own database for each test: closing changes what the other tests stand on. NOT YET RUN on any server
-// when it was written (the one slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and the worker's log) first.
+// Adding a chapter, closing it and bringing it back (issue 123, part of 93). Its own database for each test: closing changes what the other tests stand on.
 for (const server of databases) {
   const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`
   describe(`adding and closing a body on ${where}`, { concurrency: 1 }, () => {

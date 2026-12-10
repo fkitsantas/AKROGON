@@ -8,7 +8,9 @@ import { secret } from './app.mjs'
 import { tmpFolder } from './tmp.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
+/** The version of the release under test, read from package.json. */
 export const { version: current } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+/** The version number the fake site offers as an update. */
 export const next = '99.0.0'
 
 // Serves the files under `root` (after `prefix`) as they are: only what the tests publish, no checks of a public site.
@@ -19,6 +21,10 @@ export const staticSite = (root, prefix = '') => http.createServer((req, res) =>
   res.end(ok ? readFileSync(file) : undefined)
 })
 
+/**
+ * A fake akrogon.org download site on a local port with its own signing key. open() starts it, trustOurKey(home) makes a copied app trust that key,
+ * makeZip() builds a release zip from dist/ with a different version, publish() signs and serves it, close() removes everything.
+ */
 export function updateSite() {
   const ours = generateKeyPairSync('ed25519')
   const work = tmpFolder('akrogon-site-')
@@ -50,10 +56,15 @@ export function updateSite() {
   return site
 }
 
+/** The HTML of the Updates page, as the administrator sees it. */
 export const page = async (app) => (await app.request('GET', '/updates', { 'x-akrogon-pilot': secret })).text
+/** A JSON file from the app's folder; null if it is missing or not JSON. */
 export const readJson = (app, file) => { try { return JSON.parse(readFileSync(path.join(app.home, file), 'utf8')) } catch { return null } }
+/** The update's progress file (update.json). */
 export const updateJson = (app) => readJson(app, 'update.json')
+/** The release the launcher is pointed at (current.txt); null if there is none. */
 export const pointer = (app) => { try { return readFileSync(path.join(app.home, 'current.txt'), 'utf8').trim() } catch { return null } }
+/** Waits up to five seconds for the launcher to mark the update done; throws if it never does. */
 export async function accepted(app) {
   for (let i = 0; i < 100 && updateJson(app)?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 50))
   if (updateJson(app)?.state !== 'done') throw new Error('the launcher never marked the update done')
