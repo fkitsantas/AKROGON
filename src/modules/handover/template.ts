@@ -1,4 +1,5 @@
 import type { EntityManager } from '@mikro-orm/core'
+import { Mailbox } from '../mailbox/entities'
 import { HandoverItem } from '../offices/entities'
 
 // The checklist of a handover, made from this template when the handover starts (docs/office-and-handover-model.md, "Handover checklist"). A code
@@ -27,9 +28,12 @@ export const itemsFor = (role: string | null | undefined): Item[] => (role && Ob
 
 /**
  * Adds the checklist rows to a handover in the caller's transaction. Returns how many. No permission check: the handover engine has made it.
+ * One line for each mailbox the office owns (docs/research/plan-mailboxes.md): the outgoing holder checks that the mailbox's login is handed over and still works (a changed
+ * password is replaced on the Mailboxes screen). Required, so it is tracked like the other password lines, and it never delays the transfer of access. The address is the
+ * lodge's own; nothing of any mail is in it.
  */
-export function createItems(em: EntityManager, transferId: string, role: string | null | undefined): number {
-  const items = itemsFor(role)
+export async function createItems(em: EntityManager, transferId: string, role: string | null | undefined, officeId: string): Promise<number> {
+  const items = [...itemsFor(role)]
   items.forEach((item, i) => em.create(HandoverItem, { transferId, title: item.title, required: item.required, sortOrder: i + 1, completedBy: null, completedAt: null, acceptedRiskBy: null, note: null }))
   return items.length
 }

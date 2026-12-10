@@ -12,21 +12,23 @@ const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code
 /** The name of the folder of links that belongs to a backup. */
 export const filesFolder = (backup: string) => `${backup}.files`
 
-// An onLine hook for verifyBackup: collects the live (not removed) rows of the `files` table as the dump goes past. A row that names a path or a size that cannot be right is BAD_BACKUP.
+// An onLine hook for verifyBackup: collects the live (not removed) rows of the `files` table, and every row of `mail_attachments` (files attached to mail drafts, which have no removed_at: a removed one has no row), as the dump goes past. A row that names a path or a size that cannot be right is BAD_BACKUP.
 /** Returns `onLine` (pass it to verifyBackup) and the `entries` it collects. */
 export function manifest() {
   const entries: Listed[] = []
   let at: { id: number; size: number; sha256: number; removed: number } | null = null
+  let kept = false // mail_attachments: no removed_at column
   const onLine = (text: string) => {
     if (text[0] === '{') {
       const head = JSON.parse(text) as { table?: string; columns?: { name: string }[] }
       if (!head.table) return
       const index = (name: string) => head.columns?.findIndex((c) => c.name === name) ?? -1
-      at = head.table === 'files' ? { id: index('id'), size: index('size'), sha256: index('sha256'), removed: index('removed_at') } : null
+      kept = head.table === 'mail_attachments'
+      at = head.table === 'files' || kept ? { id: index('id'), size: index('size'), sha256: index('sha256'), removed: kept ? 0 : index('removed_at') } : null
       if (at && Object.values(at).some((i) => i < 0)) throw failure('BAD_BACKUP')
     } else if (at) {
       const row = JSON.parse(text) as (string | null)[]
-      if (row[at.removed] !== null) return
+      if (!kept && row[at.removed] !== null) return
       const [id, size, sha256] = [row[at.id], Number(row[at.size]), row[at.sha256]]
       if (typeof id !== 'string' || !ID.test(id) || !Number.isSafeInteger(size) || size < 0 || typeof sha256 !== 'string') throw failure('BAD_BACKUP')
       entries.push({ id, size, sha256 })

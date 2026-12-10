@@ -92,3 +92,12 @@ test('relink into an empty store works, and refuses before changing anything whe
 })
 
 test('the folder of a backup is named after it', () => assert.equal(filesFolder('x.ndjson.gz'), 'x.ndjson.gz.files'))
+
+test('the manifest also lists every row of mail_attachments (they have no removed_at: a removed file has no row)', () => {
+  const kept = id()
+  const m = manifest()
+  m.onLine('{"table":"mail_attachments","columns":[{"name":"id","type":"char"},{"name":"mailbox_id","type":"char"},{"name":"size","type":"bigint"},{"name":"sha256","type":"char"}]}')
+  m.onLine(JSON.stringify([kept, id(), '40', 'ef']))
+  assert.deepEqual(m.entries, [{ id: kept, size: 40, sha256: 'ef' }])
+  assert.throws(() => manifest().onLine('{"table":"mail_attachments","columns":[{"name":"id","type":"char"}]}'), (e) => e.code === 'BAD_BACKUP', 'a table that leaves out a column is refused')
+})

@@ -12,7 +12,7 @@ const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 const src = (name) => import(new URL(`../../src/${name}`, import.meta.url).href)
 const files = ['modules/lodgeyear/service.ts', 'modules/lodgeyear/jobs.ts', 'modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/files/jobs.ts', 'modules/files/quota.ts', 'modules/installation/service.ts', 'modules/installation/arrange.ts', 'modules/installation/right.ts', 'modules/installation/apply.ts', 'modules/installation/mine.ts', 'modules/installation/mail.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts', 'modules/lodge/bodies-admin.ts',
   'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts', 'modules/offices/colour.ts', 'modules/lodge/identity.ts', 'modules/offices/shell.ts',
-  'modules/members/service.ts', 'modules/members/status.ts', 'modules/members/link.ts', 'modules/members/personal.ts', 'modules/members/import.ts', 'modules/members/candidates.ts', 'modules/members/contacts.ts', 'modules/members/export.ts', 'modules/members/access.ts', 'modules/levels/service.ts', 'modules/levels/rank.ts', 'modules/files/access.ts', 'modules/files/service.ts', 'modules/files/uploads.ts', 'modules/meetings/service.ts', 'modules/meetings/summons.ts', 'modules/meetings/door.ts', 'modules/minutes/service.ts', 'modules/clearance/service.ts']
+  'modules/members/service.ts', 'modules/members/status.ts', 'modules/members/link.ts', 'modules/members/personal.ts', 'modules/members/import.ts', 'modules/members/candidates.ts', 'modules/members/contacts.ts', 'modules/members/export.ts', 'modules/members/access.ts', 'modules/levels/service.ts', 'modules/levels/rank.ts', 'modules/files/access.ts', 'modules/files/service.ts', 'modules/files/uploads.ts', 'modules/meetings/service.ts', 'modules/meetings/summons.ts', 'modules/meetings/door.ts', 'modules/minutes/service.ts', 'modules/clearance/service.ts', 'modules/mailbox/service.ts', 'modules/mailbox/access.ts', 'modules/mailbox/grants.ts', 'modules/mailbox/store.ts', 'modules/mailbox/sync.ts', 'modules/mailbox/drafts.ts', 'modules/mailbox/send.ts', 'modules/mailbox/sent-copy.ts', 'modules/mailbox/delete.ts']
 const modules = await Promise.all(files.map(src))
 const functions = Object.assign({}, ...modules)
 const { runDue } = await src('platform/jobs.ts')
@@ -37,7 +37,8 @@ async function serve({ id, session, call, args = [] }) {
     }
     if (call === 'exports') return say({ id, ok: true, result: Object.fromEntries(files.map((file, i) => [file, Object.keys(modules[i]).filter((name) => typeof modules[i][name] === 'function')])) }) // for the test that every service function has a case of its own
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)
-    const result = await als.run(session ?? undefined, () => functions[call](...args))
+    const given = args.map((a) => (a && typeof a === 'object' && typeof a.$base64 === 'string' ? Buffer.from(a.$base64, 'base64') : a)) // file bytes come as { $base64 }
+    const result = await als.run(session ?? undefined, () => functions[call](...given))
     say({ id, ok: true, result: result ?? null })
   } catch (error) {
     say({ id, ok: false, error: { code: error?.code, message: String(error?.message).slice(0, 200), detail: error?.detail } })

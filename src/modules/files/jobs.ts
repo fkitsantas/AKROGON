@@ -1,6 +1,7 @@
 import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
+import { attachedIds } from '../../platform/db/files'
 import { enqueue } from '../../platform/db/jobs'
 import type { Handlers } from '../../platform/jobs'
 import { AuditEntry } from '../audit/entities'
@@ -46,7 +47,7 @@ async function sweep(payload: Record<string, unknown>) {
   const from = { phase: payload.phase, after: payload.after } as SweepCursor
   const cursor: SweepCursor = ['store', 'incoming', 'removed'].includes(from.phase) && (from.after === null || typeof from.after === 'string') ? from : { phase: 'store', after: null }
   const { next: more } = await sweepSlice({
-    rowsOf: async (ids) => (ids.length ? new Set((await em.find(File, { id: { $in: ids } }, { fields: ['id'], disableIdentityMap: true })).map((f) => f.id)) : new Set()),
+    rowsOf: async (ids) => (ids.length ? new Set([...(await em.find(File, { id: { $in: ids } }, { fields: ['id'], disableIdentityMap: true })).map((f) => f.id), ...(await attachedIds(em, ids))]) : new Set()), // a file of the files module, or one attached to a mail draft
     incomingInUse: async (ids) => (ids.length ? new Set((await em.find(FileUpload, { id: { $in: ids }, state: { $in: ['open', 'finishing'] } }, { fields: ['id'], disableIdentityMap: true })).map((u) => u.id)) : new Set()),
     removedDue: async (after, limit) => (await em.find(File, { removedAt: { $ne: null }, deleteAfter: { $lt: new Date() }, ...(after ? { id: { $gt: after } } : {}) }, { orderBy: { id: 'asc' }, limit, fields: ['id'], disableIdentityMap: true })).map((f) => f.id),
   }, cursor, Date.now() + SLICE_MS)

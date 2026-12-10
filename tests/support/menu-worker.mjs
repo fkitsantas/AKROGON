@@ -50,7 +50,7 @@ out.strangerNoOffices = menuFor([['tasks.manage']], false, ITEMS, [seat('a', 'Al
 // Bodies: one section for each body the person belongs to, the chapter's links carry ?body=chapter, the lodge's addresses are the ones they always had.
 const hrefs = (menu) => menu.links.map((l) => l.href), headed = (menu) => menu.groups.map((g) => g.name)
 const both2 = ['lodge', 'chapter']
-out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/members', '/files', '/minutes', '/clearance', '/offices', '/meetings', '/meetings/mine', '/installation', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
+out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/members', '/files', '/minutes', '/clearance', '/mail', '/offices', '/meetings', '/meetings/mine', '/installation', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
   && JSON.stringify(hrefs(menuFor([PERMISSIONS], true, ITEMS, [], { scopes: ['lodge'], open: ['lodge'] }))) === JSON.stringify(hrefs(menuFor([PERMISSIONS], true)))
 const chapterOnly = menuFor([['settings.view', 'audit.view']], true, ITEMS, [], { scopes: ['chapter'], open: both2, belongs: ['chapter'] })
 out.oneBodyOneSection = JSON.stringify(headed(chapterOnly)) === JSON.stringify([null, 'Chapter', 'You']) && JSON.stringify(hrefs(chapterOnly)) === JSON.stringify(['/home', '/settings?body=chapter', '/files?body=chapter', '/minutes?body=chapter', '/meetings/mine?body=chapter', '/handovers?body=chapter', '/audit?body=chapter', '/account/sessions'])
@@ -66,5 +66,6 @@ out.installationLinksNeedAnySeat = hrefs(menuFor([['backups.manage']], true, ITE
 const wide = PERMISSIONS, lodgeMember = menuFor([wide, wide], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2, belongs: ['lodge'] })
 out.onlyMyBodiesItems = !hrefs(lodgeMember).some((h) => /^\/(members|files|meetings|installation)\?body=chapter/.test(h)) && hrefs(lodgeMember).includes('/members') && hrefs(lodgeMember).includes('/settings?body=chapter')
 out.memberWithoutSeatSeesFiles = JSON.stringify(hrefs(menuFor([], true, ITEMS, [], { open: ['chapter'], belongs: ['chapter'] }))) === JSON.stringify(['/home', '/files?body=chapter', '/minutes?body=chapter', '/meetings/mine?body=chapter', '/account/sessions'])
+out.mailForGrantAndOwnRight = hrefs(menuFor([['tasks.manage']], true, ITEMS, [], { mail: ['lodge'] })).includes('/mail') && hrefs(menuFor([['mailbox.draft']], true)).includes('/mail') && !hrefs(menuFor([['tasks.manage']], true)).includes('/mail') && !hrefs(menuFor([['tasks.manage']], true, ITEMS, [], { mail: ['chapter'], open: ['lodge'] })).includes('/mail') && !hrefs(menuFor([['mailbox.view']], false)).includes('/mail')
 console.log('RESULT ' + JSON.stringify(out))
 process.exit(0)

@@ -1,3 +1,4 @@
+import type { EntityManager } from '@mikro-orm/core'
 import type { Run } from '../db'
 
 // How many live files have a `file.damaged` entry newer than their last good check (or any, if never checked): files.scrub (src/modules/files/jobs.ts) sets verified_at past the
@@ -14,4 +15,11 @@ export async function damagedLiveFiles(run: Run): Promise<number> {
     for (const e of part) if (checked.has(e.record_id)) { const v = checked.get(e.record_id); if (!v || new Date(e.at) > new Date(v)) count++ }
   }
   return count
+}
+
+// Which of these ids are files attached to mail drafts (the table `mail_attachments`; their bytes are in the same file store, so the sweep must not take them for strays).
+export async function attachedIds(em: EntityManager, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set()
+  const rows = (await em.getConnection().execute(`select id from mail_attachments where id in (${ids.map(() => '?').join(', ')})`, ids)) as { id: string }[]
+  return new Set(rows.map((r) => r.id))
 }

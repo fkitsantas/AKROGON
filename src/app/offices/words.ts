@@ -34,6 +34,11 @@ export const WORDS: Record<Permission, Words> = {
   'minutes.manage': { label: 'Keep the minutes', does: 'Write the minutes of a meeting that was held, confirm them once a later meeting approves them, correct them with a new version, and say which degree may read them.' },
   'clearance.manage': { label: 'Keep the clearance requests', does: 'Record that a member has asked for a clearance certificate, and withdraw the request. Nobody can refuse a certificate because a member is in arrears.' },
   'clearance.state': { label: 'Say whether a member is indebted', does: 'For a member who has asked for a clearance certificate, state whether he is indebted, to what date he has paid, and when a debt was discharged. Never for your own record.' },
+  'mailbox.view': { label: 'Read the office’s mail', does: 'See the shared mail of the mailboxes this office owns.' },
+  'mailbox.draft': { label: 'Draft replies', does: 'Also write replies in the office’s mailboxes and submit them for approval. Nothing is sent until someone with the right to send approves it.' },
+  'mailbox.send': { label: 'Approve and send mail', does: 'Also approve a draft and send it from the office’s mailbox.' },
+  'mailbox.manage': { label: 'Share the mailbox', does: 'Also give another office of the same body a level in this office’s mailboxes (read, draft or send), and take it away.' },
+  'mailbox.connect': { label: 'Connect a mailbox', does: 'Connect the mailbox of an office, replace its saved password and pause it. This does not let the person read the mail.' },
   'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
 /** The permissions in the groups the Permissions tab shows. Every permission should appear in one group. */
@@ -45,6 +50,7 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Files', items: ['files.manage'] },
   { title: 'Clearance certificates', items: ['clearance.manage', 'clearance.state'] },
   { title: 'Tasks', items: ['tasks.manage'] },
+  { title: 'Mailboxes', items: ['mailbox.view', 'mailbox.draft', 'mailbox.send', 'mailbox.manage', 'mailbox.connect'] },
   { title: 'Meetings', items: ['meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage'] },
 ]
 

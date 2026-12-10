@@ -7,6 +7,7 @@ import { entityManager } from '../../platform/db'
 import { openBodies } from './bodies'
 import { memberBodies } from '../members/access'
 import { Office, OfficeAssignment } from './entities'
+import { MailboxGrant } from '../mailbox/entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
 import { electWork } from '../installation/mine'
 import { ITEMS, menuFor, type Menu } from './menu'
@@ -80,11 +81,13 @@ export const shellView = cache(async (): Promise<ShellView> => {
       const seated = (await bodiesOf(person.id).catch(() => ({ bodies: bodies }))).bodies, belongs = BODIES.filter((b) => seated.includes(b) || members.includes(b))
       const who = bodies.length > 1 ? 'both' : (bodies[0] ?? 'lodge')
       const live = held.filter((h) => h.open) // a seat of a closed body is no seat for the menu
+      const granted = live.length ? new Set((await em.find(MailboxGrant, { officeId: { $in: live.map((h) => h.id) }, activeMarker: 1 }, { fields: ['officeId'] }).catch(() => [])).map((g) => g.officeId)) : new Set<string>() // before the mailboxes migration there is no table: no Mail link
+      const mailBodies = BODIES.filter((b) => live.some((h) => h.body === b && granted.has(h.id)))
       return {
         lodge: who === 'chapter' ? chapter : who === 'both' ? (shared?.sharedName ?? lodge) : lodge, bodies, who,
         names: { lodge: lodge ?? 'the lodge', chapter: chapter ?? 'the chapter' },
         person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false,
-        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { scopes: live.map((h) => h.body), open: BODIES.filter((b) => bodies.includes(b) || belongs.includes(b)), belongs }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)),
+        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { mail: mailBodies, scopes: live.map((h) => h.body), open: BODIES.filter((b) => bodies.includes(b) || belongs.includes(b)), belongs }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)),
       }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }

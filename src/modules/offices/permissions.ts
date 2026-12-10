@@ -52,6 +52,11 @@ export const BODY_PERMISSIONS = [
   'meetings.summon', // prepare and send the summons of a meeting
   'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
   'meetings.door', // see the door sheet of a meeting (names, no contacts): the Inner Guard and the Tyler
+  'mailbox.view', // the office's own level 1 in its mailboxes: see the shared threads (mailbox access is computed in src/modules/mailbox/access.ts)
+  'mailbox.draft', // level 2: also write and submit drafts
+  'mailbox.send', // level 3: also approve and send
+  'mailbox.manage', // level 4: also grant and end other offices' levels in the mailbox
+  'mailbox.connect', // connect an office's mailbox, replace its password, pause it; gives no right to read any message (the Administrator holds it and reads nothing)
   'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
   'clearance.manage', // record and withdraw a member's request for a clearance certificate (Rule 175), and see the requests of the body
   'clearance.state', // state whether a member who asked for a certificate is indebted, to what date, and when a debt was discharged (the Treasurer's)
@@ -109,7 +114,7 @@ export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermissio
  */
 export const PLANNED_PERMISSIONS = [
   'members.edit', 'documents.manage', 'finance.view', 'finance.manage',
-  'welfare.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
+  'welfare.manage', 'transfers.approve',
 ] as const
 
 /** The words each permission has on the screens. */
@@ -140,6 +145,11 @@ export const LABELS: Record<Permission, string> = {
   'meetings.summon': 'Prepare and send the summons of a meeting',
   'meetings.attend': 'See the replies and the dining numbers, and record who was present',
   'meetings.door': 'See the door sheet of a meeting: who is expected, the visitors and the dinner numbers',
+  'mailbox.view': 'See the shared mail of the office’s own mailboxes',
+  'mailbox.draft': 'Also write drafts of replies in the office’s mailboxes, for approval',
+  'mailbox.send': 'Also approve and send mail from the office’s mailboxes',
+  'mailbox.manage': 'Also give other offices of the body a level in the office’s mailboxes, and end it',
+  'mailbox.connect': 'Connect an office’s mailbox, replace its password and pause it (this gives no right to read its mail)',
   'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
   'clearance.manage': 'Record and withdraw requests for clearance certificates',
   'clearance.state': 'State whether a member asking for a clearance certificate is indebted',
@@ -160,10 +170,10 @@ export const isPermission = (value: unknown): value is Permission => (PERMISSION
  */
 export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
-  'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
+  'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect', 'mailbox.connect',
 ]
 /** Permissions that are not for the Administrator office (members, files, calendar, minutes). The Administrator may seat OTHER people who hold them, never themself (assignPerson). */
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage', 'clearance.manage', 'clearance.state'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['mailbox.view', 'mailbox.draft', 'mailbox.send', 'mailbox.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage', 'clearance.manage', 'clearance.state'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
 /** What a seat always grants, whatever the table says: only the Administrator office's holder has any. */
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
