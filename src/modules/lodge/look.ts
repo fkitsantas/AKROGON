@@ -1,7 +1,7 @@
 import type { Look } from './schemas'
 
 // One read of the look is shared by every request that comes while it runs, so a busy site never asks the database the same thing many times at once, and a read that hangs
-// holds one connection of the pool, not one for each page. A read that fails or takes longer than `wait` makes every page Full colour for `rest` milliseconds, with no new
+// holds one connection of the pool, not one for each page. A read that fails or takes longer than `wait` makes every page Lodge room for `rest` milliseconds, with no new
 // read; and no new read starts while the old one is still pending. A read that succeeds is not kept: the next page reads again, so a saved look shows at once.
 export function sharedLook(read: () => Promise<Look>, { wait = 1000, rest = 5000, now = Date.now }: { wait?: number; rest?: number; now?: () => number } = {}): () => Promise<Look> {
   let reading: { started: number; done: Promise<Look> } | undefined

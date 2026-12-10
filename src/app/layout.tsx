@@ -5,8 +5,8 @@ import './_ui/ui.css'
 
 // No title here: a page that sets none of its own would get this one, and the setup screens set theirs with a title element.
 // The floor is the chequered pavement that the glass bends light from (ui.css). It carries no meaning, so it is hidden from readers.
-// The look (Full colour or Original, chosen on the settings page) is on the html element, so it is right in the first HTML and nothing flashes.
-// A page is made for each request, so a build with no database never fixes the look in a page; where the database cannot be read the look is Full colour.
+// The look (Lodge room or Daylight, chosen on the settings page) is on the html element, so it is right in the first HTML and nothing flashes.
+// A page is made for each request, so a build with no database never fixes the look in a page; where the database cannot be read the look is Lodge room.
 export const metadata = { robots: { index: false } }
 export default async function Layout({ children }: { children: ReactNode }) {
   await connection()

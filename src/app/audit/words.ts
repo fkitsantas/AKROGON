@@ -17,7 +17,7 @@ type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
   'lodge.settings.create': () => 'saved the lodge’s details for the first time',
   'lodge.settings.update': () => 'changed the lodge’s details',
-  'lodge.look.set': (e) => `changed the look of the pages to ${e.changes?.look?.to === 'original' ? 'Original' : 'Full colour'}`,
+  'lodge.look.set': (e) => `changed the look of the pages to ${e.changes?.look?.to === 'original' ? 'Daylight' : 'Lodge room'}`,
   'backup.created': () => 'made a backup',
   'backup.downloaded': () => 'downloaded a backup',
   'backup.restored': () => 'restored the lodge from a backup',

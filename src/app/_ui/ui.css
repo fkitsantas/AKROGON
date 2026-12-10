@@ -15,7 +15,7 @@
   --glass:#1f4a82a6; --glass-panel:#1f4a82f0; --glass-solid:#0f294e; --lg:blur(12px) saturate(1.6); --edge:#00000059; --rim-hi:#ffffff80; --rim-lo:#ffffff14; --lift:#00000073;
   --tile-a:#04060a; --tile-b:#c3c8d0; --floor:.6; --glow:#2b568f80; --menu-bg:linear-gradient(160deg,#1f4a82a6,#0f294ea6 45%); --panel-bg:linear-gradient(160deg,#1f4a82f0,#0f294ef0 45%); --ok:#8bd8ad; --warn:#f0c674; --info:#a9c8f0;
 }}
-/* The second look, "Original" (#97): a pale page, light glass, tiles of white and blue. Only tokens change, so the layout, movement and contrast rules are the same. */
+/* The second look, "Daylight" (#97): a pale page, light glass, tiles of white and blue. Only tokens change, so the layout, movement and contrast rules are the same. */
 @media (prefers-color-scheme:light){[data-look=original]{--page:#d3e1f2;--sheet:#fff;--tile-a:#13325e;--tile-b:#e5edf7;--floor:.62;--glow:#ffffffb3;--glass:#f3f8ffa3;--glass-panel:#ffffffa3;--menu-bg:var(--glass);--lg:blur(9px) saturate(1.5) brightness(1.06)}}
 @media (prefers-color-scheme:dark){[data-look=original]{--page:#021631;--sheet:#0c2444;--tile-a:#0f294e;--tile-b:#4a6c9c;--floor:.55}}
 *{box-sizing:border-box}

@@ -20,12 +20,12 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
     d = await ownDatabase(server, 'look')
     app = await startApp({ database: d.database })
     anyone = browser(app)
-    // Before the database changes are applied there is no table to read: the page still comes, in Full colour.
+    // Before the database changes are applied there is no table to read: the page still comes, in Lodge room.
     const early = await anyone.get('/sign-in')
     assert.ok(early.status < 500, 'the page comes')
-    assert.ok([undefined, 'full'].includes(lookOf(early.text)), 'and is in Full colour (a page the proxy answers by itself has no look at all)')
+    assert.ok([undefined, 'full'].includes(lookOf(early.text)), 'and is in Lodge room (a page the proxy answers by itself has no look at all)')
     assert.equal((await app.act(1)).status, 200, 'the pilot button applies the migrations')
-    // The page before the tables existed could not read the look, so for a few seconds every page is Full colour without a new read (look.ts). Wait that out.
+    // The page before the tables existed could not read the look, so for a few seconds every page is Lodge room without a new read (look.ts). Wait that out.
     await new Promise((resolve) => setTimeout(resolve, 5200))
     await makeAdministrator(d, ADMIN)
     a = browser(app)
@@ -33,7 +33,7 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
   })
   after(async () => { await app?.stop(); await d?.drop() })
 
-  test('the default is Full colour, in the first HTML of every kind of page', async () => {
+  test('the default is Lodge room, in the first HTML of every kind of page', async () => {
     assert.deepEqual(await rows(), [])
     for (const [who, url] of [[anyone, '/sign-in'], [a, '/home'], [a, '/settings'], [a, '/no-such-page']]) assert.equal(lookOf((await who.get(url)).text), 'full', url)
   })
@@ -83,7 +83,7 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
     assert.equal((await entries()).length, 1)
   })
 
-  test('the look can be changed back, and a database that cannot be read gives Full colour and a page that still comes', async () => {
+  test('the look can be changed back, and a database that cannot be read gives Lodge room and a page that still comes', async () => {
     await a.submit('/settings', 'Save the look', { look: 'full' })
     assert.equal(lookOf((await anyone.get('/sign-in')).text), 'full')
     assert.equal((await entries()).length, 2)

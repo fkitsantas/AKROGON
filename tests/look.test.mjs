@@ -38,7 +38,7 @@ test('a read that succeeded is not kept: the next request reads again, so a save
   assert.deepEqual(said, { calls: 2, first: 'original', second: 'full' })
 })
 
-test('a read that hangs: one read, every answer is Full colour within the limit, no second read while it is pending, and it recovers afterwards', () => {
+test('a read that hangs: one read, every answer is Lodge room within the limit, no second read while it is pending, and it recovers afterwards', () => {
   const said = run(`${reader}
     const read = fake('hang'), look = sharedLook(read, { wait: 60, rest: 80 })
     const t0 = Date.now()
@@ -55,7 +55,7 @@ test('a read that hangs: one read, every answer is Full colour within the limit,
   assert.deepEqual(said, { callsWhilePending: 1, calls: 2, first: ['full'], slowOk: true, quick: 'full', quickFast: true, after: 'full', afterFast: true, recovered: 'original' })
 })
 
-test('a read that fails gives Full colour for a while without another read, then reads again', () => {
+test('a read that fails gives Lodge room for a while without another read, then reads again', () => {
   const said = run(`${reader}
     const read = fake('fail'), look = sharedLook(read, { wait: 200, rest: 60 })
     const a = await look(), b = await look(), c = await Promise.all([look(), look()])
