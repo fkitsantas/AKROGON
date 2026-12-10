@@ -4,7 +4,7 @@ import { personMay, pilotMayAdminister, pilotPermitted } from '../../modules/off
 import { config } from '../../platform/config'
 import { Solo } from '../_ui/Solo'
 import { LinkButton } from '../_ui/parts'
-import { AdministratorForm, SignOutForm } from './forms'
+import { AdministratorForm, GoOn, SignOutForm } from './forms'
 import { SignInSteps } from './steps'
 import { RecoveryFile } from './recovery-file'
 import { safeNext } from './words'
@@ -19,6 +19,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
     const administrator = await personMay('settings.view')
     const canBegin = !administrator && (await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))
     return <Solo title="Sign in" narrow>
+      {!canBegin && <GoOn href={next ?? '/home'} />}
       <h1>Sign in</h1>
       <p><span className="tickmark" aria-hidden="true">✓</span>You are signed in as <strong>{person.email}</strong>.</p>
       {administrator ? <p>You hold the office of Administrator.</p>
