@@ -6,6 +6,7 @@ type History = NonNullable<Workspace['history']>
 
 // What was done to this office, newest first, as sentences under the day they happened in the lodge's time zone. The words are the same as on the History page
 // (audit/words.ts): one list. Entries are only added, so the earlier ones sit behind "Show more".
+/** The History tab: this office's changes as sentences, newest first, with the cursor for older ones. Read only. */
 export function History({ history, officeId, cursor, now, zone }: { history: History; officeId: string; cursor?: string; now: Date; zone: string }) {
   const days: { title: string; entries: History['entries'] }[] = []
   for (const e of history.entries) {

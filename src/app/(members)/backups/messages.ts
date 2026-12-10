@@ -1,3 +1,4 @@
+// Words for the codes that backupNow() can answer with (see actions.ts). A code not listed here gets the general sentence, never the code itself.
 const messages: Record<string, string> = {
   BUSY: 'A backup or an update is already being made. Please wait a few minutes and try again.',
   DISK_FULL: 'There is not enough free disk space. Nothing was changed.',

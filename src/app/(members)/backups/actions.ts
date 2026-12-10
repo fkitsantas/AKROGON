@@ -8,6 +8,7 @@ import { explain as explainRestore } from '../../maintenance/messages'
 import { explain } from './messages'
 
 export type Result = { made?: string; error?: string }
+/** Makes a backup and checks it. Permission: `backups.manage`, checked by makeBackup(). Refusals come back as words (see messages.ts). */
 export async function backupNow(): Promise<Result> {
   try {
     const made = await makeBackup()
@@ -23,6 +24,10 @@ export async function backupNow(): Promise<Result> {
 
 export type RestoreResult = { done?: string; fresh?: string; error?: string; closed?: boolean }
 // No redirect (it can leak the session cookie on shared hosts): the answer says where to go, and the closed site's page is /maintenance.
+/**
+ * Puts a chosen backup back (`file` and the typed `confirm` word). Permission: `backups.restore`, checked by restoreBackup(). Refusals come back as words;
+ * the closed site is shown on /maintenance, where the maintenance cookie is set for this browser only when this call closed it.
+ */
 export async function restoreNow(_: RestoreResult, form: FormData): Promise<RestoreResult> {
   const file = String(form.get('file') ?? '')
   try {

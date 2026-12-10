@@ -20,6 +20,10 @@ const here = (p: Params, more: Record<string, string> = {}) => {
 const detail = (o: Office) => o.holders.length ? holderLine(o.holders) : 'Nobody holds it yet.'
 const seats = (o: Office) => [o.seats > 1 && `${o.seats} seats`, o.deputies > 0 && plural(o.deputies, 'deputy', 'deputies')].filter(Boolean).join(', ')
 
+/**
+ * The Offices list (`/offices`). Permission: `offices.view`, checked here with personMay(); `offices.manage` only shows the add, assign and
+ * reorder controls, and each of those actions checks it again. Read only on this page.
+ */
 export default async function Offices({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams
   if (!(await personMay('offices.view'))) return <><PageHeading title="Offices" /><SignedOut>Only someone who holds an office that may see the offices can open it.</SignedOut></>

@@ -3,6 +3,7 @@ import type { Permission } from '../../../modules/offices/permissions'
 // What the office screens say in plain words: permissions in groups with what each lets a person do, history as sentences, days as a reader says them.
 // Record<Permission, ...> makes a new permission a compile error here, so it cannot be left without words.
 export type Words = { label: string; does: string; heavy?: string }
+/** The plain words for every permission: its label, what it lets a person do, and the warning when it is a heavy one. */
 export const WORDS: Record<Permission, Words> = {
   'backups.manage': { label: 'Make and download backups', does: 'Make a copy of all the lodge’s records, list the copies and download them.' },
   'backups.restore': { label: 'Restore a backup', does: 'Put the lodge’s records back as they were when a backup was made. Anything recorded since is lost.', heavy: 'Anyone who holds this can replace all the lodge’s records.' },
@@ -16,6 +17,7 @@ export const WORDS: Record<Permission, Words> = {
   'tasks.manage': { label: 'Keep the tasks of the office', does: 'See, add, tick off and change the tasks of the office they hold.' },
   'transfers.manage': { label: 'Hand over offices', does: 'Start, send, cancel and complete the handover of an office to a new person.' },
 }
+/** The groups the permissions are shown in on the Permissions tab. */
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
@@ -26,8 +28,10 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
 // Days are read in the lodge's time zone (platform/zone.ts); a due date is a calendar day and is read as that date.
 export { calendarDay as day, daysUntilCalendarDay as daysFrom } from '../../../platform/zone'
 
+/** The one or two letters of an office's badge, taken from the first holder's address. */
 export const initials = (email: string) => (email.split('@')[0] ?? '').split(/[._+-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]!.toUpperCase()).join('') || '?'
 
 // "A", "A and B", "A and 2 others".
 export const holderLine = (emails: string[]) => emails.length < 3 ? emails.join(' and ') : `${emails[0]} and ${emails.length - 1} others`
+/** `n` with its word in the right form: '1 office', '2 offices'. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

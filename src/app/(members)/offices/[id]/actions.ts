@@ -19,15 +19,19 @@ const MESSAGES: Record<string, string> = {
 const run = (work: () => Promise<Result>, typed?: () => string) => answering('Tasks', MESSAGES, work, (code) => (code === 'CHANGED' && typed ? ` What you wrote was: ${typed()}` : ''))
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
 
+/** Adds a task to the office. Permission and refusals: addTask() (`tasks.manage` in that office). */
 export async function addTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await addTask(field(form, 'office'), { title: field(form, 'title'), notes: field(form, 'notes'), due: field(form, 'due') }); return { ok: 'The task was added.' } })
 }
+/** Marks a task done. Permission and refusals: completeTask() (`tasks.manage` in that office). */
 export async function completeTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await completeTask(field(form, 'office'), field(form, 'task')); return { ok: 'The task was marked done.' } })
 }
+/** Opens a done task again. Permission and refusals: reopenTask() (`tasks.manage` in that office). */
 export async function reopenTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await reopenTask(field(form, 'office'), field(form, 'task')); return { ok: 'The task was reopened.' } })
 }
+/** Saves a changed task. `version` refuses a save made on top of someone else's (CHANGED). Permission and refusals: editTask(). */
 export async function editTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => {
     const saved = await editTask(field(form, 'office'), field(form, 'task'), { title: field(form, 'title'), notes: field(form, 'notes'), due: field(form, 'due'), version: field(form, 'version') })

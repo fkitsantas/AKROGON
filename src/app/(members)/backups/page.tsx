@@ -13,6 +13,10 @@ const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(byte
 // The window is named by the backup's file, not by its place in the list: a link to it, kept or sent, opens that backup or nothing, even when a newer backup has been made since.
 const dialogOf = (name: string) => `restore-${name.replace(/[^A-Za-z0-9_-]/g, '-')}`
 
+/**
+ * The Backups page (`/backups`): make a backup, download or restore the kept ones. Permission: `backups.manage`, checked here with allowed().
+ * Restoring also needs `backups.restore` (checked by the service when pressed).
+ */
 export default async function Backups({ searchParams }: { searchParams: Promise<{ dialog?: string }> }) {
   if (!(await allowed('backups.manage'))) return <><PageHeading title={TITLE} /><SignedOut>If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</SignedOut></>
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
