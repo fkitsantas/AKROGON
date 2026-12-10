@@ -354,15 +354,15 @@ for (const server of databases) {
 
     test('an older backup restores that release\'s schema, and the remaining migrations then apply', async () => {
       const older = forge(first, path.join(context.shared, 'older.gz'), (lines) => {
-        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -3) })
+        return withHeader(withoutNewest(lines), { migrations: headerOf(lines).migrations.slice(0, -4) }) // sign-in, offices, installation settings, presence
       })
       const done = await restore(older)
       assert.equal(done.code, 0, JSON.stringify(done.error) + done.err)
-      assert.deepEqual(done.result.pending, migrationNames.slice(-3))
+      assert.deepEqual(done.result.pending, migrationNames.slice(-4))
       assert.ok(!(await tablesNow()).includes('users') && (await tablesNow()).includes('jobs'))
-      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-3))
+      assert.deepEqual(await must(context, { action: 'pending' }), migrationNames.slice(-4))
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
-      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-3))
+      assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-4))
       assert.ok((await tablesNow()).includes('users'))
       assert.equal((await query('select count(*) as n from installation_settings'))[0].n.toString(), '0', 'an older backup has no look: no row, and the pages use Lodge room')
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
