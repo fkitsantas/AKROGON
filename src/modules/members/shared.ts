@@ -27,7 +27,7 @@ export const day = (value: unknown, today: string): string => {
 
 // A person who acts: the pilot secret passes the guard while nobody is Administrator, and it may not run members.
 export type Officer = Actor & { id: string }
-export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'members.contact.view' | 'candidates.manage' | 'levels.set' | 'files.manage' | 'minutes.manage', body: Body): Promise<Officer> {
+export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'members.contact.view' | 'candidates.manage' | 'levels.set' | 'files.manage' | 'minutes.manage' | 'clearance.manage', body: Body): Promise<Officer> {
   if (!isBody(body)) throw forbidden()
   const actor = await requirePermission(permission, body)
   if (actor.kind !== 'person' || !actor.id) throw forbidden()

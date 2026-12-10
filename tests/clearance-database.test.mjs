@@ -1,0 +1,146 @@
+// Clearance requests (issue 155) on a real database: the real services and guards in worker processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see
+// tests/database.test.mjs). NOT YET RUN on any server when it was written (the heavy slot was taken): if a test fails, read the first failure before judging the code or the test.
+// The cross-body refusals of every function are in tests/bodies-database.test.mjs.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, before, describe, test } from 'node:test'
+import { world } from './support/transfers.mjs'
+
+const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
+if (!databases.length) test('clearance tests', { skip: 'TEST_DATABASES is not set' }, () => {})
+
+for (const server of databases) {
+  const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`
+  describe(`clearance on ${where}`, { concurrency: 1 }, () => {
+    let w, n = 0
+    before(async () => { w = await world(server, { mail: false }); await w.openBodies(1, 2) })
+    after(async () => { await w?.close() })
+
+    // A signed-in person with an office of `body` holding `permissions`, and (when `status` is given) their own membership of the body.
+    async function officer(body, permissions, status = null) {
+      const s = await w.holder(await w.office(`Office ${++n}`, { permissions, body }))
+      return status ? { ...s, ...(await member(body, status, s.userId)) } : s
+    }
+    // A member of `body` whose current status is `status` since 2020-01-01 (an earlier active row, if the status is not active), optionally with a sign-in.
+    async function member(body, status = 'active', userId = null) {
+      const personId = randomUUID(), membershipId = randomUUID(), last = `Smith${++n}`
+      await w.d.q(`insert into people (id, first_name, last_name, user_id, created_at) values (?, 'Ann', ?, ?, ${w.d.ago(0)})`, [personId, last, userId])
+      await w.d.q(`insert into memberships (id, person_id, body, membership_number, current_status, linked_at, created_at) values (?, ?, ?, ?, ?, ${w.d.ago(0)}, ${w.d.ago(0)})`, [membershipId, personId, body, String(n), status])
+      const row = (st, from, to, marker) => w.d.q(`insert into membership_statuses (id, membership_id, status, starts_on, ends_on, active_marker, set_by_user_id, set_by_name, created_at) values (?, ?, ?, ?, ?, ?, ?, 'N', ${w.d.ago(0)})`, [randomUUID(), membershipId, st, from, to, marker, randomUUID()])
+      if (status === 'active') await row('active', '2010-01-01', null, 1)
+      else { await row('active', '2010-01-01', '2020-01-01', null); await row(status, '2020-01-01', null, 1) }
+      return { personId, membershipId, last }
+    }
+    const clean = () => w.d.q('delete from clearance_requests')
+    const rows = (personId) => w.d.q('select * from clearance_requests where person_id = ? order by created_at', [personId])
+    const entries = (id) => w.d.q('select action, body, changes from audit_entries where record_id = ? order by created_at', [id])
+    const MANAGE = ['clearance.manage'], STATE = ['clearance.state']
+
+    test('the Secretary opens a request for a member, with the audit entry in the same change, and the person has one open request at a time', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), m = await member('lodge')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'letter' })
+      const [r] = await rows(m.personId)
+      assert.deepEqual([r.id, r.body, r.status, Number(r.open_marker), r.channel], [id, 'lodge', 'open', 1, 'letter'])
+      assert.deepEqual((await entries(id)).map((e) => [e.action, e.body]), [['clearance.opened', 'lodge']])
+      assert.equal(await w.refused(S.session, 'openRequest', 'lodge', m.personId, { channel: 'email' }), 'EXISTS')
+      const both = await Promise.all([0, 1].map(async (i) => w.call(i, (await officer('lodge', MANAGE)).session, 'openRequest', 'lodge', (await member('lodge')).personId, { channel: 'letter' })))
+      assert.equal(both.filter((a) => a.ok).length, 2, 'two different members: both open')
+      const same = (await member('lodge')).personId, T = await officer('lodge', MANAGE)
+      const raced = await Promise.all([0, 1].map((i) => w.call(i, T.session, 'openRequest', 'lodge', same, { channel: 'letter' })))
+      assert.deepEqual(raced.map((a) => (a.ok ? 'OK' : a.error.code)).sort(), ['EXISTS', 'OK'], 'two at once: one wins')
+      assert.equal(await w.count('clearance_requests where person_id = ?', [same]), 1)
+    })
+
+    test('refused: no such member, a deceased member, a bad channel or day, a day in the future; nothing is written', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), dead = await member('lodge', 'deceased'), chapterOnly = await member('chapter')
+      assert.equal(await w.refused(S.session, 'openRequest', 'lodge', dead.personId, { channel: 'letter' }), 'DECEASED')
+      assert.equal(await w.refused(S.session, 'openRequest', 'lodge', randomUUID(), { channel: 'letter' }), 'NOT_FOUND')
+      assert.equal(await w.refused(S.session, 'openRequest', 'lodge', chapterOnly.personId, { channel: 'letter' }), 'NOT_FOUND', 'a member of the chapter only is nobody to the lodge')
+      const live = await member('lodge')
+      for (const input of [{}, { channel: 'phone' }, { channel: 'letter', requestedOn: '2999-01-01' }, { channel: 'letter', requestedOn: 'x' }]) assert.equal(await w.refused(S.session, 'openRequest', 'lodge', live.personId, input), 'BAD_INPUT')
+      assert.equal(await w.refused(S.session, 'openRequest', 'lodge', 'nope', { channel: 'letter' }), 'NOT_FOUND')
+      assert.equal(await w.count('clearance_requests'), 0)
+    })
+
+    test('the Treasurer states the standing; the Secretary cannot, the Treasurer cannot open; the statement may be made again while open, and the history holds no values', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE), m = await member('lodge')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'in_person' })
+      assert.equal(await w.refused(S.session, 'stateStanding', id, { indebted: false }), 'FORBIDDEN')
+      assert.equal(await w.refused(T.session, 'openRequest', 'lodge', (await member('lodge')).personId, { channel: 'letter' }), 'FORBIDDEN')
+      await w.ok(T.session, 'stateStanding', id, { indebted: true, clearTo: '2024-12-31', dischargedOn: '2025-02-01' })
+      let [r] = await rows(m.personId)
+      assert.deepEqual([r.indebted === true || Number(r.indebted) === 1, r.clear_to, r.discharged_on, r.stated_by_user_id], [true, '2024-12-31', '2025-02-01', T.userId])
+      await w.ok(T.session, 'stateStanding', id, { indebted: 'no' });
+      [r] = await rows(m.personId)
+      assert.deepEqual([r.indebted === true || Number(r.indebted) === 1, r.clear_to, r.discharged_on], [false, null, null], 'stated again: the new statement replaces the old')
+      const history = await entries(id)
+      assert.deepEqual(history.map((e) => e.action), ['clearance.opened', 'clearance.stated', 'clearance.stated'])
+      assert.ok(history.every((e) => !JSON.stringify(e.changes).includes('2024') && !JSON.stringify(e.changes).includes('true')), 'the statement is not in the history')
+    })
+
+    test('a statement is refused when it is not a yes or no, when a debt is discharged that there was not, for a day in the future, and for the officer\'s own record', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE, 'active')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', (await member('lodge')).personId, { channel: 'letter' })
+      for (const input of [{}, { indebted: 'maybe' }, { indebted: false, dischargedOn: '2025-01-01' }, { indebted: true, clearTo: '2999-01-01' }, { indebted: true, dischargedOn: 'x' }]) assert.equal(await w.refused(T.session, 'stateStanding', id, input), 'BAD_INPUT')
+      const own = await w.ok(S.session, 'openRequest', 'lodge', T.personId, { channel: 'letter' })
+      assert.equal(await w.refused(T.session, 'stateStanding', own.id, { indebted: false }), 'FORBIDDEN', 'nobody states his own standing')
+      assert.equal(await w.count('clearance_requests where indebted is not null'), 0)
+    })
+
+    test('withdrawing ends the request: it cannot be stated, another may be opened, and a withdrawn one cannot be withdrawn again', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE), m = await member('lodge')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'email' })
+      assert.equal(await w.refused(T.session, 'withdrawRequest', id), 'FORBIDDEN')
+      await w.ok(S.session, 'withdrawRequest', id)
+      assert.equal(await w.refused(S.session, 'withdrawRequest', id), 'NOT_OPEN')
+      assert.equal(await w.refused(T.session, 'stateStanding', id, { indebted: false }), 'NOT_OPEN')
+      const [r] = await rows(m.personId)
+      assert.deepEqual([r.status, r.open_marker], ['withdrawn', null])
+      assert.ok((await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'email' })).id, 'a new one may be opened')
+      assert.deepEqual((await entries(id)).map((e) => e.action), ['clearance.opened', 'clearance.withdrawn'])
+    })
+
+    test('either permission reads: the case, the history in words and the statement; neither is refused; a former member has the cause and the day; an erased member is a former member', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE), nobody = await officer('lodge', ['tasks.manage'])
+      const m = await member('lodge', 'resigned'), erased = await member('lodge')
+      const a = (await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'letter' })).id
+      const b = (await w.ok(S.session, 'openRequest', 'lodge', erased.personId, { channel: 'letter' })).id
+      await w.ok(T.session, 'stateStanding', a, { indebted: true, clearTo: '2021-12-31' })
+      for (const who of [S, T]) {
+        const v = await w.ok(who.session, 'getRequest', a)
+        assert.deepEqual([v.case.kind, v.case.cause, v.case.leftOn, v.statement.indebted, v.statement.clearTo, v.statement.statedBy === '' ? 'no name' : 'name'], ['former', 'resigned', '2020-01-01', true, '2021-12-31', 'name'])
+        assert.equal(v.name, `Ann ${m.last}`)
+      }
+      assert.deepEqual([(await w.ok(S.session, 'getRequest', a)).canManage, (await w.ok(S.session, 'getRequest', a)).canState], [true, false])
+      assert.deepEqual([(await w.ok(T.session, 'getRequest', a)).canManage, (await w.ok(T.session, 'getRequest', a)).canState], [false, true])
+      assert.equal(await w.refused(nobody.session, 'getRequest', a), 'FORBIDDEN')
+      assert.equal(await w.refused(nobody.session, 'listRequests', 'lodge'), 'FORBIDDEN')
+      await w.d.q('update memberships set erased_at = ' + w.d.ago(0) + ' where id = ?', [erased.membershipId])
+      const list = await w.ok(T.session, 'listRequests', 'lodge')
+      assert.equal(list.length, 2)
+      assert.equal(list.find((x) => x.id === b).name, 'Former member')
+      assert.equal(await w.ok(S.session, 'getRequest', randomUUID()), null)
+    })
+
+    test('the lodge\'s officers see and change nothing of the chapter\'s requests, and the reverse, in the words of a request that does not exist', async () => {
+      await clean()
+      const L = await officer('lodge', [...MANAGE, ...STATE]), C = await officer('chapter', [...MANAGE, ...STATE])
+      const lm = await member('lodge'), cm = await member('chapter')
+      const a = (await w.ok(L.session, 'openRequest', 'lodge', lm.personId, { channel: 'letter' })).id, b = (await w.ok(C.session, 'openRequest', 'chapter', cm.personId, { channel: 'letter' })).id
+      assert.equal(await w.refused(C.session, 'openRequest', 'lodge', (await member('lodge')).personId, { channel: 'letter' }), 'FORBIDDEN')
+      for (const [s, id] of [[L.session, b], [C.session, a]]) {
+        for (const call of ['getRequest', 'withdrawRequest']) assert.equal(await w.refused(s, call, id), 'NOT_FOUND', call)
+        assert.equal(await w.refused(s, 'stateStanding', id, { indebted: false }), 'NOT_FOUND')
+      }
+      assert.deepEqual((await w.ok(L.session, 'listRequests', 'lodge')).map((x) => x.id), [a])
+      assert.equal(await w.refused(L.session, 'listRequests', 'chapter'), 'FORBIDDEN')
+      assert.equal(await w.count("clearance_requests where status = 'open'"), 2)
+    })
+  })
+}

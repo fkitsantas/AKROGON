@@ -261,6 +261,9 @@ jobs:
       # Minutes of meetings: draft, versions, confirmation, the degree that may read them, the PDF, and the refusals across bodies.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/minutes-database.test.mjs
+      # Clearance requests: who may open, withdraw and state, one open request at a time, the history without the statement, and the two bodies kept apart.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/clearance-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

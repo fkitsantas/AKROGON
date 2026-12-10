@@ -14,7 +14,7 @@
    - The summons of a meeting, the replies, the dinner numbers and attendance ([#146](https://github.com/fkitsantas/AKROGON/issues/146); plan: [plan-summons.md](research/plan-summons.md)). **Implemented**, not **Tested**, step 1 of 3: tables, permissions (`meetings.summon`, `meetings.attend`), services and the mail job are on the branch; the database tests are written and not run; there are no screens yet.
    - Minutes of held meetings with versions and confirmation, and a basic PDF ([#145](https://github.com/fkitsantas/AKROGON/issues/145), [plan](research/plan-minutes.md)). **Implemented** (tables, services, the PDF writer), not **Tested**: the database tests have not been run; screens built (meeting page section, `/minutes`) but not seen in a browser.
 2. Phase 5: mailboxes, with the Assistant Secretary's drafts that the Secretary approves.
-3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted.
+3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted. Plan: `docs/research/plan-clearance.md` (issue 155). Step 1 (requests, two permissions, the Treasurer's statement; no screen yet) is built; its database tests are written, not yet run.
 4. Phase 3: the public website, its CMS and themes.
 5. The rest of Phase 6, then Phases 7 to 9.
 
