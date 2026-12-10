@@ -101,6 +101,16 @@ Every office belongs to one body (`lodge` or `chapter`); the Administrator offic
 
 A record named by its id is looked up first for its body, and a person who holds the permission in another body is told it is not found, as for an id that does not exist. The Administrator's own set is a written list (`ADMINISTRATOR_PERMISSIONS`); a new permission is not in it unless somebody adds it. Tests: `tests/bodies-units.test.mjs` (the rule, as a table) and `tests/bodies-database.test.mjs` (every exported service function, on a real database).
 
+## The Master Elect's rights (*Implemented*, not *Tested*, [#90](https://github.com/fkitsantas/AKROGON/issues/90))
+
+How the Installation works is in [office-and-handover-model.md](office-and-handover-model.md#the-master-elect-and-the-installation). Here are only the rights.
+
+- **`installation.elect`** is an ordinary permission, held in one body. By default the Master and the Secretary hold it (the First Principal and Scribe E. in a chapter). The Administrator office holds it too, but may use it only while both those seats are empty, and must give a reason. It sets or changes the Master Elect, cancels the plan, and reads the plan page with its addresses.
+- **The right to arrange** is not a permission and is stored nowhere. It is worked out from the open plan: the person recorded as Elect of the body's head chair (the Master; the First Principal in a chapter) may arrange the officers, confirm the list, correct an address, send a welcome again, link another meeting, and complete the Installation once its date has come. It gives nothing else, and it ends when the plan is done or cancelled. The Elect may not cancel the plan and sees no member's record. The other Principals Elect have no right to arrange.
+- **While an Elect is recorded**, nobody else arranges, not even the Master. With none recorded, the Master or the Secretary may, giving a reason; the Administrator only while both seats are empty, with a reason.
+- **Every function checks for itself**, after the locks, and a change needs a sign-in from the last 15 minutes. The menu entry and the Home card come from the person's own chairs and offices and only show or hide.
+- **Welcome emails give no access.** The person signs in with their own address as anyone does; permissions come only from the office assignment that starts at the Installation.
+
 ## Session lengths a lodge can only make stricter (*Planned*: needs a column)
 
 Today everybody has 12 hours in total and 1 hour idle (above). A lodge must be able to choose less, never more. This cannot be built without a column, and the task forbade one, so it is designed here and left out:
