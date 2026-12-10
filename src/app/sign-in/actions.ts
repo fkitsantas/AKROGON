@@ -1,8 +1,9 @@
 'use server'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { ABSOLUTE_MS, CHALLENGE_COOKIE, SESSION_COOKIE, endSession, isToken, needsSignInAgain } from '../../modules/auth/session'
 import { KNOWN_COOKIE } from '../../modules/auth/known'
 import { claimRecoveryFile, redeemRecoveryCode } from '../../modules/auth/recovery'
+import { beginPasskeySignIn, finishPasskeySignIn } from '../../modules/auth/passkeys'
 import { requestCode, verifyCode } from '../../modules/auth/service'
 import { becomeAdministrator } from '../../modules/offices/bootstrap'
 import { BAD_ADDRESS, WRONG } from './words'
@@ -43,6 +44,30 @@ export const enterCode = async (_: Result, form: FormData): Promise<Result> => f
   jar.set(SESSION_COOKIE, session.token, { ...secure, maxAge: Math.floor(ABSOLUTE_MS / 1000) })
   jar.set(KNOWN_COOKIE, session.known.value, { ...secure, maxAge: session.known.maxAge }) // set only here, never when a code is asked for: asking must tell nothing about an address
   jar.set(CHALLENGE_COOKIE, '', { ...secure, maxAge: 0 }) // a __Host- cookie can only be changed with the same attributes, Secure included
+  return { done: true }
+})
+
+// Passkeys: the page's script asks for options, the browser makes the signature, and the script sends it back. A failed or refused attempt gets one answer, and says the code still works.
+const PASSKEY_FAILED = 'The passkey did not work. Use the emailed code instead.'
+const PASSKEY_KEY = '__Host-akrogon_passkey' // the browser's own token for the per-browser limit; it opens nothing
+export async function beginPasskeySignInAction(): Promise<{ options?: Record<string, unknown>; error?: string }> {
+  try {
+    const jar = await cookies()
+    const begun = await beginPasskeySignIn((await headers()).get('host'), jar.get(PASSKEY_KEY)?.value)
+    jar.set(PASSKEY_KEY, begun.browserToken, { ...secure, maxAge: 3600 })
+    return { options: begun.options }
+  } catch (error) {
+    if ((error as { code?: string }).code === 'LIMIT') return { error: 'Passkeys are busy just now. Use the emailed code.' }
+    console.error('Sign-in failed:', (error as { code?: string }).code ?? (error as Error).name)
+    return { error: PASSKEY_FAILED }
+  }
+}
+export const finishPasskeySignInAction = async (response: Record<string, unknown>): Promise<Result> => failsSoftly(async () => {
+  const session = await finishPasskeySignIn((await headers()).get('host'), response)
+  if (!session) return { error: PASSKEY_FAILED }
+  const jar = await cookies()
+  jar.set(SESSION_COOKIE, session.token, { ...secure, maxAge: Math.floor(ABSOLUTE_MS / 1000) })
+  jar.set(CHALLENGE_COOKIE, '', { ...secure, maxAge: 0 })
   return { done: true }
 })
 

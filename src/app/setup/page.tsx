@@ -97,7 +97,7 @@ function Address({ address }: { address: string | null }) {
 
 async function Administrator({ skipped }: { skipped: boolean }) {
   const person = await currentPerson().catch(() => null)
-  const left = person ? Math.ceil((person.signedInAt.getTime() + FRESH_MS - Date.now()) / 60_000) : 0 // how long the sign-in may still make the Administrator
+  const left = person?.codeAt ? Math.ceil((person.codeAt.getTime() + FRESH_MS - Date.now()) / 60_000) : 0 // how long the sign-in may still make the Administrator
   const email = emailIsSetUp()
   const back = skipped ? '/setup?email=skip' : '/setup' // a skipped email step must not come back after signing in
   if (!email && !skipped) {

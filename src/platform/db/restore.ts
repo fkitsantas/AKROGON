@@ -175,7 +175,7 @@ export async function load(live: Map<string, Column[]>, expected: Record<string,
       }
       // Every sign-in ends with the restore, in the same transaction as the data: a session that was revoked after the backup was made
       // must not come back to life, and a code that was never sent to anyone must not be guessable. After the counts, which describe the file.
-      for (const table of ['sessions', 'sign_in_challenges']) if (live.has(table)) await run(`delete from ${quote(table)}`)
+      for (const table of ['sessions', 'sign_in_challenges', 'passkey_challenges']) if (live.has(table)) await run(`delete from ${quote(table)}`)
       // A link that was used or cancelled after the backup was made would work again: every invitation not yet used expires now. The rows stay, for an officer to see.
       const now = pg ? 'now()' : 'utc_timestamp(3)'
       if (live.has('invitations')) await run(`update invitations set expires_at = ${now} where used_at is null and expires_at > ${now}`)

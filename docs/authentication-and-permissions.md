@@ -1,6 +1,6 @@
 # Authentication and permissions
 
-**Status: the Administrator's part is *Tested* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)). Phase 2 so far: your sessions, the recent-code rule and the known browser are *Implemented* (its tests are written for all five databases and are run by GitHub; see below), session lengths a lodge can shorten are *Planned*, and invitations, members and passkeys are *Planned*.** It has automated tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (MariaDB 11.8 only in CI), and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
+**Status: the Administrator's part is *Tested* in Phase 1, step 7 ([#56](https://github.com/fkitsantas/AKROGON/issues/56)). Phase 2 so far: your sessions, the recent-code rule and the known browser are *Implemented* (its tests are written for all five databases and are run by GitHub; see below), session lengths a lodge can shorten are *Planned*, passkeys are *Implemented* ([#147](https://github.com/fkitsantas/AKROGON/issues/147), database tests written, not run), and invitations and members are *Planned*.** It has automated tests on MariaDB 10.11 and 11.4, MySQL 8.4 and PostgreSQL 17 (MariaDB 11.8 only in CI), and has not been tried on a real host, nor with real email. Numbers marked *provisional* wait for the owner's decision 7 in the [roadmap](development-roadmap.md).
 
 ## What is built now (Phase 1)
 
@@ -61,9 +61,25 @@ A stranger who knows the Administrator's address can still use up that address's
 | Changing who holds a permission, editing an office's permissions | 2 |
 | Ending another person's sessions (Administrator) | 2 |
 | Changing the session lengths below | 2 |
-| Adding or removing a passkey or any other sign-in method | 2 |
+| Adding or removing a passkey or any other sign-in method | 2 (built for passkeys) |
 | Saving, changing or showing mailbox credentials | 5 |
 | Exports of member or finance data, and downloads of a backup | 2 to 5 |
+
+## Passkeys (*Implemented*, [#147](https://github.com/fkitsantas/AKROGON/issues/147); the database tests are written and not yet run; not tried in a real browser or on a host)
+
+A passkey signs a person in instead of the emailed code. It identifies a user and **gives no access**: permissions still come only from office assignments and membership. The emailed code and the recovery file stay as the fallback, so losing every passkey locks nobody out.
+
+- **Where:** `src/modules/auth/passkeys.ts` (services), `src/modules/auth/webauthn.ts` (the checks, pure), `src/app/_ui/passkey-browser.ts` (the browser's half), the "Passkeys" section of `/account/sessions`, and "Or use a passkey" on `/sign-in`. Tables `passkeys` and `passkey_challenges`. Both need JavaScript and a browser with passkeys; without them the page is the code form alone. Renaming and removing are plain forms.
+- **No library:** the checks use `node:crypto` (ES256 and RS256; a small CBOR reader; attestation "none", so the make of the authenticator is neither checked nor required). `@simplewebauthn/server` is pure JavaScript, but its tree (X.509 and ASN.1 packages, CBOR, fetch) serves attestation statements we do not use. The earlier plan named it; this replaces it, and `webauthn.ts` should be reviewed by someone who knows WebAuthn before the first release that carries it.
+- **Relying party:** the host name of the request, which must be one of the lodge's web addresses (`hosts` in `config.json`); the origin is `https://` plus that host, and anything else is refused. A passkey made at one address does not work at another.
+- **What is checked:** the type, the challenge this server issued (found by its hash, 5 minutes, taken once by a conditional update before anything else, so a wrong answer burns it), the origin, not embedded in another site, the relying party hash, the person present and verified (user verification is required), the signature over the authenticator data and the hash of the client data, and that the user handle, when sent, is the credential's user. Passkeys are discoverable, so sign-in asks for no address and says nothing about whether one is known.
+- **Counter:** raised by a conditional update from the value read, so of two sign-ins with one count one wins. A counter that does not go up while either value is not zero refuses the sign-in and writes `auth.passkey.refused`; authenticators that always send 0 are accepted. The passkey stays until its owner removes it. **Lockout:** a passkey whose counter went back keeps being refused, including when it is the genuine one (a device restored from a backup, say). The person signs in with an emailed code, removes that passkey and adds it again; both need the recent code. There is no other reset.
+- **Flags and encoding:** user presence and verification are required; reserved flag bits, and BS without BE, are refused; BE is stored at registration and a sign-in that says otherwise is refused; an extensions map (ED) must be exactly one map ending at the end; the attestation object must end at its end and name a format (ignored); RS256 keys are measured after import (2048 to 4096 bits, e 65537); a sign-in must send the user handle; base64url must be in its one canonical spelling. The same credential id registered by two people at once gives "already saved" to the second.
+- **Recent-code rule:** adding and removing need `requireRecentCode()`; naming needs a session only. **A passkey sign-in is not a recent code** (the stricter default, until the owner says otherwise): `sessions.method` records how a session started (`code`, for the emailed code and the recovery file, or `passkey`), and a passkey session has no `codeAt` (the time a code was entered; `signedInAt` stays the real start), so every freshness rule refuses it until a code is entered. Session length, the list of sessions, the known browser and the data export read the session row, not `codeAt`. Someone who holds a signed-in device with a passkey cannot add or remove passkeys, or do anything else that needs a recent code, without the mailbox.
+- **Limits (*provisional*):** 10 passkeys a person; 10 registrations started an hour by one person; 20 sign-ins started an hour by one browser (its own cookie `__Host-akrogon_passkey`, which opens nothing), and 120 an hour for the installation. A stranger who drops the cookie each time can still use up the 120 and close only the passkey route (the page says "Passkeys are busy just now. Use the emailed code."); the code remains. Each takes its turn on `sign_in_gate`, as the codes do.
+- **History:** `auth.passkey.added`, `.renamed`, `.removed`, `.refused`, with the name and the id of the row only: never the key or the credential id. Change and entry are one transaction.
+- **Erasure (#134):** `anonymisePerson` and `cutAccess` delete the person's passkeys and challenges with their sessions. A restore deletes challenges (not passkeys, which are data), and the person's own data export lists passkeys by name and times.
+- **Phone apps ([#132](https://github.com/fkitsantas/AKROGON/issues/132)):** the services take the host and the browser's JSON, never a cookie or header, so a mobile API calls the same functions. A native app has its own origin (Android: `android:apk-key-hash:...`), so `relying()` is where it will be added, and the site must then serve `/.well-known/assetlinks.json` and `apple-app-site-association`. Not built.
 
 ## Known browser (*Implemented*, [#57](https://github.com/fkitsantas/AKROGON/issues/57))
 
@@ -133,7 +149,7 @@ Email codes are one factor: **whoever controls the mailbox controls the account.
 | For | Small, fits the office model, works with MikroORM | Active, MIT, has passkeys and codes |
 | Against | We carry the security burden | No MikroORM adapter among those checked, so a second data layer. Codes stored in plain text by default. [Twelve advisories in November 2026](https://vercel.com/kb/bulletin/better-auth-november-2026-security-release), including a race on the code attempt limit |
 
-If approved, the implementation stays small, gets race tests on every database, and has an external review before release. Passkeys would use SimpleWebAuthn, not home-made cryptography.
+If approved, the implementation stays small, gets race tests on every database, and has an external review before release. Passkeys use `node:crypto` for the signatures and no library (see *Passkeys* above).
 
 ## Sessions
 

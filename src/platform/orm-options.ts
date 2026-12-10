@@ -9,7 +9,7 @@ import { LodgeSettings } from '../modules/lodge/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { InstallationSettings } from '../modules/lodge/installation.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
-import { User, SignInChallenge, Session, SignInGate } from '../modules/auth/entities.ts'
+import { User, SignInChallenge, Session, SignInGate, Passkey, PasskeyChallenge } from '../modules/auth/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { Meeting, MeetingItem, MeetingWorkType } from '../modules/meetings/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
@@ -29,7 +29,7 @@ Object.defineProperty(types.bigint, 'name', { value: 'BigIntType' })
 
 // Shared by the app and the migration generator, so both always see the same models.
 export const ormOptions = (postgres: boolean) => ({
-  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, InstallationPlan, InstallationChair, InstallationItem, InstallationMail, Meeting, MeetingItem, MeetingWorkType, File, FileUpload, FileUploadPart, Person, Membership, MembershipStatus, PersonLevel, PersonTitle],
+  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Passkey, PasskeyChallenge, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, InstallationPlan, InstallationChair, InstallationItem, InstallationMail, Meeting, MeetingItem, MeetingWorkType, File, FileUpload, FileUploadPart, Person, Membership, MembershipStatus, PersonLevel, PersonTitle],
   extensions: [Migrator],
   ensureDatabase: false,
   forceUtcTimezone: true,

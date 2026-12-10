@@ -41,6 +41,7 @@ for (const server of databases) {
       await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = ?`, [id, body])
       await w.d.q(`update sessions set contact_at = ${w.d.ago(5)} where user_id = ?`, [P.userId])
       await w.d.q('update users set appear_offline = ? where id = ?', [true, P.userId])
+      await w.d.q(`insert into passkeys (id, user_id, credential_id, public_key, alg, sign_count, name, created_at) values (?, ?, ?, 'AA', -7, 0, 'Her phone', ${w.d.ago(0)})`, [randomUUID(), P.userId, randomUUID().replace(/-/g, '')])
       await w.d.q(`insert into invitations (id, token_hash, email, purpose, expires_at, created_by, created_at) values (?, ?, ?, 'link_membership', ${w.d.ago(-3600)}, ?, ${w.d.ago(0)})`, [randomUUID(), randomUUID().replaceAll('-', '').padEnd(64, '0'), P.email, s.userId])
       return { id, P }
     }
@@ -53,6 +54,7 @@ for (const server of databases) {
       assert.deepEqual([mine.person.firstName, mine.person.knownAs, mine.person.email], ['Ann', 'Annie', a.P.email])
       assert.equal(mine.signIn.email, a.P.email); assert.equal(mine.signIn.appearOffline, true)
       assert.ok(mine.signIn.sessions[0].lastAskedWhoIsOnlineAt, 'what who-is-online kept is included')
+      assert.deepEqual(mine.signIn.passkeys.map((k) => k.name), ['Her phone']); assert.ok(!JSON.stringify(mine).includes('AA"'), 'a passkey is listed by name and time, never its key')
       assert.deepEqual(mine.memberships.map((m) => [m.body, m.status, m.linked]), [['lodge', 'active', true]])
       const text = JSON.stringify(mine)
       assert.ok(!text.includes(b.P.email) && !text.includes(b.id), 'only their own')
@@ -121,6 +123,7 @@ for (const server of databases) {
       assert.equal(p.first_name, 'Former member'); assert.match(p.last_name, /^#[0-9a-f]{8}$/)
       assert.deepEqual([p.known_as, p.email, p.user_id], [null, null, null]); assert.ok(p.anonymised_at)
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0, 'and with them what who-is-online kept')
+      assert.equal(await w.count('passkeys where user_id = ?', [a.P.userId]), 0, 'and the passkeys, which sign the person in')
       assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
       const user = (await w.d.q('select email, appear_offline from users where id = ?', [a.P.userId]))[0]
       assert.ok(!user.email.includes(a.P.email.split('@')[0])); assert.ok(!user.appear_offline)
@@ -272,7 +275,7 @@ for (const server of databases) {
       await command(w.shared, { action: 'cut' })
       const p = await person(a.id)
       assert.equal(p.user_id, a.P.userId, 'the link to the sign-in stays, so the erasure can still find it'); assert.equal(p.email, null)
-      assert.equal(await w.count('users where id = ? and email = ?', [a.P.userId, `erased-${a.P.userId}@erased.invalid`]), 1); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
+      assert.equal(await w.count('users where id = ? and email = ?', [a.P.userId, `erased-${a.P.userId}@erased.invalid`]), 1); assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0); assert.equal(await w.count('passkeys where user_id = ?', [a.P.userId]), 0)
       assert.equal(await w.count('sign_in_challenges where email = ?', [a.P.email]), 0); assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
       assert.deepEqual([p.first_name, p.last_name, p.known_as], ['Former member', `#${a.id.slice(0, 8)}`, null], 'the person\'s own name is replaced at once'); assert.equal(p.anonymised_at, null)
       assert.equal(await command(w.shared, { action: 'reapply' }), 1, 'and it still runs in full')

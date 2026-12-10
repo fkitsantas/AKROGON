@@ -6,6 +6,7 @@ import { Solo } from '../_ui/Solo'
 import { LinkButton } from '../_ui/parts'
 import { AdministratorForm, SignOutForm } from './forms'
 import { SignInSteps } from './steps'
+import { PasskeySignIn } from './passkey'
 import { RecoveryFile } from './recovery-file'
 import { safeNext } from './words'
 
@@ -32,5 +33,6 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   }
   return <Solo title="Sign in" narrow>
     <SignInSteps h1 next={next} hasChallenge={Boolean((await cookies()).get(CHALLENGE_COOKIE)?.value)} recovery={<RecoveryFile quiet open={!config().smtp} />} />
+    <PasskeySignIn next={next} />
   </Solo>
 }

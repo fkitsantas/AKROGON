@@ -2,7 +2,7 @@ import 'server-only'
 import { LockMode, type FilterQuery } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
 import { audited, type Entry } from '../audit/service'
-import { Session, User } from '../auth/entities'
+import { Passkey, Session, User } from '../auth/entities'
 import { requirePerson, requireRecentCode } from '../auth/session'
 import { rankName } from '../levels/ladder'
 import { PersonLevel, PersonTitle } from '../levels/entities'
@@ -26,7 +26,7 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 export type OwnData = {
   exportedAt: string
   person: { firstName: string; lastName: string; knownAs: string | null; email: string | null }
-  signIn: { email: string; since: string; appearOffline: boolean; sessions: { startedAt: string; lastUsedAt: string; lastAskedWhoIsOnlineAt: string | null }[] }
+  signIn: { email: string; since: string; appearOffline: boolean; sessions: { startedAt: string; lastUsedAt: string; lastAskedWhoIsOnlineAt: string | null }[]; passkeys: { name: string; addedAt: string; lastUsedAt: string | null }[] }
   memberships: { body: Body; number: string | null; status: string; linked: boolean; history: { status: string; startsOn: string; endsOn: string | null; reasonCode: string | null }[] }[]
   degrees: { body: Body; degree: string; onDate: string | null; source: string; withdrawn: boolean }[]
   titles: { body: Body; title: string }[]
@@ -43,12 +43,13 @@ export async function exportOwnData(): Promise<OwnData> {
   const memberships = await em.find(Membership, { personId: person.id, erasedAt: null }, { orderBy: { body: 'asc' } })
   const statuses = await em.find(MembershipStatus, { membershipId: { $in: memberships.map((m) => m.id) } }, { orderBy: { startsOn: 'asc', createdAt: 'asc' } })
   const sessions = await em.find(Session, { userId: me.id }, { orderBy: { createdAt: 'asc' } })
+  const passkeys = await em.find(Passkey, { userId: me.id }, { orderBy: { createdAt: 'asc' } }) // the names and times only, never the key
   const levels = await em.find(PersonLevel, { personId: person.id }, { orderBy: { createdAt: 'asc' } })
   const titles = await em.find(PersonTitle, { personId: person.id })
   return {
     exportedAt: new Date().toISOString(),
     person: { firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, email: person.email ?? null },
-    signIn: { email: user.email, since: user.createdAt.toISOString(), appearOffline: user.appearOffline, sessions: sessions.map((s) => ({ startedAt: s.createdAt.toISOString(), lastUsedAt: s.lastSeenAt.toISOString(), lastAskedWhoIsOnlineAt: iso(s.contactAt) })) },
+    signIn: { email: user.email, since: user.createdAt.toISOString(), appearOffline: user.appearOffline, sessions: sessions.map((s) => ({ startedAt: s.createdAt.toISOString(), lastUsedAt: s.lastSeenAt.toISOString(), lastAskedWhoIsOnlineAt: iso(s.contactAt) })), passkeys: passkeys.map((k) => ({ name: k.name, addedAt: k.createdAt.toISOString(), lastUsedAt: iso(k.lastUsedAt) })) },
     memberships: memberships.map((m) => ({ body: m.body as Body, number: m.membershipNumber ?? null, status: m.currentStatus, linked: !!m.linkedAt, history: statuses.filter((s) => s.membershipId === m.id).map((s) => ({ status: s.status, startsOn: s.startsOn, endsOn: s.endsOn ?? null, reasonCode: s.reasonCode ?? null })) })),
     degrees: levels.map((l) => ({ body: l.body as Body, degree: rankName(l.body as Body, l.degreeRank), onDate: l.onDate ?? null, source: l.source, withdrawn: !!l.voidedAt })),
     titles: titles.map((t) => ({ body: t.body as Body, title: t.override })),

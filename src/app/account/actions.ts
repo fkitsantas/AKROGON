@@ -1,7 +1,8 @@
 'use server'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { answering, type Answer } from '../_ui/answer'
 import { endOtherSessions, endOwnSession, setAppearOffline } from '../../modules/auth/sessions'
+import { beginAddPasskey, finishAddPasskey, removePasskey, renamePasskey } from '../../modules/auth/passkeys'
 import { SESSION_COOKIE, requirePerson } from '../../modules/auth/session'
 
 // No redirect() here (it can leak the session cookie on shared hosts): the answer says what happened, and the page is drawn again, so the list is as it is now.
@@ -28,4 +29,29 @@ export async function presenceAction(_: Result, form: FormData): Promise<Result>
     await setAppearOffline(offline)
     return { ok: offline ? 'You now appear offline to everyone else.' : 'You now appear online to everyone else.' }
   })
+}
+
+// Passkeys. Adding and removing need a code from the last 15 minutes (the service checks); the words for each refusal are here, the rule is not.
+const PASSKEY_MESSAGES = {
+  ...MESSAGES,
+  SIGN_IN_AGAIN: 'Adding or removing a passkey needs a code from the last 15 minutes. Sign out, sign in with a new code, and try again.',
+  INVALID: 'The passkey was not accepted. Try again, and use the screen lock, fingerprint or face of the device when it asks.',
+  LIMIT: 'Too many passkeys, or too many tries this hour. Remove one you do not use, or try again later.',
+  DUPLICATE: 'This passkey is already saved.',
+  HOST: 'Passkeys cannot be used at this web address. Open the site at one of its listed addresses.',
+}
+export async function renamePasskeyAction(_: Result, form: FormData): Promise<Result> {
+  return answering('Naming a passkey', PASSKEY_MESSAGES, async () => { await renamePasskey(form.get('id'), form.get('name')); return { ok: 'The passkey has its new name.' } })
+}
+export async function removePasskeyAction(_: Result, form: FormData): Promise<Result> {
+  return answering('Removing a passkey', PASSKEY_MESSAGES, async () => { await removePasskey(form.get('id')); return { ok: 'The passkey is removed. The emailed code still works.' } })
+}
+// Called by the page's script, not by a form: a passkey cannot be made without the browser's own screen. Neither returns key material, and both answer in plain words.
+export type Options = { options?: Record<string, unknown>; error?: string }
+export async function beginAddPasskeyAction(): Promise<Options> {
+  const answer = await answering('Starting a passkey', PASSKEY_MESSAGES, async () => ({ id: JSON.stringify(await beginAddPasskey((await headers()).get('host'))) }))
+  return answer.error ? { error: answer.error } : { options: JSON.parse(answer.id!) }
+}
+export async function finishAddPasskeyAction(name: string, response: Record<string, unknown>): Promise<Result> {
+  return answering('Saving a passkey', PASSKEY_MESSAGES, async () => { await finishAddPasskey((await headers()).get('host'), name, response); return { ok: 'The passkey is saved. You can use it to sign in.' } })
 }

@@ -1,9 +1,11 @@
 import { currentPerson } from '../../../modules/auth/session'
 import { appearsOffline, listOwnSessions } from '../../../modules/auth/sessions'
 import { Members } from '../../_ui/Members'
-import { Confirm, Notice, PageHeading, SignedOut } from '../../_ui/parts'
+import { Confirm, Field, Notice, PageHeading, SignedOut } from '../../_ui/parts'
 import { ActionForm } from '../../_ui/ActionForm'
-import { presenceAction } from '../actions'
+import { listOwnPasskeys } from '../../../modules/auth/passkeys'
+import { presenceAction, removePasskeyAction, renamePasskeyAction } from '../actions'
+import { AddPasskey } from '../passkeys'
 import { EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../platform/zone'
@@ -18,6 +20,7 @@ export default async function Sessions() {
   if (!person) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><SignedOut /></Members>
   const sessions = await listOwnSessions().catch(() => null)
   if (!sessions) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></Members>
+  const passkeys = await listOwnPasskeys().catch(() => null)
   const offline = await appearsOffline().catch(() => false)
   const zone = await lodgeZone()
   const time = (value: Date) => dateTimeIn(value, zone)
@@ -42,6 +45,25 @@ export default async function Sessions() {
       </Confirm> : <p className="quiet">No other session is open.</p>}
     </SessionAnswers>
     </section>
+    {passkeys && <section className="sheet" aria-labelledby="passkeys">
+      <h2 id="passkeys">Passkeys</h2>
+      <p>A passkey lets you sign in with the screen lock, fingerprint or face of a device, instead of an emailed code. It opens your sign-in only: it gives no access to the lodge's records, and your offices stay as they are. The emailed code still works if a passkey is lost.</p>
+      {passkeys.length > 0 ? <ul className="rows">{passkeys.map((k) => <li key={k.id} className="wrap">
+        <span>
+          <b>{k.name}</b>
+          <span className="quiet">Added {time(k.createdAt)}</span>
+          <span className="quiet">{k.lastUsedAt ? `Last used ${time(k.lastUsedAt)}` : 'Not used yet'}</span>
+        </span>
+        <ActionForm action={renamePasskeyAction} label="Rename" working="Saving…" tone="plain" asleep={false}>
+          <input type="hidden" name="id" value={k.id} />
+          <Field label={`New name for ${k.name}`}><input name="name" maxLength={60} required defaultValue={k.name} /></Field>
+        </ActionForm>
+        <ActionForm action={removePasskeyAction} label={`Remove ${k.name}`} working="Removing…" tone="danger" asleep={false}><input type="hidden" name="id" value={k.id} /></ActionForm>
+      </li>)}</ul> : <p className="quiet">You have no passkey yet.</p>}
+      <h3>Add a passkey</h3>
+      <p>You need to have signed in with a code in the last 15 minutes.</p>
+      <AddPasskey />
+    </section>}
     <section className="sheet" aria-labelledby="online">
       <h2 id="online">Who is online</h2>
       <p>{offline ? <>You <b>appear offline</b>: nobody else sees you in the list of who is online.</> : <>You <b>appear online</b>: other people who are signed in see the offices you hold, never your address, while a page of yours is open.</>}</p>
