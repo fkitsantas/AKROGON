@@ -1,3 +1,5 @@
+// Server Actions for the tasks of one office. Thin: each passes the form to the tasks service, which checks tasks.manage in that office.
+
 'use server'
 import { answering } from '../../_ui/answer'
 import { addTask, completeTask, editTask, reopenTask } from '../../../modules/tasks/service'
@@ -19,15 +21,19 @@ const MESSAGES: Record<string, string> = {
 const run = (work: () => Promise<Result>, typed?: () => string) => answering('Tasks', MESSAGES, work, (code) => (code === 'CHANGED' && typed ? ` What you wrote was: ${typed()}` : ''))
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
 
+/** Adds a task to the office. */
 export async function addTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await addTask(field(form, 'office'), { title: field(form, 'title'), notes: field(form, 'notes'), due: field(form, 'due') }); return { ok: 'The task was added.' } })
 }
+/** Marks a task done. */
 export async function completeTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await completeTask(field(form, 'office'), field(form, 'task')); return { ok: 'The task was marked done.' } })
 }
+/** Reopens a done task (also the Undo of completing one). */
 export async function reopenTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await reopenTask(field(form, 'office'), field(form, 'task')); return { ok: 'The task was reopened.' } })
 }
+/** Saves a task. The form carries the version it was drawn from; a stale one is refused as CHANGED and the answer repeats what was typed. */
 export async function editTaskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => {
     const saved = await editTask(field(form, 'office'), field(form, 'task'), { title: field(form, 'title'), notes: field(form, 'notes'), due: field(form, 'due'), version: field(form, 'version') })

@@ -1,3 +1,5 @@
+// Plain-words answers for the codes the office services refuse with (used by actions.ts).
+
 // What each refusal of the office services means, in plain words. Anything not here is a real failure and gets the generic answer.
 export const MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You may not do this. Sign in with an address that holds the right office.',
