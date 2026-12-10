@@ -63,7 +63,7 @@ for (const server of databases) {
       A = unique('admin'); B = unique('admin')
       await makeAdministrator(d, A)
       await seedStartingSet(d) // as setup leaves them
-      await d.q("delete from office_permissions where permission like 'members.%' or permission like 'meetings.%' or permission like 'minutes.%' or permission in ('levels.set', 'files.manage')") // the Administrator may not hold these, and gives only what it holds: this file is about offices, so the seats here grant what it can give
+      await d.q("delete from office_permissions where permission like 'members.%' or permission like 'meetings.%' or permission like 'minutes.%' or permission in ('levels.set', 'files.manage', 'candidates.manage')") // the Administrator may not hold these, and gives only what it holds: this file is about offices, so the seats here grant what it can give
       people.set(A, (await person(A)).b)
     })
     after(async () => { await app?.stop(); await d?.drop() })

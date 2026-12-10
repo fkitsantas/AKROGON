@@ -41,6 +41,7 @@ for (const server of databases) {
       for (const secret of ['public_key', 'credential', 'AA"']) assert.ok(!page.includes(secret))
       assert.ok(mine)
       assert.doesNotMatch((await browser(app).get('/account/sessions')).text, /Work laptop/)
+      assert.ok(b)
     })
 
     test('renaming changes only the own passkey, writes one entry, and an unchanged or foreign id writes nothing', async () => {
@@ -57,6 +58,7 @@ for (const server of databases) {
       assert.equal(await entries('auth.passkey.renamed'), before + 1, 'no change, no entry')
       for (const bad of ['', ' ', 'x'.repeat(61), 'tab\there']) await a.submit('/account/sessions', 'New name for Alpha 2', { id: mine, name: bad })
       assert.deepEqual(await names(ea), ['Alpha 2'], 'invalid names change nothing')
+      assert.ok(b)
     })
 
     test('removing needs a code from the last 15 minutes and touches only the own passkey; the entry has no key material', async () => {
