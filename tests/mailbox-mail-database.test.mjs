@@ -30,6 +30,7 @@ for (const server of databases) {
     }
     const incoming = (uid, extra = {}) => ({ uid, idHash: `id-${uid}`.padEnd(64, '0'), replyHash: null, referenceHashes: [], subject: `Subject ${uid}`, fromAddress: 'brother@example.org', fromName: 'A Brother', to: 'sec@lodge.example.org',
       sentAt: new Date(Date.now() - (1000 - uid) * 60_000).toISOString(), seen: false, flagged: false, size: 500, hasAttachments: false, textPart: '1', preview: `Preview of ${uid}`, ...extra })
+    const thread = (mailbox, subject, { visibility = 'shared', ago = 0, id = randomUUID() } = {}) => w.d.q(`insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, ?, ${w.d.ago(ago)}, 1, ?, 'open')`, [id, mailbox, subject, visibility]).then(() => id)
     const hash = (name) => name.padEnd(64, '0')
     const messages = (id) => w.d.q('select * from mailbox_messages where mailbox_id = ? order by seq', [id])
     const ingest = (b, from, last, list) => w.ok(null, 'ingestBatch', b.id, b.folder, from, last, list)
@@ -121,8 +122,7 @@ for (const server of databases) {
       const b = await box(['mailbox.manage', 'mailbox.connect', 'mailbox.view'])
       await ingest(b, 0, 2, [incoming(1), incoming(2)])
       const [first] = await messages(b.id)
-      await w.d.q("insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, 'Welfare matter', ?, 1, 'private', 'open')", [randomUUID(), b.id, new Date().toISOString()])
-      const hidden = (await w.d.q("select id from mailbox_threads where visibility = 'private'"))[0].id
+      const hidden = await thread(b.id, 'Welfare matter', { visibility: 'private' })
       const manager = await w.ok(b.S.session, 'listThreads', b.id)
       assert.equal(manager.threads.length, 3, 'level 4 sees the private thread too')
       const assistant = await w.office(`Assistant ${++n}`), reader = await w.holder(assistant), g = (level) => w.ok(b.S.session, 'grantMailbox', b.id, { office: assistant, level })
@@ -155,18 +155,20 @@ for (const server of databases) {
     test('a thread of another mailbox is not found, even for a person who may read this one; a bad id and a bad cursor are refused', async () => {
       const b = await box(['mailbox.manage', 'mailbox.connect', 'mailbox.view'])
       const other = await w.office(`Other ${++n}`, { permissions: ['mailbox.connect'] }); const { id: otherId } = await w.ok(await w.administrator().then((a) => a.session), 'connectMailbox', other, form())
-      const thread = randomUUID()
-      await w.d.q("insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, 'Not yours', ?, 1, 'shared', 'open')", [thread, otherId, new Date().toISOString()])
-      assert.equal(await w.refused(b.S.session, 'readThread', b.id, thread), 'NOT_FOUND')
+      const foreign = await thread(otherId, 'Not yours')
+      assert.equal(await w.refused(b.S.session, 'readThread', b.id, foreign), 'NOT_FOUND')
       assert.equal(await w.refused(b.S.session, 'readThread', b.id, 'nonsense'), 'NOT_FOUND')
-      assert.equal(await w.refused(b.S.session, 'listThreads', b.id, { at: 'yesterday', id: thread }), 'BAD_INPUT')
-      assert.equal(await w.refused(b.S.session, 'listThreads', b.id, { at: new Date().toISOString(), id: 'x' }), 'NOT_FOUND')
+      assert.equal(await w.refused(b.S.session, 'listThreads', b.id, { at: 'yesterday', id: foreign }), 'BAD_INPUT')
+      assert.equal(await w.refused(b.S.session, 'listThreads', b.id, { at: '2026-12-10T10:00:00.000Z', id: 'x' }), 'NOT_FOUND')
     })
 
     test('lists load 50 at a time by keyset with no gap and no repeat, even when threads share a time', async () => {
       const b = await box(['mailbox.manage', 'mailbox.connect'])
-      const same = new Date(Date.now() - 3600_000).toISOString()
-      for (let i = 0; i < 120; i++) await w.d.q("insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, ?, ?, 1, 'shared', 'open')", [randomUUID(), b.id, `T${i}`, i < 60 ? same : new Date(Date.now() - i * 60_000).toISOString()])
+      const stamp = (await w.d.q(`select ${w.d.ago(3600)} as t`))[0].t // one moment for sixty threads
+      for (let i = 0; i < 120; i++) {
+        if (i < 60) await w.d.q("insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, ?, ?, 1, 'shared', 'open')", [randomUUID(), b.id, `T${i}`, stamp])
+        else await thread(b.id, `T${i}`, { ago: i * 60 })
+      }
       const seen = []
       let next
       for (let page = 0; page < 5; page++) {

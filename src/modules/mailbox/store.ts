@@ -15,7 +15,7 @@ const visibleThreads = (access: Access) => ({ mailboxId: access.mailbox.id, ...(
 
 export const PAGE = 50
 export type ThreadRow = { id: string; subject: string; lastMessageAt: string; messageCount: number; status: string; fromName: string; fromAddress: string; unread: boolean }
-export type Cursor = { at: string; id: string }
+export type Cursor = { at: string; id: string } // the time as text, so it can go to a screen and come back
 
 // Newest first, 50 at a time, by keyset (the last row's time and id): no offset and no total count. `after` is what the previous page returned as `next`.
 export async function listThreads(mailboxId: unknown, after?: unknown): Promise<{ threads: ThreadRow[]; next: Cursor | null }> {
@@ -24,7 +24,7 @@ export async function listThreads(mailboxId: unknown, after?: unknown): Promise<
   const em = await entityManager()
   const rows = await em.find(MailboxThread, {
     ...visibleThreads(access),
-    ...(cursor ? { $or: [{ lastMessageAt: { $lt: cursor.at }, }, { lastMessageAt: cursor.at, id: { $lt: cursor.id } }] } : {}),
+    ...(cursor ? { $or: [{ lastMessageAt: { $lt: new Date(cursor.at) } }, { lastMessageAt: new Date(cursor.at), id: { $lt: cursor.id } }] } : {}),
   }, { orderBy: { lastMessageAt: 'desc', id: 'desc' }, limit: PAGE + 1, refresh: true })
   const page = rows.slice(0, PAGE)
   const latest = new Map<string, MailboxMessage>() // the newest message of each thread says who wrote last and whether anything is unread

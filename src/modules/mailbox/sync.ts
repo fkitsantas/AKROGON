@@ -156,7 +156,7 @@ export async function syncMailbox(mailboxId: string): Promise<void> {
           for (const raw of got) {
             const m = incoming(raw)
             let preview: string | null = null
-            if (m.textPart && Date.now() < deadline - 3000) { // later messages of a slow run have no preview rather than a late run
+            if (m.textPart && m.sentAt >= cutoff() && Date.now() < deadline - 3000) { // not for mail older than the retention: it is dropped on storing // later messages of a slow run have no preview rather than a late run
               preview = await client.download(String(m.uid), m.textPart, { uid: true, maxBytes: PREVIEW_BYTES }).then(async ({ content }) => {
                 if (!content) return null
                 const chunks: Buffer[] = []
