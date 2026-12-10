@@ -11,12 +11,12 @@ const check = (ok, what) => results.push([ok, what])
 const rect = (sel) => js(`JSON.stringify((() => { const r = document.querySelector(${JSON.stringify(sel)})?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, right: r.right, width: r.width, height: r.height, vw: innerWidth, vh: innerHeight } : null })())`).then((v) => JSON.parse(v))
 
 try {
-  const office = randomUUID()
+  const office = randomUUID(), mine = randomUUID() // one seat each: an office has one holder per seat
   await d.q(`insert into offices (id, name, created_at) values (?, 'Secretary', ${d.ago(0)})`, [office])
-  await d.q(`insert into offices (id, name, created_at) values (?, 'Treasurer', ${d.ago(0)})`, [randomUUID()])
+  await d.q(`insert into offices (id, name, created_at) values (?, 'Treasurer', ${d.ago(0)})`, [mine])
   const other = await person('other@example.org')
   await holds(office, other)
-  await holds(office, await person('me@example.org'))
+  await holds(mine, await person('me@example.org'))
   await d.q(`insert into presence (user_id, seen_at, appear_offline) values (?, ${d.ago(5)}, ${d.postgres ? 'false' : '0'})`, [other])
   await as('me@example.org')
   await go('/home'); await sleep(1500)
