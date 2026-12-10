@@ -16,6 +16,7 @@ import { User, SignInChallenge, Session, SignInGate, Passkey, PasskeyChallenge }
 import { Meeting, MeetingItem, MeetingWorkType, MeetingSummons, MeetingRecipient, MeetingReply, MeetingAttendance } from '../modules/meetings/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { LodgeYearDate, LodgeYearReminder } from '../modules/lodgeyear/entities.ts'
+// oxlint-disable-next-line no-restricted-imports -- same reason
 import { ClearanceRequest } from '../modules/clearance/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { Minutes, MinutesVersion } from '../modules/minutes/entities.ts'
