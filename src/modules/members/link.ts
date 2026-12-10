@@ -44,7 +44,7 @@ export async function inviteToLink(body: Body, personId: unknown, address: unkno
   try {
     return await audited(actor, async (em) => {
       const membership = await em.findOne(Membership, { personId: id, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-      if (!membership) throw refuse('NOT_FOUND')
+      if (!membership || membership.erasedAt) throw refuse('NOT_FOUND')
       if (!(await heldHere(em, await holdings(em, actor.id, LockMode.PESSIMISTIC_READ), body)).has('members.invite')) throw forbidden()
       if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
       const person = await em.findOne(Person, { id }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
@@ -81,7 +81,7 @@ export const linkHandlers: Handlers = {
       const sending = await audited(scheduleActor, async (em) => {
         const membership = await em.findOne(Membership, { personId, body: body as Body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
         const person = membership ? await em.findOne(Person, { id: personId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true }) : null
-        const ok = membership && !membership.linkedAt && GOOD.includes(membership.currentStatus) && person?.email && !person.anonymisedAt && !person.deletedAt
+        const ok = membership && !membership.erasedAt && !membership.linkedAt && GOOD.includes(membership.currentStatus) && person?.email && !person.anonymisedAt && !person.deletedAt
         if (!membership || !person?.email || !ok) throw refuse('SKIPPED') // the record changed since the request: nothing is made or sent
         await kill(em, membership.id) // the latest request wins
         em.create(Invitation, { tokenHash: sha256(token), email: person.email, purpose: 'link_membership', subjectId: membership.id, expiresAt: new Date(Date.now() + DAYS * 86_400_000), usedAt: null, createdBy: by })
@@ -105,7 +105,7 @@ export async function unlink(body: Body, personId: unknown): Promise<{ unlinked:
   try {
     return await audited(actor, async (em) => {
       const membership = await em.findOne(Membership, { personId: id, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-      if (!membership) throw refuse('NOT_FOUND')
+      if (!membership || membership.erasedAt) throw refuse('NOT_FOUND')
       const held = await holdings(em, actor.id, LockMode.PESSIMISTIC_READ)
       if (!(await heldHere(em, held, body)).has('members.invite')) throw forbidden()
       if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
@@ -133,7 +133,7 @@ export async function linkFor(tokenValue: unknown): Promise<LinkView> {
   if (!isToken(tokenValue)) return { state: 'unusable' }
   const em = await entityManager()
   const found = await em.findOne(Invitation, { tokenHash: sha256(tokenValue), purpose: 'link_membership', email: user.email, usedAt: null, expiresAt: { $gt: new Date() } })
-  const membership = found?.subjectId ? await em.findOne(Membership, { id: found.subjectId, linkedAt: null, currentStatus: { $in: GOOD } }) : null
+  const membership = found?.subjectId ? await em.findOne(Membership, { id: found.subjectId, linkedAt: null, erasedAt: null, currentStatus: { $in: GOOD } }) : null
   const person = membership ? await em.findOne(Person, { id: membership.personId, anonymisedAt: null, deletedAt: null }) : null
   if (!found || !membership || !person || (person.userId && person.userId !== user.id) || person.email !== user.email || found.createdBy === user.id || !(await openBodies(em)).includes(membership.body as Body)) return { state: 'unusable' }
   return { state: 'usable', name: `${person.firstName} ${person.lastName}`, lodge: (await bodyName(membership.body as Body)) || 'your lodge' }
@@ -150,7 +150,7 @@ export async function acceptLink(tokenValue: unknown): Promise<{ linked: true }>
     return await audited(personActor(user, null, null), async (em) => {
       // Lock order as in inviteToLink and unlink: the body's membership, then the person.
       const membership = await em.findOne(Membership, { id: membershipId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-      if (!membership || membership.linkedAt || !GOOD.includes(membership.currentStatus)) throw refuse('INVITATION')
+      if (!membership || membership.erasedAt || membership.linkedAt || !GOOD.includes(membership.currentStatus)) throw refuse('INVITATION')
       const body = membership.body as Body, personId = membership.personId
       const person = await em.findOne(Person, { id: personId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
       if (!person || (person.userId && person.userId !== user.id) || person.anonymisedAt || person.deletedAt || !person.email || person.email !== user.email) throw refuse('INVITATION')

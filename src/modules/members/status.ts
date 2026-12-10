@@ -25,7 +25,7 @@ const goodStanding = (status: string) => status === 'active' || status === 'hono
 type Done = { entry: Entry; userId: string | null }
 async function move(em: EntityManager, actor: Officer, body: Body, personId: string, to: string, on: string, reason: string | null): Promise<Done> {
   const membership = await em.findOne(Membership, { personId, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-  if (!membership) throw refuse('NOT_FOUND')
+  if (!membership || membership.erasedAt) throw refuse('NOT_FOUND') // a body that erased the person (#134) treats them like an anonymised one
   // After the lock, what decides is read again: the actor still holds the permission in this body, it is open, and the person is a real person.
   if (!(await heldHere(em, await holdings(em, actor.id, LockMode.PESSIMISTIC_READ), body)).has('members.status')) throw forbidden()
   if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
@@ -64,7 +64,7 @@ export async function changeStatus(body: Body, personId: unknown, to: unknown, i
       if (body === 'lodge' && SENSITIVE.includes(to) && chapter === 'with') {
         // Locked after the lodge's row, always in this order, so two officers cannot wait for each other. A chapter suspension never takes the lodge's row.
         const other = await em.findOne(Membership, { personId: id, body: 'chapter' }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-        if (other && goodStanding(other.currentStatus)) {
+        if (other && !other.erasedAt && goodStanding(other.currentStatus)) {
           if ((await heldHere(em, await holdings(em, actor.id, LockMode.PESSIMISTIC_READ), 'chapter')).has('members.status') && (await openBodies(em)).includes('chapter')) {
             entries.push((await move(em, actor, 'chapter', id, 'suspended', on, reason)).entry)
             result = 'changed'

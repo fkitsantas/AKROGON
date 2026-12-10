@@ -38,6 +38,7 @@ const MembershipSchema = defineEntity({
     currentStatus: p.string().length(16),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     linkedAt: p.datetime().length(3).nullable(), // set when this body's invitation was accepted; access in this body needs it (people.user_id is the person's one sign-in)
+    erasedAt: p.datetime().length(3).nullable(), // set when this body erased the person's personal data (members/anonymise.ts): the body's records of them then show 'Former member'
   },
 })
 export class Membership extends MembershipSchema.class {}

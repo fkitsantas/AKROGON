@@ -5,9 +5,10 @@ import { Session, SignInChallenge, User } from '../auth/entities'
 import { renameAdder } from '../files/service'
 import { PersonLevel } from '../levels/entities'
 import { Invitation, Notice } from '../offices/entities'
+import type { Body } from '../offices/permissions'
 import { Membership, MembershipStatus, Person } from './entities'
 
-// What erasing a person does to the data, with no permission check: the caller has made every one (eraseMember in personal.ts, and the step that applies the erasures again after a
+// What erasing a person in one body does to the data, with no permission check: the caller has made every one (eraseMember in personal.ts, and the step that applies the erasures again after a
 // restore, src/platform/db/erasures.ts). The caller holds the person's row (and the memberships') locked in this transaction. See personal.ts for what is erased and what stays.
 export const FORMER = 'Former member'
 
@@ -21,19 +22,31 @@ async function signIns(em: EntityManager, person: Person): Promise<string[]> {
   return ids.filter((id) => !usedByOthers.has(id))
 }
 
-export async function anonymisePerson(em: EntityManager, person: Person): Promise<void> {
+// Erases the person's data in ONE body (#134, owner's decision of 10 December 2026: the lodge and the chapter are separate bodies and a member of both acts in each on their own). That body's
+// membership is marked erased and unlinked, and the names this person's sign-ins left in THAT body's files, degrees and statuses become FORMER. The shared person record, the sign-in, its sessions
+// and presence are anonymised only when no other body still holds a membership of them; otherwise they stay for the other body. The history (audit_entries.actor_name) is never rewritten.
+export async function anonymisePerson(em: EntityManager, person: Person, body: Body): Promise<void> {
   const id = person.id
+  const membership = await em.findOneOrFail(Membership, { personId: id, body })
+  const names = await signIns(em, person)
+  membership.erasedAt ??= new Date()
+  membership.linkedAt = null
+  if (names.length) {
+    await renameAdder(em, body, names, FORMER)
+    await em.nativeUpdate(PersonLevel, { body, setByUserId: { $in: names } }, { setByName: FORMER })
+    const here = (await em.find(Membership, { body }, { fields: ['id'] })).map((m) => m.id)
+    await em.nativeUpdate(MembershipStatus, { membershipId: { $in: here }, setByUserId: { $in: names } }, { setByName: FORMER })
+  }
+  if (await em.count(Membership, { personId: id, body: { $ne: body }, erasedAt: null })) { await em.flush(); return }
   const userId = person.userId ?? null
   const user = userId ? await em.findOne(User, { id: userId }, { refresh: true }) : null
   const emails = [person.email, user?.email].filter((e): e is string => !!e)
-  const names = await signIns(em, person)
   person.firstName = FORMER
   person.lastName = `#${id.slice(0, 8)}`
   person.knownAs = null
   person.email = null
   person.userId = null
   person.anonymisedAt ??= new Date()
-  await em.nativeUpdate(Membership, { personId: id }, { linkedAt: null })
   if (emails.length) {
     await em.nativeDelete(Invitation, { email: { $in: emails } })
     await em.nativeDelete(SignInChallenge, { email: { $in: emails } })
@@ -42,12 +55,6 @@ export async function anonymisePerson(em: EntityManager, person: Person): Promis
     if (user) { user.email = `erased-${userId}@erased.invalid`; user.appearOffline = false }
     await em.nativeDelete(Session, { userId })
     await em.nativeDelete(Notice, { userId })
-  }
-  if (names.length) {
-    await renameAdder(em, names, FORMER)
-    await em.nativeUpdate(PersonLevel, { setByUserId: { $in: names } }, { setByName: FORMER })
-    await em.nativeUpdate(MembershipStatus, { setByUserId: { $in: names } }, { setByName: FORMER })
-    await em.nativeUpdate(AuditEntry, { actorId: { $in: names } }, { actorName: FORMER })
   }
   await em.flush()
 }

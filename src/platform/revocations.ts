@@ -6,7 +6,7 @@ import { shared } from './config'
 
 // <shared>/revocations.jsonl: what a restore of an older backup must not undo (docs/research/plan-members-and-files.md, section 10). It lives outside the database and the backups, so a
 // restore does not replace it. Only an erasure writes to it so far. One line per fact, ids and times only, never a name, an address or any other personal data:
-//   {"kind":"anonymised","id":<person id>,"at":<time>,"n":<random id of this attempt>}
+//   {"kind":"anonymised","id":<person id>,"body":"lodge"|"chapter","at":<time>,"n":<random id of this attempt>}   the person's data was erased in that body (#134)
 //   {"kind":"withdrawn","n":<the same>}      the erasure did not commit: the line above does not count
 // The file is only ever appended to, so two writers cannot lose each other's lines. Each line is synced before the call returns.
 // Why this order (erasure.ts, eraseMember): the line is written as the LAST step before the commit and withdrawn if the commit fails. A line written after the commit could be lost by a
@@ -26,9 +26,9 @@ function append(line: object): void {
 }
 
 // Returns the attempt's id, to be given to withdrawErasure if the erasure does not commit. Throws if the line cannot be written: then the erasure must not go on.
-export function recordErasure(personId: string): string {
+export function recordErasure(personId: string, body: string): string {
   const n = randomUUID()
-  append({ kind: 'anonymised', id: personId, at: new Date().toISOString(), n })
+  append({ kind: 'anonymised', id: personId, body, at: new Date().toISOString(), n })
   return n
 }
 export function withdrawErasure(n: string): void { append({ kind: 'withdrawn', n }) }
@@ -39,15 +39,19 @@ export async function withdrawIfNotErased(n: string, isErased: () => Promise<boo
   try { if (await isErased()) return false; withdrawErasure(n); return true } catch { return false }
 }
 
-// The people whose erasure committed (or may have), once each.
-export function erasedPeople(): string[] {
+// The erasures that committed (or may have): a person and a body, once each.
+export function erasedPeople(): { id: string; body: string }[] {
   let text: string
   try { text = readFileSync(file(), 'utf8') } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error }
-  const lines: { kind: string; id?: string; n: string }[] = []
+  const lines: { kind: string; id?: string; body?: string; n: string }[] = []
   for (const l of text.split('\n')) {
     if (!l) continue
     try { const v = JSON.parse(l); if (v && typeof v === 'object' && typeof v.kind === 'string' && typeof v.n === 'string') lines.push(v); else throw new Error() } catch { console.warn('revocations.jsonl: a malformed line was skipped') }
   }
   const withdrawn = new Set(lines.filter((l) => l.kind === 'withdrawn').map((l) => l.n))
-  return [...new Set(lines.filter((l) => l.kind === 'anonymised' && !withdrawn.has(l.n)).map((l) => l.id!))]
+  const kept = lines.filter((l) => l.kind === 'anonymised' && l.id && !withdrawn.has(l.n))
+  // A line with no body is the earlier whole-person erasure: it counts for every body (no such line exists in a real installation; the warning holds no data).
+  if (kept.some((l) => l.body !== 'lodge' && l.body !== 'chapter')) console.warn('revocations.jsonl: a line without a body was read as every body')
+  const pairs = kept.flatMap((l) => (l.body === 'lodge' || l.body === 'chapter' ? [{ id: l.id!, body: l.body }] : [{ id: l.id!, body: 'lodge' }, { id: l.id!, body: 'chapter' }]))
+  return [...new Map(pairs.map((x) => [`${x.id}:${x.body}`, x])).values()]
 }

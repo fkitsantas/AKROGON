@@ -26,7 +26,7 @@ const SOURCES = ['here', 'elsewhere'] as const
 // What decides, read again after the lock on the member's membership.
 async function guardedTarget(em: EntityManager, actor: Officer, body: Body, personId: string): Promise<Person> {
   const membership = await em.findOne(Membership, { personId, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-  if (!membership) throw refuse('NOT_FOUND')
+  if (!membership || membership.erasedAt) throw refuse('NOT_FOUND')
   if (!(await heldHere(em, await holdings(em, actor.id, LockMode.PESSIMISTIC_READ), body)).has('levels.set')) throw forbidden()
   if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
   const person = await em.findOne(Person, { id: personId })

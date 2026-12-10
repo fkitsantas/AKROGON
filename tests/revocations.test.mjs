@@ -14,13 +14,14 @@ test('revocations.jsonl keeps an erasure unless it was withdrawn, once per perso
     assert.equal(done.status, 0, done.stderr)
     const result = JSON.parse(done.stdout.match(/^RESULT (.*)$/m)[1])
     assert.deepEqual(result.none, [])
-    assert.deepEqual(result.erased, ['11111111-1111-4111-8111-111111111111', '33333333-3333-4333-8333-333333333333'])
+    assert.deepEqual(result.erased, [{ id: '11111111-1111-4111-8111-111111111111', body: 'lodge' }, { id: '33333333-3333-4333-8333-333333333333', body: 'lodge' }, { id: '33333333-3333-4333-8333-333333333333', body: 'chapter' }]) // once per person and body
     const file = path.join(shared, 'revocations.jsonl')
     assert.equal(statSync(file).mode & 0o777, 0o600)
     const text = readFileSync(file, 'utf8')
     const ok = text.split('\n').filter((l) => { try { JSON.parse(l); return !!l } catch { return false } })
-    for (const line of ok.slice(0, 6)) assert.ok(Object.keys(JSON.parse(line)).every((k) => ['kind', 'id', 'at', 'n'].includes(k)))
+    for (const line of ok.slice(0, 7)) assert.ok(Object.keys(JSON.parse(line)).every((k) => ['kind', 'id', 'body', 'at', 'n'].includes(k)))
     // a malformed or torn line is skipped, the next fact stays readable; an ambiguous failure keeps the line unless the person is known not to be erased
     assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT2 (.*)$/m)[1]), { tornKept: true, committed: false, unknown: false, afterKept: true, rolled: true, afterWithdrawn: false })
+    assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT3 (.*)$/m)[1]), ['chapter', 'lodge'], 'a line without a body counts for every body')
   } finally { rmSync(shared, { recursive: true, force: true }) }
 })

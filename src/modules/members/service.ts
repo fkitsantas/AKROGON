@@ -9,6 +9,7 @@ import { styleInputs } from '../levels/rank'
 import { styleFor } from '../levels/titles'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
+import { FORMER } from './anonymise'
 import { Membership, MembershipStatus, Person } from './entities'
 import { day, officer, refuse, STATUSES, uuid } from './shared'
 
@@ -28,6 +29,8 @@ const text = (value: unknown, max: number, required: boolean): string | null => 
 }
 export type MemberRow = { id: string; name: string; knownAs: string | null; number: string | null; status: string }
 const nameOf = (p: Pick<Person, 'firstName' | 'lastName'>) => `${p.firstName} ${p.lastName}`
+// A body that erased the person (#134) shows them as the erased record does, though the shared record may still carry the name for the other body.
+const shown = <T extends Pick<Person, 'id' | 'firstName' | 'lastName' | 'knownAs'>>(p: T, m: Membership): T => (m.erasedAt ? { ...p, firstName: FORMER, lastName: `#${p.id.slice(0, 8)}`, knownAs: null } : p)
 const same = (a: string, b: string) => a.toLocaleLowerCase('en').includes(b.toLocaleLowerCase('en'))
 
 // The members of the body, by surname. The search is on the name only and is made here, in text, so a % or an _ in it is a letter and capitals do not matter (the
@@ -40,7 +43,7 @@ export async function listMembers(body: Body, filter: { query?: string; status?:
   const people = new Map((await em.find(Person, { id: { $in: memberships.map((m) => m.personId) } })).map((p) => [p.id, p]))
   const query = (filter.query ?? '').trim().slice(0, 100)
   const rows = memberships.flatMap((m) => {
-    const p = people.get(m.personId)
+    const p = people.get(m.personId) && shown(people.get(m.personId)!, m)
     return p && (!query || same(`${nameOf(p)} ${p.knownAs ?? ''}`, query)) ? [{ id: p.id, name: nameOf(p), knownAs: p.knownAs ?? null, number: m.membershipNumber ?? null, status: m.currentStatus, last: p.lastName.toLocaleLowerCase('en'), first: p.firstName.toLocaleLowerCase('en') }] : []
   }).sort((a, b) => a.last.localeCompare(b.last, 'en') || a.first.localeCompare(b.first, 'en') || a.id.localeCompare(b.id))
   return { rows: rows.slice(0, LIST_LIMIT).map(({ last: _l, first: _f, ...row }) => row), more: rows.length > LIST_LIMIT }
@@ -55,8 +58,8 @@ export async function memberPage(body: Body, personId: unknown): Promise<MemberP
   if (!person || !membership) throw refuse('NOT_FOUND')
   const history = await em.find(MembershipStatus, { membershipId: membership.id }, { orderBy: { startsOn: 'asc', createdAt: 'asc' } })
   return {
-    id: person.id, linked: !!membership.linkedAt, name: nameOf(person), firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, number: membership.membershipNumber ?? null, status: membership.currentStatus,
-    joinedOn: history[0]?.startsOn ?? null, own: !!person.userId && person.userId === actor.id, inChapter: body === 'lodge' && (await em.count(Membership, { personId: id, body: 'chapter' })) > 0, history: history.map((h) => ({ status: h.status, startsOn: h.startsOn, endsOn: h.endsOn ?? null })),
+    id: person.id, linked: !!membership.linkedAt, name: nameOf(shown(person, membership)), firstName: shown(person, membership).firstName, lastName: shown(person, membership).lastName, knownAs: shown(person, membership).knownAs ?? null, number: membership.membershipNumber ?? null, status: membership.currentStatus,
+    joinedOn: history[0]?.startsOn ?? null, own: !!person.userId && person.userId === actor.id, inChapter: body === 'lodge' && (await em.count(Membership, { personId: id, body: 'chapter', erasedAt: null })) > 0, history: history.map((h) => ({ status: h.status, startsOn: h.startsOn, endsOn: h.endsOn ?? null })),
   }
 }
 
@@ -68,7 +71,7 @@ export async function suggestMembers(body: Body): Promise<Suggestion[]> {
   await officer('members.create', body)
   const em = await entityManager(), open = await openBodies(em)
   if (!open.includes(body)) return []
-  const rows = await em.find(Membership, { body: { $in: open.filter((b) => b !== body) }, currentStatus: { $in: ['active', 'honorary'] } })
+  const rows = await em.find(Membership, { body: { $in: open.filter((b) => b !== body) }, currentStatus: { $in: ['active', 'honorary'] }, erasedAt: null })
   const here = new Set((await em.find(Membership, { personId: { $in: rows.map((m) => m.personId) }, body }, { fields: ['personId'] })).map((m) => m.personId))
   const people = new Map((await em.find(Person, { id: { $in: rows.filter((m) => !here.has(m.personId)).map((m) => m.personId) }, anonymisedAt: null, deletedAt: null })).map((p) => [p.id, p]))
   const out: (Suggestion & { last: string })[] = []
@@ -96,7 +99,7 @@ export async function addMember(body: Body, input: Record<string, unknown>): Pro
       if (!person || person.anonymisedAt || person.deletedAt) throw refuse('NOT_FOUND')
       if (!(await heldHere(em, await holdings(em, actor.id, LockMode.PESSIMISTIC_READ), body)).has('members.create')) throw forbidden()
       if (!(await openBodies(em)).includes(body)) throw refuse('NOT_FOUND')
-      if (existing && (await em.count(Membership, { personId: person.id, body }))) throw refuse('ALREADY_MEMBER')
+      if (existing && (await em.count(Membership, { personId: person.id, body }))) throw refuse('ALREADY_MEMBER') // an erased membership stays: the body erased this person
       const membership = em.create(Membership, { personId: person.id, body, membershipNumber: v.number, currentStatus: 'active' })
       em.create(MembershipStatus, { membershipId: membership.id, status: 'active', startsOn: v.startsOn, endsOn: null, reasonCode: null, activeMarker: 1, setByUserId: actor.id, setByName: actor.name })
       await em.flush()

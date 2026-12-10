@@ -45,8 +45,11 @@ import { Migration20261209120021_presence as postgres17 } from './postgres/Migra
 // The audit_visible_rank migration adds the degree that opens an entry about a file (audit_entries.visible_rank).
 import { Migration20261209122750_audit_visible_rank as mysql18 } from './mysql/Migration20261209122750_audit_visible_rank'
 import { Migration20261209122750_audit_visible_rank as postgres18 } from './postgres/Migration20261209122750_audit_visible_rank'
-// The files_uploads migration adds the tables of uploads in parts and the quota setting; the newest.
+// The files_uploads migration adds the tables of uploads in parts and the quota setting.
 import { Migration20261209134717_files_uploads as mysql19 } from './mysql/Migration20261209134717_files_uploads'
 import { Migration20261209134717_files_uploads as postgres19 } from './postgres/Migration20261209134717_files_uploads'
+// The memberships_erased_at migration adds the per-body erasure mark (memberships.erased_at); the newest.
+import { Migration20261210020637_memberships_erased_at as mysql20 } from './mysql/Migration20261210020637_memberships_erased_at'
+import { Migration20261210020637_memberships_erased_at as postgres20 } from './postgres/Migration20261210020637_memberships_erased_at'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20] }
