@@ -12,10 +12,10 @@ No UGLE branding: no logo, crest, coloured border or Grand Lodge name in the lay
 
 Step 1, `clearance_requests` (plain uuid columns, no foreign keys, UUIDs from the app, days as `YYYY-MM-DD`):
 - `id`, `body`, `person_id`, `requested_on` (day), `channel` (`in_person`, `letter`, `email`), `status` (`open`, `withdrawn`; step 2 adds `issued`), `open_marker` (1 while open, else null; unique with person and body, so two requests at once cannot both be open: the device of `membership_statuses.active_marker`), `created_at`, `updated_at`, `created_by`.
-- The Treasurer's statement: `indebted` (null until stated), `clear_to` (day, nullable), `discharged_on` (day, nullable, only when indebted), `stated_at`, `stated_by_user_id`, `stated_by_name`, `stated_by_office`.
+- The Treasurer's statement: `indebted` (null until stated), `clear_to` (day, nullable), `discharged_on` (day, nullable, only when indebted), `stated_at`, `stated_by_user_id`, `stated_by_office`. No name or address is kept: the name is read when shown, "Former member #…" once erased.
 - Checks: body, status, marker state.
 
-Step 2 adds (new migration): `issued_at`, `issued_by_*`, `file_id` (the PDF, kept in Files at the lodge's lowest degree that its Secretary may read? see question 5), `facts_hash`, and a snapshot of the facts printed (case, dates, cause, indebted statement) so a later change of the record never alters an issued certificate. Step 3 adds delivery: `delivered_how` (`handed`, `posted`), `delivered_on`, `post_reference`.
+Step 2 adds (new migration): `issued_at`, `issued_by_*`, `file_id` (the PDF, kept in Files through `files/generated`, as minutes do; the degree is question 5), `facts_hash`, and a snapshot of the facts printed (case, dates, cause, indebted statement) so a later change of the record never alters an issued certificate. Step 3 adds delivery: `delivered_how` (`handed`, `posted`), `delivered_on`, `post_reference`.
 
 No template table at first: the wording is code, versioned by a `template_version` number stored on each issued row. A lodge-edited template (the office-sections plan, "documents and templates") is a later step and an owner question.
 
@@ -27,8 +27,8 @@ Every function checks its permission itself, again inside the transaction after 
 - `stateStanding(requestId, { indebted, clearTo?, dischargedOn? })`: `clearance.state`. Locks the request; only while open; the Treasurer never states for his own record (FORBIDDEN, as an officer never changes his own status). May be restated while open. Audit `clearance.stated` names the fields, never the values.
 - `withdrawRequest(requestId)`: `clearance.manage`. Audit `clearance.withdrawn`.
 - `listRequests(body)` and `getRequest(requestId)`: either permission. Show the name (a person erased in this body shows as "Former member"), number, case, status history in words, and the statement. Arrears never block: the screen says so.
-- Step 2: `issueCertificate(requestId)`: `clearance.manage`; the maker is never the subject (the Secretary's own certificate is issued by another holder of the permission, or by the Master if the lodge gives him it); builds the PDF with `src/platform/pdf.ts` (as minutes do), keeps it with `files/generated`, quota check, written first and removed if the transaction fails.
-- Step 3: `recordDelivery(requestId, { how, on, reference? })`.
+- Step 3: `issueCertificate(requestId)`: `clearance.manage`; the maker is never the subject (the Secretary's own certificate is issued by another holder of the permission, or by the Master if the lodge gives him it); builds the PDF with `src/platform/pdf.ts` (as minutes do), keeps it with `files/generated`, quota check, written first and removed if the transaction fails.
+- Step 4: `recordDelivery(requestId, { how, on, reference? })`.
 
 ## Permissions (per body, only from office assignments and membership in that body)
 
@@ -58,7 +58,7 @@ Every function checks its permission itself, again inside the transaction after 
 2. Who issues? Default: the holder of `clearance.manage` alone; if the Brother is himself that officer, another holder of the permission or the Master. A second approver as a lodge setting later.
 3. Which cases bar a certificate (expelled, former 277A, Paragraph 6) and who sets the marker? Default: step 5 as above, after someone with current UGLE knowledge confirms the cases. Until then the Secretary is trusted to decline outside Akrogon, and the plan builds no marker.
 4. Does a `transferred_out` member get a certificate as a former member? Default: yes, cause printed as "transferred out". Honorary members as members. Both to be checked.
-5. At which degree is the certificate PDF kept in Files? Default: not kept in Files at all in step 3; it is made on demand from the snapshot and the issue is recorded. (Files are degree-gated and a certificate is personal.) Say if the lodge wants a stored copy.
+5. At which degree is the certificate PDF kept in Files (the degrees module gates reading: a member sees files at or below his own degree)? Default: the officer's own degree, as minutes do, and let the Secretary lower it. A certificate is personal, so the owner may prefer it not stored; then it is made on demand from the snapshot.
 6. May the amount owed be printed? Default: no, only whether he is indebted and the dates, as the rule asks. The amount is not collected in step 1.
 7. Email: default off; at most a note that the certificate is ready and being posted, never with arrears.
 8. May a member ask through his own page? Default: no, in step 1.

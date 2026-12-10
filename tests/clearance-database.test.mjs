@@ -125,7 +125,24 @@ for (const server of databases) {
       const list = await w.ok(T.session, 'listRequests', 'lodge')
       assert.equal(list.length, 2)
       assert.equal(list.find((x) => x.id === b).name, 'Former member')
-      assert.equal(await w.ok(S.session, 'getRequest', randomUUID()), null)
+      assert.equal(await w.refused(S.session, 'getRequest', randomUUID()), 'NOT_FOUND')
+      assert.equal(await w.refused(S.session, 'getRequest', 'nope'), 'NOT_FOUND')
+    })
+
+    test('the Treasurer is shown by name, never by address; the tables keep only ids; once erased the name is gone from the screen and was never in the tables', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE, 'active')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', (await member('lodge')).personId, { channel: 'letter' })
+      await w.ok(T.session, 'stateStanding', id, { indebted: false })
+      await w.d.q('update people set email = ? where id = ?', [T.email, T.personId])
+      assert.equal((await w.ok(S.session, 'getRequest', id)).statement.statedBy, `Ann ${T.last}`)
+      const dump = JSON.stringify(await w.d.q('select * from clearance_requests'))
+      assert.ok(!dump.includes(T.email) && !dump.includes(T.last), 'no address or name in the table')
+      assert.ok(!JSON.stringify(await entries(id)).includes(T.email), 'nor in the history')
+      await w.d.q('update memberships set erased_at = ' + w.d.ago(0) + ' where id = ?', [T.membershipId])
+      const shown = (await w.ok(S.session, 'getRequest', id)).statement.statedBy
+      assert.equal(shown, `Former member #${T.personId.slice(0, 8)}`)
+      assert.ok(!JSON.stringify(await w.ok(S.session, 'listRequests', 'lodge')).includes(T.email))
     })
 
     test('the lodge\'s officers see and change nothing of the chapter\'s requests, and the reverse, in the words of a request that does not exist', async () => {
@@ -140,6 +157,12 @@ for (const server of databases) {
       }
       assert.deepEqual((await w.ok(L.session, 'listRequests', 'lodge')).map((x) => x.id), [a])
       assert.equal(await w.refused(L.session, 'listRequests', 'chapter'), 'FORBIDDEN')
+      // One person who is the lodge's Secretary and the chapter's Treasurer acts in each body by what that body gives, and reads in both.
+      const both = await w.holder(await w.office(`Lodge Secretary ${++n}`, { permissions: MANAGE, body: 'lodge' })), chapterSeat = await w.office(`Chapter Treasurer ${++n}`, { permissions: STATE, body: 'chapter' })
+      await w.assign(chapterSeat, both.userId)
+      assert.equal((await w.ok(both.session, 'getRequest', b)).id, b, 'reads the chapter\'s request by the chapter\'s right')
+      assert.equal(await w.refused(both.session, 'withdrawRequest', b), 'FORBIDDEN', 'but cannot withdraw it: that right is the lodge\'s')
+      assert.equal(await w.refused(both.session, 'stateStanding', a, { indebted: false }), 'NOT_FOUND', 'and cannot state for the lodge')
       assert.equal(await w.count("clearance_requests where status = 'open'"), 2)
     })
   })

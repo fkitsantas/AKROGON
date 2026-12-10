@@ -3,7 +3,7 @@ import { defineEntity, p } from '@mikro-orm/core'
 
 // A member's request for a clearance certificate, Rule 175 (docs/research/plan-clearance.md, issue 155). Plain uuid columns and no foreign keys; the services keep the links.
 // open_marker is 1 while the request is open and null after, so with the unique key one person has at most one open request in a body, however many officers press at once.
-// The Treasurer's statement (indebted, clear_to, discharged_on and who made it) is filled in by clearance.state and printed as "stated by the Treasurer". Days are 'YYYY-MM-DD'.
+// The Treasurer's statement (indebted, clear_to, discharged_on and who made it: the sign-in's id and the office, never a name or an address; the name is read when shown, and an erased person shows as such) is filled in by clearance.state and printed as "stated by the Treasurer". Days are 'YYYY-MM-DD'.
 const ClearanceRequestSchema = defineEntity({
   name: 'ClearanceRequest',
   tableName: 'clearance_requests',
@@ -28,7 +28,6 @@ const ClearanceRequestSchema = defineEntity({
     dischargedOn: p.string().length(10).nullable(),
     statedAt: p.datetime().length(3).nullable(),
     statedByUserId: p.uuid().nullable(),
-    statedByName: p.string().length(120).nullable(),
     statedByOffice: p.string().length(120).nullable(),
     createdBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),

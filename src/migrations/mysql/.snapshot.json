@@ -768,23 +768,6 @@
           "enumItems": [],
           "mappedType": "datetime"
         },
-        "stated_by_name": {
-          "name": "stated_by_name",
-          "type": "varchar(120)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": 120,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "string"
-        },
         "stated_by_office": {
           "name": "stated_by_office",
           "type": "varchar(120)",

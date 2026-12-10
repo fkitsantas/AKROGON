@@ -5,8 +5,11 @@ import { dayKey } from '../../platform/zone'
 import { audited, type Entry } from '../audit/service'
 import { lodgeZone } from '../lodge/zone'
 import { Membership, MembershipStatus, Person } from '../members/entities'
+import { erasedActors } from '../members/erased'
+import { actorShown } from '../members/names'
 import { day, officer, refuse, uuid, type Officer } from '../members/shared'
 import { openBodies } from '../offices/bodies'
+import { requirePerson } from '../auth/session'
 import { forbidden, heldHere, holdings, requireForRecord } from '../offices/guard'
 import { isBody, type Body, type BodyPermission } from '../offices/permissions'
 import { caseOf, type Case } from './case'
@@ -79,7 +82,7 @@ export async function stateStanding(idValue: unknown, input: Record<string, unkn
     if (r.status !== 'open') throw refuse('NOT_OPEN')
     const person = await em.findOne(Person, { id: r.personId })
     if (person?.userId && person.userId === actor.id) throw forbidden() // nobody states his own standing
-    Object.assign(r, { indebted, clearTo, dischargedOn, statedAt: new Date(), statedByUserId: actor.id, statedByName: actor.name, statedByOffice: actor.officeName ?? '', updatedAt: new Date() })
+    Object.assign(r, { indebted, clearTo, dischargedOn, statedAt: new Date(), statedByUserId: actor.id, statedByOffice: actor.officeName ?? '', updatedAt: new Date() })
     await em.flush()
     return { result: undefined, entry: entry('clearance.stated', r, 'standing') }
   })
@@ -106,12 +109,23 @@ export type RequestView = {
   canState: boolean; canManage: boolean
 }
 
-// Either permission lets a person read the body's requests; neither is FORBIDDEN, and a record of another body is not there.
-async function reader(scope: Body | 'any'): Promise<{ manage: boolean; state: boolean }> {
-  const may = async (permission: BodyPermission) => { try { await requireForRecord(permission, scope); return true } catch (error) { if ((error as Error).message === 'FORBIDDEN') return false; throw error } }
-  const manage = await may('clearance.manage'), state = await may('clearance.state')
-  if (!manage && !state) throw forbidden()
-  return { manage, state }
+// Either permission, held in the body, lets a signed-in person read its requests (the pilot secret never does). Neither is FORBIDDEN; for a record that is not there or is another body's, a person who
+// holds either right somewhere is told NOT_FOUND, the same for both, so nothing is learnt about the other body.
+async function reader(scope: Body | 'any', record: boolean): Promise<{ manage: boolean; state: boolean }> {
+  const person = await requirePerson(), em = await entityManager(), holds = await holdings(em, person.id)
+  const held = await heldHere(em, holds, scope)
+  const here = { manage: held.has('clearance.manage'), state: held.has('clearance.state') }
+  if (here.manage || here.state) return here
+  const anywhere = await heldHere(em, holds, 'any')
+  throw record && (anywhere.has('clearance.manage') || anywhere.has('clearance.state')) ? refuse('NOT_FOUND') : forbidden()
+}
+
+// Who stated it, as a name read now: the person linked to that sign-in, or "Former member #…" once erased; never the sign-in's address.
+async function officerShown(em: EntityManager, r: ClearanceRequest): Promise<string> {
+  if (!r.statedByUserId) return ''
+  const erased = await erasedActors(em, r.body as Body)
+  const person = await em.findOne(Person, { userId: r.statedByUserId, anonymisedAt: null, deletedAt: null }, { fields: ['firstName', 'lastName'] })
+  return erased.has(r.statedByUserId) ? actorShown(erased, r.statedByUserId, '') : person ? `${person.firstName} ${person.lastName}` : 'An officer'
 }
 
 async function viewOf(em: EntityManager, r: ClearanceRequest, who: { manage: boolean; state: boolean }): Promise<RequestView> {
@@ -121,24 +135,25 @@ async function viewOf(em: EntityManager, r: ClearanceRequest, who: { manage: boo
   return {
     id: r.id, body: r.body as Body, personId: r.personId, name: named ? `${named.firstName} ${named.lastName}` : 'Former member', number: named ? membership?.membershipNumber ?? null : null,
     requestedOn: r.requestedOn, channel: r.channel, status: r.status, case: caseOf(rows),
-    statement: r.indebted === null || r.indebted === undefined || !r.statedAt ? null : { indebted: r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null, statedAt: r.statedAt.toISOString(), statedBy: r.statedByName ?? '', statedByOffice: r.statedByOffice ?? '' },
+    statement: r.indebted === null || r.indebted === undefined || !r.statedAt ? null : { indebted: r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null, statedAt: r.statedAt.toISOString(), statedBy: await officerShown(em, r), statedByOffice: r.statedByOffice ?? '' },
     canState: who.state && r.status === 'open', canManage: who.manage && r.status === 'open',
   }
 }
 
-// One request, or null for an id that does not exist or is another body's to a person who holds the right here.
-export async function getRequest(idValue: unknown): Promise<RequestView | null> {
-  let id: string
-  try { id = uuid(idValue) } catch { await reader('any'); return null }
+// One request. An id that does not exist and another body's request are both NOT_FOUND.
+export async function getRequest(idValue: unknown): Promise<RequestView> {
+  let id = ''
+  try { id = uuid(idValue) } catch { /* not an id */ }
   const em = await entityManager()
-  const r = await em.findOne(ClearanceRequest, { id }, { refresh: true })
-  const who = await reader(r && isBody(r.body) ? (r.body as Body) : 'any')
-  return r && isBody(r.body) ? viewOf(em, r, who) : null
+  const r = id ? await em.findOne(ClearanceRequest, { id }, { refresh: true }) : null
+  const who = await reader(r && isBody(r.body) ? (r.body as Body) : 'any', true)
+  if (!r || !isBody(r.body)) throw refuse('NOT_FOUND')
+  return viewOf(em, r, who)
 }
 
 // The body's requests, open first then the newest.
 export async function listRequests(bodyValue: unknown): Promise<RequestView[]> {
-  const body = asBody(bodyValue), who = await reader(body), em = await entityManager()
+  const body = asBody(bodyValue), who = await reader(body, false), em = await entityManager()
   const rows = await em.find(ClearanceRequest, { body }, { refresh: true, orderBy: { requestedOn: 'desc', id: 'asc' }, limit: 500 })
   const views = await Promise.all(rows.map((r) => viewOf(em, r, who)))
   return views.sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open'))
