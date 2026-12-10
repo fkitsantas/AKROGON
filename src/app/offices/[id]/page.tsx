@@ -3,12 +3,15 @@ import { MoreMenu } from '../../_ui/MoreMenu'
 import { Dialog } from '../../_ui/Dialog'
 import { Members } from '../../_ui/Members'
 import { lodgeZone } from '../../../modules/lodge/zone'
+import { listMailboxes } from '../../../modules/mailbox/service'
+import { personMay } from '../../../modules/offices/guard'
 import { officeAdmin, workspace } from '../../../modules/workspace/service'
 import { archiveOfficeAction, saveOfficeAction } from '../actions'
 import { ActionForm, CancelForm } from '../forms'
 import { plural } from '../words'
 import { History } from './history'
 import { People } from './people'
+import { Mailboxes } from './mailboxes'
 import { Permissions } from './permissions'
 import { Tasks } from './tasks'
 
@@ -37,11 +40,14 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
   const { office, can } = view
   const manage = !!admin && can.manageOffices && !office.archived
   const fixed = !!admin?.office.fixed
+  // Only a person who may connect mailboxes in this office's body sees the tab; the service checks again on every call.
+  const mailboxes = !office.archived && (office.scope === 'lodge' || office.scope === 'chapter') && await personMay('mailbox.connect', office.scope).catch(() => false) ? await listMailboxes(office.id).catch(() => null) : null
   const openTasks = view.tasks?.filter((t) => !t.done).length ?? 0
   const tabs = [
     { id: 'people', label: 'People' },
     ...(view.tasks ? [{ id: 'tasks', label: `Tasks${openTasks ? ` ${openTasks}` : ''}` }] : []),
     ...(admin ? [{ id: 'permissions', label: 'Permissions' }] : []),
+    ...(mailboxes ? [{ id: 'mailboxes', label: 'Mailboxes' }] : []),
     ...(view.history ? [{ id: 'history', label: 'History' }] : []),
   ]
   const tab = tabs.find((t) => t.id === (asked ?? (cursor ? 'history' : '')))?.id ?? (view.tasks ? 'tasks' : 'people') // a place in the history is only ever asked for by the history
@@ -85,6 +91,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
     {tab === 'people' && <People view={view} admin={admin} manage={manage} dialog={dialog} here={here} zone={zone} />}
     {tab === 'tasks' && view.tasks && <Tasks officeId={office.id} tasks={view.tasks} archived={office.archived} dialog={dialog} here={here} now={new Date()} zone={zone} />}
     {tab === 'permissions' && admin && <Permissions admin={admin} manage={manage} officeId={office.id} />}
+    {tab === 'mailboxes' && mailboxes && <Mailboxes officeId={office.id} list={mailboxes} archived={office.archived} dialog={dialog} here={here} />}
     {tab === 'history' && view.history && <History history={view.history} officeId={office.id} cursor={cursor} now={new Date()} zone={zone} />}
   </div></Members>
 }

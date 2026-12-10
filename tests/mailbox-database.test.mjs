@@ -132,5 +132,18 @@ for (const server of databases) {
       assert.ok(answers.filter((a) => !a.ok).every((a) => ['EXISTS', 'CHANGED'].includes(a.error.code)))
       assert.equal(await w.count('mailboxes where office_id = ?', [office]), 1)
     })
+
+    test('Test connection needs the right, says only a fixed word, refuses a name that points at this computer, and says when the saved password cannot be read', async () => {
+      await clean()
+      const office = await w.office(`Secretary ${++n}`, { permissions: ['mailbox.connect'] })
+      const { id } = await w.ok(A.session, 'connectMailbox', office, form())
+      const stranger = await w.holder(await w.office(`Treasurer ${++n}`, { permissions: ['tasks.manage'] }))
+      assert.equal(await w.refused(stranger.session, 'testMailbox', id), 'FORBIDDEN')
+      assert.equal(await w.refused(null, 'testMailbox', id), 'FORBIDDEN')
+      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [id]) // a form never allows it; a row edited by hand must still be refused at connection time
+      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE' })
+      await w.d.q("update mailboxes set credential = 'v1.1.x' where id = ?", [id])
+      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'UNREADABLE' })
+    })
   })
 }

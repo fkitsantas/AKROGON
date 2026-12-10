@@ -1,0 +1,27 @@
+'use server'
+import { answering, type Answer } from '../../_ui/answer'
+import { connectMailbox, removeMailbox, replaceMailboxPassword, setMailboxPaused, testMailbox } from '../../../modules/mailbox/service'
+import { MAILBOX_MESSAGES, TEST_WORDS } from './mailbox-words'
+
+// The mailboxes of one office. Each action only passes the form on: the service checks mailbox.connect in the office's body itself. No redirect(), and nothing is closed over:
+// the answer never holds the password, the address or a server's words.
+const run = (work: () => Promise<Answer>) => answering('Mailboxes', MAILBOX_MESSAGES, work)
+
+export async function connectMailboxAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => ({ ok: 'The mailbox is connected. Use Test connection to check the login.', id: (await connectMailbox(form.get('office'), Object.fromEntries(form))).id }))
+}
+export async function replacePasswordAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await replaceMailboxPassword(form.get('mailbox'), Object.fromEntries(form)); return { ok: 'The new password is saved. It is not shown again.' } })
+}
+export async function pauseMailboxAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await setMailboxPaused(form.get('mailbox'), form.get('pause') === 'yes'); return { ok: form.get('pause') === 'yes' ? 'The mailbox is paused.' : 'The mailbox is active again.' } })
+}
+export async function removeMailboxAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await removeMailbox(form.get('mailbox')); return { ok: 'The connection is removed, with its saved password.' } })
+}
+export async function testMailboxAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => {
+    const { smtp } = await testMailbox(form.get('mailbox'))
+    return smtp === 'ok' ? { ok: TEST_WORDS.ok } : { error: TEST_WORDS[smtp] ?? TEST_WORDS.FAILED! }
+  })
+}

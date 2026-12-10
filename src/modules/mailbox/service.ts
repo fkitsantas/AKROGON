@@ -2,7 +2,8 @@ import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { randomUUID } from 'node:crypto'
 import { changedByOther, entityManager, retrying } from '../../platform/db'
-import { seal } from '../../platform/credentials'
+import { seal, unseal } from '../../platform/credentials'
+import { verifySmtp } from '../../platform/mail'
 import { audited, type Entry } from '../audit/service'
 import { bodyOfOffice } from '../offices/bodies'
 import { Office } from '../offices/entities'
@@ -115,4 +116,16 @@ export async function removeMailbox(idValue: unknown): Promise<void> {
     em.remove(mailbox)
     return { result: undefined, entry: { action: 'mailbox.removed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body } }
   })
+}
+
+// "Test connection": the sending side's login, nothing sent (the receiving side joins in step 4, with its library). Says only ok, or one fixed code of
+// platform/net-check.ts: CONNECT_FAILED, TLS_FAILED, LOGIN_FAILED, HOST_PRIVATE or FAILED. The password is opened here and goes nowhere else. It changes nothing, so it writes no history.
+// shortcut: no limit on how often it may be asked; it needs mailbox.connect and a person's click. Upgrade with a per-mailbox wait if a lodge sees misuse.
+export async function testMailbox(idValue: unknown): Promise<{ smtp: 'ok' | string }> {
+  const a = await ofMailbox(idValue)
+  const mailbox = await (await entityManager()).findOne(Mailbox, { id: a.id, officeId: a.officeId }, { refresh: true })
+  if (!mailbox) throw refuse('NOT_FOUND')
+  let password: string
+  try { password = unseal(where(mailbox.id), mailbox.credential) } catch { return { smtp: 'UNREADABLE' } } // the keys changed: the password must be entered again
+  try { await verifySmtp({ host: mailbox.smtpHost, port: mailbox.smtpPort, user: mailbox.username, password }); return { smtp: 'ok' } } catch (error) { return { smtp: (error as { code?: string }).code ?? 'FAILED' } }
 }

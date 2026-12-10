@@ -55,3 +55,15 @@ test('ports, user names and passwords', () => {
   assert.equal(passwordOf(' keep spaces '), ' keep spaces ', 'a password is kept exactly as typed')
   for (const bad of ['', 'a\nb', 'a\u0000', 'x'.repeat(513), null, 7]) assert.equal(code(() => passwordOf(bad)), 'BAD_INPUT')
 })
+
+test('an address is private unless it is public: every range a form could aim the server at', async () => {
+  const { isPrivateAddress, classify } = await import('../src/platform/net-check.ts')
+  for (const a of ['127.0.0.1', '10.0.0.1', '172.20.1.1', '192.168.0.9', '169.254.169.254', '100.100.0.1', '0.0.0.0', '224.0.0.1', '198.18.0.1', '::', '::1', 'fd00::1', 'fc00::1', 'fe80::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:10.1.1.1', '::ffff:7f00:1', '2001:db8::1', 'not an address', '']) assert.equal(isPrivateAddress(a), true, a)
+  for (const a of ['8.8.8.8', '203.0.113.7', '172.32.0.1', '2606:4700:4700::1111', '::ffff:8.8.8.8']) assert.equal(isPrivateAddress(a), false, a)
+  assert.equal(classify({ code: 'EAUTH', message: 'Invalid login: 535 user bob@example.org' }), 'LOGIN_FAILED')
+  assert.equal(classify({ code: 'ESOCKET', message: 'self-signed certificate' }), 'TLS_FAILED')
+  assert.equal(classify({ code: 'ETIMEDOUT' }), 'CONNECT_FAILED')
+  assert.equal(classify({ code: 'HOST_PRIVATE' }), 'HOST_PRIVATE')
+  assert.equal(classify(new Error('secret banner')), 'FAILED')
+  assert.equal(classify(undefined), 'FAILED')
+})
