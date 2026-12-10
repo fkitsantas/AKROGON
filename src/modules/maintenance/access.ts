@@ -14,17 +14,26 @@ export const SESSION_SECONDS = 8 * 3600
 const clean = (text: string) => text.toLowerCase().replace(/[^0-9a-f]/g, '')
 const sign = (code: string, expires: string) => createHmac('sha256', code).update(`maintenance-session:${expires}`).digest('hex')
 
+/**
+ * Makes a maintenance cookie value from the code typed, or null when it is wrong or the installation is not in maintenance.
+ */
 export function startSession(entered: string): string | null {
   const code = maintenanceCode()
   if (!code || !inMaintenance() || !same(clean(entered), code)) return null
   const expires = String(Date.now() + SESSION_SECONDS * 1000)
   return `${expires}.${sign(code, expires)}`
 }
+/**
+ * True when this request carries a valid maintenance cookie during maintenance. Never asks the database.
+ */
 export async function maintenanceAllowed(): Promise<boolean> {
   const code = maintenanceCode()
   const [expires = '', signature = ''] = ((await cookies()).get(COOKIE)?.value ?? '').split('.')
   return !!code && inMaintenance() && same(signature, sign(code, expires)) && Number(expires) > Date.now()
 }
+/**
+ * Throws FORBIDDEN unless maintenanceAllowed().
+ */
 export async function requireMaintenanceAccess() {
   if (!(await maintenanceAllowed())) throw new Error('FORBIDDEN')
 }
