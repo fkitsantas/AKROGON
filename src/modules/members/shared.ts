@@ -21,6 +21,14 @@ export const MOVES: Record<string, readonly string[]> = {
 // The statuses that end a member's access (every ended status).
 export const ENDS_ACCESS = ENDED
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
+// One line of free text: trimmed, inner spaces folded, no control or format characters, at most `max` long; null when empty and not `required`, else BAD_INPUT.
+export const text = (value: unknown, max: number, required: boolean): string | null => {
+  if (value === undefined || value === null || value === '') { if (required) throw refuse('BAD_INPUT'); return null }
+  const clean = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
+  if (!clean || clean.length > max || !TEXT.test(clean)) throw refuse('BAD_INPUT')
+  return clean
+}
 // A well-formed id, or NOT_FOUND: a malformed id is treated as an id that does not exist.
 export const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
 // A day that exists, 'YYYY-MM-DD', not in the future and not before the first lodge of the English constitution (1717).

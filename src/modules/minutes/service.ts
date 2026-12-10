@@ -1,6 +1,6 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
-import { changedByOther, entityManager, retrying } from '../../platform/db'
+import { changedByOther, entityManager, lockTimeout, retrying } from '../../platform/db'
 import { makePdf, type Block } from '../../platform/pdf'
 import { requirePerson } from '../auth/session'
 import { audited, type Entry } from '../audit/service'
@@ -28,7 +28,6 @@ import { Minutes, MinutesVersion } from './entities'
 // Longest text of a version, in characters.
 export const TEXT_MAX = 15000
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
-const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 const asBody = (value: unknown): Body => { if (!isBody(value)) throw refuse('BAD_INPUT'); return value }
 const entry = (action: string, m: Minutes, extra?: Entry['changes']): Entry => ({ action, recordType: 'minutes', recordId: m.id, body: m.body as Body, visibleRank: m.minRank, ...(extra ? { changes: extra } : {}) })
 

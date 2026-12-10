@@ -80,9 +80,6 @@ export function revokedCandidates(): { id: string; body: string; action: 'clear'
 /** People and bodies to erase again after a restore. */
 export function erasedPeople(): { id: string; body: string }[] {
   const lines = readLines()
-  const kept = lines.filter((l) => l.kind === 'anonymised' && l.id)
-  // A line with no body is the earlier whole-person erasure: it counts for every body (no such line exists in a real installation; the warning holds no data).
-  if (kept.some((l) => l.body !== 'lodge' && l.body !== 'chapter')) console.warn('revocations.jsonl: a line without a body was read as every body')
-  const pairs = kept.flatMap((l) => (l.body === 'lodge' || l.body === 'chapter' ? [{ id: l.id!, body: l.body }] : [{ id: l.id!, body: 'lodge' }, { id: l.id!, body: 'chapter' }]))
+  const pairs = lines.flatMap((l) => (l.kind === 'anonymised' && l.id && (l.body === 'lodge' || l.body === 'chapter') ? [{ id: l.id, body: l.body }] : []))
   return [...new Map(pairs.map((x) => [`${x.id}:${x.body}`, x])).values()]
 }

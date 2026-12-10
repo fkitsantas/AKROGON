@@ -11,7 +11,7 @@ import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { FORMER, formerLast } from './names'
 import { Membership, MembershipStatus, Person } from './entities'
-import { day, officer, refuse, STATUSES, uuid } from './shared'
+import { day, officer, refuse, STATUSES, text, uuid } from './shared'
 
 // The members of a body (docs/research/plan-members-and-files.md, section 4). Every function checks its permission itself, in the body the page names, and nothing
 // here reads a person's status or name for any body but that one: a membership of the other body is "no such member". A person is one row and has one membership
@@ -21,13 +21,6 @@ import { day, officer, refuse, STATUSES, uuid } from './shared'
 // Most rows a list or suggestion screen returns.
 export const LIST_LIMIT = 200
 
-const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
-const text = (value: unknown, max: number, required: boolean): string | null => {
-  if (value === undefined || value === null || value === '') { if (required) throw refuse('BAD_INPUT'); return null }
-  const clean = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
-  if (!clean || clean.length > max || !TEXT.test(clean)) throw refuse('BAD_INPUT')
-  return clean
-}
 // One line of the member list.
 export type MemberRow = { id: string; name: string; knownAs: string | null; number: string | null; status: string }
 const nameOf = (p: Pick<Person, 'firstName' | 'lastName'>) => `${p.firstName} ${p.lastName}`

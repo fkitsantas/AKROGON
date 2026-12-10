@@ -109,11 +109,10 @@ const BODY_WORDS = {
   NO_SETTINGS: 'The details of that body are missing. Nothing was changed.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. The page now shows what is there.',
 }
-const bodyOfForm = (form: FormData) => (isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge')
 /** Adds the chapter (or the lodge). Administrator only, with a sign-in from the last 15 minutes: the service checks both. */
 export async function addBodyAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Adding a body', BODY_WORDS, async () => {
-    const body = bodyOfForm(form)
+    const body = bodyOf(form)
     await addBody(body, Object.fromEntries(form))
     return { ok: `The ${body} was added. It starts with no one in its offices: give them seats from the Offices page.` }
   })
@@ -121,7 +120,7 @@ export async function addBodyAction(_: Answer, form: FormData): Promise<Answer> 
 /** Closes a body: ends its seats and archives its offices, keeping its history. */
 export async function closeBodyAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Closing a body', BODY_WORDS, async () => {
-    const body = bodyOfForm(form)
+    const body = bodyOf(form)
     await closeBody(body)
     return { ok: `The ${body} was closed.` }
   })
@@ -129,7 +128,7 @@ export async function closeBodyAction(_: Answer, form: FormData): Promise<Answer
 /** Brings a closed body back with its offices and no one in them. */
 export async function reopenBodyAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Bringing a body back', BODY_WORDS, async () => {
-    const body = bodyOfForm(form)
+    const body = bodyOf(form)
     await reopenBody(body)
     return { ok: `The ${body} is back, with its offices and no one in them. Give people their seats again from the Offices page.` }
   })

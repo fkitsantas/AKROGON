@@ -19,7 +19,7 @@
     "test:browser": "node tests/browser/focus.browser.mjs && node tests/browser/liquid.browser.mjs",
     "test:docker": "node --test --test-timeout=1200000 tests/docker.mjs",
     "pilot:check": "node scripts/pilot-check.mjs",
-    "lint": "oxlint --deny-warnings --ignore-pattern .claude"
+    "lint": "oxlint --deny-warnings src tests scripts launcher"
   },
   "dependencies": {
     "@mikro-orm/core": "7.2.13",

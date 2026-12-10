@@ -21,7 +21,7 @@ const rolled = await withdrawIfNotErased(nd, async () => false)
 console.log('RESULT2 ' + JSON.stringify({ tornKept, committed, unknown, afterKept, rolled, afterWithdrawn: erasedPeople().some((x) => x.id === e) }))
 
 const old = '66666666-6666-4666-8666-666666666666'
-appendFileSync(f, `${JSON.stringify({ kind: 'anonymised', id: old, at: 'x', n: 'legacy' })}\n`) // a line with no body: every body
+appendFileSync(f, `${JSON.stringify({ kind: 'anonymised', id: old, at: 'x', n: 'legacy' })}\n`) // a line with no body: ignored
 console.log('RESULT3 ' + JSON.stringify(erasedPeople().filter((x) => x.id === old).map((x) => x.body).sort()))
 
 // Candidates cleared or deleted: a delete outranks a clear, a withdrawn line does not count, and the line holds no name

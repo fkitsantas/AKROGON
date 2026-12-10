@@ -59,6 +59,8 @@ export const changedByOther = (error: unknown) => {
 // be the whole transaction, never a part of one, and must not catch these errors itself.
 /** True for a deadlock. */
 export const deadlocked = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1213 || code === 'ER_LOCK_DEADLOCK' || code === '40P01' }
+/** True when a lock wait ran out (MySQL and MariaDB 1205, PostgreSQL 55P03). */
+export const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 /** Runs `work` again on a lost race or deadlock, up to `attempts` times, then throws BUSY. */
 export async function retrying<T>(work: () => Promise<T>, attempts = 3): Promise<T> {
   for (let attempt = 1; ; attempt++) {

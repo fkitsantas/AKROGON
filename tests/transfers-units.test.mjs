@@ -42,6 +42,7 @@ test('the policy, the readiness of a handover, the input checks, the words and t
   assert.ok(!Object.values(r.texts).some((t) => /undefined|\$\{|@/.test(t)), 'no placeholder and no address')
   assert.deepEqual(r.emailed, ['approval.replaced', 'approval.requested', 'installation.elect.set', 'transfer.cancelled', 'transfer.completed.former', 'transfer.completed.self', 'transfer.declined', 'transfer.rejected', 'transfer.stalled']) // the two kinds of the third review are emailed on purpose: a person was replaced, a handover waits for a person
   for (const [name, [count, required, unique]] of Object.entries(r.templates)) assert.ok(count >= 2 && required && unique, name)
+  assert.deepEqual(r.sameList, [true, true, true, true], 'the chapter offices have the lodge lists of their role, and any other role or none gets the generic one')
 })
 
 test('every kind of notice that the code writes has words, and every file loads under type stripping', () => {
