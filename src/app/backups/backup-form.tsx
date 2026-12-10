@@ -1,9 +1,11 @@
 'use client'
+// The two forms of the Backups page: make a backup, and restore one. Both work without JavaScript; the server decides every time.
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ActionButton } from '../_ui/ActionButton'
 import { Field } from '../_ui/parts'
 import { backupNow, restoreNow, type Result, type RestoreResult } from './actions'
 
+/** The "Make a backup now" form. */
 export function BackupForm() {
   const [result, action, busy] = useActionState<Result, FormData>(backupNow, {})
   return <form action={action}>
