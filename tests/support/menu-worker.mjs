@@ -50,7 +50,7 @@ out.strangerNoOffices = menuFor([['tasks.manage']], false, ITEMS, [seat('a', 'Al
 // Bodies: one section for each body the person belongs to, the chapter's links carry ?body=chapter, the lodge's addresses are the ones they always had.
 const hrefs = (menu) => menu.links.map((l) => l.href), headed = (menu) => menu.groups.map((g) => g.name)
 const both2 = ['lodge', 'chapter']
-out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/members', '/files', '/minutes', '/clearance', '/mail', '/offices', '/meetings', '/meetings/mine', '/installation', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
+out.lodgeOnlyUnchanged = JSON.stringify(hrefs(menuFor([PERMISSIONS], true))) === JSON.stringify(['/home', '/settings', '/members', '/files', '/minutes', '/clearance', '/mail', '/offices', '/meetings', '/lodge-year', '/meetings/mine', '/installation', '/handovers', '/audit', '/backups', '/updates', '/account/sessions'])
   && JSON.stringify(hrefs(menuFor([PERMISSIONS], true, ITEMS, [], { scopes: ['lodge'], open: ['lodge'] }))) === JSON.stringify(hrefs(menuFor([PERMISSIONS], true)))
 const chapterOnly = menuFor([['settings.view', 'audit.view']], true, ITEMS, [], { scopes: ['chapter'], open: both2, belongs: ['chapter'] })
 out.oneBodyOneSection = JSON.stringify(headed(chapterOnly)) === JSON.stringify([null, 'Chapter', 'You']) && JSON.stringify(hrefs(chapterOnly)) === JSON.stringify(['/home', '/settings?body=chapter', '/files?body=chapter', '/minutes?body=chapter', '/meetings/mine?body=chapter', '/handovers?body=chapter', '/audit?body=chapter', '/account/sessions'])
