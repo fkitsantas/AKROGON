@@ -1,3 +1,4 @@
+import NextLink from 'next/link'
 import type { ReactNode } from 'react'
 import { Liquid } from './Liquid'
 import { MoreMenu } from './MoreMenu'
@@ -8,10 +9,10 @@ import { SignOutForm } from '../sign-in/forms'
 
 // The frame of the members' area: the floating menu at the side on a wide screen, a bar at the foot on a phone. It draws what it is given
 // (shellView) and has no authority of its own. The same menu is drawn twice, one for each width, and CSS shows one: the hidden one is not read
-// out and cannot be tabbed to. Everything is plain HTML and works without JavaScript.
+// out and cannot be tabbed to. Everything is plain HTML and works without JavaScript: a menu link is a real link (Next's Link, which moves between pages without a full load when script runs, and does not prefetch: every page is made for the person on each request).
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 const Item = ({ link, current }: { link: Link; current?: string }) =>
-  <li><a href={link.href} aria-current={link.href === current ? 'page' : undefined}><Icon d={link.icon} />{link.label}</a></li>
+  <li><NextLink href={link.href} prefetch={false} aria-current={link.href === current ? 'page' : undefined}><Icon d={link.icon} />{link.label}</NextLink></li>
 
 function Sections({ groups, current, id }: { groups: Group[]; current?: string; id: string }) {
   return <ul>{groups.map((g, i) => g.name === null

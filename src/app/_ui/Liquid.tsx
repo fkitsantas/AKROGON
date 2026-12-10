@@ -5,8 +5,8 @@ import { clamp, lensMap, plainClick, step, type Spring } from './liquid-math'
 // Liquid movement, after Glisse 1.0 (c) 2026 Kelvin Zhang, MIT: same springs and distances, written again small (licence text in third-party/glisse-LICENSE.txt,
 // also in the release). No WebGL. Two things:
 //  1. The current item of the menu is a drop of glass: it lifts, bends what is under it (Chromium only: one SVG displacement filter), can be dragged, and settles.
-//     The links are real links that load a new page: on a click or a drop the drop flies to the target at once while the page loads, and the new page starts at
-//     rest there. Coming back with the Back button puts it on the current item again.
+//     The links are real links (Next's Link, so a click is a move to the next page, a full load only without script): on a click or a drop the drop flies to the target at once while
+//     the page loads, and the new page starts at rest there. Coming back with the Back button puts it on the current item again.
 //  2. A pressed button swells, stretches towards the pointer and springs back, lit where it is touched.
 // Without script, with reduced motion and in forced colours nothing of this exists: the menu marks the current item with its own colour (ui.css), and the
 // styles that remove that background wait for [data-liquid], which only this file sets. Mounted once in the Shell and once in Solo; it cleans up everything it made.
@@ -226,8 +226,25 @@ function start(): () => void {
   return () => { gone.abort(); undo.reverse().forEach((f) => f()) }
 }
 
+// A menu click that moves to another page: the page stays until the next one arrives, so the click is acknowledged at once (a line at the top, aria-busy on main), and the
+// next page's Liquid (a new one: the Shell is part of each page) ends it and puts the focus on main. This module lives on across such moves, which is how it knows.
+let leaving: ReturnType<typeof setTimeout> | undefined
+const arrived = () => {
+  clearTimeout(leaving); leaving = undefined
+  document.documentElement.removeAttribute('data-nav')
+  document.getElementById('main')?.removeAttribute('aria-busy')
+}
+function onClick(e: MouseEvent) {
+  const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('.side a[href]') : null
+  if (!a || !plainClick(e) || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.origin !== location.origin || a.href === location.href) return
+  document.documentElement.setAttribute('data-nav', ''); document.getElementById('main')?.setAttribute('aria-busy', 'true')
+  clearTimeout(leaving); leaving = setTimeout(arrived, 20_000) // a move that never ends must not leave the page marked busy
+}
+
 export function Liquid() {
   useEffect(() => {
+    if (leaving) { arrived(); document.getElementById('main')?.focus({ preventScroll: true }) } // the link that was clicked is gone with the old page
+    document.addEventListener('click', onClick, true)
     const still = matchMedia('(prefers-reduced-motion:reduce)'), forced = matchMedia('(forced-colors:active)')
     let stop: (() => void) | null = null
     const sync = () => {
@@ -237,7 +254,7 @@ export function Liquid() {
     }
     sync()
     still.addEventListener('change', sync); forced.addEventListener('change', sync)
-    return () => { still.removeEventListener('change', sync); forced.removeEventListener('change', sync); stop?.(); stop = null }
+    return () => { document.removeEventListener('click', onClick, true); still.removeEventListener('change', sync); forced.removeEventListener('change', sync); stop?.(); stop = null }
   }, [])
   return null
 }

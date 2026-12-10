@@ -429,6 +429,11 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
   @starting-style{details[open]>.more-box{scale:.35;opacity:0}}
 }
 @media (forced-colors:active){.lens{display:none}}
+/* A menu click that waits for the next page (Liquid.tsx): a thin line at the top, still in forced colours and with reduced motion (still, half way, with reduced motion). */
+html[data-nav]::after{content:"";position:fixed;inset:0 0 auto 0;height:3px;z-index:99;pointer-events:none;background:var(--accent);transform-origin:0 50%;transform:scaleX(.5)}
+@media (prefers-reduced-motion:no-preference){@keyframes nav-wait{from{transform:scaleX(.05)}to{transform:scaleX(.9)}}html[data-nav]::after{animation:nav-wait 8s cubic-bezier(.1,.6,.2,1) forwards}}
+@media (forced-colors:active){html[data-nav]::after{background:Highlight}}
+.main[aria-busy=true]{cursor:progress}
 
 /* The step line of an update sits under what is offered, with room above and below */
 .stage .steps.line,.panel>.steps.line{margin:1.5rem 0 1rem}
