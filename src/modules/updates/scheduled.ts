@@ -8,7 +8,7 @@ import { currentVersion, lastCheck, scheduledUpdate, settings } from '../../plat
 import { nextStep, worthWaiting } from '../../platform/updates-plan'
 import { record } from '../audit/service'
 import { User } from '../auth/entities'
-import { lodgeNameForMail } from '../lodge/service'
+import { brandForMail } from '../lodge/service'
 import { OfficeAssignment } from '../offices/entities'
 import { updateActor } from '../offices/guard'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
@@ -59,7 +59,7 @@ async function tellAdministrators(version: string) {
   const em = await entityManager()
   const seats = await em.find(OfficeAssignment, { activeMarker: 1, officeId: ADMIN_OFFICE_ID, capacity: 'holder' }, { fields: ['userId'] })
   const users = seats.length ? await em.find(User, { id: { $in: seats.map((s) => s.userId) } }, { fields: ['email'] }) : []
-  const name = await lodgeNameForMail()
+  const brand = await brandForMail()
   const text = `The automatic update to Akrogon ${version} stopped before it finished, and the site is closed to visitors until it is put right.\n\nA checked backup made before the update is kept. Nothing was tried again. Open https://${config().hosts[0]}/maintenance: it needs the code in the file maintenance-code.txt in the shared folder, and it offers the way back.\n`
-  for (const user of users) await sendMail(user.email, `Akrogon ${version}: the automatic update stopped`, text, name).catch(() => {})
+  for (const user of users) await sendMail(user.email, `Akrogon ${version}: the automatic update stopped`, text, brand).catch(() => {})
 }
