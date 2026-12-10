@@ -28,7 +28,7 @@ export async function submit(app, form, fields, { headers = auth, origin = 'http
   for (const [name, value] of Object.entries(fields)) data.append(name, value)
   const encoded = new Response(data)
   const response = await app.request('POST', path, { ...headers, origin, 'content-type': encoded.headers.get('content-type') }, await encoded.text())
-  return { ...response, message: decode(response.text.match(/<p[^>]*(?:role="(?:alert|status)"|class="say[^"]*")[^>]*>([^<]*)</)?.[1] ?? '') }
+  return { ...response, message: decode([...response.text.matchAll(/<p[^>]*(?:role="(?:alert|status)"|class="say[^"]*")[^>]*>([^<]*)</g)].map((m) => m[1]).find(Boolean) ?? '') }
 }
 
 /** Opens the lodge's own form and submits it with these fields. */

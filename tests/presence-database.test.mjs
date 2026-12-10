@@ -47,6 +47,7 @@ for (const server of databases) describe(`who is online on ${server.server} ${se
     d = await ownDatabase(server, 'presence')
     app = await startApp({ database: d.database })
     assert.equal((await app.act(1)).status, 200, 'the pilot button applies the migrations')
+    for (const slot of [1, 2]) await d.q(`insert into lodge_settings (slot, version, lodge_name, lodge_number, jurisdiction, financial_year_start_month, financial_year_start_day, updated_at) values (?, 1, ?, ?, 'Test', 1, 1, ${d.ago(0)})`, [slot, slot === 1 ? 'The Test Lodge' : 'The Test Chapter', String(slot)]) // both bodies are open
     ids = { admin: await makeAdministrator(d, emails.admin) }
     for (const [key, name] of [['sec', 'Secretary'], ['tre', 'Treasurer']]) {
       ids[key] = randomUUID()
@@ -116,6 +117,13 @@ for (const server of databases) describe(`who is online on ${server.server} ${se
     assert.equal(await before(), start + 2)
   })
 
+  test('signing out drops the person from the list at once', async () => {
+    await online(tre)
+    assert.equal((await online(sec)).length, 1)
+    await tre.submit('/home', 'Sign out', {}) // the menu's own button, as a browser without script presses it
+    assert.equal((await online(sec)).length, 0)
+  })
+
   test('a person in no body sees nothing and is not listed: no seat, the Administrator office alone, a suspended member, or a seat that ended', async () => {
     const [a, none, suspended] = [await fresh(), await fresh(), await fresh()]
     const seat = await seatIn(a.id, 'lodge')
@@ -161,12 +169,5 @@ for (const server of databases) describe(`who is online on ${server.server} ${se
     assert.ok(!(await named(c.b)).some((x) => x.includes('Unlinked')), 'the chapter has not linked her')
     const hers = await named(u.b)
     assert.ok(!hers.some((x) => x.includes('Cal Chapterford')) && hers.includes('Bro. Lia Lodgeford'), 'and she sees only the lodge')
-  })
-
-  test('signing out drops the person from the list at once', async () => {
-    await online(tre)
-    assert.equal((await online(sec)).length, 1)
-    await tre.submit('/home', 'Sign out', {}) // the menu's own button, as a browser without script presses it
-    assert.equal((await online(sec)).length, 0)
   })
 })
