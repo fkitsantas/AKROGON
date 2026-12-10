@@ -17,11 +17,11 @@ const ROWS = [
   { id: 'dues', text: 'Collect the dues', group: 'done' }, { id: 'hall', text: 'Book the hall', group: 'done' },
 ]
 
-// One example of each shared part (docs/ui-parts.md), for the Administrator. It is not in the menu and changes nothing: the action only waits.
+// One example of each shared part (docs/ui-parts.md), for anyone who can change the lodge settings (settings.edit). It is not in the menu and changes nothing: the action only waits.
 export default async function Design({ searchParams }: { searchParams: Promise<{ dialog?: string; q?: string; group?: string }> }) {
   if (!(await personMay('settings.edit'))) {
     const signedIn = !!(await shellView()).person
-    return <><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for the Administrator.</p></Notice> : <SignedOut />}</>
+    return <><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for people who can change the lodge settings.</p></Notice> : <SignedOut />}</>
   }
   const { dialog, q = '', group = '' } = await searchParams
   const matches = (r: (typeof ROWS)[number]) => (!q || r.text.toLowerCase().includes(q.toLowerCase())) && (!group || r.group === group) // what the page does without JavaScript
