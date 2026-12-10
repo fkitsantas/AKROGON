@@ -37,7 +37,7 @@ for (const server of databases) {
     const linked = async (s, body = 'lodge') => {
       const id = (await w.ok(s.session, 'addMember', body, { firstName: 'Ann', lastName: `Smith${++n}`, knownAs: 'Annie', membershipNumber: `${n}` })).id
       const P = await w.person()
-      await w.d.q('update people set user_id = ?, email = ? where id = ?', [P.userId, P.email, id])
+      await w.d.q('update people set user_id = ?, email = ?, phone = \'07700 900123\', address = \'1 High Street\' where id = ?', [P.userId, P.email, id])
       await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = ?`, [id, body])
       await w.d.q(`update sessions set contact_at = ${w.d.ago(5)} where user_id = ?`, [P.userId])
       await w.d.q('update users set appear_offline = ? where id = ?', [true, P.userId])
@@ -52,6 +52,7 @@ for (const server of databases) {
       const s = await keeper(), a = await linked(s), b = await linked(s)
       const mine = await w.ok(a.P.session, 'exportOwnData')
       assert.deepEqual([mine.person.firstName, mine.person.knownAs, mine.person.email], ['Ann', 'Annie', a.P.email])
+      assert.deepEqual([mine.person.phone, mine.person.address], ['07700 900123', '1 High Street'], 'contact details are the person\'s own data')
       assert.equal(mine.signIn.email, a.P.email); assert.equal(mine.signIn.appearOffline, true)
       assert.ok(mine.signIn.sessions[0].lastAskedWhoIsOnlineAt, 'what who-is-online kept is included')
       assert.deepEqual(mine.signIn.passkeys.map((k) => k.name), ['Her phone']); assert.ok(!JSON.stringify(mine).includes('AA"'), 'a passkey is listed by name and time, never its key')
@@ -121,7 +122,7 @@ for (const server of databases) {
       assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
       const p = await person(a.id)
       assert.equal(p.first_name, 'Former member'); assert.match(p.last_name, /^#[0-9a-f]{8}$/)
-      assert.deepEqual([p.known_as, p.email, p.user_id], [null, null, null]); assert.ok(p.anonymised_at)
+      assert.deepEqual([p.known_as, p.email, p.user_id, p.phone, p.address], [null, null, null, null, null]); assert.ok(p.anonymised_at)
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0, 'and with them what who-is-online kept')
       assert.equal(await w.count('passkeys where user_id = ?', [a.P.userId]), 0, 'and the passkeys, which sign the person in')
       assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
@@ -261,7 +262,7 @@ for (const server of databases) {
       assert.equal((await person(a.id)).first_name, 'Ann', 'the restore alone brings the person back')
       assert.equal(await command(w.shared, { action: 'reapply' }), 1)
       const p = await person(a.id)
-      assert.deepEqual([p.first_name, p.known_as, p.email, p.user_id], ['Former member', null, null, null]); assert.ok(p.anonymised_at)
+      assert.deepEqual([p.first_name, p.known_as, p.email, p.user_id, p.phone, p.address], ['Former member', null, null, null, null, null]); assert.ok(p.anonymised_at)
       assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
       assert.equal(await command(w.shared, { action: 'reapply' }), 0, 'repeating writes nothing more')
       assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
@@ -295,6 +296,26 @@ for (const server of databases) {
       const p = await person(a.id)
       assert.deepEqual([p.first_name, p.user_id, p.anonymised_at], ['Ann', a.P.userId, null])
       assert.equal(await command(w.shared, { action: 'reapply' }), 0)
+    })
+
+    test('after a restore, a candidate who was not elected comes back with no name, and a removed candidate is gone again (cutAccess alone, then reapply); the registry holds ids only (#144)', async () => {
+      const s = await keeper('lodge', [...KEEPER, 'candidates.manage'])
+      const [x, y] = [(await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Pro', lastName: `Poser${++n}` })).id, (await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Sec', lastName: `Onder${++n}` })).id]
+      const make = async () => (await w.ok(s.session, 'addCandidate', 'lodge', { firstName: 'Cand', lastName: `Idate${++n}`, email: `cand${n}@example.org`, proposerId: x, seconderId: y })).id
+      const [rejected, removed, elected] = [await make(), await make(), await make()]
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      await w.ok(s.session, 'recordOutcome', 'lodge', rejected, 'not_elected'); await w.ok(s.session, 'removeCandidate', 'lodge', removed); await w.ok(s.session, 'recordOutcome', 'lodge', elected, 'elected')
+      const text = readFileSync(path.join(w.shared, 'revocations.jsonl'), 'utf8')
+      assert.ok(text.includes(rejected) && text.includes(removed) && !text.includes(elected) && !/Idate|example\.org/.test(text), 'ids only, and an elected candidate is not listed')
+      await command(w.shared, { action: 'restore', file })
+      assert.equal(await w.count('candidates where id = ? and last_name is not null', [rejected]), 1, 'the restore alone brings the name back')
+      await command(w.shared, { action: 'cut' })
+      const [row] = await w.d.q('select * from candidates where id = ?', [rejected])
+      assert.deepEqual([row.first_name, row.last_name, row.email, row.proposer_id, row.seconder_id, row.meeting_id], [null, null, null, null, null, null])
+      assert.equal(await w.count('candidates where id = ?', [removed]), 0)
+      assert.equal(await w.count('candidates where id = ? and last_name is not null', [elected]), 1, 'an elected candidate is not touched')
+      await command(w.shared, { action: 'reapply' })
+      assert.equal(await w.count('candidates where id = ? and last_name is not null', [rejected]), 0, 'repeating changes nothing')
     })
 
     test('an erasure that did not happen leaves nothing that a restore applies: refused attempts write no line, and a withdrawn line is ignored', async () => {

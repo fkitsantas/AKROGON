@@ -8,9 +8,10 @@ import { personMay } from '../../../modules/offices/guard'
 import { LADDER, RANKS, rankName } from '../../../modules/levels/ladder'
 import { OVERRIDES } from '../../../modules/levels/titles'
 import { memberDegree } from '../../../modules/levels/service'
+import { getContacts } from '../../../modules/members/contacts'
 import { memberPage } from '../../../modules/members/service'
 import { ENDS_ACCESS, MOVES, REASONS } from '../../../modules/members/shared'
-import { eraseMemberAction, inviteAction, changeStatusAction, setLevelAction, setTitleAction, unlinkAction, voidLevelAction } from '../actions'
+import { eraseMemberAction, inviteAction, setContactsAction, changeStatusAction, setLevelAction, setTitleAction, unlinkAction, voidLevelAction } from '../actions'
 import { REASON_WORDS, REASON_WORDS_CHAPTER, STATUS_WORDS } from '../messages'
 
 export const dynamic = 'force-dynamic'
@@ -28,6 +29,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
   const moves = (await personMay('members.status', body)) ? MOVES[m.status] ?? [] : []
   const mayErase = (await personMay('members.delete', body)) && ENDS_ACCESS.includes(m.status)
   const mayLink = await personMay('members.invite', body)
+  const contacts = await getContacts(body, id).catch(() => null) // only with members.contact.view, and only when the body keeps them
   const degree = await memberDegree(body, id).catch(() => null)
   const maySet = !!degree?.mayVoid // display only: setLevel() and setTitle() check levels.set again
   return <Members title={m.name} current="/members">
@@ -73,6 +75,12 @@ export default async function MemberPageView({ params, searchParams }: { params:
         <Field label="Reason (optional)"><select name="reasonCode" defaultValue=""><option value="">No reason given</option>{REASONS.map((r) => <option key={r} value={r}>{reasons[r]}</option>)}</select></Field>
         <Field label="From (optional)" hint="Leave empty for today."><input name="on" type="date" /></Field>
         {m.inChapter && <Field label="The chapter"><select name="chapter" defaultValue="with"><option value="with">Suspend in the chapter too</option><option value="authority_declared">Leave the chapter out: its authority has declared otherwise</option></select></Field>}
+      </ActionForm>
+    </Sheet>}
+    {contacts?.on && <Sheet title="Phone and address">
+      <ActionForm action={setContactsAction} label="Save the contact details">{field}<input type="hidden" name="personId" value={m.id} />
+        <Field label="Phone (optional)"><input name="phone" type="tel" maxLength={40} defaultValue={contacts.phone ?? ''} autoComplete="off" /></Field>
+        <Field label="Address (optional)"><textarea name="address" rows={3} maxLength={400} defaultValue={contacts.address ?? ''} autoComplete="off" /></Field>
       </ActionForm>
     </Sheet>}
     {mayErase && <Sheet title="Erase personal data">

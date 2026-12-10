@@ -14,6 +14,8 @@ const PersonSchema = defineEntity({
     lastName: p.string().length(100),
     knownAs: p.string().length(100).nullable(),
     email: p.string().length(254).nullable(),
+    phone: p.string().length(40).nullable(), // contact data: only with the body's setting on, seen only with members.contact.view, erased with the person
+    address: p.string().length(400).nullable(),
     userId: p.uuid().nullable().unique(), // the signed-in user linked to this record, once linking exists; many people may have none
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     deletedAt: p.datetime().length(3).nullable(),
@@ -69,3 +71,33 @@ const MembershipStatusSchema = defineEntity({
 })
 export class MembershipStatus extends MembershipStatusSchema.class {}
 MembershipStatusSchema.setClass(MembershipStatus)
+
+// A person proposed for membership of a body (#144). Akrogon has no ballot: the body decides among itself, and the Secretary records the outcome it reached. A candidate who is not elected, or who
+// withdraws, loses the name, the address and the proposer and seconder when the outcome is recorded: the row then holds only the body, the outcome and the day. A candidate who has become a member
+// loses them too (the person's record holds them now). outcome: pending, elected, not_elected, withdrawn. meetingId is the meeting of the calendar at which the body decided, when it is known.
+const CandidateSchema = defineEntity({
+  name: 'Candidate',
+  tableName: 'candidates',
+  indexes: [{ properties: ['body', 'outcome'] }],
+  checks: [
+    { name: 'candidates_body', expression: "body is not null and body in ('lodge', 'chapter')" },
+    { name: 'candidates_outcome', expression: "outcome is not null and outcome in ('pending', 'elected', 'not_elected', 'withdrawn')" },
+  ],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    body: p.string().length(8),
+    firstName: p.string().length(100).nullable(),
+    lastName: p.string().length(100).nullable(),
+    email: p.string().length(254).nullable(),
+    proposerId: p.uuid().nullable(), // a person, member of the body when the candidate was recorded
+    seconderId: p.uuid().nullable(),
+    meetingId: p.uuid().nullable(),
+    outcome: p.string().length(12).default('pending'),
+    decidedOn: p.string().length(10).nullable(),
+    personId: p.uuid().nullable(), // the person made of an elected candidate, once initiated
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    createdBy: p.uuid(),
+  },
+})
+export class Candidate extends CandidateSchema.class {}
+CandidateSchema.setClass(Candidate)

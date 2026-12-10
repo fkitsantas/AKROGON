@@ -17,6 +17,13 @@ export const MESSAGES: Record<string, string> = {
   STILL_MEMBER: 'Only a person whose every membership has ended can be erased. Record the resignation or the death first.',
   HOLDS_OFFICE: 'This person’s sign-in still holds an office. Hand the office over first.',
   IN_HANDOVER: 'A handover of an office, or an Installation, still names this person. Finish or cancel it first.',
+  BAD_FILE: 'The file could not be read. Save it as CSV (comma separated) from your spreadsheet and try again.',
+  TOO_BIG: 'The file is too big. At most 256 KB and 2 000 rows can be imported at once; split it and import the parts one after the other.',
+  NOTHING: 'The file has no members in it.',
+  HAS_ERRORS: 'Some rows have a fault, so nothing was imported. Correct the file and send it again.',
+  BAD_STATE: 'That is not possible in the candidate’s present state: the outcome is recorded once, only an elected candidate can be made a member, and only once.',
+  EMAIL_ON_FILE: 'This email address is already on file for a person, so a second person cannot be made with it. Remove the address from the candidate or check the person.',
+  OFF: 'This body does not keep contact details. Switch them on in the list of members first.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',
 }
 export const STATUS_WORDS: Record<string, string> = {

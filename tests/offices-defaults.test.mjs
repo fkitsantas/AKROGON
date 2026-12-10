@@ -38,7 +38,7 @@ test('every holder gets tasks.manage and meetings.view; the Master, the Secretar
     assert.deepEqual(o.deputy, [], o.name)
     const rest = o.holder.filter((x) => !x.startsWith('meetings.')).sort()
     if (o.name === 'Worshipful Master') assert.deepEqual(rest, ['installation.elect', 'levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-    else if (o.name === 'Secretary') assert.deepEqual(rest, ['files.manage', 'installation.elect', 'levels.set', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
+    else if (o.name === 'Secretary') assert.deepEqual(rest, ['candidates.manage', 'files.manage', 'installation.elect', 'levels.set', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
     else if (o.name === 'Membership Officer') assert.deepEqual(rest, ['levels.set', 'members.create', 'members.invite', 'members.view', 'tasks.manage'])
     else if (o.name === 'Mentor') assert.deepEqual(rest, ['files.manage', 'tasks.manage'])
     else assert.deepEqual(rest, ['tasks.manage'], o.name)
@@ -65,7 +65,7 @@ test('in the chapter the First Principal has the Master\'s permissions and Scrib
     assert.equal(o.holder.includes('meetings.edit'), ['first-principal', 'scribe-e', 'director-of-ceremonies'].includes(o.role), o.name)
     const rest = o.holder.filter((x) => !x.startsWith('meetings.')).sort()
     if (o.role === 'first-principal') assert.deepEqual(rest, ['installation.elect', 'levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-    else if (o.role === 'scribe-e') assert.deepEqual(rest, ['files.manage', 'installation.elect', 'levels.set', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
+    else if (o.role === 'scribe-e') assert.deepEqual(rest, ['candidates.manage', 'files.manage', 'installation.elect', 'levels.set', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
     else assert.deepEqual(rest, ['tasks.manage'], o.name)
   }
   assert.deepEqual(sets.CHAPTER_OFFICES.filter((o) => sets.HEAD_ROLES.includes(o.role)).map((o) => o.role), ['first-principal'], 'one head in the chapter starting set')

@@ -1,4 +1,6 @@
 import 'server-only'
+import type { EntityManager } from '@mikro-orm/core'
+import { InstallationSettings } from '../lodge/installation'
 import type { Actor } from '../audit/service'
 import { forbidden, requirePermission } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
@@ -25,10 +27,16 @@ export const day = (value: unknown, today: string): string => {
 
 // A person who acts: the pilot secret passes the guard while nobody is Administrator, and it may not run members.
 export type Officer = Actor & { id: string }
-export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'levels.set' | 'files.manage', body: Body): Promise<Officer> {
+export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'members.contact.view' | 'candidates.manage' | 'levels.set' | 'files.manage', body: Body): Promise<Officer> {
   if (!isBody(body)) throw forbidden()
   const actor = await requirePermission(permission, body)
   if (actor.kind !== 'person' || !actor.id) throw forbidden()
   return actor as Officer
 }
 
+
+// Does this body keep its members' phone and address? Off until the body's Secretary switches it on (contacts.ts). Read only: the services that write or show contact data check it first.
+export async function contactsOn(em: EntityManager, body: Body): Promise<boolean> {
+  const row = await em.findOne(InstallationSettings, { slot: 1 }, { fields: ['contactsLodge', 'contactsChapter'] })
+  return !!(body === 'lodge' ? row?.contactsLodge : row?.contactsChapter)
+}

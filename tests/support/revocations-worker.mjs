@@ -23,3 +23,11 @@ console.log('RESULT2 ' + JSON.stringify({ tornKept, committed, unknown, afterKep
 const old = '66666666-6666-4666-8666-666666666666'
 appendFileSync(f, `${JSON.stringify({ kind: 'anonymised', id: old, at: 'x', n: 'legacy' })}\n`) // a line with no body: every body
 console.log('RESULT3 ' + JSON.stringify(erasedPeople().filter((x) => x.id === old).map((x) => x.body).sort()))
+
+// Candidates cleared or deleted: a delete outranks a clear, a withdrawn line does not count, and the line holds no name
+import { readFileSync } from 'node:fs'
+const { recordCandidate, revokedCandidates } = await import(new URL('../../src/platform/revocations.ts', import.meta.url).href)
+const [k1, k2, k3] = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc']
+recordCandidate(k1, 'lodge', 'clear'); recordCandidate(k1, 'lodge', 'delete'); recordCandidate(k2, 'chapter', 'clear'); withdrawErasure(recordCandidate(k3, 'lodge', 'clear'))
+const lines = readFileSync(f, 'utf8').split('\n').filter((l) => l.includes('"candidate"')).map((l) => Object.keys(JSON.parse(l)).sort().join())
+console.log('RESULT4 ' + JSON.stringify({ revoked: revokedCandidates(), keys: [...new Set(lines)], people: erasedPeople().some((x) => x.id === k1) }))
