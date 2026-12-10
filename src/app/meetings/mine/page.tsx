@@ -4,7 +4,7 @@ import { Members } from '../../_ui/Members'
 import { BodyTabs } from '../../_ui/BodyTabs'
 import { bodyChoice } from '../../_ui/body'
 import { Empty, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
-import { Facts, nameOfMeeting, ReplyBy, ReplyForm } from '../reply-form'
+import { Facts, nameOfMeeting, repliedSentence, ReplyBy, ReplyForm } from '../reply-form'
 import { replyInAppAction } from '../summons-actions'
 import { BODY_WORDS } from '../words'
 
@@ -27,7 +27,7 @@ export default async function MyMeetings({ searchParams }: { searchParams: Promi
     {list?.map((m) => <Sheet key={m.id} title={nameOfMeeting(m)} id={`m-${m.id}`}>
       <Facts m={m} />
       <ReplyBy m={m} body={body} />
-      <p>{m.reply ? <b>You have replied: {m.reply.attending === 'yes' ? 'coming' : 'not coming'}{m.reply.attending === 'yes' && m.diningOffered && m.reply.dining !== null ? (m.reply.dining ? ', dining' : ', not dining') : ''}.</b> : <b>You have not replied yet.</b>}</p>
+      <p><b>{repliedSentence(m)}</b></p>
       <ReplyForm m={m} action={replyInAppAction} hidden={<input type="hidden" name="id" value={m.id} />} />
     </Sheet>)}
   </Members>

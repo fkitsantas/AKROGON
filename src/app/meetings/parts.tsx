@@ -20,13 +20,14 @@ export function BodySwitch({ bodies, current, path, extra = '' }: { bodies: Body
 }
 
 // One form for a new meeting and for changing one. Plain: every box is native and the page that comes back says what happened.
-export function MeetingForm({ body, zone, meeting }: { body: Body; zone: string; meeting?: MeetingView }) {
+// `zoneName`: the zone's short name (GMT, BST) at the meeting's time, or now for a new meeting.
+export function MeetingForm({ body, zoneName, meeting }: { body: Body; zoneName: string; meeting?: MeetingView }) {
   const day = meeting ? dayKey(meeting.startsAt, meeting.zone) : '', clock = (at: string) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: meeting?.zone })
   return <ActionForm key={meeting?.version} action={meeting ? editMeetingAction : createMeetingAction} label={meeting ? 'Save the meeting' : 'Put it on the calendar'} working="Saving…" base="/meetings">
     <div className="form">
       <input type="hidden" name="body" value={body} />
       {meeting && <><input type="hidden" name="id" value={meeting.id} /><input type="hidden" name="version" value={meeting.version} /></>}
-      <p className="quiet">Times are in {meeting?.zone ?? zone}, the lodge&rsquo;s own time.</p>
+      <p className="quiet">Times are in {zoneName}, the lodge&rsquo;s own time.</p>
       <Field label="Day"><input name="day" type="date" required defaultValue={day} /></Field>
       <Field label="Starts"><input name="start" type="time" required defaultValue={meeting ? clock(meeting.startsAt) : '19:00'} /></Field>
       <Field label="Ends" hint="An end before the start is on the next day."><input name="end" type="time" required defaultValue={meeting ? clock(meeting.endsAt) : '22:00'} /></Field>

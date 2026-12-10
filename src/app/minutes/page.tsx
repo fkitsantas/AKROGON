@@ -5,7 +5,7 @@ import { dayKey, longDay } from '../../platform/zone'
 import { BodyTabs } from '../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../_ui/body'
 import { Members } from '../_ui/Members'
-import { Empty, PageHeading, SignedOut } from '../_ui/parts'
+import { Empty, PageHeading, Sheet, SignedOut } from '../_ui/parts'
 import { STATUS_WORDS } from './words'
 
 export const dynamic = 'force-dynamic'
@@ -18,12 +18,12 @@ export default async function MinutesPage({ searchParams }: { searchParams: Prom
   const list = await listMinutes(body).catch((error) => { if (error.message === 'FORBIDDEN') return []; throw error })
   const zone = await lodgeZone()
   return <Members title={TITLE} current="/minutes">
-    <PageHeading title={TITLE} lead={`The minutes of the ${body}'s meetings that you may read.`} />
+    <PageHeading title={TITLE} lead={`The minutes of the ${body}’s meetings that you may read.`} />
     <BodyTabs bodies={bodies} body={body} path="/minutes" label="Which minutes" />
-    <section className="sheet" aria-label="The minutes">
+    <Sheet title="The minutes" id="minutes-list">
       {list.length === 0 ? <Empty>There are no minutes for you to read.</Empty> : <ul className="rows">{list.map((x) => <li key={x.id}>
-        <span><a href={`${hrefIn(`/meetings/${x.meetingId}`, body)}#minutes`}><b>{longDay(dayKey(new Date(x.startsAt), zone))}</b></a>{x.title && <span className="quiet">{x.title}</span>}</span>
+        <span><a href={`${hrefIn(`/meetings/${x.meetingId}`, body)}#minutes`}><b>Minutes of {longDay(dayKey(new Date(x.startsAt), zone))}</b></a>{x.title && <span className="quiet">{x.title}</span>}</span>
         <span className="state">{STATUS_WORDS[x.status]}</span></li>)}</ul>}
-    </section>
+    </Sheet>
   </Members>
 }

@@ -4,10 +4,10 @@ import { lodgeZone } from '../../../../modules/lodge/zone'
 import { getMeeting } from '../../../../modules/meetings/service'
 import { getSummons } from '../../../../modules/meetings/summons'
 import { majorFromMinor, replyByProblem } from '../../../../modules/meetings/summons-rules'
-import { dateTimeIn, dayKey } from '../../../../platform/zone'
+import { dateTimeIn, dayKey, zoneShort } from '../../../../platform/zone'
 import { ActionForm } from '../../../_ui/ActionForm'
 import { Members } from '../../../_ui/Members'
-import { Field, Notice, PageHeading, Sheet, SignedOut } from '../../../_ui/parts'
+import { Confirm, Field, Notice, PageHeading, Sheet, SignedOut } from '../../../_ui/parts'
 import { saveSummonsAction, sendSummonsAction } from '../../summons-actions'
 import { BODY_WORDS, KIND_WORDS } from '../../words'
 
@@ -34,7 +34,7 @@ export default async function SummonsPage({ params }: { params: Promise<{ id: st
     <Sheet title="The summons" id="summons">
       <ActionForm key={s?.version} action={saveSummonsAction} label={s ? 'Save the summons' : 'Make the summons'} working="Saving…">
         <div className="form">{hidden}
-          <Field label="Reply by" hint={`The last day members can reply, in ${zone} time. Today or later, and before the meeting. Required before the summons can be sent.`}>
+          <Field label="Reply by" hint={`The last day members can reply, in ${zoneShort(m.startsAt, zone)}. Today or later, and before the meeting. Required before the summons can be sent.`}>
             <input name="replyBy" type="date" required defaultValue={s?.replyBy ? dayKey(s.replyBy, zone) : ''} />
           </Field>
           <Field label="Business" hint="What the meeting will do, in the order of the agenda. Optional. At most 4,000 characters."><textarea name="business" rows={6} maxLength={4000} defaultValue={s?.business ?? ''} /></Field>
@@ -46,7 +46,8 @@ export default async function SummonsPage({ params }: { params: Promise<{ id: st
     </Sheet>
     {s && <Sheet title="Send it" id="send">
       <p>{s.sentAt ? 'Sending again writes only to members who were missed, or whose earlier email failed.' : 'This writes to every member of the body who has an email address on record or a linked sign-in. Save the summons first: the email says what is saved now.'}</p>
-      <ActionForm action={sendSummonsAction} label={s.sentAt ? 'Send to those still missing' : 'Send the summons'} working="Sending…">{hidden}</ActionForm>
+      <Confirm summary={s.sentAt ? 'Send to those still missing…' : 'Send the summons…'}><p>This sends email to members now. It cannot be called back.</p>
+        <ActionForm action={sendSummonsAction} label={s.sentAt ? 'Send to those still missing' : 'Send the summons'} working="Sending…" tone="danger">{hidden}</ActionForm></Confirm>
     </Sheet>}
     {s && <p><a href={`/meetings/${m.id}/replies`}>See the replies</a></p>}
   </Members>
