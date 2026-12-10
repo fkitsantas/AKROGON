@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash, randomBytes } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { entityManager } from '../../platform/db'
-import { Session, User } from './entities'
+import { Presence, Session, User } from './entities'
 
 // Provisional until the owner confirms decision 7 (docs/development-roadmap.md): 12 hours in total and 1 hour idle for everybody.
 // The server decides both, from its own clock and the database, never from the cookie.
@@ -46,7 +46,11 @@ export async function currentPerson(): Promise<Person | null> {
 
 export async function endSession(token: string | undefined) {
   if (!isToken(token)) return
-  await (await entityManager()).nativeDelete(Session, { tokenHash: sha256(token) })
+  const em = await entityManager()
+  const session = await em.findOne(Session, { tokenHash: sha256(token) }, { fields: ['userId'] })
+  // Signing out drops the person from who is online at once. A copy that has not applied the presence migration has no table: that must not stop signing out.
+  if (session) await em.nativeUpdate(Presence, { userId: session.userId }, { seenAt: null }).catch(() => 0)
+  await em.nativeDelete(Session, { tokenHash: sha256(token) })
 }
 
 // The one rule for a sensitive action (docs/authentication-and-permissions.md, Sensitive actions): the person must have entered a code in the last

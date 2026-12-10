@@ -42,3 +42,12 @@ export function EndOthersForm() {
     <div className="acts"><ActionButton className="danger" working="Signing out…" asleep={false}>End all the other sessions</ActionButton></div>
   </form>
 }
+
+// "Appear offline" (#115): a plain form that names the act; the page says which state is now on.
+export function AppearForm({ offline }: { offline: boolean }) {
+  const { run } = use()
+  return <form action={run}>
+    <input type="hidden" name="what" value="presence" /><input type="hidden" name="to" value={offline ? 'online' : 'offline'} />
+    <div className="acts"><ActionButton className="plain" working="Saving…" asleep={false}>{offline ? 'Show me as online' : 'Appear offline'}</ActionButton></div>
+  </form>
+}

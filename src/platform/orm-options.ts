@@ -8,14 +8,14 @@ import { LodgeSettings } from '../modules/lodge/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { InstallationSettings } from '../modules/lodge/installation.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
-import { User, SignInChallenge, Session, SignInGate } from '../modules/auth/entities.ts'
+import { User, SignInChallenge, Session, SignInGate, Presence } from '../modules/auth/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { HandoverItem, Invitation, Notice, Office, OfficeAssignment, OfficePermission, OfficeTask, OfficeTransfer, TransferApproval, TransferGroup } from '../modules/offices/entities.ts'
 import { Job } from './db/job.ts'
 
 // Shared by the app and the migration generator, so both always see the same models.
 export const ormOptions = (postgres: boolean) => ({
-  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation],
+  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Presence, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation],
   extensions: [Migrator],
   ensureDatabase: false,
   forceUtcTimezone: true,

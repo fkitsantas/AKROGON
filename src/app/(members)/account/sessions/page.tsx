@@ -1,7 +1,8 @@
 import { currentPerson } from '../../../../modules/auth/session'
 import { listOwnSessions } from '../../../../modules/auth/sessions'
 import { Confirm, Notice, PageHeading, SignedOut } from '../../../_ui/parts'
-import { EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
+import { appearsOffline } from '../../../../modules/presence/service'
+import { AppearForm, EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
 import { lodgeZone } from '../../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../../platform/zone'
 
@@ -15,6 +16,7 @@ export default async function Sessions() {
   if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
   const sessions = await listOwnSessions().catch(() => null)
   if (!sessions) return <><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></>
+  const offline = await appearsOffline().catch(() => false)
   const zone = await lodgeZone()
   const time = (value: Date) => dateTimeIn(value, zone)
   const others = sessions.filter((s) => !s.current)
@@ -36,6 +38,9 @@ export default async function Sessions() {
         <p>This signs out every other browser where you are signed in. You stay signed in here, and each of them must ask for a new code to get back in.</p>
         <EndOthersForm />
       </Confirm> : <p className="quiet">No other session is open.</p>}
+      <h2 id="presence">Who is online</h2>
+      <p>{offline ? <><b>You appear offline.</b> Other people do not see you in the list of who is online.</> : <>By default the people who hold an office see you in the list of who is online, by your office and never by your email address.</>}</p>
+      <AppearForm offline={offline} />
     </SessionAnswers>
     </section>
   </>
