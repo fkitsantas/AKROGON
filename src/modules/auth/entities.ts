@@ -53,6 +53,21 @@ const SessionSchema = defineEntity({
 export class Session extends SessionSchema.class {}
 SessionSchema.setClass(Session)
 
+// Who is online (docs/ui-parts.md, "Who is online"): one row for each person, made at the first beat, holding only the LAST contact, overwritten and never
+// a history. A person is online while seenAt is under a minute old. appearOffline is the person's own choice and keeps seenAt from being written.
+const PresenceSchema = defineEntity({
+  name: 'Presence',
+  tableName: 'presence',
+  indexes: [{ properties: ['seenAt'] }],
+  properties: {
+    userId: p.uuid().primary(),
+    seenAt: p.datetime().length(3).nullable(),
+    appearOffline: p.boolean().default(false),
+  },
+})
+export class Presence extends PresenceSchema.class {}
+PresenceSchema.setClass(Presence)
+
 // One row, made when first needed. Every code request updates it first, so requests take turns while the limits are counted:
 // a count followed by an insert is not atomic on its own, least of all with snapshot isolation.
 const SignInGateSchema = defineEntity({

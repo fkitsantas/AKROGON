@@ -12,5 +12,7 @@ import { Migration20261208131531_offices as mysql5 } from './mysql/Migration2026
 import { Migration20261208131531_offices as postgres5 } from './postgres/Migration20261208131531_offices'
 import { Migration20261209000810_installation_settings as mysql6 } from './mysql/Migration20261209000810_installation_settings'
 import { Migration20261209000810_installation_settings as postgres6 } from './postgres/Migration20261209000810_installation_settings'
+import { Migration20261210163739_presence as mysql7 } from './mysql/Migration20261210163739_presence'
+import { Migration20261210163739_presence as postgres7 } from './postgres/Migration20261210163739_presence'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7] }

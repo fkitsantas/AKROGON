@@ -3,8 +3,10 @@ import { WithLodge } from './Arrive'
 import { Liquid } from './Liquid'
 import { BarItems, Sections } from './Menu'
 import { MoreMenu } from './MoreMenu'
+import { Presence } from './Presence'
 import { Toasts } from './Toasts'
 import { joinNames } from '../../modules/offices/menu'
+import type { Online } from '../../modules/presence/names'
 import type { ShellView } from '../../modules/offices/shell'
 import { SignOutForm } from '../sign-in/forms'
 
@@ -25,7 +27,7 @@ function Who({ view }: { view: ShellView }) {
   </div>
 }
 
-export function Shell({ view, children }: { view: ShellView; children: ReactNode }) {
+export function Shell({ view, online, children }: { view: ShellView; online?: Online[] | null; children: ReactNode }) {
   const lodge = view.lodge ?? 'Akrogon'
   const bar = view.menu.links.slice(0, 4) // Home and the first links this person has; the rest are under "More"
   return <WithLodge name={lodge}>
@@ -54,6 +56,7 @@ export function Shell({ view, children }: { view: ShellView; children: ReactNode
         <div id="alerted" role="alert" className="sr" />
         <p className="phone">{lodge}</p>
         {children}
+        {online && <Presence initial={online} />}
         <Toasts />
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
