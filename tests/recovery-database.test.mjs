@@ -91,12 +91,15 @@ describe('restoring', { concurrency: 1 }, () => { for (const server of databases
     await submit(app, 'Check for updates')
     await submit(app, 'Update now')
     const marker = readState(app)
-    app = await restart(d, app, options)
+    // Since #171 a failed apply rolls back by itself; the state these tests start from is a rollback that never began: the process dies as it starts.
+    app = await restart(d, app, withFailpoint({ match: { state: 'restoring' }, when: 'before' }))
     await accepted(app)
     let b = await admin_(app)
     const applyBody = await b.form(app, '/maintenance', 'Apply the database changes')
-    await b.post(app, '/maintenance', applyBody)
+    await dies(app, () => b.post(app, '/maintenance', applyBody))
     assert.equal(readState(app).state, 'failed')
+    app = await start(d, { ...options, base: app.base })
+    b = await admin_(app)
     return { d, app, b, marker, before, applyBody }
   }
   // What a restore must leave, whichever way it got there.
