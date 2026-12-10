@@ -8,10 +8,13 @@ import mysql from 'mysql2/promise'
 import pg from 'pg'
 import { secret } from './app.mjs'
 
+/** The pilot header the tests send in place of a signed-in person. */
 export const auth = { 'x-akrogon-pilot': secret }
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+/** Where the app keeps its backup files. */
 export const backupsFolder = (app) => path.join(app.shared, 'backups')
 
+/** A direct connection to a test database, with one query() that takes the same text on every server family. Close it with end(). */
 export async function connect({ server, url }) {
   if (server === 'postgres') {
     const client = new pg.Client(url); await client.connect()
@@ -47,6 +50,7 @@ export function patchServer(home, replacements) {
     if (!found) throw new Error(`${from} is not in the built server`)
   }
 }
+/** Ends the connection that holds the backup lock, as a crash or a dropped network would. Does nothing if the backup has already ended. */
 export async function killBackup(db) {
   const id = await lockHolder(db)
   if (id === undefined) return // it ended between the question and the kill
@@ -66,6 +70,7 @@ export const download = (app, name) => new Promise((resolve, reject) => {
     const chunks = []; res.on('data', (c) => chunks.push(c)).on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
   }).on('error', reject)
 })
+/** The names of the backup files the Backups page lists. */
 export async function listed(app) {
   const html = (await app.request('GET', '/backups', auth)).text
   return [...html.matchAll(/data-file="([^"]+)"/g)].map((m) => m[1])
@@ -87,7 +92,9 @@ export function readBackup(file) {
   const before = lines.map((line) => line + '\n').join('')
   return { header: JSON.parse(lines[0]), tables, trailer, hashMatches: createHash('sha256').update(before).digest('hex') === trailer.sha256 }
 }
+// Local on purpose: this reader shares no code with the app, not even assertions.
 function assert(ok, message) { if (!ok) throw new Error(message) }
+/** One row of a table read by readBackup(), as an object by column name, found by its id. */
 export const row = (table, id) => {
   const names = table.columns.map((c) => c.name)
   const found = table.rows.find((r) => r[names.indexOf('id')] === id)

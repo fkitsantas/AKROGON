@@ -1,3 +1,5 @@
+// The launcher (app.js, app.cjs) and the private endpoints of the pilot code, against the built release.
+// Needs a release in dist/ (npm run release). The database address is a dead one on purpose: nothing here reads the database.
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import http from 'node:http'

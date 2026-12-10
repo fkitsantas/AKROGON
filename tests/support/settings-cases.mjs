@@ -11,6 +11,7 @@ const fileName = /akrogon-\d{8}T\d{9}Z-[^"]+\.ndjson\.gz/
 const saved = /The settings were saved/
 const stale = /Someone else changed/
 
+/** Registers the settings and history tests on each server in `databases`. Needs a release in dist/ and TEST_DATABASES (called by tests/database.test.mjs). */
 export function settingsTests(databases) {
   for (const database of databases) {
     describe(`lodge settings and audit history on ${database.server}`, () => {

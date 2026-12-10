@@ -4,5 +4,7 @@
 import { mkdtempSync } from 'node:fs'
 import path from 'node:path'
 
+/** The folder for temporary folders. */
 export const base = process.env.AKROGON_TEST_TMP || '/tmp'
+/** Makes a new temporary folder whose name starts with the prefix, and returns its path. */
 export const tmpFolder = (prefix) => mkdtempSync(path.join(base, prefix))
