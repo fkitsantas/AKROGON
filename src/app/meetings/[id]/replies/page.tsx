@@ -1,3 +1,6 @@
+// The replies to a summons: numbers for the dinner, each reply, who has not replied, and a form to record a reply for a member.
+// Who may see it: meetings.attend in the meeting's body; repliesOf and recordReplyFor check it.
+
 import { currentPerson } from '../../../../modules/auth/session'
 import { lodgeZone } from '../../../../modules/lodge/zone'
 import { getMeeting } from '../../../../modules/meetings/service'
@@ -13,6 +16,7 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Replies'
 
 // The Secretary's and the Director of Ceremonies' page: who is coming, the numbers for the dinner, who has not replied, and a form to record a reply for a member (also after the date).
+/** The replies page (Server Component). */
 export default async function Replies({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const person = await currentPerson().catch(() => null)

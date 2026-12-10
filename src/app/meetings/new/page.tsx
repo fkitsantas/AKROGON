@@ -1,3 +1,5 @@
+// Page to add one meeting to a calendar the person may edit (meetings.edit). The form posts to createMeetingAction, whose service checks the permission again.
+
 import { currentPerson } from '../../../modules/auth/session'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { Members } from '../../_ui/Members'
@@ -8,6 +10,7 @@ import { BodySwitch, MeetingForm } from '../parts'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Add a meeting'
 
+/** The add-meeting page (Server Component). */
 export default async function NewMeeting({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/meetings"><PageHeading title={TITLE} /><SignedOut /></Members>

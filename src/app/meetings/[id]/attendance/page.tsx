@@ -1,3 +1,6 @@
+// Page to record who was present at a meeting, members and visitors.
+// Who may use it: meetings.attend in the meeting's body; attendanceOf and recordAttendance check it. The meeting must have begun.
+
 import { currentPerson } from '../../../../modules/auth/session'
 import { getMeeting } from '../../../../modules/meetings/service'
 import { attendanceOf } from '../../../../modules/meetings/summons'
@@ -11,6 +14,7 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Attendance'
 
 // After the meeting: who was present. The members who said they would come are ticked until a list has been saved; saving replaces the list as a whole.
+/** The attendance page (Server Component). */
 export default async function Attendance({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const person = await currentPerson().catch(() => null)
