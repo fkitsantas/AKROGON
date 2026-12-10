@@ -29,9 +29,9 @@ test('only a refusal that may pass is tried again on the next tick', () => {
   assert.deepEqual(later, [true, true, false, false, false, false])
 })
 
-// The history decides a system actor by the kind the entry stores, never by the name (src/app/audit/words.ts).
+// The history decides a system actor by the kind the entry stores, never by the name (src/app/(members)/audit/words.ts).
 test('a person whose name is that of a system actor is shown by their own name, and a system actor by its kind', () => {
-  const said = (actor, kind) => JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', `import { sentence } from './src/app/audit/words.ts'; console.log(JSON.stringify(sentence({ actor: ${JSON.stringify(actor)}, kind: ${JSON.stringify(kind)}, action: 'backup.created', office: null, changes: null }).text))`], { cwd: root, encoding: 'utf8' }))
+  const said = (actor, kind) => JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', `import { sentence } from './src/app/(members)/audit/words.ts'; console.log(JSON.stringify(sentence({ actor: ${JSON.stringify(actor)}, kind: ${JSON.stringify(kind)}, action: 'backup.created', office: null, changes: null }).text))`], { cwd: root, encoding: 'utf8' }))
   for (const name of ['Scheduled update', 'Scheduled handover', 'Maintenance code', 'Pilot administrator']) assert.equal(said(name, 'person'), `${name} made a backup`)
   assert.equal(said('Scheduled update', 'schedule'), 'The schedule made a backup')
   assert.equal(said('Maintenance code', 'maintenance-code'), 'The maintenance code made a backup')

@@ -323,9 +323,9 @@ for (const server of databases) {
         const cookie = `akrogon_setup=${w.b.cookies.get('akrogon_setup').value}`
         for (const url of ['/backups', '/settings', '/updates', '/audit']) assert.match((await app.request('GET', url, { cookie })).text, /Sign in first/, url)
         const act = (page, file, name, jar = cookie) => app.request('POST', page, { host: 'lodge.test', origin: 'http://lodge.test', 'next-action': actionId(app.home, file, name), 'content-type': 'text/plain;charset=UTF-8', cookie: jar }, '[]')
-        const refused = await act('/backups', 'src/app/backups/actions.ts', 'backupNow')
+        const refused = await act('/backups', 'src/app/(members)/backups/actions.ts', 'backupNow')
         assert.ok(refused.status >= 400, `backups ${refused.status} ${refused.text.slice(0, 300)}`)
-        assert.ok((await act('/updates', 'src/app/updates/actions.ts', 'applyChanges')).status >= 400, 'database changes')
+        assert.ok((await act('/updates', 'src/app/(members)/updates/actions.ts', 'applyChanges')).status >= 400, 'database changes')
         assert.equal((await app.request('GET', '/api/backups/akrogon-20260101T000000000Z-0.0.6.ndjson.gz', { cookie })).status, 403)
         assert.equal(await rows(db, 'office_assignments'), 0)
 
@@ -351,7 +351,7 @@ for (const server of databases) {
         const settings = await w.b.get(app, '/settings')
         assert.doesNotMatch(settings.text, /Sign in first/)
         assert.match(settings.text, /Email is not set up/, 'the warning that email was skipped does not go away')
-        const made = await act('/backups', 'src/app/backups/actions.ts', 'backupNow', [...w.b.cookies].map(([n, c]) => `${n}=${c.value}`).join('; '))
+        const made = await act('/backups', 'src/app/(members)/backups/actions.ts', 'backupNow', [...w.b.cookies].map(([n, c]) => `${n}=${c.value}`).join('; '))
         assert.match(made.text, /akrogon-\d{8}T\d+Z-/, 'the same request makes a backup for the Administrator')
       } finally { await app.stop(); await db.drop() }
     })

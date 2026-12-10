@@ -1,7 +1,7 @@
 'use server'
 import { needsSignInAgain } from '../../modules/auth/session'
 import { acceptInvitation, declineInvitation } from '../../modules/transfers/invite'
-import { explain, known, SIGN_IN_AGAIN } from '../handovers/messages'
+import { explain, known, SIGN_IN_AGAIN } from '../(members)/handovers/messages'
 
 // The token comes from a hidden field of the form, never from a closure, and goes nowhere but the service: it is not logged, not returned and not put in a
 // link. No redirect() and no refresh: the link is used up by the answer, so the page that comes back would say "cannot be used"; the form keeps what it

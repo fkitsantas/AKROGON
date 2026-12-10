@@ -30,12 +30,12 @@ test('a restore, a removal of the tables and the fresh-backup restore each name 
     assert.match(maintenance.slice(at, maintenance.indexOf('/>', at)), /lost=\{/, label)
   }
   assert.match(read('src/app/maintenance/forms.tsx'), /<input type="checkbox" required \/>/)
-  const restore = read('src/app/backups/backup-form.tsx')
+  const restore = read('src/app/(members)/backups/backup-form.tsx')
   assert.match(restore, /Type RESTORE to confirm/); assert.match(restore, /Everything recorded after \{made\} is lost/); assert.match(restore, /aria-disabled=\{busy \|\| !ready/)
 })
 
 test('the update follows the new version only while the tab is seen, to a ceiling, and never relies on streaming', () => {
-  const form = read('src/app/updates/update-form.tsx')
+  const form = read('src/app/(members)/updates/update-form.tsx')
   assert.match(form, /document\.visibilityState === 'visible'/); assert.match(form, /SLOW_MS/); assert.match(form, /\/api\/health/)
   assert.doesNotMatch(form + read('src/app/maintenance/status/route.ts'), /EventSource|ReadableStream|text\/event-stream/)
 })

@@ -143,7 +143,7 @@ test('an action of another page, posted to /maintenance while the site is closed
   rmSync(path.join(app.shared, 'update-check.json'), { force: true }) // an earlier tick may have written it
   const pilotPage = (await app.request('GET', '/pilot', pilot)).text
   const probe = pilotPage.match(/data-check="4"[^]*?\$ACTION_ID_([0-9a-f]+)/)?.[1]
-  const check = actionId(app.home, 'src/app/updates/actions.ts', 'checkNow') // the Updates page needs the database to say who may see it; the id is in the build
+  const check = actionId(app.home, 'src/app/(members)/updates/actions.ts', 'checkNow') // the Updates page needs the database to say who may see it; the id is in the build
   assert.ok(probe && check, 'the actions were found')
   // The control: with the site open, the probe (it redirects) answers with its redirect, so the same answer missing below means it did not run.
   const control = await new Browser().post(app, '/pilot', '[]', { ...pilot, 'next-action': probe, 'content-type': 'text/plain;charset=UTF-8' })

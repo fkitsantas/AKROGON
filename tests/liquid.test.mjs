@@ -73,3 +73,9 @@ test('the styles that remove the current item\'s background wait for the script,
   assert.match(css, /html\[data-motion\] :is\(button,\.btn\):not\(\.link,\.working,\.of-tick,\.donebtn\)::after/, 'the light is left off the buttons that use ::after themselves')
   for (const own of ['button.working::after', 'button.of-tick::after']) assert.ok(css.includes(own), `${own} is still theirs`)
 })
+
+test('the menu finds the current item from the address: the item itself, else the parent of a page under it', () => {
+  const hrefs = ['/home', '/offices', '/handovers', '/account/sessions', '/settings']
+  const got = run(`import { currentItem } from './src/app/_ui/current.ts'; console.log(JSON.stringify(${JSON.stringify(['/home', '/offices/abc', '/handovers/new', '/settings/checks', '/account/sessions', '/nowhere'])}.map((p) => currentItem(p, ${JSON.stringify(hrefs)}))))`)
+  assert.deepEqual(got, ['/home', '/offices', '/handovers', '/settings', '/account/sessions', ''])
+})

@@ -1,15 +1,17 @@
 'use client'
+import { usePathname } from 'next/navigation'
 import { useLayoutEffect } from 'react'
+import { MOVED } from './focus'
 import { clamp, lensMap, plainClick, step, type Spring } from './liquid-math'
 
 // Liquid movement, after Glisse 1.0 (c) 2026 Kelvin Zhang, MIT: same springs and distances, written again small (licence text in third-party/glisse-LICENSE.txt,
 // also in the release). No WebGL. Two things:
 //  1. The current item of the menu is a drop of glass: it lifts, bends what is under it (Chromium only: one SVG displacement filter), can be dragged, and settles.
 //     The links are real links (Next's Link, so a click is a move to the next page, a full load only without script): on a click or a drop the drop flies to the target at once while
-//     the page loads, and the new page starts at rest there. Coming back with the Back button puts it on the current item again.
+//     the page loads, and it rests there when the page is drawn. Coming back with the Back button puts it on the current item again.
 //  2. A pressed button swells, stretches towards the pointer and springs back, lit where it is touched.
 // Without script, with reduced motion and in forced colours nothing of this exists: the menu marks the current item with its own colour (ui.css), and the
-// styles that remove that background wait for [data-liquid], which only this file sets. Mounted once in the Shell and once in Solo; it cleans up everything it made.
+// styles that remove that background wait for [data-liquid], which only this file sets. Mounted once in the Shell (a layout, so once for all moves between members' pages) and once in Solo; it cleans up everything it made.
 
 type Feel = readonly [number, number]
 const REST: readonly [Feel, Feel] = [[700, 40], [676, 40]]
@@ -18,11 +20,7 @@ const PRESS = { mouse: { grow: 6, press: [417.6, 29.2], release: [230, 13] }, to
 type Live = Spring & { paint: () => void; set: (to: number, now?: boolean, feel?: Feel) => void }
 type Pressed = { el: HTMLElement; r: DOMRect; x: number; y: number; feel: (typeof PRESS)['mouse'] | (typeof PRESS)['touch'] }
 
-// Where each drop was when its page went away (the Shell is part of each page, so a move builds a new one). The new drop starts from there and settles
-// on the new current item, so a move that arrives while the drop is still flying does not make it jump. shortcut: the speed is not carried, only the place.
-const carried = new Map<string, { x: number; y: number; lift: number }>()
-
-function start(moved: boolean): () => void {
+function start(): () => void {
   const gone = new AbortController()
   const { signal } = gone
   const undo: Array<() => void> = []
@@ -86,8 +84,6 @@ function start(moved: boolean): () => void {
     box.prepend(lens); box.setAttribute('data-liquid', '')
     const items = () => [...box.querySelectorAll<HTMLElement>('a,summary,button')].filter((a) => inBox(a) && a.offsetParent)
     const chosen = () => items().find((a) => a.matches('[aria-current],[aria-pressed=true]'))
-    const carry = moved ? carried.get(box.className) : undefined
-    const origin = chosen() // what the server drew as current: the Back button puts it there again
     const at = (a: HTMLElement) => { const b = box.getBoundingClientRect(), r = a.getBoundingClientRect(); return { x: r.left - b.left - box.clientLeft, y: r.top - b.top - box.clientTop, w: r.width, h: r.height } }
     let size = { w: 0, h: 0 }, hold: { id: number; cx: number; cy: number; x: number; y: number; moved: boolean } | null = null, shown = false, eat = false, flight = false
     const paint = () => {
@@ -170,20 +166,12 @@ function start(moved: boolean): () => void {
     let wait = 0
     const watch = new MutationObserver(() => { cancelAnimationFrame(wait); wait = requestAnimationFrame(() => settle()) })
     watch.observe(box, { subtree: true, attributeFilter: ['aria-current', 'aria-pressed'] })
-    let first = !!carry // the observer reports once at the start: that is not a resize, and must not end the flight
-    const size$ = new ResizeObserver(() => { if (first) { first = false; return } settle(true) })
+    const size$ = new ResizeObserver(() => settle(true))
     size$.observe(box)
-    // Back or forward from the browser's cache: the page comes back as it was left, with the marker on the link that was clicked. It goes to the current item again.
-    window.addEventListener('pageshow', (e) => {
-      if (!e.persisted) return
-      box.querySelectorAll('[aria-current]').forEach((o) => o.removeAttribute('aria-current'))
-      origin?.setAttribute('aria-current', 'page')
-      settle(true)
-    }, { signal })
-    const here = chosen()
-    if (carry && here) { dress(here); shown = true; x.set(carry.x, true); y.set(carry.y, true); lift.set(carry.lift, true) }
-    settle(!carry)
-    undo.push(() => { carried.set(box.className, { x: x.x, y: y.x, lift: lift.x }); cancelAnimationFrame(wait); watch.disconnect(); size$.disconnect(); lens.remove(); box.removeAttribute('data-liquid'); box.removeAttribute('data-over'); box.removeAttribute('data-away'); if (origin) { box.querySelectorAll('[aria-current]').forEach((o) => o.removeAttribute('aria-current')); origin.setAttribute('aria-current', 'page') } })
+    // Back or forward from the browser's cache: the page comes back as it was left, the menu marks itself again (Menu.tsx), and the drop goes to the current item.
+    window.addEventListener('pageshow', (e) => { if (e.persisted) settle(true) }, { signal })
+    settle(true)
+    undo.push(() => { cancelAnimationFrame(wait); watch.disconnect(); size$.disconnect(); lens.remove(); box.removeAttribute('data-liquid'); box.removeAttribute('data-over'); box.removeAttribute('data-away') })
   }
   document.querySelectorAll<HTMLElement>('.side .wide,.side .narrow').forEach(drop)
 
@@ -234,8 +222,9 @@ function start(moved: boolean): () => void {
   return () => { gone.abort(); undo.reverse().forEach((f) => f()) }
 }
 
-// A menu click that moves to another page: the page stays until the next one arrives, so the click is acknowledged at once (a line at the top, aria-busy on main), and the
-// next page's Liquid (a new one: the Shell is part of each page) ends it and puts the focus on main. This module lives on across such moves, which is how it knows.
+// A menu click that moves to another page: the old page stays until the next one is drawn, so the click is acknowledged at once (a line at the top, aria-busy on main).
+// The Shell is a layout and stays mounted, so Liquid lives across such moves; it learns that the next page has been drawn from the address (usePathname), and the
+// new page's heading takes the focus (Arrive, which reads MOVED).
 let leaving: ReturnType<typeof setTimeout> | undefined
 const arrived = () => {
   clearTimeout(leaving); leaving = undefined
@@ -245,25 +234,27 @@ const arrived = () => {
 function onClick(e: MouseEvent) {
   const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('.side a[href]') : null
   if (!a || !plainClick(e) || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.origin !== location.origin || a.href === location.href) return
-  document.documentElement.setAttribute('data-nav', ''); document.getElementById('main')?.setAttribute('aria-busy', 'true')
-  clearTimeout(leaving); leaving = setTimeout(arrived, 20_000) // a move that never ends must not leave the page marked busy
+  document.documentElement.setAttribute('data-nav', ''); document.documentElement.setAttribute(MOVED, ''); document.getElementById('main')?.setAttribute('aria-busy', 'true')
+  clearTimeout(leaving); leaving = setTimeout(() => { arrived(); document.documentElement.removeAttribute(MOVED) }, 20_000) // a move that never ends must not leave the page marked busy
 }
+const back = () => document.documentElement.setAttribute(MOVED, '') // the browser's Back and Forward are moves too
 
 export function Liquid() {
-  useLayoutEffect(() => { // before the first paint: the new page's menu (a new one: the Shell is part of each page) never shows a frame without its drop
-    let moved = !!leaving
-    if (leaving) { arrived(); document.getElementById('main')?.focus({ preventScroll: true }) } // the link that was clicked is gone with the old page
+  const path = usePathname()
+  useLayoutEffect(arrived, [path]) // the page has changed: the move is over
+  useLayoutEffect(() => {
     document.addEventListener('click', onClick, true)
+    window.addEventListener('popstate', back)
     const still = matchMedia('(prefers-reduced-motion:reduce)'), forced = matchMedia('(forced-colors:active)')
     let stop: (() => void) | null = null
     const sync = () => {
       const want = !still.matches && !forced.matches
-      if (want && !stop) { stop = start(moved); moved = false } // only the first start follows a move
+      if (want && !stop) stop = start()
       if (!want && stop) { stop(); stop = null }
     }
     sync()
     still.addEventListener('change', sync); forced.addEventListener('change', sync)
-    return () => { document.removeEventListener('click', onClick, true); still.removeEventListener('change', sync); forced.removeEventListener('change', sync); stop?.(); stop = null }
+    return () => { document.removeEventListener('click', onClick, true); window.removeEventListener('popstate', back); still.removeEventListener('change', sync); forced.removeEventListener('change', sync); stop?.(); stop = null }
   }, [])
   return null
 }

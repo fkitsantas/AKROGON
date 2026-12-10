@@ -93,7 +93,7 @@ test('Field opens a fragment, so a box with its datalist still gets the label, t
 })
 
 test('the examples page is for the Administrator, checks the permission itself in its action, and no part has an inline style', () => {
-  assert.match(read('src/app/design/page.tsx'), /personMay\('settings\.edit'\)/)
-  assert.match(read('src/app/design/actions.ts'), /requirePermission\('settings\.edit'\)/)
+  assert.match(read('src/app/(members)/design/page.tsx'), /personMay\('settings\.edit'\)/)
+  assert.match(read('src/app/(members)/design/actions.ts'), /requirePermission\('settings\.edit'\)/)
   for (const file of ['ActionButton', 'Dialog', 'Toasts', 'SaveBar', 'FilterBar', 'StatusPoll', 'Stepper'].map((n) => `${n}.tsx`)) assert.doesNotMatch(part(file), /\sstyle=/, file)
 })
