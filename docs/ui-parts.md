@@ -8,7 +8,7 @@ One example of each part, for the Administrator, is the page `/design` (`src/app
 
 | You need | Use | File | Rules | Status |
 |---|---|---|---|---|
-| A page of the members' area | `PageHeading` first; the layout of the `(members)` group draws the menu once and `loading.tsx` the wait | `(members)/layout.tsx`, `Shell.tsx`, `Menu.tsx`, `parts.tsx` | One h1, from `PageHeading`, which also names the tab and takes the focus after a move; the menu finds the current item from the address. A person who may not see the page gets `SignedOut` inside the same frame. A page never writes its own `<main>`, `metadata` or title | seen |
+| A page of the members' area | `PageHeading` first; the layout of the `(members)` group draws the menu once (no `loading.tsx`: a loading boundary streams the page hidden and reveals it by script, so without JavaScript it never appears, and Passenger buffers the stream anyway) | `(members)/layout.tsx`, `Shell.tsx`, `Menu.tsx`, `parts.tsx` | One h1, from `PageHeading`, which also names the tab and takes the focus after a move; the menu finds the current item from the address. A person who may not see the page gets `SignedOut` inside the same frame. A page never writes its own `<main>`, `metadata` or title | seen |
 | A page with no menu (sign-in, maintenance, host checks) | `<Solo title>`; `narrow` for a card | `Solo.tsx` | One column, no reading of the person | seen |
 | A block with a title | `Sheet` | `parts.tsx` | Content on a white sheet, never bare on the floor | seen |
 | A list of things with a state | `Rows` and `Row` | `parts.tsx` | The state is a word, never only a colour | seen |
