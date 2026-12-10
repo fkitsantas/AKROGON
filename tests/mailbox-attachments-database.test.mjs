@@ -130,13 +130,15 @@ for (const server of databases) {
       assert.equal(o.status, 'held'); assert.equal(o.last_error, 'ATTACHMENT_MISSING')
     })
 
-    test('removing the mailbox removes the rows of the attached files', async () => {
+    test('removing the mailbox removes its drafts, outbox, revisions and the rows of the attached files, with one history entry', async () => {
       const x = await setup()
       await attach(x)
       assert.equal(await w.count('mail_attachments'), 1)
-      await w.d.q('delete from mail_drafts'); await w.d.q('delete from mail_draft_revisions')
+      await w.ok(x.AS.session, 'submitDraft', x.draft, 2); await w.ok(x.SEC.session, 'approveDraft', x.draft, 2) // an outbox and revisions exist too
+      assert.ok(await w.count('mail_outbox') > 0 && await w.count('mail_draft_revisions') > 0)
       await w.ok(x.SEC.session, 'removeMailbox', x.id)
-      assert.equal(await w.count('mail_attachments'), 0)
+      for (const t of ['mail_attachments', 'mail_drafts', 'mail_outbox', 'mail_draft_revisions']) assert.equal(await w.count(t), 0, t)
+      assert.equal(await w.count("audit_entries where record_id = ? and action = 'mailbox.removed'", [x.id]), 1)
     })
   })
 }
