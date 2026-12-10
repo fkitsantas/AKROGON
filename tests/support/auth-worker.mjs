@@ -19,6 +19,7 @@ const person = (ago) => ({ id: 'u', email: 'me@example.org', sessionId: 's', sig
 out.freshPasses = (await requireRecentCode(person(FRESH_MS - 5000))).id === 'u'
 out.staleRefused = await requireRecentCode(person(FRESH_MS + 1000)).then(() => false, (e) => needsSignInAgain(e) && e.message === 'SIGN_IN_AGAIN')
 out.futureRefused = await requireRecentCode(person(-FRESH_MS - 5000)).then(() => false, needsSignInAgain)
+out.passkeySessionRefused = await requireRecentCode({ ...person(0), signedInAt: new Date(0) }).then(() => false, needsSignInAgain) // a passkey session's signedInAt is the epoch (session.ts)
 out.nobodyRefused = await requireRecentCode(null).then(() => false, (e) => e.message === 'FORBIDDEN' && !needsSignInAgain(e))
 out.otherErrorsAreNotAgain = !needsSignInAgain(new Error('FORBIDDEN')) && !needsSignInAgain(null)
 console.log('RESULT ' + JSON.stringify(out))

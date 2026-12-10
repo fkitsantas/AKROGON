@@ -7,7 +7,7 @@ import { hostIsKnown } from '../../platform/hosts'
 import { audited } from '../audit/service'
 import { personActor } from '../offices/guard'
 import { Passkey, PasskeyChallenge, SignInGate, User } from './entities'
-import { requirePerson, requireRecentCode, startSession } from './session'
+import { isToken, requirePerson, requireRecentCode, sha256, startSession } from './session'
 import { MAX_CREDENTIAL_ID, bytes, counterGoesBack, hashOf, verifyAssertion, verifyRegistration, type Check } from './webauthn'
 
 // Passkeys (docs/authentication-and-permissions.md, Passkeys). A passkey identifies a user, as an emailed code does, and gives no access: permissions come only from offices and membership.
@@ -15,6 +15,7 @@ import { MAX_CREDENTIAL_ID, bytes, counterGoesBack, hashOf, verifyAssertion, ver
 export const CHALLENGE_MS = 5 * 60_000
 export const MAX_PASSKEYS = 10 // provisional: a person's passkeys
 export const REGISTER_PER_HOUR = 10 // provisional: registrations a person may start in an hour
+export const SIGN_IN_PER_BROWSER = 20 // provisional: sign-in attempts one browser (its own cookie) may start in an hour
 export const SIGN_IN_PER_HOUR = 120 // provisional: sign-in attempts for the installation in an hour; the code is the way in if a stranger uses them up
 const HOUR_MS = 3600_000
 const KEEP_MS = 24 * HOUR_MS
@@ -35,7 +36,7 @@ function relying(host: unknown): { rpId: string; origins: string[] } {
 }
 
 // Several people press at once and the limits stay exact: each request first takes a turn on the one gate row, as the emailed codes do.
-async function issue(purpose: 'register' | 'sign-in', userId: string | null, perHour: number): Promise<Buffer | null> {
+async function issue(purpose: 'register' | 'sign-in', userId: string | null, perHour: number, browser: string | null = null): Promise<Buffer | null> {
   const em = await entityManager()
   try { em.create(SignInGate, { slot: 1, turns: 0 }); await em.flush() } catch (error) { if (!changedByOther(error)) throw error }
   const challenge = randomBytes(32)
@@ -44,7 +45,9 @@ async function issue(purpose: 'register' | 'sign-in', userId: string | null, per
     const now = Date.now()
     await tx.nativeDelete(PasskeyChallenge, { createdAt: { $lt: new Date(now - KEEP_MS) } })
     if ((await tx.count(PasskeyChallenge, { purpose, ...(userId ? { userId } : {}), createdAt: { $gte: new Date(now - HOUR_MS) } })) >= perHour) return false
-    tx.create(PasskeyChallenge, { id: randomUUID(), purpose, userId, challengeHash: hashOf(challenge), expiresAt: new Date(now + CHALLENGE_MS), consumedAt: null, createdAt: new Date(now) })
+    const browserHash = browser ? sha256(browser) : null
+    if (browserHash && (await tx.count(PasskeyChallenge, { browserHash, createdAt: { $gte: new Date(now - HOUR_MS) } })) >= SIGN_IN_PER_BROWSER) return false
+    tx.create(PasskeyChallenge, { id: randomUUID(), purpose, userId, browserHash, challengeHash: hashOf(challenge), expiresAt: new Date(now + CHALLENGE_MS), consumedAt: null, createdAt: new Date(now) })
     return true
   }).catch((error) => { if (changedByOther(error)) return false; throw error })
   return ok ? challenge : null
@@ -88,7 +91,7 @@ export async function beginAddPasskey(host: unknown): Promise<Record<string, unk
 }
 
 export async function finishAddPasskey(host: unknown, name: unknown, response: unknown): Promise<{ id: string }> {
-  const person = await requireRecentCode(await requirePerson())
+  const person = await requireRecentCode(await requirePerson()) // a code, never a passkey sign-in
   const label = cleanName(name)
   const { rpId, origins } = relying(host)
   const r = (response ?? {}) as Record<string, unknown>
@@ -100,9 +103,9 @@ export async function finishAddPasskey(host: unknown, name: unknown, response: u
     await em.findOne(User, { id: person.id }, { lockMode: LockMode.PESSIMISTIC_WRITE }) // two additions at once cannot pass the limit
     if ((await em.count(Passkey, { userId: person.id })) >= MAX_PASSKEYS) fail('LIMIT')
     if (await em.count(Passkey, { credentialId: registered.credentialId })) fail('DUPLICATE')
-    em.create(Passkey, { id, userId: person.id, credentialId: registered.credentialId, publicKey: registered.publicKey, alg: registered.alg, signCount: registered.signCount, name: label, createdAt: new Date(), lastUsedAt: null })
+    em.create(Passkey, { id, userId: person.id, credentialId: registered.credentialId, publicKey: registered.publicKey, alg: registered.alg, signCount: registered.signCount, backupEligible: registered.backupEligible, name: label, createdAt: new Date(), lastUsedAt: null })
     return { result: null, entry: { action: 'auth.passkey.added', recordType: 'passkey', recordId: id, changes: { name: { from: null, to: label } } } }
-  })
+  }).catch((error) => { if (changedByOther(error)) return fail('DUPLICATE'); throw error }) // the same credential id registered by two people at once
   return { id }
 }
 
@@ -129,11 +132,14 @@ export async function removePasskey(id: unknown): Promise<void> {
 }
 
 // Sign-in asks for no address: the browser offers the passkeys it holds for this site, so nothing says whether an address is known.
-export async function beginPasskeySignIn(host: unknown): Promise<Record<string, unknown>> {
+// `browser` is the token of a cookie the caller keeps (the same kind of token as the code flow's): one browser cannot use up the installation's attempts alone. A caller without one gets a new token to keep.
+// shortcut: a stranger who drops the cookie each time still counts against the installation's 120 an hour; the emailed code is then the way in.
+export async function beginPasskeySignIn(host: unknown, browserToken?: string): Promise<{ options: Record<string, unknown>; browserToken: string }> {
   const { rpId } = relying(host)
-  const challenge = await issue('sign-in', null, SIGN_IN_PER_HOUR)
+  const browser = isToken(browserToken) ? browserToken : randomBytes(32).toString('hex')
+  const challenge = await issue('sign-in', null, SIGN_IN_PER_HOUR, browser)
   if (!challenge) return fail('LIMIT')
-  return { challenge: challenge.toString('base64url'), rpId, timeout: CHALLENGE_MS, userVerification: 'required', allowCredentials: [] }
+  return { browserToken: browser, options: { challenge: challenge.toString('base64url'), rpId, timeout: CHALLENGE_MS, userVerification: 'required', allowCredentials: [] } }
 }
 
 // Every failure gives null: the caller shows one answer, and says the emailed code is still there.
@@ -148,7 +154,7 @@ export async function finishPasskeySignIn(host: unknown, response: unknown): Pro
     const passkey = await em.findOne(Passkey, { credentialId: credentialId.toString('base64url') })
     if (!passkey) return null
     const asserted = verifyAssertion({ credentialId, clientDataJSON, authenticatorData: bytes(r.authenticatorData), signature: bytes(r.signature), userHandle: r.userHandle ? bytes(r.userHandle, 128) : null }, passkey, check)
-    if (asserted.userHandle !== null && asserted.userHandle !== passkey.userId) return null
+    if (asserted.userHandle !== passkey.userId) return null
     const user = await em.findOne(User, { id: passkey.userId })
     if (!user) return null
     if (counterGoesBack(passkey.signCount, asserted.signCount)) {
@@ -158,7 +164,7 @@ export async function finishPasskeySignIn(host: unknown, response: unknown): Pro
     }
     // Moved only forward and only from the value read: of two sign-ins with one count, one wins.
     if ((await em.nativeUpdate(Passkey, { id: passkey.id, signCount: passkey.signCount }, { signCount: asserted.signCount, lastUsedAt: new Date() })) !== 1) return null
-    return await startSession(user.id)
+    return await startSession(user.id, 'passkey') // not a code: it cannot add or remove a passkey, or do anything else that needs a recent code
   } catch (error) {
     if ((error as { code?: string }).code === 'INVALID' || (error as { code?: string }).code === 'HOST' || changedByOther(error)) return null
     throw error

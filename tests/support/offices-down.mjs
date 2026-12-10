@@ -70,6 +70,7 @@ export async function downgradeBodies(run, postgres) {
 // The presence migration out, and the audit_visible_rank and files_uploads ones that follow it (the newest five): their columns, tables and rows. Call it before downgradeBodies.
 export async function downgradePresence(run) {
   for (const table of ['passkey_challenges', 'passkeys']) await run(`drop table ${table}`) // the passkeys migration is the newest of all: out first
+  await run('alter table sessions drop column method')
   await run(`delete from mikro_orm_migrations where name like '%\\_passkeys'`)
   await run('alter table memberships drop column erased_at') // the memberships_erased_at migration is the newest of all
   await run(`delete from mikro_orm_migrations where name like '%\\_memberships\\_erased\\_at'`)

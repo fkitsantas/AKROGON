@@ -63,7 +63,7 @@ for (const server of databases) {
 
     test('removing needs a code from the last 15 minutes and touches only the own passkey; the entry has no key material', async () => {
       const [ea, eb] = [unique('a'), unique('b')]
-      const a = await signIn(ea), b = await signIn(eb)
+      const a = await signIn(ea); await signIn(eb)
       const mine = await give(ea, 'Gamma'), theirs = await give(eb, 'Delta')
       await d.q(`update sessions set created_at = ${d.ago(20 * 60)} where user_id in (select id from users where email = ?)`, [ea])
       await a.submit('/account/sessions', 'Remove Gamma', { id: mine }, { refusal: true })
@@ -75,6 +75,17 @@ for (const server of databases) {
       assert.deepEqual(await names(ea), [])
       const [entry] = await d.q("select changes, record_id, actor_name from audit_entries where action = 'auth.passkey.removed' and record_id = ?", [mine])
       assert.ok(entry); assert.equal(entry.changes, null)
+    })
+
+    test('a session that a passkey started cannot remove a passkey, even when it is new; a code session can', async () => {
+      const ea = unique('a'); const a = await signIn(ea)
+      const mine = await give(ea, 'Epsilon')
+      await d.q("update sessions set method = 'passkey' where user_id in (select id from users where email = ?)", [ea])
+      await a.submit('/account/sessions', 'Remove Epsilon', { id: mine }, { refusal: true })
+      assert.deepEqual(await names(ea), ['Epsilon'], 'a passkey sign-in is not a recent code')
+      await d.q("update sessions set method = 'code' where user_id in (select id from users where email = ?)", [ea])
+      await a.submit('/account/sessions', 'Remove Epsilon', { id: mine })
+      assert.deepEqual(await names(ea), [])
       assert.ok(b)
     })
 

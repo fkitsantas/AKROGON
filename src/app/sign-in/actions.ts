@@ -49,8 +49,15 @@ export const enterCode = async (_: Result, form: FormData): Promise<Result> => f
 
 // Passkeys: the page's script asks for options, the browser makes the signature, and the script sends it back. A failed or refused attempt gets one answer, and says the code still works.
 const PASSKEY_FAILED = 'The passkey did not work. Use the emailed code instead.'
+const PASSKEY_KEY = '__Host-akrogon_passkey' // the browser's own token for the per-browser limit; it opens nothing
 export async function beginPasskeySignInAction(): Promise<{ options?: Record<string, unknown>; error?: string }> {
-  try { return { options: await beginPasskeySignIn((await headers()).get('host')) } } catch (error) {
+  try {
+    const jar = await cookies()
+    const begun = await beginPasskeySignIn((await headers()).get('host'), jar.get(PASSKEY_KEY)?.value)
+    jar.set(PASSKEY_KEY, begun.browserToken, { ...secure, maxAge: 3600 })
+    return { options: begun.options }
+  } catch (error) {
+    if ((error as { code?: string }).code === 'LIMIT') return { error: 'Passkeys are busy just now. Use the emailed code.' }
     console.error('Sign-in failed:', (error as { code?: string }).code ?? (error as Error).name)
     return { error: PASSKEY_FAILED }
   }

@@ -44,7 +44,7 @@ for (const make of [ec, rsa]) {
     const registered = verifyRegistration(attest(key, id, challenge), check(challenge))
     assert.equal(registered.credentialId, id.toString('base64url'))
     assert.equal(registered.alg, key.alg)
-    const stored = { publicKey: registered.publicKey, alg: registered.alg }
+    const stored = { publicKey: registered.publicKey, alg: registered.alg, backupEligible: registered.backupEligible }
     const next = randomBytes(32)
     const asserted = verifyAssertion(assertion(key, id, next), stored, check(next))
     assert.equal(asserted.signCount, 1)
@@ -93,4 +93,55 @@ test('junk is refused, never thrown as anything else, and the counter rule holds
   assert.equal(counterGoesBack(5, 3), true)
   assert.equal(counterGoesBack(5, 0), true)
   assert.equal(counterGoesBack(0, 1), false)
+})
+
+test('RS256 keys must be 2048 to 4096 bits with e 65537, measured after import', () => {
+  const id = randomBytes(16), challenge = randomBytes(32)
+  const rsaCose = (n, e) => ({ cose: enc([[1, 3], [3, -257], [-1, n], [-2, e]]) })
+  const ok = generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'jwk' })
+  const e65537 = Buffer.from('010001', 'hex')
+  assert.ok(verifyRegistration(attest(rsaCose(Buffer.from(ok.n, 'base64url'), e65537), id, challenge), check(challenge)))
+  const small = generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey.export({ format: 'jwk' })
+  const padded = Buffer.concat([Buffer.alloc(128), Buffer.from(small.n, 'base64url')]) // 256 bytes, but only 1024 bits
+  refuses(() => verifyRegistration(attest(rsaCose(padded, e65537), id, challenge), check(challenge)))
+  refuses(() => verifyRegistration(attest(rsaCose(Buffer.from(ok.n, 'base64url'), Buffer.from([1])), id, challenge), check(challenge))) // e = 1
+  refuses(() => verifyRegistration(attest(rsaCose(Buffer.from(ok.n, 'base64url'), Buffer.from([3])), id, challenge), check(challenge))) // e = 3
+  refuses(() => verifyRegistration(attest(rsaCose(Buffer.from(ok.n, 'base64url'), Buffer.concat([Buffer.from([1]), Buffer.alloc(300)])), id, challenge), check(challenge))) // a huge e
+})
+
+test('flags: BS needs BE, reserved bits are refused, BE is stored and must not change, extensions are exactly one map, the object ends at its end, fmt is a string', () => {
+  const id = randomBytes(16), challenge = randomBytes(32), key = ec()
+  const reg = (extra) => verifyRegistration(attest(key, id, challenge, extra), check(challenge))
+  assert.equal(reg({ flags: 0x45 }).backupEligible, false)
+  assert.equal(reg({ flags: 0x4d }).backupEligible, true)
+  assert.ok(reg({ flags: 0x5d })) // BE and BS
+  refuses(() => reg({ flags: 0x55 })) // BS without BE
+  refuses(() => reg({ flags: 0x47 })); refuses(() => reg({ flags: 0x65 })) // reserved bits
+  const stored = (be) => ({ publicKey: reg({ flags: be ? 0x4d : 0x45 }).publicKey, alg: -7, backupEligible: be })
+  const next = randomBytes(32)
+  assert.ok(verifyAssertion(assertion(key, id, next, { flags: 0x0d }), stored(true), check(next)))
+  refuses(() => verifyAssertion(assertion(key, id, next, { flags: 0x05 }), stored(true), check(next))) // BE dropped
+  refuses(() => verifyAssertion(assertion(key, id, next, { flags: 0x0d }), stored(false), check(next))) // BE appeared
+  refuses(() => verifyAssertion(assertion(key, id, next, { flags: 0x15 }), stored(false), check(next))) // BS without BE
+  refuses(() => verifyAssertion(assertion(key, id, next, { handle: null }), stored(false), check(next))) // no user handle
+  // extensions: ED set needs exactly one map that ends at the end
+  const withTail = (flags, tail) => { const t = Buffer.concat([Buffer.alloc(16), Buffer.from([0, id.length]), id, key.cose, tail]); return { clientDataJSON: client('webauthn.create', challenge), attestationObject: enc([['fmt', 'none'], ['attStmt', []], ['authData', authData(flags, 0, t)]]) } }
+  assert.ok(verifyRegistration(withTail(0xc5, enc([['x', 1]])), check(challenge)))
+  refuses(() => verifyRegistration(withTail(0xc5, Buffer.concat([enc([['x', 1]]), Buffer.from([0])])), check(challenge))) // trailing byte
+  refuses(() => verifyRegistration(withTail(0xc5, enc(5)), check(challenge))) // not a map
+  refuses(() => verifyRegistration(withTail(0x45, enc([['x', 1]])), check(challenge))) // a tail without ED
+  const good = attest(key, id, challenge)
+  refuses(() => verifyRegistration({ ...good, attestationObject: Buffer.concat([good.attestationObject, Buffer.from([0])]) }, check(challenge))) // data after the object
+  const ad = authData(0x45, 0, Buffer.concat([Buffer.alloc(16), Buffer.from([0, id.length]), id, key.cose]))
+  refuses(() => verifyRegistration({ ...good, attestationObject: enc([['fmt', 7], ['attStmt', []], ['authData', ad]]) }, check(challenge))) // fmt not a string
+  assert.ok(verifyRegistration({ ...good, attestationObject: enc([['fmt', 'packed'], ['attStmt', []], ['authData', ad]]) }, check(challenge))) // any string, ignored
+  // an assertion carries no new key
+  refuses(() => verifyAssertion(assertion(key, id, next, { flags: 0x45 }), stored(false), check(next)))
+})
+
+test('base64url must be canonical', () => {
+  assert.equal(bytes('AQID').toString('hex'), '010203')
+  assert.equal(bytes('AQ').toString('hex'), '01')
+  refuses(() => bytes('AR')) // non-zero trailing bits: another spelling of the same byte
+  refuses(() => bytes('AQ=')); refuses(() => bytes('A'))
 })

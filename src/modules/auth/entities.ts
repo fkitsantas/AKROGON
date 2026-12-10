@@ -49,6 +49,7 @@ const SessionSchema = defineEntity({
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     lastSeenAt: p.datetime().length(3),
     expiresAt: p.datetime().length(3),
+    method: p.string().length(16).default('code'), // how it started: 'code' (emailed or recovery file) or 'passkey'. Only a code is a recent code (requireRecentCode)
     contactAt: p.datetime().length(3).nullable(), // the last time a page of this session asked who is online (#115): overwritten, never a history; null once the page was left
   },
 })
@@ -82,6 +83,7 @@ const PasskeySchema = defineEntity({
     publicKey: p.text(),
     alg: p.smallint(),
     signCount: p.bigint('number'),
+    backupEligible: p.boolean(), // the BE flag at registration: a later sign-in that says otherwise is refused
     name: p.string().length(60),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     lastUsedAt: p.datetime().length(3).nullable(),
@@ -99,6 +101,7 @@ const PasskeyChallengeSchema = defineEntity({
     id: p.uuid().primary().onCreate(() => randomUUID()),
     purpose: p.string().length(16), // 'register' or 'sign-in'
     userId: p.uuid().nullable(),
+    browserHash: p.string().length(64).nullable(), // sign-in only: the hash of the browser's own token, for a per-browser limit
     challengeHash: p.string().length(64).unique(),
     expiresAt: p.datetime().length(3),
     consumedAt: p.datetime().length(3).nullable(),

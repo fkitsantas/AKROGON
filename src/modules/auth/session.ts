@@ -17,12 +17,12 @@ export const isToken = (value: unknown): value is string => typeof value === 'st
 export type Person = { id: string; email: string; sessionId: string; signedInAt: Date }
 
 // A new token at every sign-in. Only its hash is stored.
-export async function startSession(userId: string): Promise<{ token: string; expiresAt: Date }> {
+export async function startSession(userId: string, method: 'code' | 'passkey' = 'code'): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(32).toString('hex')
   const now = new Date()
   const expiresAt = new Date(now.getTime() + ABSOLUTE_MS)
   const em = await entityManager()
-  em.create(Session, { userId, tokenHash: sha256(token), createdAt: now, lastSeenAt: now, expiresAt })
+  em.create(Session, { userId, tokenHash: sha256(token), createdAt: now, lastSeenAt: now, expiresAt, method })
   await em.flush()
   return { token, expiresAt }
 }
@@ -38,7 +38,8 @@ export async function personFromToken(token: string | undefined, touch = true): 
   if (!user) return null
   // Moved at most once a minute, and only forward: a request that raced another leaves it as it is.
   if (touch && session.lastSeenAt.getTime() < now - TOUCH_MS) await em.nativeUpdate(Session, { id: session.id, lastSeenAt: { $lt: new Date(now - TOUCH_MS) } }, { lastSeenAt: new Date(now) })
-  return { id: user.id, email: user.email, sessionId: session.id, signedInAt: session.createdAt }
+  return { id: user.id, email: user.email, sessionId: session.id, // signedInAt is the time of the last emailed (or recovery) code. A session that a passkey started has none, so every freshness rule (requireRecentCode, the pages' stale()) refuses it until a code is entered.
+    signedInAt: session.method === 'passkey' ? new Date(0) : session.createdAt }
 }
 
 export async function currentPerson(touch = true): Promise<Person | null> {

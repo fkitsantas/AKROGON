@@ -3,10 +3,10 @@ import { createHash, createPublicKey, timingSafeEqual, verify } from 'node:crypt
 // WebAuthn checks (https://www.w3.org/TR/webauthn-3/) with node:crypto only: no attestation (we ask for "none" and ignore the statement), ES256 and RS256 keys.
 // Pure: no database, no cookies, so a phone app's API can call the same functions (#132). Nothing here logs or returns key material beyond what the caller stores.
 export type Check = { expectedChallenge: Buffer; rpId: string; origins: readonly string[] }
-export type Registered = { credentialId: string; publicKey: string; alg: -7 | -257; signCount: number }
-export type Asserted = { credentialId: string; userHandle: string | null; signCount: number }
+export type Registered = { credentialId: string; publicKey: string; alg: -7 | -257; signCount: number; backupEligible: boolean }
+export type Asserted = { credentialId: string; userHandle: string; signCount: number }
 
-const FLAG_UP = 0x01, FLAG_UV = 0x04, FLAG_AT = 0x40, FLAG_ED = 0x80
+const FLAG_UP = 0x01, FLAG_UV = 0x04, FLAG_BE = 0x08, FLAG_BS = 0x10, FLAG_AT = 0x40, FLAG_ED = 0x80, RESERVED = 0x02 | 0x20
 export const MAX_CREDENTIAL_ID = 191 // 255 characters of base64url
 const b64 = (buffer: Buffer) => buffer.toString('base64url')
 const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest()
@@ -60,8 +60,8 @@ function checkClientData(json: Buffer, type: string, check: Check) {
 function checkAuthData(authData: Buffer, check: Check) {
   if (authData.length < 37 || !same(authData.subarray(0, 32), sha256(check.rpId))) return bad()
   const flags = authData[32]!
-  if (!(flags & FLAG_UP) || !(flags & FLAG_UV)) return bad()
-  return { flags, signCount: authData.readUInt32BE(33) }
+  if (!(flags & FLAG_UP) || !(flags & FLAG_UV) || flags & RESERVED || (flags & FLAG_BS && !(flags & FLAG_BE))) return bad() // a copy that is backed up must be one that may be
+  return { flags, signCount: authData.readUInt32BE(33), backupEligible: !!(flags & FLAG_BE) }
 }
 
 // COSE key to a public key we can verify with, exported as SPKI. ES256: P-256. RS256: at least 2048 bits.
@@ -73,37 +73,49 @@ function coseKey(map: unknown): { publicKey: string; alg: -7 | -257 } {
       return { alg, publicKey: b64(createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64(map.get(-2)), y: b64(map.get(-3)) }, format: 'jwk' }).export({ type: 'spki', format: 'der' })) }
     }
     const n = map.get(-1), e = map.get(-2)
-    if (alg === -257 && map.get(1) === 3 && Buffer.isBuffer(n) && Buffer.isBuffer(e) && n.length >= 256 && n.length <= 1024) {
-      return { alg, publicKey: b64(createPublicKey({ key: { kty: 'RSA', n: b64(n), e: b64(e) }, format: 'jwk' }).export({ type: 'spki', format: 'der' })) }
+    if (alg === -257 && map.get(1) === 3 && Buffer.isBuffer(n) && Buffer.isBuffer(e) && n.length >= 256 && n.length <= 1024 && e.length <= 4) {
+      const key = createPublicKey({ key: { kty: 'RSA', n: b64(n), e: b64(e) }, format: 'jwk' })
+      const { modulusLength, publicExponent } = key.asymmetricKeyDetails! // measured after import: a padded short modulus does not count
+      if (modulusLength! >= 2048 && modulusLength! <= 4096 && publicExponent === 65537n) return { alg, publicKey: b64(key.export({ type: 'spki', format: 'der' })) }
     }
   } catch { /* an invalid point or modulus: refused below */ }
   return bad()
 }
 
+// What follows the last known field: nothing, or (ED set) exactly one CBOR map of extensions to the end.
+function endsAfterExtensions(authData: Buffer, at: number, flags: number) {
+  if (!(flags & FLAG_ED)) { if (at !== authData.length) bad(); return }
+  const [extensions, end] = cbor(authData, at)
+  if (!(extensions instanceof Map) || end !== authData.length) bad()
+}
+
 // Registration: the attestation object is `{fmt, attStmt, authData}`; only authData is used (attestation "none").
 export function verifyRegistration(response: { clientDataJSON: Buffer; attestationObject: Buffer }, check: Check): Registered {
   checkClientData(response.clientDataJSON, 'webauthn.create', check)
-  const [object] = cbor(response.attestationObject)
-  const authData = object instanceof Map ? object.get('authData') : null
+  const [object, objectEnd] = cbor(response.attestationObject)
+  if (objectEnd !== response.attestationObject.length || !(object instanceof Map) || typeof object.get('fmt') !== 'string') return bad() // nothing after the object; the format is named, and ignored
+  const authData = object.get('authData')
   if (!Buffer.isBuffer(authData)) return bad()
-  const { flags, signCount } = checkAuthData(authData, check)
+  const { flags, signCount, backupEligible } = checkAuthData(authData, check)
   if (!(flags & FLAG_AT) || authData.length < 55) return bad()
   const idLength = authData.readUInt16BE(53)
   if (idLength < 1 || idLength > MAX_CREDENTIAL_ID || authData.length < 55 + idLength) return bad()
   const credentialId = authData.subarray(55, 55 + idLength)
   const [key, end] = cbor(authData, 55 + idLength)
-  if (end !== authData.length && !(flags & FLAG_ED)) return bad() // nothing may follow the key unless extensions were announced
-  return { credentialId: b64(credentialId), ...coseKey(key), signCount }
+  endsAfterExtensions(authData, end, flags)
+  return { credentialId: b64(credentialId), ...coseKey(key), signCount, backupEligible }
 }
 
 // Sign-in: the signature covers authData and the hash of the client data. `stored` is the SPKI of the credential found by its id.
-export function verifyAssertion(response: { credentialId: Buffer; clientDataJSON: Buffer; authenticatorData: Buffer; signature: Buffer; userHandle: Buffer | null }, stored: { publicKey: string; alg: number }, check: Check): Asserted {
+export function verifyAssertion(response: { credentialId: Buffer; clientDataJSON: Buffer; authenticatorData: Buffer; signature: Buffer; userHandle: Buffer | null }, stored: { publicKey: string; alg: number; backupEligible: boolean }, check: Check): Asserted {
   checkClientData(response.clientDataJSON, 'webauthn.get', check)
-  const { signCount } = checkAuthData(response.authenticatorData, check)
+  const { flags, signCount, backupEligible } = checkAuthData(response.authenticatorData, check)
+  if (flags & FLAG_AT || backupEligible !== stored.backupEligible || !response.userHandle) return bad() // a sign-in has no new key; BE never changes; a discoverable passkey sends who it is for
+  endsAfterExtensions(response.authenticatorData, 37, flags)
   const key = createPublicKey({ key: Buffer.from(stored.publicKey, 'base64url'), format: 'der', type: 'spki' })
   if (!((stored.alg === -7 && key.asymmetricKeyType === 'ec') || (stored.alg === -257 && key.asymmetricKeyType === 'rsa'))) return bad()
   if (!verify('sha256', Buffer.concat([response.authenticatorData, sha256(response.clientDataJSON)]), key, response.signature)) return bad()
-  return { credentialId: b64(response.credentialId), userHandle: response.userHandle ? response.userHandle.toString('utf8') : null, signCount }
+  return { credentialId: b64(response.credentialId), userHandle: response.userHandle.toString('utf8'), signCount }
 }
 
 // A counter that does not go up, when either value is not zero, means the credential may have been copied. Many authenticators always send 0: that is fine.
@@ -112,6 +124,7 @@ export const counterGoesBack = (stored: number, received: number) => (stored !==
 // What a browser sends as base64url strings, back to bytes. Anything that is not a string, or not base64url, is refused.
 export function bytes(value: unknown, max = 8192): Buffer {
   if (typeof value !== 'string' || value.length > max * 2 || !/^[A-Za-z0-9_-]*$/.test(value)) return bad()
-  return Buffer.from(value, 'base64url')
+  const out = Buffer.from(value, 'base64url')
+  return out.toString('base64url') === value ? out : bad() // one spelling only
 }
 export const hashOf = (challenge: Buffer) => sha256(challenge).toString('hex')
