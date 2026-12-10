@@ -160,9 +160,13 @@ for (const server of databases) {
       await w.d.q('update membership_statuses set set_by_user_id = ?, set_by_name = ? where membership_id in (select id from memberships where person_id = ?)', [a.P.userId, 'Ann Smith', a.id])
       await end(s, a.id)
       assert.equal(await w.refused(c.session, 'eraseMember', 'lodge', a.id), 'FORBIDDEN', 'the chapter\'s right is not the lodge\'s')
+      const files = [randomUUID(), randomUUID()]
+      for (const [i, body] of ['chapter', 'lodge'].entries()) await w.d.q(`insert into files (id, body, min_rank, title, file_name, size, kind, sha256, added_by_user_id, added_by_name, added_by_office, created_at) values (?, ?, 1, 't', 'f.pdf', 10, 'pdf', ?, ?, 'Ann Smith', 'Secretary', ${w.d.ago(0)})`, [files[i], body, 'a'.repeat(64), a.P.userId])
+      const names = async () => (await w.d.q('select added_by_name as n from files where id in (?, ?) order by body', files)).map((r) => r.n) // chapter, then lodge
       const target = await w.office(`Chapter seat ${++n}`, { body: 'chapter' })
       const transfer = await w.seed({ office: target, outgoing: await w.holder(target), incoming: a.P, createdBy: c.userId, status: 'accepted' })
       assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true }, 'a chapter handover does not stop the lodge\'s erasure, nor the active chapter membership')
+      assert.deepEqual(await names(), ['Ann Smith', 'Former member'], 'the chapter file keeps the name while the chapter has the person; the lodge file is renamed')
       const p = await person(a.id)
       assert.deepEqual([p.first_name, p.email, p.user_id, p.anonymised_at], ['Ann', a.P.email, a.P.userId, null], 'the person stays for the other body')
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]) > 0, true)
@@ -183,6 +187,8 @@ for (const server of databases) {
       assert.deepEqual([q.first_name, q.email, q.user_id], ['Former member', null, null]); assert.ok(q.anonymised_at)
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
       assert.equal(await copies('Ann Smith', 'chapter'), 0)
+      assert.deepEqual(await names(), ['Former member', 'Former member'], 'the last erasure renames the copies of every body')
+      await w.d.q('delete from files where id in (?, ?)', files) // no bytes on disk: a backup would refuse them
       // The last erasure renames a copy wherever it was written: here a degree and a status in a lodge row the person was never asked about, and a file of the chapter.
       assert.equal(await w.count("person_levels where set_by_name = 'Ann Smith' and set_by_user_id = ?", [a.P.userId]), 0)
     })
