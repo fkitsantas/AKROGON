@@ -153,47 +153,35 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     } finally { await app.stop() }
   })
 
-  test('a migration that fails leaves the site in maintenance, and nothing runs it again', async () => {
+  const restoredBy = async (d) => (await d.db.query("select actor_name from audit_entries where action = 'backup.restored'")).map((r) => r.actor_name)
+  const appliedCount = async (d) => (await d.db.query('select name from mikro_orm_migrations')).length
+
+  // Owner's decision (10 December 2026, #171): like a code-first Entity Framework app, a failed change undoes itself. On MariaDB and MySQL that is
+  // the checked backup made just before; on PostgreSQL the batch is one transaction, and the same path then puts the same backup back.
+  test('a migration that fails is rolled back by itself: data and tables as before, the previous release back, the site open, one history entry, and nothing runs it again', async () => {
     let { d, app } = await oldCopy({ zip: failing() })
     try {
       let b, marker
       ;({ app, marker, b } = await updated(d, app))
-      const again = await b.form(app, '/maintenance', 'Apply the database changes') // kept: the page stops offering the button
-      const result = await b.post(app, '/maintenance', again)
-      assert.match(result.text, /did not finish|Invalid|stopped with the code/i)
-      const failed = readState(app)
-      assert.deepEqual([failed.state, failed.migration, failed.completed], ['failed', jobs, []])
-      assert.match(failed.failure, /^[A-Za-z0-9_]{1,32}$/)
-      assert.equal(failed.backup, marker.backup)
-      if (!postgres) assert.ok((await tables(d)).includes('jobs'), 'the failed migration is left half done, as the server leaves it')
-      else assert.ok(!(await tables(d)).includes('jobs'), 'PostgreSQL undoes the failed migration itself')
-      assert.doesNotMatch(app.log(), new RegExp(readFileSync(codeFile(app), 'utf8').trim()))
-
-      const page = (await b.get(app, '/maintenance')).text
-      assert.match(page, /A database change did not finish/)
-      assert.match(page, new RegExp(jobs))
-      assert.match(page, /Restore the backup/)
-      assert.doesNotMatch(page, /Apply the database changes/)
-      const download = await b.download(app, `/maintenance/backup/${marker.backup}`)
-      assert.equal(download.status, 200)
-      assert.ok(download.body.length > 100 && download.headers['content-type'] === 'application/gzip')
-      assert.equal((await app.request('GET', '/')).status, 503)
-
-      // Now a re-run could only succeed if something ran it. Nothing may.
+      const result = await apply(b, app)
+      assert.match(result.text, /rolled back/i)
+      assert.match(result.text, /nothing was lost/i)
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'maintenance ended')
+      assert.equal(pointer(app), current, 'the previous release is back')
+      assert.equal(updateJson(app).state, 'failed', 'and the schedule never installs it again')
+      assert.ok(existsSync(path.join(app.home, 'tmp/restart.txt')))
+      assert.ok(!(await tables(d)).includes('jobs'), 'the half-done migration is gone')
+      assert.equal(await appliedCount(d), marker.applied.length, 'the list of applied migrations is the one the backup saw')
+      assert.deepEqual(await restoredBy(d), ['Maintenance code'])
+      assert.equal((await app.request('GET', '/')).status, 200, 'the site is open')
+      assert.doesNotMatch(app.log(), /Rollback failed/)
+      // Nothing may run the migration again: a re-run could only succeed now.
       await noSuchTable(d)
-      const frozen = readFileSync(stateFile(app), 'utf8')
-      const replay = async () => { await b.post(app, '/maintenance', again); assert.equal(readFileSync(stateFile(app), 'utf8'), frozen, 'the marker is untouched'); assert.ok(!(await tables(d)).includes('jobs'), 'nothing ran') }
-      await replay()
-      assert.equal((await tick(app)).text, JSON.stringify({ ok: true, maintenance: true }))
-      assert.equal((await app.request('POST', '/updates', { 'x-akrogon-pilot': 'x' })).status, 503)
-      assert.equal(pointer(app), next, 'the launcher stays on the new release')
-      app = await restart(d, app) // a restart
-      assert.equal((await app.request('GET', '/')).status, 503)
-      b = await admin_(app)
-      await replay()
-      await sleep(7000) // a heartbeat would have written the file again
-      assert.equal(readFileSync(stateFile(app), 'utf8'), frozen)
-      assert.equal(pointer(app), next)
+      for (let i = 0; i < 2; i++) assert.equal((await tick(app)).text.includes('"apply"'), false) // the schedule does not try it either
+      assert.ok(!(await tables(d)).includes('jobs'), 'nothing ran')
+      app = await restart(d, app) // the host starts the previous release
+      assert.equal((await health(app)).version, current)
+      assert.ok((await d.db.query('select count(*) as n from pilot_events')).some((r) => Number(r.n) >= 1), 'the records are back')
     } finally { await app.stop() }
   })
 
@@ -242,6 +230,23 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       b = await admin_(app)
       await b.post(app, '/maintenance', again)
       assert.ok(!(await tables(d)).includes('jobs'), 'the second migration is not run: any killed update ends in a restore')
+    } finally { await app.stop() }
+  })
+
+  test('a rollback that cannot finish leaves the site closed on /maintenance exactly as before, with the way back', async () => {
+    let { d, app } = await oldCopy({ zip: failing() })
+    try {
+      let b, marker
+      ;({ app, marker, b } = await updated(d, app, withFailpoint({ match: { state: 'restoring' }, when: 'before' }))) // the process dies as the rollback begins
+      const again = await b.form(app, '/maintenance', 'Apply the database changes')
+      await dies(app, () => b.post(app, '/maintenance', again))
+      assert.deepEqual([readState(app).state, readState(app).migration, readState(app).backup], ['failed', jobs, marker.backup])
+      app = await start(d, { base: app.base })
+      assert.equal((await app.request('GET', '/')).status, 503)
+      b = await admin_(app)
+      assert.match((await b.get(app, '/maintenance')).text, /Restore the backup/)
+      assert.equal(pointer(app), next, 'the previous release is not back until the restore finishes')
+      assert.deepEqual(await restoredBy(d), [])
     } finally { await app.stop() }
   })
 
@@ -479,20 +484,26 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     } finally { await app.stop() }
   })
 
-  test('an automatic update whose migration fails is never tried again, the site stays on /maintenance, and the Administrators are told once', async () => {
+  test('an automatic update whose migration fails is rolled back by the tick, as the schedule, and never tried again', async () => {
     let { d, app } = await oldCopy({ zip: failing(), options: { settings: { updates: { automatic: true } } } })
     try {
-      await scheduledInstall(app)
+      const marker = await scheduledInstall(app)
       app = await restart(d, app, auto)
       await accepted(app)
-      await wait(async () => readState(app)?.state === 'failed' || (await tick(app), readState(app)?.state === 'failed'), 'the tick to run the migration')
-      const failed = readState(app)
-      assert.deepEqual([failed.state, failed.notified, failed.migration], ['failed', true, jobs])
+      const answers = []
+      await wait(async () => { answers.push(JSON.parse((await tick(app)).text).apply); return !existsSync(stateFile(app)) }, 'the tick to run the migration and roll it back')
+      assert.ok(answers.includes('ROLLED_BACK'), 'the tick says so, by code only')
+      assert.equal(pointer(app), current)
+      assert.equal(updateJson(app).state, 'failed')
+      assert.ok(!(await tables(d)).includes('jobs'))
+      assert.equal(await appliedCount(d), marker.applied.length)
+      assert.equal((await app.request('GET', '/')).status, 200)
+      assert.deepEqual(await restoredBy(d), ['Scheduled update'])
       await noSuchTable(d) // everything a re-run would need: only a re-run could succeed now
       for (let i = 0; i < 3; i++) assert.equal(JSON.parse((await tick(app)).text).apply, undefined) // nothing for the schedule to do
-      assert.equal(readState(app).state, 'failed')
-      assert.equal((await app.request('GET', '/')).status, 503)
-      assert.deepEqual(await audited(d), ['database.applied:Pilot administrator', 'update.started:Scheduled update'])
+      assert.ok(!existsSync(stateFile(app)))
+      // A restore brings back the history as the backup held it, which was made before 'update.started' was written.
+      assert.deepEqual(await audited(d), ['database.applied:Pilot administrator'])
     } finally { await app.stop() }
   })
 

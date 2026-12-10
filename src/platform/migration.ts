@@ -7,6 +7,8 @@ import { appliedMigrations, migrateUnderLock, pendingMigrations, snapshot } from
 import { clashingTables } from './db/created'
 import { UPDATE_HISTORY, countRows } from './db/dump'
 import { beat, change, enter, leave, readMaintenance, settle } from './maintenance'
+import { resume } from './recovery'
+import type { HistoryActor } from './db/history'
 import { currentVersion, updateState } from './updates'
 import { verifyBackup } from './verify-backup'
 
@@ -23,8 +25,24 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const pointer = () => { const file = path.join(home(), 'current.txt'); return existsSync(file) ? readFileSync(file, 'utf8').trim() : null }
 const pending = () => updateState()?.state === 'pending' && updateState()?.to === currentVersion()
 
-// Callers check permission first.
-export async function applyDatabaseChanges(): Promise<string[]> {
+/**
+ * After a failed run (marker `failed`, backup pinned): puts the backup back and the previous release, and opens the site, by the same path as
+ * "Restore the backup" on /maintenance (`resume`), as `actor`. Returns the error to throw: ROLLED_BACK when it worked, ROLLBACK_FAILED when it
+ * did not (the site then stays closed, and /maintenance offers "Run it again"). Anything else, such as a first installation with no backup, is `cause`.
+ * Never runs a migration again. The request's own time limit applies, as it does to the restore.
+ */
+export async function rollBack(actor: HistoryActor, cause?: unknown): Promise<unknown> {
+  const m = readMaintenance()
+  if (m?.state !== 'failed' || !m.backup) return cause
+  try { await resume(actor) } catch (error) { console.error('Rollback failed:', code(error)); return fail('ROLLBACK_FAILED') }
+  return fail('ROLLED_BACK')
+}
+
+/**
+ * Callers check permission first. With `rollbackAs`, a migration that fails is undone at once (rollBack) instead of waiting for a person;
+ * without it, as for a first installation or a pilot run, the site stays closed as before.
+ */
+export async function applyDatabaseChanges(rollbackAs?: HistoryActor): Promise<string[]> {
   const version = currentVersion()
   let m = settle()
   if (m && m.state !== 'prepared') throw fail(m.state === 'preparing' ? 'BUSY' : 'UNFINISHED')
@@ -94,12 +112,13 @@ export async function applyDatabaseChanges(): Promise<string[]> {
     })
   } catch (error) {
     // Before the first migration the marker only goes back to `prepared`, and nothing needs repair. Later it is `failed`, for good.
+    let marked = false // only the attempt that wrote `failed` itself rolls back: a LOST one belongs to someone else now
     try {
-      if (started) change(id, { state: 'failed', failure: code(error) }, ['migrating'])
+      if (started) { change(id, { state: 'failed', failure: code(error) }, ['migrating']); marked = true }
       else if (own) leave(id, ['prepared'])
     } catch { /* the file is gone or unwritable: a stale `migrating` is `failed` too */ }
     if (started) console.error('Migration failed:', code(error))
-    throw error
+    throw marked && rollbackAs ? await rollBack(rollbackAs, error) : error
   } finally { stop() }
   // Not started: nothing was left to apply once the lock was ours, so the site opens again. Otherwise LOST: marked `failed` meanwhile, and it stays closed.
   if (!leave(id, [started ? 'migrating' : 'prepared'])) throw fail('LOST')

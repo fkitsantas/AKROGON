@@ -18,3 +18,9 @@ export function nextStep({ automatic, marker, version }: { automatic: boolean; m
 // Any other refusal leaves the site closed for a person, who is emailed once.
 const LATER = new Set(['BUSY', 'UNFINISHED', 'UPDATE_NOT_ACCEPTED', 'LOST', 'MIGRATION_IN_PROGRESS', 'RESTART_NEEDED'])
 export const worthWaiting = (code: string) => LATER.has(code)
+
+/**
+ * What the Administrators are told after the schedule's run ended with `code`: `rolled-back` (the backup and the previous release are back and the
+ * site is open: nothing was lost), `closed` (the site stays on /maintenance for a person). A refusal that may pass tells nobody.
+ */
+export const told = (code: string): 'rolled-back' | 'closed' | null => (code === 'ROLLED_BACK' ? 'rolled-back' : worthWaiting(code) ? null : 'closed')
