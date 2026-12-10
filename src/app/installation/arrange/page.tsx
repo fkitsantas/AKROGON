@@ -5,7 +5,7 @@ import { dateTimeIn } from '../../../platform/zone'
 import { ActionForm } from '../../_ui/ActionForm'
 import { Members } from '../../_ui/Members'
 import { Stepper } from '../../_ui/Stepper'
-import { DataTable, Field, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
+import { DataTable, Empty, Field, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { SignInAgain, stale } from '../../handovers/SignInAgain'
 import { hrefIn } from '../../_ui/body'
 import { BodySwitch } from '../../meetings/parts'
@@ -64,8 +64,8 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
           </Sheet>
 
     <Sheet title={confirmed ? 'The confirmed list' : 'Check every address, then confirm'} id="confirm">
-      {people.length === 0 ? <p className="quiet">No new person is on the list. Those who stay or whose office is left empty need no email.</p>
-        : <DataTable id="addresses" caption="Every address that will be welcomed" head={['Office', 'Email address', 'Akrogon']}>
+      {people.length === 0 ? <Empty>No new person is on the list. Those who stay or whose office is left empty need no email.</Empty>
+        : <DataTable id="addresses" caption="Every address that will be welcomed" head={['Office', 'Email address', 'Has an account']}>
           {people.map((s) => <tr key={`${s.officeId}-${s.seat}`}><td>{s.office}{s.seat > 1 ? `, seat ${s.seat}` : ''}</td><td><b>{s.email}</b></td><td>{s.known ? 'Known to Akrogon' : <span className="state warn">Not known yet</span>}</td></tr>)}
         </DataTable>}
       {!confirmed && edit && <>
@@ -77,7 +77,7 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
             {view.meetings.map((m) => <option key={m.id} value={m.id}>{m.title ?? 'Installation'}: {meetingWhen(m)}</option>)}
           </select></Field>
         </ActionForm>
-        {view.meetings.length === 0 && <p className="empty">No Installation meeting is on the calendar. Ask the Secretary to add one, of the kind “Installation”, then reload this page.</p>}
+        {view.meetings.length === 0 && <Empty>No Installation meeting is on the calendar. Ask the Secretary to add one, of the kind “Installation”, then reload this page.</Empty>}
       </>}
       {confirmed && <p className="quiet">If an email could not be sent, it says so beside the name above, and you can send it again. It does not stop the Installation.</p>}
     </Sheet>

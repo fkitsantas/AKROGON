@@ -3,7 +3,7 @@ import { planView } from '../../modules/installation/arrange'
 import { electView } from '../../modules/installation/service'
 import { Members } from '../_ui/Members'
 import { Stepper } from '../_ui/Stepper'
-import { Confirm, LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../_ui/parts'
+import { Confirm, Empty, LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../_ui/parts'
 import { SignInAgain, stale } from '../handovers/SignInAgain'
 import { BodySwitch } from '../meetings/parts'
 import { BODY_WORDS } from '../meetings/words'
@@ -49,7 +49,7 @@ export default async function InstallationPage({ searchParams }: { searchParams:
     {view.meeting?.status === 'cancelled' && <Notice tone="warn" label="The Installation meeting was cancelled.">Nothing changes until an Installation meeting is on the calendar again. {asElect && view.meetings.length > 0 ? 'Link another one below.' : 'Ask the Secretary to put it back on the calendar.'}</Notice>}
 
     <Sheet title={title} id="elect">
-      {elect && allowEdit && !elect.chairs.length && <p className="empty">The head of this body has no role set, so Akrogon cannot tell which office the Elect takes. Ask the Administrator to set it on the office page.</p>}
+      {elect && allowEdit && !elect.chairs.length && <Empty>The head of this body has no role set, so Akrogon cannot tell which office the Elect takes. Ask the Administrator to set it on the office page.</Empty>}
       {elect && allowEdit ? elect.chairs.map((c) => <div key={c.officeId} className="chair">
         <h3>{c.office}</h3>
         <p className="quiet">Now: {c.holder ?? 'nobody holds this office'}. {c.elect ? <>Chosen: <b>{c.elect.email}</b> ({c.elect.choice === 'continues' ? 'stays another year' : c.elect.choice === 'suggested' ? 'as suggested' : 'another person'}).</> : 'Nobody is chosen yet.'}</p>
@@ -58,7 +58,7 @@ export default async function InstallationPage({ searchParams }: { searchParams:
         </details>
       </div>)
       : view.chairs.length > 0 ? <Rows>{view.chairs.map((c) => <Row key={c.office} name={`${c.office}: ${c.email}`} detail={c.choice === 'continues' ? 'Stays for another year.' : undefined} />)}</Rows>
-        : <p className="empty">{elect === null && view.canElect ? 'The choices cannot be read at the moment. Try again in a minute.' : 'Nobody is chosen yet.'}</p>}
+        : <Empty>{elect === null && view.canElect ? 'The choices cannot be read at the moment. Try again in a minute.' : 'Nobody is chosen yet.'}</Empty>}
       {lodge && <p className="quiet">The Book of Constitutions asks that the Master has served a year as Master or Warden, or has a dispensation (Rules 105 and 109), and that nobody serves more than two years in a row without one (Rule 115). Akrogon warns about these and never blocks, because it may not hold the earlier history.</p>}
     </Sheet>
 
@@ -66,10 +66,10 @@ export default async function InstallationPage({ searchParams }: { searchParams:
       {view.meeting
         ? <p><b>{view.meeting.title ?? 'Installation'}</b>: {meetingWhen(view.meeting)}. {view.meeting.status === 'planned' ? 'The officers take effect when it is due to end.' : view.meeting.status === 'held' ? 'It was held.' : 'It was cancelled.'}</p>
         : <p>No meeting is linked yet. You choose one when you confirm the list of officers.</p>}
-      <p className="quiet">The officers change when the meeting is due to end, or at the next scheduled run after it, within about 15 minutes. The outgoing officers keep their access until then. If the Secretary marks the meeting as held, it takes effect at once.</p>
+      <p className="quiet">The officers change within about 15 minutes after the meeting ends. The outgoing officers keep their access until then. If the Secretary marks the meeting as held, it takes effect at once.</p>
       {fresh && asElect && open && view.meetings.length > 0 && <LinkMeeting planId={view.plan.id} meetings={view.meetings} linked={view.meeting?.status === 'planned' ? view.meeting.id : null} label={view.meeting ? 'Link another meeting' : 'Link the meeting'} />}
-      {open && view.meetings.length === 0 && !view.meeting && <p className="empty">No Installation meeting is on the calendar. Ask the Secretary to add one: a meeting of the kind “Installation”.</p>}
-      {fresh && asElect && state === 'confirmed' && view.plan.dateCame && <><p>The time has come but the officers have not changed yet. You can make it take effect now.</p><CompleteNow planId={view.plan.id} /></>}
+      {open && view.meetings.length === 0 && !view.meeting && <Empty>No Installation meeting is on the calendar. Ask the Secretary to add one: a meeting of the kind “Installation”.</Empty>}
+      {fresh && asElect && state === 'confirmed' && view.plan.dateCame && <><p>The time has come but the officers have not changed yet.</p><Confirm summary="Make it take effect now…"><p>The new officers take office at once and the outgoing officers lose their access. This cannot be undone.</p><CompleteNow planId={view.plan.id} /></Confirm></>}
     </Sheet>}
 
     {view.plan && open && fresh && view.canElect && <Sheet title="Call it off" id="cancel">
