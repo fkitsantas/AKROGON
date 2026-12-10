@@ -14,7 +14,10 @@ import { outgoingUser, scopeOfTransfer } from './service'
 // What the "Start a handover" screen and a draft need to say BEFORE anything is sent: who will be asked to approve, and whether the Administrator may be
 // added. Read only, no lock, no change. It repeats what the engine will decide (policyFor at the start, the seat rule at the send) from the same functions,
 // and the engine decides again when the person presses the button: this is only the words, never the authority.
+
+/** What the screen says before anything is sent: who will be asked to approve, and whether the Administrator's approval may be added. */
 export type Plan = { approvers: string[]; adminMayJoin: boolean }
+/** One seat that can be handed over: its present holder, any open handover for it, and the Plan. */
 export type Choice = { officeId: string; office: string; seat: number; seats: number; holder: string | null; openId: string | null } & Plan
 
 async function describe(em: EntityManager, policy: Policy, of: { officeId: string; scope: RecordScope; capacity: string; createdBy: string; outgoing: string | null }, memo: Map<string, unknown>): Promise<Plan> {
@@ -28,7 +31,9 @@ async function describe(em: EntityManager, policy: Policy, of: { officeId: strin
   return { approvers, adminMayJoin: !guaranteed && !policy.approvals.some((a) => a.officeId === ADMIN_OFFICE_ID) }
 }
 
-// Every seat of the body that can be handed over, with the plan for it as the person who asks would start it. The Administrator's is in every body's list.
+/**
+ * Every seat of the body that can be handed over, with the plan for it as the person who asks would start it. The Administrator's is in every body's list.
+ */
 export async function startChoices(body: Body): Promise<{ choices: Choice[]; smtp: boolean }> {
   await requirePermission('transfers.manage', body)
   const person = await requireSession()
@@ -53,7 +58,9 @@ export async function startChoices(body: Body): Promise<{ choices: Choice[]; smt
   return { choices, smtp: !!config().smtp }
 }
 
-// The same words for a draft that exists: its own policy (copied onto it when it was started), and what the send will add.
+/**
+ * The same words for a draft that exists: its own policy (copied onto it when it was started), and what the send will add.
+ */
 export async function draftPlan(id: unknown): Promise<Plan & { smtp: boolean }> {
   await requireForRecord('transfers.manage', await scopeOfTransfer(id))
   const em = await entityManager()
