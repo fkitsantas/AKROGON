@@ -2466,6 +2466,40 @@
     {
       "name": "installation_settings",
       "columns": {
+        "contacts_chapter": {
+          "name": "contacts_chapter",
+          "type": "tinyint(1)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "false",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "boolean"
+        },
+        "contacts_lodge": {
+          "name": "contacts_lodge",
+          "type": "tinyint(1)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "false",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "boolean"
+        },
         "currency": {
           "name": "currency",
           "type": "varchar(3)",
@@ -5812,6 +5846,23 @@
     {
       "name": "people",
       "columns": {
+        "address": {
+          "name": "address",
+          "type": "varchar(400)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 400,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
         "anonymised_at": {
           "name": "anonymised_at",
           "type": "datetime(3)",
@@ -5940,6 +5991,23 @@
           "nullable": false,
           "unique": false,
           "length": 100,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "phone": {
+          "name": "phone",
+          "type": "varchar(40)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 40,
           "precision": null,
           "scale": null,
           "default": null,

@@ -37,7 +37,7 @@ for (const server of databases) {
     const linked = async (s, body = 'lodge') => {
       const id = (await w.ok(s.session, 'addMember', body, { firstName: 'Ann', lastName: `Smith${++n}`, knownAs: 'Annie', membershipNumber: `${n}` })).id
       const P = await w.person()
-      await w.d.q('update people set user_id = ?, email = ? where id = ?', [P.userId, P.email, id])
+      await w.d.q('update people set user_id = ?, email = ?, phone = \'07700 900123\', address = \'1 High Street\' where id = ?', [P.userId, P.email, id])
       await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = ?`, [id, body])
       await w.d.q(`update sessions set contact_at = ${w.d.ago(5)} where user_id = ?`, [P.userId])
       await w.d.q('update users set appear_offline = ? where id = ?', [true, P.userId])
@@ -51,6 +51,7 @@ for (const server of databases) {
       const s = await keeper(), a = await linked(s), b = await linked(s)
       const mine = await w.ok(a.P.session, 'exportOwnData')
       assert.deepEqual([mine.person.firstName, mine.person.knownAs, mine.person.email], ['Ann', 'Annie', a.P.email])
+      assert.deepEqual([mine.person.phone, mine.person.address], ['07700 900123', '1 High Street'], 'contact details are the person\'s own data')
       assert.equal(mine.signIn.email, a.P.email); assert.equal(mine.signIn.appearOffline, true)
       assert.ok(mine.signIn.sessions[0].lastAskedWhoIsOnlineAt, 'what who-is-online kept is included')
       assert.deepEqual(mine.memberships.map((m) => [m.body, m.status, m.linked]), [['lodge', 'active', true]])
@@ -119,7 +120,7 @@ for (const server of databases) {
       assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
       const p = await person(a.id)
       assert.equal(p.first_name, 'Former member'); assert.match(p.last_name, /^#[0-9a-f]{8}$/)
-      assert.deepEqual([p.known_as, p.email, p.user_id], [null, null, null]); assert.ok(p.anonymised_at)
+      assert.deepEqual([p.known_as, p.email, p.user_id, p.phone, p.address], [null, null, null, null, null]); assert.ok(p.anonymised_at)
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0, 'and with them what who-is-online kept')
       assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
       const user = (await w.d.q('select email, appear_offline from users where id = ?', [a.P.userId]))[0]
@@ -258,7 +259,7 @@ for (const server of databases) {
       assert.equal((await person(a.id)).first_name, 'Ann', 'the restore alone brings the person back')
       assert.equal(await command(w.shared, { action: 'reapply' }), 1)
       const p = await person(a.id)
-      assert.deepEqual([p.first_name, p.known_as, p.email, p.user_id], ['Former member', null, null, null]); assert.ok(p.anonymised_at)
+      assert.deepEqual([p.first_name, p.known_as, p.email, p.user_id, p.phone, p.address], ['Former member', null, null, null, null, null]); assert.ok(p.anonymised_at)
       assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)
       assert.equal(await command(w.shared, { action: 'reapply' }), 0, 'repeating writes nothing more')
       assert.equal(await w.count("audit_entries where action = 'member.erased' and record_id = ?", [a.id]), 1)

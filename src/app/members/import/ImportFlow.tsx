@@ -3,7 +3,7 @@ import { useActionState } from 'react'
 import { ActionButton } from '../../_ui/ActionButton'
 import { importAction, type ImportState } from '../actions'
 
-const FIELDS: [string, string, boolean][] = [['firstName', 'First name', true], ['lastName', 'Last name', true], ['knownAs', 'Known as', false], ['email', 'Email address', false], ['number', 'Membership number', false], ['startsOn', 'Member since', false]]
+const FIELDS: [string, string, boolean][] = [['firstName', 'First name', true], ['lastName', 'Last name', true], ['knownAs', 'Known as', false], ['email', 'Email address', false], ['phone', 'Phone', false], ['address', 'Address', false], ['number', 'Membership number', false], ['startsOn', 'Member since', false]]
 
 // Three steps on one page, each a form that posts and comes back (it works without JavaScript): choose the file, say which column is which, look at the check and import. Nothing is kept on the
 // server between the steps: the text of the file rides in a hidden box. "Check" and "Import" send the same boxes; the import checks everything again.
@@ -22,7 +22,7 @@ export function ImportFlow({ body }: { body: string }) {
   return <form action={run} className="sheet">
     <input type="hidden" name="body" value={body} /><input type="hidden" name="csv" value={csv} />
     <fieldset><legend>Which column is which</legend>
-      {FIELDS.map(([name, label, required]) => <div className="field" key={name}><label htmlFor={`i-${name}`}>{label}{required ? '' : ' (optional)'}</label>
+      {FIELDS.filter(([name]) => preview.contacts || (name !== 'phone' && name !== 'address')).map(([name, label, required]) => <div className="field" key={name}><label htmlFor={`i-${name}`}>{label}{required ? '' : ' (optional)'}</label>
         <select id={`i-${name}`} name={`map_${name}`} defaultValue={String(preview.mapping[name as keyof typeof preview.mapping] ?? '')} required={required}>
           <option value="">{required ? 'Choose a column' : 'Not in the file'}</option>{preview.headers.map((h, i) => <option key={i} value={i}>{h.trim() || `Column ${i + 1}`}</option>)}</select></div>)}
     </fieldset>

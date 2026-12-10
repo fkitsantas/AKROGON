@@ -1,6 +1,6 @@
 # Plan: import and export of members, and candidates (#144)
 
-**Status: *Planned*.** Written on 10 December 2026. Step 1 is written (typecheck, lint and the pure tests pass; the database tests are written and not run, so it is not Tested). Step 2 is not built.
+**Status: *Planned*.** Written on 10 December 2026. Steps 1 and 2 and the contacts are written (typecheck, lint and the pure tests pass; the database tests are written and not run, so none of it is Tested).
 
 ## Goal
 
@@ -8,7 +8,7 @@
 
 ## Step 1: import and export (no new table, no migration)
 
-- **Import**, `members.create` in the body. Three screens on one page, `/members/import`, which works without JavaScript: choose the file; say which column is which (guessed from the headings: first name, surname, known as, email, membership number, member since; the headings of Lodgeroom and Hermes-style exports are in the guess list, **not checked against a real export**: see the questions); preview with the errors row by row; import.
+- **Import**, `members.create` in the body. Three screens on one page, `/members/import`, which works without JavaScript: choose the file; say which column is which (guessed from the headings: first name, surname, known as, email, membership number, member since; common spellings of the headings are guessed; there is no preset for any other system, because Akrogon is the lodge's first system, and a person can always choose the column); preview with the errors row by row; import.
 - The file is read in memory (at most 256 KB and 2 000 rows, CSV or tab-separated, `,` `;` or tab found from the first line, a byte-order mark and quotes handled). It is never stored. Between the screens the text travels in the page itself (a hidden field), so nothing is kept on the server; the page is `no-store`.
 - Preview and import use the **same function**: the import checks every row again inside the transaction, so a preview that was true a minute ago decides nothing. One bad row means nothing is imported (all or nothing; the person fixes the file and sends it again).
 - Row errors, in words: a name missing or too long; a date that is not a day that has passed; a number longer than 32; an email that is not an address; **an email already on file** (a person of this body, a person of the other body, or an earlier row of the same file; compared without capitals). A person who is a member of the other body is not made one by import: the page says to use "Add a member", which offers them.
@@ -27,12 +27,15 @@ The owner decided on 10 December 2026 (#144): the body decides inside the lodge,
 - Not elected or withdrawn: the name, address, proposer, seconder and meeting are deleted when the outcome is recorded; only the body, the outcome and the day stay. The history entry names nobody. After initiation the candidate row loses its name and address too (the person's record holds them). A proposer or seconder erased by the body shows as "Former member".
 - Screen: `/members/candidates`. Left out: any record of how anybody voted (never), a link from the candidate to a mailbox or notice.
 
-## Contacts (address, phone)
+## Contacts (address, phone): built, database tests not run
 
-`docs/research/plan-members-and-files.md` section 10 already plans them: off by default, switched on by the lodge, in their own tier `members.contact.view`. Not built here, because switching on is the owner's decision (question 2).
+Owner's decision, 10 December 2026 (#144): optional, off by default, switched on by a setting of the body, seen only with `members.contact.view`.
+- Columns `people.phone` and `people.address`; switches `installation_settings.contacts_lodge` and `contacts_chapter` (migration `contacts`). The switch is changed with `settings.edit` in the body (`setContactSetting`); with it off nothing is shown or written, and what is stored stays until the person is erased.
+- Permission `members.contact.view`, by default the Secretary and Scribe E.; never the Administrator office. `getContacts` and `setContacts` check it themselves. The history says "phone, address" and never the values.
+- Erasure (`anonymisePerson`, and `cutAccess` after a restore) clears both; the person's own data export holds them. Shared with the other body, as the email already is: a member of both bodies has one phone and one address, seen by either body's contact officers while its setting is on.
+- Import and export carry them only when the body's setting is on; the export only for an officer who also holds `members.contact.view`.
 
 ## Questions for the owner
 
-1. **Contacts.** May Phase 4 add address and phone behind a lodge setting and `members.contact.view`, and may import fill them? Until then import has no such columns and the export has none.
-2. **Real exports.** Can the owner send one anonymised export from Lodgeroom and one from the Hermes-style list, to check the heading names? The guess list is from memory and is marked as such.
-3. **Email on import.** Import stores the email of each person (it is how a person is invited to link their sign-in). Is that wanted, or should import leave it empty and let the Secretary type it when inviting?
+1. **Shared contact details.** A person who is a member of both bodies has one phone and one address, kept on the shared person record like the email. Should each body keep its own instead? Recommendation: keep it shared (one person, one phone), unless a body must not see what the other typed.
+2. **Retention.** How long a former member's phone and address are kept before the Secretary erases them (erasure clears them now); [CHECK] by someone with legal knowledge.

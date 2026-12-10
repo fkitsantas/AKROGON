@@ -78,6 +78,7 @@ export async function cutAccess(): Promise<void> {
     // Same values as anonymisePerson (FORMER and #<first 8 of the id>).
     if (await columnExists('people', 'first_name')) await db.execute('update people set first_name = ? where id = ?', [FORMER, id])
     if (await columnExists('people', 'last_name')) await db.execute('update people set last_name = ? where id = ?', [`#${id.slice(0, 8)}`, id])
+    for (const c of ['phone', 'address']) if (await columnExists('people', c)) await db.execute(`update people set ${c} = null where id = ?`, [id])
     if (await columnExists('people', 'known_as')) await db.execute('update people set known_as = null where id = ?', [id])
   }
 }

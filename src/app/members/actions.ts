@@ -1,6 +1,7 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
 import { addCandidate, initiate, recordOutcome, removeCandidate } from '../../modules/members/candidates'
+import { setContactSetting, setContacts } from '../../modules/members/contacts'
 import { importMembers, previewImport, type ImportPreview } from '../../modules/members/import'
 import { addMember } from '../../modules/members/service'
 import { setLevel, setTitle, voidLevel } from '../../modules/levels/service'
@@ -117,4 +118,12 @@ export async function initiateAction(_: Answer, form: FormData): Promise<Answer>
 }
 export async function removeCandidateAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Members', MESSAGES, async () => { await removeCandidate(bodyOf(form), form.get('candidateId')); return { ok: 'The candidate was removed.' } })
+}
+
+// Contact details (#144). The switch needs settings.edit, the values members.contact.view; both are checked by the service, and the values are never put in the answer.
+export async function setContactsAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => { await setContacts(bodyOf(form), form.get('personId'), Object.fromEntries(form)); return { ok: 'The contact details were saved.' } })
+}
+export async function setContactSettingAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => { await setContactSetting(bodyOf(form), form.get('on') === 'yes'); return { ok: form.get('on') === 'yes' ? 'Phone and address can now be kept for the members.' : 'Phone and address are no longer shown or changed. What was stored stays until the person is erased.' } })
 }

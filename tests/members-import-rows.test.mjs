@@ -8,7 +8,7 @@ const M = { firstName: 0, lastName: 1, email: 2, startsOn: 3, number: 4, knownAs
 
 test('the columns are guessed from common headings, each column once', () => {
   assert.deepEqual(guessMapping(['Forename', 'Surname', 'E-mail', 'Joined', 'Member No', 'Known as']), { firstName: 0, lastName: 1, email: 2, startsOn: 3, number: 4, knownAs: 5 })
-  assert.deepEqual(guessMapping(['Name', 'Phone']), {})
+  assert.deepEqual(guessMapping(['Name', 'Notes']), {})
 })
 test('the mapping from the form needs both names, valid columns and no column twice', () => {
   const form = (o) => (n) => o[n]
@@ -40,6 +40,11 @@ test('good rows pass; each fault is a row error, and the heading row is not a ro
   assert.match(errors[4].message, /same as in row 2/)
   assert.match(errors[3].message, /already on file/)
   assert.ok(errors.every((e) => !/Smith|Jones|example/.test(e.message)), 'no value in an error')
+})
+test('phone and address are guessed and checked like the other boxes', () => {
+  assert.deepEqual(guessMapping(['First name', 'Surname', 'Mobile', 'Postal address']), { firstName: 0, lastName: 1, phone: 2, address: 3 })
+  const { good, errors } = checkRows([['f', 'l', 'p', 'a'], ['A', 'B', '07700 900123', '1 High St, Town'], ['C', 'D', 'x'.repeat(41), '']], { firstName: 0, lastName: 1, phone: 2, address: 3 }, today, new Set())
+  assert.deepEqual([good.map((g) => [g.phone, g.address]), errors.map((e) => e.row)], [[['07700 900123', '1 High St, Town']], [3]])
 })
 test('an unmapped date means today, and an empty file has no rows', () => {
   assert.equal(checkRows([['f', 'l'], ['A', 'B']], { firstName: 0, lastName: 1 }, today, new Set()).good[0].startsOn, today)

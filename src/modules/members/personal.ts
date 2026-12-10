@@ -25,7 +25,7 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 
 export type OwnData = {
   exportedAt: string
-  person: { firstName: string; lastName: string; knownAs: string | null; email: string | null }
+  person: { firstName: string; lastName: string; knownAs: string | null; email: string | null; phone: string | null; address: string | null }
   signIn: { email: string; since: string; appearOffline: boolean; sessions: { startedAt: string; lastUsedAt: string; lastAskedWhoIsOnlineAt: string | null }[] }
   memberships: { body: Body; number: string | null; status: string; linked: boolean; history: { status: string; startsOn: string; endsOn: string | null; reasonCode: string | null }[] }[]
   degrees: { body: Body; degree: string; onDate: string | null; source: string; withdrawn: boolean }[]
@@ -47,7 +47,7 @@ export async function exportOwnData(): Promise<OwnData> {
   const titles = await em.find(PersonTitle, { personId: person.id })
   return {
     exportedAt: new Date().toISOString(),
-    person: { firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, email: person.email ?? null },
+    person: { firstName: person.firstName, lastName: person.lastName, knownAs: person.knownAs ?? null, email: person.email ?? null, phone: person.phone ?? null, address: person.address ?? null },
     signIn: { email: user.email, since: user.createdAt.toISOString(), appearOffline: user.appearOffline, sessions: sessions.map((s) => ({ startedAt: s.createdAt.toISOString(), lastUsedAt: s.lastSeenAt.toISOString(), lastAskedWhoIsOnlineAt: iso(s.contactAt) })) },
     memberships: memberships.map((m) => ({ body: m.body as Body, number: m.membershipNumber ?? null, status: m.currentStatus, linked: !!m.linkedAt, history: statuses.filter((s) => s.membershipId === m.id).map((s) => ({ status: s.status, startsOn: s.startsOn, endsOn: s.endsOn ?? null, reasonCode: s.reasonCode ?? null })) })),
     degrees: levels.map((l) => ({ body: l.body as Body, degree: rankName(l.body as Body, l.degreeRank), onDate: l.onDate ?? null, source: l.source, withdrawn: !!l.voidedAt })),

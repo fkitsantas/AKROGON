@@ -1,15 +1,17 @@
 // What a row of an imported member list may hold, and the guess of which column is which (#144). Pure code: the service decides who may import and writes; nothing here touches a database.
-export const FIELDS = ['firstName', 'lastName', 'knownAs', 'email', 'number', 'startsOn'] as const
+export const FIELDS = ['firstName', 'lastName', 'knownAs', 'email', 'phone', 'address', 'number', 'startsOn'] as const
 export type Field = (typeof FIELDS)[number]
-export const LABELS: Record<Field, string> = { firstName: 'First name', lastName: 'Last name', knownAs: 'Known as', email: 'Email address', number: 'Membership number', startsOn: 'Member since' }
+export const LABELS: Record<Field, string> = { firstName: 'First name', lastName: 'Last name', knownAs: 'Known as', email: 'Email address', phone: 'Phone', address: 'Address', number: 'Membership number', startsOn: 'Member since' }
 export type Mapping = Partial<Record<Field, number>>
 
-// Headings as spreadsheet exports of lodge lists tend to write them. shortcut: the Lodgeroom and Hermes headings are guessed from general use, not from a real export; the person can always choose.
+// Common spellings of the headings; the person can always choose the column. phone and address are only used when the body keeps contact details (import.ts).
 const GUESS: Record<Field, RegExp> = {
   firstName: /^(first ?name|forenames?|given ?names?|christian ?name)$/i,
   lastName: /^(last ?name|sur ?name|family ?name)$/i,
   knownAs: /^(known ?as|preferred ?name|nick ?name)$/i,
   email: /^(e-?mail( ?address)?)$/i,
+  phone: /^(phone|telephone|tel\.?|mobile|phone ?number|mobile ?(phone|number))$/i,
+  address: /^(address|postal ?address|home ?address)$/i,
   number: /^(membership ?(no\.?|number|#)|member ?(no\.?|number|id)|number|no\.?)$/i,
   startsOn: /^(member ?since|joined( ?(on|date))?|join ?date|date ?joined|initiated|initiation ?date)$/i,
 }
@@ -35,7 +37,7 @@ export function readMapping(get: (name: string) => unknown, columns: number): Ma
 }
 
 export type RowError = { row: number; message: string }
-export type GoodRow = { row: number; firstName: string; lastName: string; knownAs: string | null; email: string | null; number: string | null; startsOn: string }
+export type GoodRow = { row: number; firstName: string; lastName: string; knownAs: string | null; email: string | null; phone: string | null; address: string | null; number: string | null; startsOn: string }
 const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
 const clean = (v: string | undefined) => (v ?? '').trim().replace(/\s+/g, ' ')
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/
@@ -59,7 +61,7 @@ export function checkRows(rows: string[][], mapping: Mapping, today: string, tak
     const before = errors.length
     if (!at('firstName')) bad('First name is empty.')
     if (!at('lastName')) bad('Last name is empty.')
-    long('firstName', 100); long('lastName', 100); long('knownAs', 100); long('number', 32)
+    long('firstName', 100); long('lastName', 100); long('knownAs', 100); long('number', 32); long('phone', 40); long('address', 400)
     const email = at('email').toLowerCase()
     if (email) {
       if (email.length > 254 || !EMAIL.test(email)) bad('Email address is not an address.')
@@ -70,7 +72,7 @@ export function checkRows(rows: string[][], mapping: Mapping, today: string, tak
     const since = at('startsOn')
     const startsOn = since ? dayOf(since, today) : today
     if (!startsOn) bad('Member since is not a day that has passed. Write it as 17/05/2024 or 2024-05-17.')
-    if (errors.length === before && startsOn) good.push({ row, firstName: at('firstName'), lastName: at('lastName'), knownAs: at('knownAs') || null, email: email || null, number: at('number') || null, startsOn })
+    if (errors.length === before && startsOn) good.push({ row, firstName: at('firstName'), lastName: at('lastName'), knownAs: at('knownAs') || null, email: email || null, phone: at('phone') || null, address: at('address') || null, number: at('number') || null, startsOn })
   })
   return { good, errors }
 }

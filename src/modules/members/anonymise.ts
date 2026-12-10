@@ -48,6 +48,8 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
   person.lastName = formerLast(id)
   person.knownAs = null
   person.email = null
+  person.phone = null
+  person.address = null
   person.userId = null
   person.anonymisedAt ??= new Date()
   if (emails.length) {
