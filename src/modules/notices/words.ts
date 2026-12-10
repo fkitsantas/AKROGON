@@ -28,6 +28,9 @@ export const NOTICE_KINDS = {
   'installation.done': { email: false, text: (office: string) => `The Installation is complete, and the officers for next year hold their offices. (${office})` },
   'seat.by-administrator': { email: false, text: (office: string) => `The Administrator seated someone as ${office}, an office with permissions the Administrator does not hold. The history says who.` }, // no name: a notice holds only a kind and an office
 } as const
+/**
+ * A key of NOTICE_KINDS.
+ */
 export type NoticeKind = keyof typeof NOTICE_KINDS
 // What an email about a notice is called: what it is about, never a code, a token or an address.
 const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
@@ -58,6 +61,15 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'installation.done': () => 'The Installation is complete',
   'seat.by-administrator': (o) => `The Administrator seated someone as ${o}`,
 }
+/**
+ * Email subject for a kind. Unknown kinds get a neutral line.
+ */
 export const noticeSubject = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? SUBJECTS[kind](office ?? 'an office') : 'A notice from your lodge')
+/**
+ * True for a known kind.
+ */
 export const isNoticeKind = (value: unknown): value is NoticeKind => typeof value === 'string' && Object.hasOwn(NOTICE_KINDS, value)
+/**
+ * The sentence for a kind and an office name. Unknown kinds get a neutral line.
+ */
 export const noticeText = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? NOTICE_KINDS[kind].text(office ?? 'an office') : 'Something changed.')

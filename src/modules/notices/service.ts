@@ -9,6 +9,9 @@ import { NOTICE_KINDS, noticeText, type NoticeKind } from './words'
 // In-app notices, with an email for a few kinds. addNotice() is called INSIDE the transaction of the change it tells about, so the notice and its
 // email job exist if and only if the change does. The job's key holds the notice's fresh uuid, so it never meets another key.
 export type NewNotice = { userId: string; kind: NoticeKind; officeId: string | null; officeName: string | null; recordType?: string; recordId?: string }
+/**
+ * Adds one in-app notice and, when its kind says so (or `options.email`), queues the email job. Call inside the change's own transaction. No permission check: it is not reachable from a page.
+ */
 export async function addNotice(em: EntityManager, notice: NewNotice, options: { email?: boolean } = {}): Promise<void> {
   const row = em.create(Notice, { userId: notice.userId, kind: notice.kind, officeId: notice.officeId, officeName: notice.officeName, recordType: notice.recordType ?? null, recordId: notice.recordId ?? null, readAt: null })
   await em.flush()
@@ -25,6 +28,9 @@ export async function noticesFor(limit = 100) {
   const rows = await (await entityManager()).find(Notice, { userId: person.id }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: Math.min(Math.max(1, Math.trunc(limit) || 100), 200) })
   return rows.map((n) => ({ id: n.id, kind: n.kind, text: noticeText(n.kind, n.officeName), officeId: n.officeId, recordType: n.recordType, recordId: n.recordId, at: n.createdAt.toISOString(), read: !!n.readAt }))
 }
+/**
+ * How many unread notices the signed-in person has.
+ */
 export async function unreadCount(): Promise<number> {
   const person = await requireSession()
   return (await entityManager()).count(Notice, { userId: person.id, readAt: null })
@@ -35,6 +41,9 @@ export async function markNoticeRead(id: unknown): Promise<boolean> {
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/.test(id)) return false
   return (await (await entityManager()).nativeUpdate(Notice, { id, userId: person.id, readAt: null }, { readAt: new Date() })) === 1
 }
+/**
+ * Marks all of the person's own notices read. Returns how many.
+ */
 export async function markAllRead(): Promise<number> {
   const person = await requireSession()
   return (await entityManager()).nativeUpdate(Notice, { userId: person.id, readAt: null }, { readAt: new Date() })
