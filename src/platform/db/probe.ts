@@ -5,12 +5,15 @@ import { existingTables } from './created'
 // Tries a database that the setup wizard has been given, before anything is saved: connects within a time limit, asks which server it is
 // and which version, and looks for tables that Akrogon would create. Nothing is written to the database. Answers are plain codes, never
 // the driver's text (which can hold the address or the user name) and never the password.
+/** The server kinds Akrogon supports. */
 export type Flavour = 'mariadb' | 'mysql' | 'postgres'
+/** The answer of probeDatabase: a working server and version, or a plain reason. */
 export type Probe =
   | { ok: true; flavour: Flavour; version: string }
   | { ok: false; reason: 'password' | 'database' | 'unreachable' | 'slow' | 'old' | 'taken' | 'failed'; flavour?: Flavour; version?: string }
 
 // Older versions are past end of life (docs/deployment-strategy.md). PostgreSQL 17 is the only version that has been tested.
+/** The oldest version of each server that Akrogon accepts. */
 export const MINIMUM: Record<Flavour, [number, number]> = { mariadb: [10, 11], mysql: [8, 4], postgres: [17, 0] }
 const atLeast = (version: string, [major, minor]: [number, number]) => {
   const [a = 0, b = 0] = version.split('.').map(Number)
@@ -32,6 +35,7 @@ function reasonOf(error: unknown): Exclude<Probe, { ok: true }>['reason'] {
 }
 
 const TIMEOUT = Symbol('timeout')
+/** Tries a database the setup wizard was given and returns a code, never the driver's text. Closes its connection however it ends. */
 export async function probeDatabase(server: 'mysql' | 'postgres', url: string, milliseconds = 8000): Promise<Probe> {
   let timer: NodeJS.Timeout | undefined
   // One time limit for everything: some drivers (PostgreSQL) connect only at the first query, which a silent server never answers.
