@@ -2,6 +2,7 @@
 # Regression tests for deploy.sh against a real FTP server in Docker (no cPanel needed).
 # Covers the review finding: a connection drop between "move old away" and "move new in" must
 # never leave production without an app after `recover` runs.
+# Run with: bash scripts/deploy/deploy.test.sh. Needs Docker running and pulls delfer/alpine-ftp-server and alpine:3; it removes its containers and network when it ends. It uses a throwaway FTP account.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"

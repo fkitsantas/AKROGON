@@ -1,3 +1,5 @@
+// Tests of keep-static.mjs with fake builds in a temporary folder: merge, commit, import, and the grace set (count, age, size). Run with: node --test scripts/deploy/keep-static.test.mjs
+// Needs only Node: no release, database, network or FTP.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

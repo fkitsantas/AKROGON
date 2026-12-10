@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Deploys to the cPanel account over FTPS with lftp (no shell on the host).
+# Called by local.sh (a deployment) and by scripts/akrogon-org.mjs (publishing to akrogon.org); not meant to be run by hand.
+# Needs lftp. It gives lftp FTP_PASSWORD through the environment, never on the command line, and uploads only the folder it is given (and, for `config`, the one file named).
 # The FTP account is locked to the site's folder, so paths here are relative to it. See docs/deploy-over-ftps.md.
 #   deploy.sh web <dir>   bring the idle A/B slot up to the new build, swap, restart: only files
 #                         that differ from what the slot holds are uploaded (see deploy_web)

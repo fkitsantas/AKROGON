@@ -1,6 +1,7 @@
 // Makes the two subset fonts of third-party/fonts from Liberation Sans 2.1.5 (https://github.com/liberationfonts/liberation-fonts/releases, SIL OFL 1.1) and writes
 // src/platform/pdf-font-data.ts from them. Needs fontTools: python3 -m venv v && v/bin/pip install fonttools. Usage: node scripts/make-pdf-fonts.mjs <folder of LiberationSans-*.ttf> <pyftsubset>
 // Only run when the fonts change: the results are committed.
+// It reads only the font files named on the command line, needs no network, and writes nothing but third-party/fonts and src/platform/pdf-font-data.ts.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

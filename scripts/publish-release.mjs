@@ -1,5 +1,7 @@
 // npm run publish:release -- preview|stable
 // Builds, tests, signs and publishes the version in package.json to akrogon.org over FTPS. Guide: docs/releases/README.md
+// Run it from Development (preview) or main (stable) with everything committed and pushed. Needs lftp, the FTP account file and the signing key (both mode 600, outside the repository),
+// and TEST_DATABASES if the database tests are to run. Only the zip, its hash, the source zip and the signed latest.json go up: the signing key and the FTP account never leave this computer and are never printed.
 import { execFileSync } from 'node:child_process'
 import { createHash, createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'

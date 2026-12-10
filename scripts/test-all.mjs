@@ -5,6 +5,8 @@
 //   npm run test:all -- --file tests/x.test.mjs   only this database test file
 //   npm run test:all -- --skip-general        no type check, lint, release, drift check or npm test (a release must already be in dist/)
 //   npm run test:all -- --docker              also the Docker package test (it pulls images and takes minutes)
+// Needs Docker running (it starts the database servers itself, one after another) and at least TEST_ALL_MIN_FREE_GB of free disk (default 13). It starts containers and removes them when it ends.
+// It uses throwaway databases only: never point it at a lodge's data.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
