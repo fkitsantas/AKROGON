@@ -3,9 +3,9 @@ import { entityManager } from '../../platform/db'
 import { config } from '../../platform/config'
 import { sendMail } from '../../platform/mail'
 import { change, readMaintenance, settle } from '../../platform/maintenance'
-import { applyDatabaseChanges } from '../../platform/migration'
+import { applyDatabaseChanges, rollBack } from '../../platform/migration'
 import { currentVersion, lastCheck, scheduledUpdate, settings } from '../../platform/updates'
-import { nextStep, worthWaiting } from '../../platform/updates-plan'
+import { nextStep, told, worthWaiting } from '../../platform/updates-plan'
 import { record } from '../audit/service'
 import { User } from '../auth/entities'
 import { lodgeNameForMail } from '../lodge/service'
@@ -37,7 +37,7 @@ export async function runScheduledApply(): Promise<string> {
   let failed = 'stopped' // the refusal's code, for the tick's answer and its log: a code, never a message
   if (step === 'apply') {
     try {
-      const names = await applyDatabaseChanges()
+      const names = await applyDatabaseChanges(updateActor) // a failed migration is undone by itself: the backup and the previous release come back
       if (names.length) await record(updateActor, { action: 'database.applied', recordType: 'migration', recordId: names.at(-1)!, changes: { applied: { from: null, to: names } } })
       return 'applied'
     } catch (error) {
@@ -46,20 +46,28 @@ export async function runScheduledApply(): Promise<string> {
       failed = code
     }
   }
+  // A run that failed earlier and was not undone (the process was stopped): undone now, never run again.
+  if (step === 'notify') { const error = await rollBack(updateActor); if (error) failed = String((error as { code?: unknown }).code ?? failed).slice(0, 32) }
   // A failure, or a run the schedule gave up: told once, and never run again by the schedule.
-  const now = readMaintenance()
-  if (now?.id !== marker.id) return failed
-  try { change(marker.id, { notified: true }, ['prepared', 'failed']) } catch { return failed }
-  await tellAdministrators(marker.to).catch(() => {}) // mail may be unset or the database down; the Updates page and /maintenance say it too
+  const outcome = told(failed)
+  if (!outcome) return failed
+  if (outcome === 'closed') { // a rolled-back run has no marker left; a closed one is marked so that nobody is told twice
+    if (readMaintenance()?.id !== marker.id) return failed
+    try { change(marker.id, { notified: true }, ['prepared', 'failed', 'restoring']) } catch { return failed }
+  }
+  await tellAdministrators(marker.to, outcome).catch(() => {}) // mail may be unset or the database down; the Updates page and /maintenance say it too
   return failed
 }
 
 // The version and where to look: never a code, a token or a message.
-async function tellAdministrators(version: string) {
+async function tellAdministrators(version: string, outcome: 'rolled-back' | 'closed') {
   const em = await entityManager()
   const seats = await em.find(OfficeAssignment, { activeMarker: 1, officeId: ADMIN_OFFICE_ID, capacity: 'holder' }, { fields: ['userId'] })
   const users = seats.length ? await em.find(User, { id: { $in: seats.map((s) => s.userId) } }, { fields: ['email'] }) : []
   const name = await lodgeNameForMail()
-  const text = `The automatic update to Akrogon ${version} stopped before it finished, and the site is closed to visitors until it is put right.\n\nA checked backup made before the update is kept. Nothing was tried again. Open https://${config().hosts[0]}/maintenance: it needs the code in the file maintenance-code.txt in the shared folder, and it offers the way back.\n`
-  for (const user of users) await sendMail(user.email, `Akrogon ${version}: the automatic update stopped`, text, name).catch(() => {})
+  const text = outcome === 'rolled-back'
+    ? `The automatic update to Akrogon ${version} failed and was rolled back; nothing was lost.\n\nThe database is as it was before the update, the previous version is running again and the site is open. The update will not be tried again by itself.\n`
+    : `The automatic update to Akrogon ${version} stopped before it finished, and the site is closed to visitors until it is put right.\n\nA checked backup made before the update is kept. Nothing was tried again. Open https://${config().hosts[0]}/maintenance: it needs the code in the file maintenance-code.txt in the shared folder, and it offers the way back.\n`
+  const subject = outcome === 'rolled-back' ? `Akrogon ${version}: the automatic update was rolled back` : `Akrogon ${version}: the automatic update stopped`
+  for (const user of users) await sendMail(user.email, subject, text, name).catch(() => {})
 }

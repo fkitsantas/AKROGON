@@ -24,6 +24,8 @@ const applying: Record<string, string> = {
   RESTART_NEEDED: 'An earlier restore put the previous version back. Restart the app in your hosting control panel, then try again.',
   TABLE_EXISTS: 'The database already holds a table with the name of one Akrogon needs. Nothing was changed.',
   DISK_FULL: 'There is not enough free disk space. Nothing was changed.',
+  ROLLED_BACK: 'The database changes failed and were rolled back. The backup made just before was put back and the previous version is running again; nothing was lost. Restart the app in your hosting control panel if the site does not answer.',
+  ROLLBACK_FAILED: 'The database changes failed, and putting the backup back did not finish. The site is closed. Open the maintenance page: it shows where things stand and offers to run the restore again.',
 }
 // A failure after the first change leaves the site closed, with a way back on the maintenance page.
 export const explainApply = (code: string) => applying[code] ?? 'The database changes did not finish. The site may be closed for a short time. Open the maintenance page: it shows where things stand and how to go back.'

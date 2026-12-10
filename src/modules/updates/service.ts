@@ -23,7 +23,7 @@ export async function installNow(version: string) {
 }
 export async function applyNow(): Promise<string[]> {
   const actor = await requirePermission('database.apply')
-  const names = await applyDatabaseChanges()
+  const names = await applyDatabaseChanges(actor)
   if (names.length) await record(actor, { action: 'database.applied', recordType: 'migration', recordId: names.at(-1)!, changes: { applied: { from: null, to: names } } })
   return names
 }
