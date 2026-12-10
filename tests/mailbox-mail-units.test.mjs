@@ -4,6 +4,8 @@ import { test } from 'node:test'
 import './support/ts-hooks.mjs' // resolves 'server-only' and extensionless imports, as for a worker
 const { clean, cutoff, hasAttachment, idHash, incoming, previewOf, referencesOf, textPartOf, KEEP_DAYS, MAX_MESSAGES } = await import('../src/modules/mailbox/parse.ts')
 const { withImap } = await import('../src/platform/imap.ts')
+const { addressesOf, contentOf, hashOf, noteOf, cautions } = await import('../src/modules/mailbox/draft-content.ts')
+const { sendMessage } = await import('../src/platform/mail.ts')
 
 const NOW = new Date('2026-12-10T12:00:00Z')
 const message = (extra = {}) => ({ uid: 7, flags: new Set(['\\Seen']), size: 1234, internalDate: '2026-12-09T10:00:00Z',
@@ -71,4 +73,37 @@ test('the IMAP connection refuses any port but 993, and any name that points at 
   assert.equal(await code(withImap({ host: 'localhost', port: 993, ...login }, async () => { assert.fail('connected') })), 'HOST_PRIVATE:HOST_PRIVATE')
   assert.equal(await code(withImap({ host: '127.0.0.1', port: 993, ...login }, async () => { assert.fail('connected') })), 'HOST_PRIVATE:HOST_PRIVATE')
   assert.equal(await code(withImap({ host: '10.1.2.3', port: 993, ...login }, async () => { assert.fail('connected') })), 'HOST_PRIVATE:HOST_PRIVATE')
+})
+
+const draft = (extra = {}) => ({ to: 'A@Example.org, b@example.org', cc: '', subject: 'Summons', body: 'Dear Brother,\r\nSee you there.', ...extra })
+
+test('a draft: addresses lower-cased and kept once, line breaks fixed, nothing that could add a header or break the limits', () => {
+  const c = contentOf(draft({ cc: 'a@example.org; c@example.org' }), null)
+  assert.deepEqual(c.to, ['a@example.org', 'b@example.org']); assert.deepEqual(c.cc, ['c@example.org'], 'one who is in To is not in Cc as well')
+  assert.equal(c.body, 'Dear Brother,\nSee you there.')
+  const code = (f) => { try { f() } catch (e) { return e.code } return null }
+  for (const bad of [{ to: '' }, { to: 'not an address' }, { to: 'a@b.org\nBcc: x@y.org' }, { subject: '' }, { subject: 'Hi\nBcc: x@y.org' }, { subject: 'x'.repeat(256) }, { body: '' }, { body: 'x'.repeat(20_001) }, { body: 'a\u0000b' }, { to: Array.from({ length: 21 }, (_, i) => `p${i}@example.org`) }, { to: 5 }])
+    assert.equal(code(() => contentOf(draft(bad), null)), 'BAD_INPUT', JSON.stringify(bad).slice(0, 40))
+  assert.equal(code(() => contentOf(draft(), 'not an id')), 'BAD_INPUT'); assert.equal(contentOf(draft(), '<a@b>').inReplyTo, '<a@b>')
+  assert.deepEqual(addressesOf(undefined), []); assert.equal(noteOf(' fix the date '), 'fix the date'); assert.equal(code(() => noteOf('')), 'BAD_INPUT')
+})
+
+test('the approved hash covers the mailbox, every address, the subject, the text and which message it answers: any change is another hash', () => {
+  const mailbox = '11111111-1111-4111-8111-111111111111', base = contentOf(draft(), '<r@x>'), h = hashOf(mailbox, base)
+  assert.match(h, /^[0-9a-f]{64}$/); assert.equal(h, hashOf(mailbox, contentOf(draft(), '<r@x>')), 'the same text, the same hash')
+  const others = [hashOf('22222222-2222-4222-8222-222222222222', base), hashOf(mailbox, { ...base, to: [...base.to].reverse() }), hashOf(mailbox, { ...base, cc: ['z@example.org'] }), hashOf(mailbox, { ...base, subject: 'Summons.' }), hashOf(mailbox, { ...base, body: base.body + ' ' }), hashOf(mailbox, { ...base, inReplyTo: null })]
+  assert.equal(new Set([h, ...others]).size, 7)
+})
+
+test('the approver is warned of an address that has never written and is outside the lodge\'s domain, and of many recipients', () => {
+  const c = contentOf(draft({ to: 'new@elsewhere.org' }), null)
+  assert.equal(cautions(c, 'sec@lodge.example.org', []).length, 1)
+  assert.deepEqual(cautions(c, 'sec@lodge.example.org', ['new@elsewhere.org']), [])
+  assert.deepEqual(cautions(contentOf(draft({ to: 'a@lodge.example.org' }), null), 'sec@lodge.example.org', []), [])
+  assert.equal(cautions(contentOf(draft({ to: Array.from({ length: 6 }, (_, i) => `p${i}@lodge.example.org`).join(',') }), null), 'sec@lodge.example.org', []).length, 1)
+})
+
+test('sending refuses a name that points at this computer before connecting, and says it was NOT sent (so trying again is safe)', async () => {
+  const error = await sendMessage({ host: 'localhost', port: 465, user: 'u', password: 'p' }, { from: 'a@b.org', to: ['c@d.org'], cc: [], subject: 's', text: 't', messageId: '<m@b.org>', date: new Date(), inReplyTo: null }).then(() => null, (e) => e)
+  assert.equal(error.code, 'HOST_PRIVATE'); assert.equal(error.notSent, true); assert.equal(error.message, 'HOST_PRIVATE')
 })

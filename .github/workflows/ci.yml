@@ -267,6 +267,9 @@ jobs:
       # Reading a mailbox's mail: what sync stores, retention, a changed UIDVALIDITY, mailbox.view and the private threads, the schedule, and a failing connection.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/mailbox-mail-database.test.mjs
+      # Drafts of outgoing mail: who writes, approves and withdraws, exactly the approved text, the 15-second Undo, the claim of the sending job and what it holds back.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/mailbox-drafts-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

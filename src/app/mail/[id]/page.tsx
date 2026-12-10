@@ -25,6 +25,7 @@ export default async function Threads({ params, searchParams }: { params: Promis
     <PageHeading title="Inbox" back={<a href="/mail">Back to the mailboxes</a>} lead={state.checkedAt ? `Last checked ${dateTimeIn(new Date(state.checkedAt), zone)}.` : 'Not checked yet. Use Check now.'} />
     {state.failures > 0 && <Notice tone="warn" label="Mail server.">The mail server is not answering, so this list may be out of date. {state.failures >= 3 ? 'Whoever connected the mailbox should check its settings.' : 'It will be tried again.'}</Notice>}
     {state.paused && <Notice label="Paused.">This mailbox is paused, so nothing new is fetched.</Notice>}
+    {state.level >= 2 && <p><a className="btn plain" href={`/mail/${id}/drafts`}>Drafts and new message</a></p>}
     <ActionForm action={checkNowAction} label="Check now" tone="plain" working="Asking…"><input type="hidden" name="mailbox" value={id} /></ActionForm>
     <Sheet title="Conversations" id="threads">
       {list.threads.length === 0 ? <Empty>There is no mail to show yet.</Empty> : <Rows>{list.threads.map((t) => <Row key={t.id}

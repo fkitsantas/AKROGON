@@ -118,6 +118,7 @@ const MailboxMessageSchema = defineEntity({
     uid: p.bigint('number').nullable(),
     seq: p.bigint('number'),
     messageIdHash: p.string().length(64),
+    messageId: p.string().length(998).nullable(), // as the sender wrote it: a reply names it in In-Reply-To
     inReplyToHash: p.string().length(64).nullable(),
     subject: p.string().length(255),
     fromAddress: p.string().length(254),
@@ -134,3 +135,62 @@ const MailboxMessageSchema = defineEntity({
 })
 export class MailboxMessage extends MailboxMessageSchema.class {}
 MailboxMessageSchema.setClass(MailboxMessage)
+
+// A draft of an email from a mailbox (docs/research/plan-mailboxes.md, step 5). Everything the person wrote (addresses, subject, text, who it answers) is ONE sealed value
+// ("mail_drafts:<id>:content"); the return note too ("mail_drafts:<id>:note"). `revision` grows with every save and every change is a conditional update naming it, so of two
+// people saving at once one wins and the other is told CHANGED. `contentHash` is over that content and the mailbox: approval is of exactly it. `authorOfficeId` is the office the
+// author acted for: a draft belongs to the office, not the person, so it stays after a handover.
+const MailDraftSchema = defineEntity({
+  name: 'MailDraft',
+  tableName: 'mail_drafts',
+  indexes: [{ properties: ['mailboxId', 'state'] }, { properties: ['mailboxId', 'authorOfficeId'] }],
+  checks: [{ name: 'mail_drafts_state', expression: "state is not null and state in ('editing', 'submitted', 'returned', 'approved', 'held', 'sending', 'sent', 'uncertain', 'failed', 'withdrawn')" }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    threadId: p.uuid().nullable(),
+    authorUserId: p.uuid(),
+    authorOfficeId: p.uuid(),
+    state: p.string().length(9).default('editing'),
+    revision: p.integer().default(1),
+    content: p.text(), // sealed
+    contentHash: p.string().length(64),
+    note: p.text().nullable(), // sealed
+    approvedBy: p.uuid().nullable(),
+    approvedRevision: p.integer().nullable(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MailDraft extends MailDraftSchema.class {}
+MailDraftSchema.setClass(MailDraft)
+
+// The one message that goes out for an approved draft. `messageId` and `sentDate` are fixed when it is approved, so sending it twice would be the same message to the receiver.
+// `activeMarker` is 1 while it can still go out or its outcome is unknown (queued, held, sending, uncertain) and NULL after: one live outbox for a draft. Nothing is ever sent again
+// by itself after `sending`.
+const MailOutboxSchema = defineEntity({
+  name: 'MailOutbox',
+  tableName: 'mail_outbox',
+  uniques: [{ name: 'mail_outbox_live', properties: ['draftId', 'activeMarker'] }],
+  indexes: [{ properties: ['mailboxId', 'status'] }],
+  checks: [{ name: 'mail_outbox_status', expression: "status is not null and status in ('queued', 'held', 'sending', 'sent', 'uncertain', 'failed', 'withdrawn')" }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    draftId: p.uuid(),
+    mailboxId: p.uuid(),
+    status: p.string().length(9).default('queued'),
+    messageId: p.string().length(255),
+    sentDate: p.datetime().length(3),
+    notBefore: p.datetime().length(3),
+    contentHash: p.string().length(64),
+    approvedBy: p.uuid(),
+    attempts: p.integer().default(0),
+    claimToken: p.uuid().nullable(),
+    activeMarker: p.smallint().nullable(),
+    lastError: p.string().length(32).nullable(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MailOutbox extends MailOutboxSchema.class {}
+MailOutboxSchema.setClass(MailOutbox)

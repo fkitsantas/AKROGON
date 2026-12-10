@@ -19,6 +19,7 @@ export default async function Thread({ params }: { params: Promise<{ id: string;
   if (!read) return <Members title={TITLE} current="/mail"><PageHeading title={TITLE} back={back} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice></Members>
   return <Members title={TITLE} current="/mail">
     <PageHeading title={read.subject || '(no subject)'} back={back} lead={`${read.messages.length} ${read.messages.length === 1 ? 'message' : 'messages'}. Only a short preview of each is kept here.`} />
+    {read.level >= 2 && <p><a className="btn plain" href={`/mail/${id}/drafts?thread=${read.id}`}>Write a reply</a></p>}
     {read.messages.map((m) => <Sheet key={m.id} title={m.fromName || m.fromAddress || 'Unknown sender'} id={`m-${m.id}`}>
       <p className="quiet">{dateTimeIn(new Date(m.sentAt), zone)}{m.fromName && m.fromAddress ? `, from ${m.fromAddress}` : ''}{m.to ? `, to ${m.to}` : ''}{m.hasAttachments ? ', has an attachment' : ''}{m.seen ? '' : ', not yet read'}</p>
       <p>{m.preview ?? 'No preview is kept for this message.'}</p>

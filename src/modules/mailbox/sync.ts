@@ -89,7 +89,7 @@ export async function ingestBatch(mailboxId: string, folderId: string, from: num
       if (m.sentAt > thread.lastMessageAt) thread.lastMessageAt = m.sentAt
       const id = randomUUID()
       const row = tx.create(MailboxMessage, {
-        id, mailboxId, folderId, threadId: thread.id, uid: m.uid, seq: ++seq, messageIdHash: m.idHash, inReplyToHash: m.replyHash, subject: m.subject, fromAddress: m.fromAddress,
+        id, mailboxId, folderId, threadId: thread.id, uid: m.uid, seq: ++seq, messageIdHash: m.idHash, messageId: m.messageId, inReplyToHash: m.replyHash, subject: m.subject, fromAddress: m.fromAddress,
         fromName: m.fromName, toAddresses: m.to, sentAt: m.sentAt, seen: m.seen, flagged: m.flagged, size: m.size, hasAttachments: m.hasAttachments,
         preview: m.preview ? seal(previewWhere(id), m.preview) : null,
       })

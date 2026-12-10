@@ -10,7 +10,7 @@ export type Fetched = {
 }
 export type Node = { part?: string; type?: string; disposition?: string; childNodes?: Node[] }
 export type Incoming = {
-  uid: number; idHash: string; replyHash: string | null; referenceHashes: string[]; subject: string; fromAddress: string; fromName: string; to: string
+  uid: number; messageId: string | null; idHash: string; replyHash: string | null; referenceHashes: string[]; subject: string; fromAddress: string; fromName: string; to: string
   sentAt: Date; seen: boolean; flagged: boolean; size: number; hasAttachments: boolean; textPart: string | null
 }
 
@@ -44,6 +44,7 @@ export function incoming(m: Fetched, now = new Date()): Incoming {
   const messageId = clean(e.messageId, 998)
   return {
     uid: m.uid,
+    messageId: /^<[^<>\s]+>$/.test(messageId) ? messageId : null,
     idHash: idHash(messageId || `no-id:${m.uid}`), // a message without a Message-ID is identified by its place (rematching after a UIDVALIDITY change then fails for it: it is read again as new)
     replyHash: e.inReplyTo && clean(e.inReplyTo, 998) ? idHash(clean(e.inReplyTo, 998)) : null,
     referenceHashes: referencesOf(m.headers).map(idHash),

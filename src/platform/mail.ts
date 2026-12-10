@@ -40,3 +40,25 @@ export async function verifySmtp(smtp: { host: string; port: number; user: strin
     }).verify()
   } catch (error) { throw Object.assign(new Error(classify(error)), { code: classify(error) }) }
 }
+
+// Sends ONE message from a mailbox, with the Message-ID and Date it was approved with (so the same message sent twice is the same message to the receiver). The same rules as
+// verifySmtp: the resolved public address, the name kept for the certificate, TLS required. The plain text only: what was approved is what goes. Resolves, or throws an error whose
+// `code` is a ConnectionProblem and whose `notSent` is true only when the failure is known to have come BEFORE the message text was handed over (connection, TLS, login, an address
+// refused): then sending again is safe. Any other failure may have delivered it: `notSent` is false and nothing sends it again by itself. Never logs the arguments.
+export type Outgoing = { from: string; to: string[]; cc: string[]; subject: string; text: string; messageId: string; date: Date; inReplyTo: string | null }
+const BEFORE_DATA = ['CONN', 'EHLO', 'HELO', 'STARTTLS', 'AUTH PLAIN', 'AUTH LOGIN', 'AUTH XOAUTH2', 'MAIL FROM', 'RCPT TO']
+export async function sendMessage(smtp: { host: string; port: number; user: string; password: string }, m: Outgoing): Promise<void> {
+  try {
+    const address = await resolvePublic(smtp.host)
+    const { createTransport } = await import('nodemailer')
+    await createTransport({
+      host: address, port: smtp.port, secure: smtp.port === 465, requireTLS: true, tls: { servername: smtp.host },
+      auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000,
+    }).sendMail({ from: m.from, to: m.to, cc: m.cc, subject: m.subject, text: m.text, messageId: m.messageId, date: m.date, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}), envelope: { from: m.from, to: [...m.to, ...m.cc] } })
+  } catch (error) {
+    const { code, command } = (error ?? {}) as { code?: string; command?: string }
+    const notSent = ['HOST_PRIVATE', 'DNS_FAILED', 'EDNS', 'EAUTH', 'ETLS', 'EENVELOPE'].includes(code ?? '') || (!!command && BEFORE_DATA.includes(command)) || (code === 'ECONNECTION' && !command)
+    const problem = classify(error)
+    throw Object.assign(new Error(problem), { code: problem, notSent })
+  }
+}

@@ -9,11 +9,12 @@ import { platformHandlers, runDue } from '../../../../platform/jobs'
 import { scheduledUpdate } from '../../../../platform/updates'
 import { linkHandlers } from '../../../../modules/members/link'
 import { DAILY as FILE_JOBS, enqueueDaily as enqueueFileJobs, fileHandlers } from '../../../../modules/files/jobs'
+import { sendHandlers } from '../../../../modules/mailbox/send'
 import { enqueueSyncs, mailboxHandlers } from '../../../../modules/mailbox/sync'
 import { transferHandlers, transfersDue } from '../../../../modules/transfers/jobs'
 
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
-const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers, ...mailboxHandlers } // a fixed map: nothing is registered at run time
+const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers, ...mailboxHandlers, ...sendHandlers } // a fixed map: nothing is registered at run time
 
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()

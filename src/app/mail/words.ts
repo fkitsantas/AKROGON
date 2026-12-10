@@ -3,6 +3,16 @@ export const MAIL_MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You may not do this, or you have been signed out.',
   NOT_FOUND: 'That mailbox cannot be found, or you may not read it.',
   PAUSED: 'This mailbox is paused, so nothing is fetched for it.',
+  BAD_INPUT: 'Please check what you entered: at least one full email address to write to (no more than 20 people in all), a subject on one line, and some text.',
+  CHANGED: 'Someone else changed this at the same moment, or it has already moved on, so nothing was changed. Look at the page as it is now and try again.',
+  TOO_LATE: 'It is already being sent, so it can no longer be stopped.',
   ARCHIVED: 'The office of this mailbox is archived, so nothing is fetched for it.',
+}
+export const STATE_WORDS: Record<string, string> = {
+  editing: 'Being written', submitted: 'Waiting for approval', returned: 'Sent back', approved: 'Approved, waiting to be sent', held: 'Held', sending: 'Being sent', sent: 'Sent', uncertain: 'Not known whether it was sent', failed: 'Could not be sent', withdrawn: 'Withdrawn',
+}
+export const HELD_WORDS: Record<string, string> = {
+  HASH_MISMATCH: 'The text is not what was approved.', UNREADABLE: 'The saved text or password cannot be read; the website’s keys may have changed.', PAUSED: 'The mailbox is paused.', ARCHIVED: 'The office is archived.',
+  APPROVER_LEFT: 'The person who approved it may no longer send from this mailbox.', NO_BODY: 'The office has no lodge or chapter.',
 }
 export const NOT_HERE = 'This mailbox cannot be found, or you may not read it.'

@@ -52,7 +52,7 @@ function cursorOf(value: unknown): Cursor {
 
 export type MessageRow = { id: string; subject: string; fromName: string; fromAddress: string; to: string; sentAt: string; seen: boolean; flagged: boolean; size: number; hasAttachments: boolean; preview: string | null }
 // One thread, oldest message first (at most 200). A thread of another mailbox, or a private one at level 1 to 3, is NOT_FOUND.
-export async function readThread(mailboxId: unknown, threadId: unknown): Promise<{ id: string; subject: string; messages: MessageRow[] }> {
+export async function readThread(mailboxId: unknown, threadId: unknown): Promise<{ id: string; subject: string; level: number; messages: MessageRow[] }> {
   const access = await requireMailbox(mailboxId, READ)
   const em = await entityManager()
   const thread = await em.findOne(MailboxThread, { ...visibleThreads(access), id: uuid(threadId) }, { refresh: true })
@@ -60,17 +60,17 @@ export async function readThread(mailboxId: unknown, threadId: unknown): Promise
   const rows = await em.find(MailboxMessage, { mailboxId: access.mailbox.id, threadId: thread.id }, { orderBy: { sentAt: 'asc', id: 'asc' }, limit: 200, refresh: true })
   const open = (m: MailboxMessage) => { try { return m.preview ? unseal(`mailbox_messages:${m.id}:preview`, m.preview) : null } catch { return null } } // keys changed: no preview, not an error
   return {
-    id: thread.id, subject: thread.subject,
+    id: thread.id, subject: thread.subject, level: access.level,
     messages: rows.map((m) => ({ id: m.id, subject: m.subject, fromName: m.fromName, fromAddress: m.fromAddress, to: m.toAddresses, sentAt: m.sentAt.toISOString(), seen: m.seen, flagged: m.flagged, size: m.size, hasAttachments: m.hasAttachments, preview: open(m) })),
   }
 }
 
 // When the mailbox was last checked, and whether the last runs failed: a count only, never the server's words ("the mail server is not answering").
-export async function syncState(mailboxId: unknown): Promise<{ checkedAt: string | null; failures: number; paused: boolean }> {
+export async function syncState(mailboxId: unknown): Promise<{ checkedAt: string | null; failures: number; paused: boolean; level: number }> {
   const access = await requireMailbox(mailboxId, READ)
   const em = await entityManager()
   const [folder, box] = await Promise.all([em.findOne(MailboxFolder, { mailboxId: access.mailbox.id }, { refresh: true }), em.findOne(Mailbox, { id: access.mailbox.id }, { refresh: true, fields: ['status'] })])
-  return { checkedAt: folder?.syncedAt?.toISOString() ?? null, failures: folder?.failures ?? 0, paused: box?.status === 'paused' }
+  return { checkedAt: folder?.syncedAt?.toISOString() ?? null, failures: folder?.failures ?? 0, paused: box?.status === 'paused', level: access.level }
 }
 
 // "Check now": queues one sync job (at most one a minute for a mailbox, however many people ask). The job runs at the next tick; nothing is fetched in this request.
