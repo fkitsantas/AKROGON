@@ -446,22 +446,24 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     assert.equal(JSON.parse((await tick(app)).text).update, 'installing')
     return readState(app)
   }
+  // The first entry is the old copy's own setup (the pilot button applied everything on the empty database).
   const audited = async (d) => (await d.db.query("select action, actor_name from audit_entries where action in ('update.started', 'database.applied') order by created_at")).map((r) => `${r.action}:${r.actor_name}`)
 
+  const auto = { settings: { updates: { automatic: true } } }
   test('an automatic update installs a release that changes the database and the tick applies it, as the schedule', async () => {
     let { d, app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
     try {
       const marker = await scheduledInstall(app)
       assert.deepEqual([marker.state, marker.automatic, marker.to], ['prepared', true, next])
       assert.ok(marker.backup, 'a checked backup was made first')
-      app = await restart(d, app)
+      app = await restart(d, app, auto) // a real host keeps its config.json; the test's start writes a fresh one
       await accepted(app)
       const tickApplied = async () => { const r = JSON.parse((await tick(app)).text); return r.apply === 'applied' ? r : null }
       await wait(tickApplied, 'the tick to apply the changes')
       assert.ok((await tables(d)).includes('jobs'))
       assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'maintenance ended')
       assert.equal((await app.request('GET', '/')).status, 200)
-      assert.deepEqual(await audited(d), ['update.started:Scheduled update', 'database.applied:Scheduled update'])
+      assert.deepEqual(await audited(d), ['database.applied:Pilot administrator', 'update.started:Scheduled update', 'database.applied:Scheduled update'])
     } finally { await app.stop() }
   })
 
@@ -481,7 +483,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     let { d, app } = await oldCopy({ zip: failing(), options: { settings: { updates: { automatic: true } } } })
     try {
       await scheduledInstall(app)
-      app = await restart(d, app)
+      app = await restart(d, app, auto)
       await accepted(app)
       await wait(async () => readState(app)?.state === 'failed' || (await tick(app), readState(app)?.state === 'failed'), 'the tick to run the migration')
       const failed = readState(app)
@@ -490,7 +492,7 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
       for (let i = 0; i < 3; i++) assert.equal(JSON.parse((await tick(app)).text).apply, undefined) // nothing for the schedule to do
       assert.equal(readState(app).state, 'failed')
       assert.equal((await app.request('GET', '/')).status, 503)
-      assert.deepEqual(await audited(d), ['update.started:Scheduled update'])
+      assert.deepEqual(await audited(d), ['database.applied:Pilot administrator', 'update.started:Scheduled update'])
     } finally { await app.stop() }
   })
 

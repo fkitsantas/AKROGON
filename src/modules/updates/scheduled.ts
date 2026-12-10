@@ -34,6 +34,7 @@ export async function runScheduledApply(): Promise<string> {
   const marker = settle()
   const step = nextStep({ automatic: !!settings().automatic, marker, version: currentVersion() })
   if (step === 'none' || !marker) return 'waiting'
+  let failed = 'stopped' // the refusal's code, for the tick's answer and its log: a code, never a message
   if (step === 'apply') {
     try {
       const names = await applyDatabaseChanges()
@@ -42,14 +43,15 @@ export async function runScheduledApply(): Promise<string> {
     } catch (error) {
       const code = String((error as { code?: unknown }).code ?? 'FAILED').slice(0, 32)
       if (worthWaiting(code)) return code
+      failed = code
     }
   }
   // A failure, or a run the schedule gave up: told once, and never run again by the schedule.
   const now = readMaintenance()
-  if (now?.id !== marker.id) return 'stopped'
-  try { change(marker.id, { notified: true }, ['prepared', 'failed']) } catch { return 'stopped' }
+  if (now?.id !== marker.id) return failed
+  try { change(marker.id, { notified: true }, ['prepared', 'failed']) } catch { return failed }
   await tellAdministrators(marker.to).catch(() => {}) // mail may be unset or the database down; the Updates page and /maintenance say it too
-  return 'stopped'
+  return failed
 }
 
 // The version and where to look: never a code, a token or a message.

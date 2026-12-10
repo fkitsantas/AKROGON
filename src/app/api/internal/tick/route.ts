@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     return runDue(handlers, BUDGET_MS)
   })().catch((error) => String(error.code ?? 'FAILED'))
   const update = await runScheduledUpdate().catch((error) => String(error.code ?? 'FAILED')) // a failed update must not stop other work
-  await record('tick', { update, jobs })
+  // Not once an install has begun: its backup is taken, and the apply refuses a database that has gained a row since (CHANGED_SINCE_BACKUP).
+  if (update !== 'installing') await record('tick', { update, jobs })
   return Response.json({ ok: true, update, jobs })
 }
