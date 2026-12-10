@@ -18,6 +18,7 @@ const SAYINGS: Record<string, Say> = {
   'lodge.settings.create': (e) => `saved the ${e.recordId === '2' ? 'chapter' : 'lodge'}’s details for the first time`,
   'lodge.settings.update': (e) => `changed the ${e.recordId === '2' ? 'chapter' : 'lodge'}’s details`,
   'lodge.shared.update': () => 'changed the settings that the lodge and the chapter share',
+  'files.quota.set': () => 'changed the space for files',
   'lodge.look.set': (e) => `changed the look of the pages to ${e.changes?.look?.to === 'original' ? 'Original' : 'Full colour'}`,
   'setup.bodies.saved': (e) => `chose what this installation runs: ${e.changes?.runs?.to === 'both' ? 'a lodge and its chapter' : e.changes?.runs?.to === 'chapter' ? 'a chapter' : 'a lodge'}`,
   'body.added': (e) => `added the ${e.recordId === '2' ? 'chapter' : 'lodge'} to this installation`,

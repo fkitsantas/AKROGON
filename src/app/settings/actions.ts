@@ -4,6 +4,7 @@ import { sendSettingsTestEmail } from '../../modules/lodge/mail-test'
 import { answering, type Answer } from '../_ui/answer'
 import { saveLook, saveSettings, saveShared } from '../../modules/lodge/service'
 import { validate, validateShared, type Errors, type SharedValues, type Values } from '../../modules/lodge/schemas'
+import { setFilesQuota } from '../../modules/files/quota'
 import { addBody, closeBody, reopenBody } from '../../modules/lodge/bodies-admin'
 import { isBody } from '../../modules/offices/permissions'
 import { SIGN_IN_AGAIN } from '../handovers/messages'
@@ -124,5 +125,13 @@ export async function reopenBodyAction(_: Answer, form: FormData): Promise<Answe
     const body = bodyOfForm(form)
     await reopenBody(body)
     return { ok: `The ${body} is back, with its offices and no one in them. Give people their seats again from the Offices page.` }
+  })
+}
+
+// The space for files, in GB: the Administrator only. The service checks that, and the 15-minute sign-in is not needed (it changes a limit, not who may do what).
+export async function filesSpaceAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Space for files', { FORBIDDEN: 'Nothing was changed. Only the Administrator may do this, and you may have been signed out.', CHANGED: 'Someone else saved this at the same moment, so nothing was changed. The page now shows what is there.' }, async () => {
+    const done = await setFilesQuota(form.get('gb'))
+    return done === 'invalid' ? { error: 'Enter a whole number of GB, from 1 up.' } : { ok: done === 'saved' ? 'The space for files was saved.' : 'That is already the space for files.' }
   })
 }
