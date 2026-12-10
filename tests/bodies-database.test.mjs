@@ -148,6 +148,17 @@ for (const server of databases) {
       }
     })
 
+    test('seating is not giving permissions (#143): the Administrator seats others in an office with permissions the Administrator office lacks, never themself; giving permissions keeps its ceiling', async () => {
+      const secretary = await w.office(`Secretary ${++n}`, { permissions: ['members.view', 'members.delete'] }), plain = await w.office(`Plain ${++n}`, { permissions: ['settings.view'] })
+      const id = await w.ok(A.session, 'assignPerson', secretary, w.email(), 'holder', 1)
+      assert.ok(id.id, 'another person, in an office the Administrator lacks the permissions of')
+      assert.equal(await w.refused(A.session, 'assignPerson', secretary, A.email, 'deputy', 1), 'NOT_FOR_ADMINISTRATOR')
+      assert.equal(await w.count('office_assignments where office_id = ? and user_id = ? and active_marker = 1', [secretary, A.userId]), 0)
+      assert.ok((await w.ok(A.session, 'assignPerson', plain, A.email, 'holder', 1)).id, 'themself in an office of permissions they hold')
+      assert.equal(await w.ok(A.session, 'endAssignment', id.id), 'saved', 'ending somebody else\'s seat needs no ceiling either')
+      assert.equal(await w.refused(A.session, 'setPermissions', secretary, 'deputy', ['members.status']), 'NOT_GRANTABLE', 'changing what an office carries keeps the ceiling')
+    })
+
     test('a lodge holder cannot grant a permission on a chapter office, even one held in the lodge, and a person of both grants only what they hold in that body', async () => {
       const lodgeSeat = await w.office('Dual lodge', { permissions: ['offices.manage', 'settings.edit'] }), chapterSeat = await w.office('Dual chapter', { body: 'chapter', permissions: ['offices.manage'] })
       const userId = await w.user(), steward = await w.office('Chapter Steward', { body: 'chapter' })

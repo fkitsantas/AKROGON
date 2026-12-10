@@ -10,6 +10,7 @@ export const MESSAGES: Record<string, string> = {
   SEAT_TAKEN: 'That seat is already held. End the current assignment first.',
   ALREADY_HOLDS: 'That person already holds a seat in this office.',
   NOT_GRANTABLE: 'You can only give, or take away, permissions that you hold yourself.',
+  NOT_FOR_ADMINISTRATOR: 'You cannot seat yourself in an office that carries permissions you do not hold. Ask someone else to take the seat.',
   LAST_ADMINISTRATOR: 'The last Administrator cannot be ended. Appoint a successor first (the Administrator office may need another seat).',
   ARCHIVED: 'This office is archived, so it cannot be changed.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',

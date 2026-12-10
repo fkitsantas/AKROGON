@@ -32,7 +32,7 @@ import { sameName } from './starting-set'
 // the whole installation's: its scope is 'installation', for which only its own seats, the permissions of the host and what is held in EVERY open body count (permissions.ts, heldIn). Names are unique within a body, and Administrator is no
 // body's to take.
 // Errors are Error objects with a `code` (the screens say what each means): FORBIDDEN, NOT_FOUND, BAD_INPUT, NAME_TAKEN, FIXED, HAS_HOLDERS, SEATS_IN_USE,
-// SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
+// SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, NOT_FOR_ADMINISTRATOR (seating oneself in an office with permissions one lacks), LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
 const refuse = (code: string) => Object.assign(new Error(code), { code })
 export const MAX_SEATS = 20
 
@@ -76,7 +76,7 @@ export async function seatPermissions(em: EntityManager, officeId: string, capac
   return new Set([...fixedPermissions(officeId, capacity), ...rows.map((r) => r.permission).filter(isPermission)])
 }
 export const holdsAll = (held: Set<Permission>, needed: Iterable<Permission>) => { for (const permission of needed) if (!held.has(permission)) return false; return true }
-const mustHoldAll = (held: Set<Permission>, needed: Iterable<Permission>) => { if (!holdsAll(held, needed)) throw refuse('NOT_GRANTABLE') }
+const mustHoldAll = (held: Set<Permission>, needed: Iterable<Permission>, code = 'NOT_GRANTABLE') => { if (!holdsAll(held, needed)) throw refuse(code) }
 
 const uuid = (value: unknown): string => {
   if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw refuse('NOT_FOUND')
@@ -247,8 +247,9 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
     const held = await heldNow(em, actor, scopeOf(office))
     if (office.archivedAt) throw refuse('ARCHIVED')
     if (seat > office.seats) throw refuse('BAD_INPUT')
-    mustHoldAll(held, await seatPermissions(em, officeId, capacity))
     let user = await em.findOne(User, { email })
+    // Seating is not giving permissions (owner's decision, 10 December 2026, #143): others may be seated in any office of the scope, but nobody seats themself in an office that carries what they do not hold.
+    if (user?.id === actor.id) mustHoldAll(held, await seatPermissions(em, officeId, capacity), 'NOT_FOR_ADMINISTRATOR')
     if (user && (await em.count(OfficeAssignment, { officeId, userId: user.id, activeMarker: 1 }))) throw refuse('ALREADY_HOLDS')
     if (await em.count(OfficeAssignment, { officeId, capacity, seat, activeMarker: 1 })) throw refuse('SEAT_TAKEN')
     user ??= em.create(User, { email })
@@ -270,10 +271,9 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
   if (!first) throw refuse('NOT_FOUND')
   return change(actor, async (em) => {
     const office = await lock(em, first.officeId)
-    const held = await heldNow(em, actor, scopeOf(office))
+    await heldNow(em, actor, scopeOf(office))
     const assignment = await em.findOne(OfficeAssignment, { id }, { refresh: true })
     if (!assignment || assignment.officeId !== office.id || assignment.activeMarker !== 1 || assignment.endedAt) throw refuse('CHANGED') // someone else ended it first
-    mustHoldAll(held, await seatPermissions(em, office.id, assignment.capacity as Capacity))
     if (office.id === ADMIN_OFFICE_ID && assignment.capacity === 'holder' && (await em.count(OfficeAssignment, { officeId: office.id, capacity: 'holder', activeMarker: 1 })) < 2) throw refuse('LAST_ADMINISTRATOR')
     const who = (await em.findOne(User, { id: assignment.userId }))?.email ?? ''
     assignment.endedAt = new Date()
