@@ -28,7 +28,7 @@ for (const server of databases) {
       outsider = await w.person()
     })
     after(async () => { await w?.close() })
-    const clean = async () => { for (const t of ['lodge_year_reminders', 'lodge_year_dates', 'office_tasks']) await w.d.q(`delete from ${t}`); await w.d.q("delete from notices where kind like 'lodgeyear.%'"); await skipUnset() }
+    const clean = async () => { for (const t of ['lodge_year_reminders', 'lodge_year_dates', 'office_tasks']) await w.d.q(`delete from ${t}`); await w.d.q("delete from notices where kind like 'lodgeyear.%'"); await w.d.q("delete from jobs where kind like 'lodgeyear.%'") /* the day's job is one key: a second test the same day needs a new one */; await skipUnset() }
     // The once-a-year reminder that dates are not set is marked as made, so that the other tests count only what they are about.
     const NIL = '00000000-0000-4000-8000-000000000000'
     const skipUnset = async () => { for (const body of ['lodge', 'chapter']) await w.d.q(`insert into lodge_year_reminders (id, date_id, body, kind, occurs_on, created_at) values (?, ?, ?, 'not_set', ?, ${w.d.ago(0)})`, [crypto.randomUUID(), NIL, body, dayIn(0).slice(0, 4) + '-01-01']) }
