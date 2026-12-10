@@ -3,7 +3,6 @@ import { dateTimeIn } from '../../../platform/zone'
 import { allowed } from '../../../modules/offices/guard'
 import { backups, lastRestoreResult } from '../../../modules/pilot/backups'
 import { Dialog } from '../../_ui/Dialog'
-import { Members } from '../../_ui/Members'
 import { Notice, PageHeading, SignedOut } from '../../_ui/parts'
 import { BackupForm, RestoreForm } from './backup-form'
 
@@ -15,13 +14,13 @@ const size = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(byte
 const dialogOf = (name: string) => `restore-${name.replace(/[^A-Za-z0-9_-]/g, '-')}`
 
 export default async function Backups({ searchParams }: { searchParams: Promise<{ dialog?: string }> }) {
-  if (!(await allowed('backups.manage'))) return <Members title={TITLE} current="/backups"><PageHeading title={TITLE} /><SignedOut>If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</SignedOut></Members>
+  if (!(await allowed('backups.manage'))) return <><PageHeading title={TITLE} /><SignedOut>If you have just restored a backup, every sign-in ended with it, yours too, because the backup replaced the sign-in records: sign in again.</SignedOut></>
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const files = await backups() // newest first
   const last = await lastRestoreResult()
   const { dialog } = await searchParams
   const newest = files[0]
-  return <Members title={TITLE} current="/backups">
+  return <>
     <PageHeading title={TITLE} lead="A copy of all the lodge’s records. Download one and keep it safe, away from this site. The last three are kept here." />
     {last && <Notice tone="info" label="The last restore." role="status">On {time(last.at)} a backup was put back{last.fresh && <>, and the site as it was before is kept as a backup in the list below. Download it if you may need it: later backups replace it</>}.{last.pending?.length ? <> The backup is of an older version, so {last.pending.length} database change{last.pending.length === 1 ? ' is' : 's are'} waiting: they are applied by the Administrator from the <a href="/updates">Updates page</a>, with a backup first, and not by themselves.</> : null}</Notice>}
     {last && <details className="how quiet"><summary>File names of the last restore</summary><p>Put back: <code>{last.restored}</code>{last.fresh && <>. Kept from before: <code>{last.fresh}</code></>}.</p></details>}
@@ -46,5 +45,5 @@ export default async function Backups({ searchParams }: { searchParams: Promise<
         </li>)}
       </ul>}
     </section>
-  </Members>
+  </>
 }

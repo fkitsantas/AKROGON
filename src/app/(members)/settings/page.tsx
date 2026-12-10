@@ -4,7 +4,6 @@ import { emailIsSetUp } from '../../../platform/readiness'
 import { currencies, dateFormats, languages, timezones } from '../../../modules/lodge/schemas'
 import { currentLook, getSettings } from '../../../modules/lodge/service'
 import { allowed } from '../../../modules/offices/guard'
-import { Members } from '../../_ui/Members'
 import { Notice, PageHeading, SignedOut, Sheet } from '../../_ui/parts'
 import { JumpList } from './JumpList'
 import { Cron, lastTick, schedule } from './cron'
@@ -19,7 +18,7 @@ const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'M
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
   const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!settings) return <Members title={TITLE} current="/settings"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!settings) return <><PageHeading title={TITLE} /><SignedOut /></>
   const [host, mayEdit] = await Promise.all([allowed('updates.manage'), allowed('settings.edit')]) // display only: every service checks again
   const last = host ? await lastTick() : undefined
   const zone = await lodgeZone()
@@ -31,7 +30,7 @@ export default async function Settings() {
     !email && <a key="e" href="#email">email</a>,
     host && schedule(last) !== 'running' && <a key="s" href="#cron">scheduled work</a>,
   ].filter(Boolean)
-  return <Members title={TITLE} current="/settings">
+  return <>
     <PageHeading title={TITLE} lead={<>{settings.updatedAt ? `Last saved ${time(settings.updatedAt)}.` : 'Nothing has been saved yet.'} Every change is recorded in the <a href="/audit">history</a>.</>} />
     {open.length > 0 && <Notice label="Still to do:">{open.map((item, i) => <span key={i}>{i > 0 && (i === open.length - 1 ? ' and ' : ', ')}{item}</span>)}.</Notice>}
     <div className="sidelayout">
@@ -53,5 +52,5 @@ export default async function Settings() {
     </Sheet>}
     </div>
     </div>
-  </Members>
+  </>
 }

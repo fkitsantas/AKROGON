@@ -1,10 +1,10 @@
+import { Arrive } from '../../_ui/Arrive'
 import { currentPerson } from '../../../modules/auth/session'
 import { noticesFor } from '../../../modules/notices/service'
 import { myInvitations } from '../../../modules/transfers/invite'
 import { allowed } from '../../../modules/offices/guard'
 import { officesHeld } from '../../../modules/offices/shell'
 import { tasksOf } from '../../../modules/tasks/mine'
-import { Members } from '../../_ui/Members'
 import { LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../../_ui/parts'
 import { lodgeName } from '../../../modules/lodge/identity'
 import { joinNames } from '../../../modules/offices/menu'
@@ -26,7 +26,7 @@ const unreadable = (name: string, detail: string) => <Row key={name} name={name}
 // permission itself. A part that cannot be read (a table that a waiting database change has not made yet) says so; it is never left out as if all were well.
 export default async function Home() {
   const person = await currentPerson().catch(() => null)
-  if (!person) return <Members title={TITLE} current="/home"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
   const zone = await lodgeZone()
   const held = await officesHeld(person.id).catch(() => null)
   const taskOffices = (held ?? []).filter((h) => h.permissions.includes('tasks.manage')).map((h) => ({ id: h.id, name: h.office }))
@@ -57,8 +57,8 @@ export default async function Home() {
   const newsText = (n: (typeof news)[number]) => noLongerHeld(n) ? `${n.text.replace(', and you no longer hold it.', '')} on ${dayIn(n.at, zone)}. You no longer hold it${held && held.length === 0 ? ' and have no office now' : ''}.` : n.text
   const lodge = await lodgeName()
   const task = (t: (typeof open)[number], late: boolean) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${calendarDay(t.dueAt)}` : ''}`} state={late ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>
-  return <Members title={TITLE} current="/home">
-    <div className="hi"><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${joinNames(held.map((h) => h.office))}. ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
+  return <>
+    <div className="hi"><Arrive title={TITLE} /><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${joinNames(held.map((h) => h.office))}. ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
     {held?.length === 0 && <Notice label="No office yet.">You are signed in, but you cannot see anything yet. The lodge must give you an office first. Ask the person who looks after Akrogon for the lodge.</Notice>}
     {held === null && <Notice tone="warn" label="Not available now.">Your offices cannot be shown at the moment. Try again later.</Notice>}
     <div className="cols">
@@ -107,5 +107,5 @@ export default async function Home() {
         </Sheet>}
       </aside>
     </div>
-  </Members>
+  </>
 }

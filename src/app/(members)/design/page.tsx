@@ -3,7 +3,6 @@ import { shellView } from '../../../modules/offices/shell'
 import { ActionButton } from '../../_ui/ActionButton'
 import { Dialog } from '../../_ui/Dialog'
 import { FilterBar } from '../../_ui/FilterBar'
-import { Members } from '../../_ui/Members'
 import { SaveBar } from '../../_ui/SaveBar'
 import { StatusPoll } from '../../_ui/StatusPoll'
 import { Stepper } from '../../_ui/Stepper'
@@ -22,11 +21,11 @@ const ROWS = [
 export default async function Design({ searchParams }: { searchParams: Promise<{ dialog?: string; q?: string; group?: string }> }) {
   if (!(await personMay('settings.edit'))) {
     const signedIn = !!(await shellView()).person
-    return <Members title={TITLE} current="/design"><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for the Administrator.</p></Notice> : <SignedOut />}</Members>
+    return <><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for the Administrator.</p></Notice> : <SignedOut />}</>
   }
   const { dialog, q = '', group = '' } = await searchParams
   const matches = (r: (typeof ROWS)[number]) => (!q || r.text.toLowerCase().includes(q.toLowerCase())) && (!group || r.group === group) // what the page does without JavaScript
-  return <Members title={TITLE} current="/design">
+  return <>
     <PageHeading title={TITLE} lead="One example of each shared part. Nothing here is saved." />
     <Sheet title="A button with its own progress">
       <form action={demoAction}><div className="acts"><ActionButton working="Saving…">Save the example</ActionButton></div></form>
@@ -57,5 +56,5 @@ export default async function Design({ searchParams }: { searchParams: Promise<{
       <p className="quiet">This example asks /api/health, which has no phases, so it shows the waiting words. A real job answers phase, step, of, done.</p>
       <StatusPoll url="/api/health" label="Checking the site" />
     </Sheet>
-  </Members>
+  </>
 }

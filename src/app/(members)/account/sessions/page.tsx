@@ -1,6 +1,5 @@
 import { currentPerson } from '../../../../modules/auth/session'
 import { listOwnSessions } from '../../../../modules/auth/sessions'
-import { Members } from '../../../_ui/Members'
 import { Confirm, Notice, PageHeading, SignedOut } from '../../../_ui/parts'
 import { EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
 import { lodgeZone } from '../../../../modules/lodge/zone'
@@ -13,13 +12,13 @@ const TITLE = 'Your sessions'
 // This browser is always in the list and has no button: signing out of it is the Sign out button of the menu.
 export default async function Sessions() {
   const person = await currentPerson().catch(() => null)
-  if (!person) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
   const sessions = await listOwnSessions().catch(() => null)
-  if (!sessions) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></Members>
+  if (!sessions) return <><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></>
   const zone = await lodgeZone()
   const time = (value: Date) => dateTimeIn(value, zone)
   const others = sessions.filter((s) => !s.current)
-  return <Members title={TITLE} current="/account/sessions">
+  return <>
     <PageHeading title={TITLE} lead={<>Each one is a browser where <strong>{person.email}</strong> is signed in. End any you do not know.</>} />
     <section className="sheet" aria-labelledby="open">
       <h2 id="open">Open sessions</h2>
@@ -39,5 +38,5 @@ export default async function Sessions() {
       </Confirm> : <p className="quiet">No other session is open.</p>}
     </SessionAnswers>
     </section>
-  </Members>
+  </>
 }

@@ -19,3 +19,6 @@ export function watchFocus(ms: number, next: Array<string | (() => HTMLElement |
     clearInterval(timer)
   }, 60)
 }
+
+// Set on the page's root element when the person moves to another page without a full load (Liquid sets it on a menu click, Back and Forward); Arrive reads and clears it.
+export const MOVED = 'data-moved'

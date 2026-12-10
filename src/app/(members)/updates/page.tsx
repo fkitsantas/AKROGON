@@ -4,7 +4,6 @@ import { allowed } from '../../../modules/offices/guard'
 import { pendingCount, updatesView } from '../../../modules/updates/service'
 import { readMaintenance } from '../../../platform/maintenance'
 import { ActionButton } from '../../_ui/ActionButton'
-import { Members } from '../../_ui/Members'
 import { Notice, PageHeading, Row, Rows, SignedOut } from '../../_ui/parts'
 import { checkNow, switchAutomatic } from './actions'
 import { ApplyForm } from './apply-form'
@@ -21,7 +20,7 @@ function Notes({ notes }: { notes: string }) {
 }
 
 export default async function Updates({ searchParams }: { searchParams: Promise<{ dialog?: string; now?: string }> }) {
-  if (!(await allowed('updates.manage'))) return <Members title={TITLE} current="/updates"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!(await allowed('updates.manage'))) return <><PageHeading title={TITLE} /><SignedOut /></>
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const { settings: { channel, automatic }, check, state, running, newer } = await updatesView()
   const { dialog, now } = await searchParams
@@ -31,7 +30,7 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
   const checked = check && !check.error
   const brought = now === running && check?.available?.version === running ? check.available : null // the check still holds the notes of the version just installed
   const checkForm = <form action={checkNow}><div className="acts"><ActionButton className="plain" working="Checking…">Check for updates</ActionButton></div></form>
-  return <Members title={TITLE} current="/updates">
+  return <>
     <PageHeading title={TITLE} lead={<>Akrogon keeps itself up to date from here. Copies of the records are on the <a href="/backups">Backups page</a>.</>} />
     {now === running && <Notice tone="ok" label="Updated." role="status">Now running Akrogon {running}.{brought && ' What it brings is below.'}</Notice>}
     {readMaintenance()?.state === 'failed' && <Notice tone="bad" label="The database changes stopped part-way." role="alert">The site is closed to visitors and Akrogon will not try again by itself. <a href="/maintenance">Open the maintenance page</a>: it has the backup made before the update and the way to put things right. This notice stays until that is done.</Notice>}
@@ -78,5 +77,5 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
         {channel !== 'off' && (available || waiting > 0) && checkForm}
       </details>
     </section>
-  </Members>
+  </>
 }

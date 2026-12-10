@@ -1,7 +1,6 @@
 import { KINDS } from '../../../modules/audit/kinds'
 import { historyPage, type HistoryFilter } from '../../../modules/audit/service'
 import { Fold } from '../../_ui/Fold'
-import { Members } from '../../_ui/Members'
 import { Empty, Field, PageHeading, SignedOut } from '../../_ui/parts'
 import { clockIn, dayKey, heading, longDay } from '../../../platform/zone'
 import { changeLine, sentence } from './words'
@@ -22,12 +21,12 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
   const query = await searchParams
   const filter: HistoryFilter = { person: first(query.person), office: first(query.office), kind: first(query.kind), from: first(query.from), to: first(query.to), cursor: first(query.cursor) }
   const page = await historyPage(filter, PAGE).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
-  if (!page) return <Members title={TITLE} current="/audit"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!page) return <><PageHeading title={TITLE} /><SignedOut /></>
   const narrowed = !!(filter.person || filter.office || filter.kind || filter.from || filter.to)
   const active = [filter.person, filter.office, filter.kind, filter.from, filter.to].filter(Boolean).length
   const more = new URLSearchParams(Object.entries({ person: filter.person, office: filter.office, kind: filter.kind, from: filter.from, to: filter.to, cursor: page.next }).filter((pair): pair is [string, string] => !!pair[1]))
   const days = [...new Set(page.entries.map((e) => dayKey(e.at, page.zone)))]
-  return <Members title={TITLE} current="/audit">
+  return <>
     <PageHeading title={TITLE} lead="What was changed in the lodge's records, by whom and when, newest first." />
     <section className="sheet" aria-labelledby="narrow">
       <h2 id="narrow">Find a change</h2>
@@ -61,5 +60,5 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Re
     <details className="how sheet"><summary>How far can this list be trusted?</summary>
       <p>Entries are only added, never changed here. Someone who can open the database directly could still change them.</p>
     </details>
-  </Members>
+  </>
 }

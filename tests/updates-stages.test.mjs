@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { test } from 'node:test'
 
 const root = new URL('..', import.meta.url).pathname
-const run = (code) => JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', `import * as s from './src/app/updates/stages.ts'; ${code}`], { cwd: root, encoding: 'utf8' }))
+const run = (code) => JSON.parse(execFileSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', `import * as s from './src/app/(members)/updates/stages.ts'; ${code}`], { cwd: root, encoding: 'utf8' }))
 
 test('every phase names where the update stands and what comes next, and the steps advance only forwards', () => {
   const out = run(`console.log(JSON.stringify(['idle', 'downloading', 'restarting', 'slow', 'arrived'].map((p) => [false, true].map((db) => s.stageView(db, '1.2.3', p)))))`)

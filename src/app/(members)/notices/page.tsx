@@ -1,7 +1,6 @@
 import { currentPerson } from '../../../modules/auth/session'
 import { noticesFor } from '../../../modules/notices/service'
 import { ActionForm } from '../../_ui/ActionForm'
-import { Members } from '../../_ui/Members'
 import { Empty, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../platform/zone'
@@ -15,12 +14,12 @@ const TITLE = 'Notices'
 // the new holder cannot yet open the handover itself, so those notices have no link.
 export default async function Notices() {
   const person = await currentPerson().catch(() => null)
-  if (!person) return <Members title={TITLE} current="/notices"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
   const zone = await lodgeZone()
   const list = await noticesFor().catch(() => null)
   const work = await handoverWork(person)
   const unread = list?.filter((n) => !n.read).length ?? 0
-  return <Members title={TITLE} current="/notices">
+  return <>
     <PageHeading title={TITLE} lead="What happened to your offices and to handovers you are part of, newest first." />
     {list === null && <Notice tone="warn" label="Not available now.">Your notices cannot be read at the moment. Try again in a minute.</Notice>}
     {list?.length === 0 && <Empty>Nothing yet. When a handover needs you, or one that you are part of moves on, it is told here.</Empty>}
@@ -35,5 +34,5 @@ export default async function Notices() {
         </div>}
       </li> })}</ul>
     </Sheet>}
-  </Members>
+  </>
 }

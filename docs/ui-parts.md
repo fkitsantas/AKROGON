@@ -2,13 +2,13 @@
 
 For anyone building a screen of the members' area, setup, sign-in or maintenance. The parts are in `src/app/_ui/`. Their look is in one file, `src/app/_ui/ui.css`, and is the same in every installation: a lodge changes only the text of its name, never a colour, font or logo (the public website has its own themes and never loads this file; this file never loads a theme). Do not write a style attribute, a second stylesheet or a new class for a look that a part gives. The status of each part is in the last column: **seen** means looked at in a real browser; **not run** means written and type-checked only.
 
-One example of each part, for the Administrator, is the page `/design` (`src/app/design/page.tsx`). It is not in the menu and saves nothing.
+One example of each part, for the Administrator, is the page `/design` (`src/app/(members)/design/page.tsx`). It is not in the menu and saves nothing.
 
 ## What to use
 
 | You need | Use | File | Rules | Status |
 |---|---|---|---|---|
-| A page of the members' area | `<Members title current>` around everything, `PageHeading` first | `Members.tsx`, `parts.tsx` | One h1, from `PageHeading`. A person who may not see the page gets `SignedOut` inside the same frame. A page never writes its own `<main>`, `metadata` or title | seen |
+| A page of the members' area | `PageHeading` first; the layout of the `(members)` group draws the menu once and `loading.tsx` the wait | `(members)/layout.tsx`, `Shell.tsx`, `Menu.tsx`, `parts.tsx` | One h1, from `PageHeading`, which also names the tab and takes the focus after a move; the menu finds the current item from the address. A person who may not see the page gets `SignedOut` inside the same frame. A page never writes its own `<main>`, `metadata` or title | seen |
 | A page with no menu (sign-in, maintenance, host checks) | `<Solo title>`; `narrow` for a card | `Solo.tsx` | One column, no reading of the person | seen |
 | A block with a title | `Sheet` | `parts.tsx` | Content on a white sheet, never bare on the floor | seen |
 | A list of things with a state | `Rows` and `Row` | `parts.tsx` | The state is a word, never only a colour | seen |
@@ -20,7 +20,7 @@ One example of each part, for the Administrator, is the page `/design` (`src/app
 | A form whose action answers (save, add, end, mark read) | `ActionForm` with a Server Action that returns `Answer` and is written with `answering(area, messages, work)` | `ActionForm.tsx`, `answer.ts` | One form for every act: it says what happened where the person is looking, can close its `Dialog` (`closes`), refresh named parts (`then`), offer Undo, and shows a link to sign in again when the answer says so. The action never calls `redirect()`; `answering` turns the errors it knows into the words of `messages` and logs only the error code | seen |
 | A day or a time | `dayIn`, `dateTimeIn`, `longDay`, `clockIn` from `src/platform/zone.ts` with `lodgeZone()` | `zone.ts`, `modules/lodge/zone.ts` | Always the lodge's time zone (a setting), never the server's or the browser's; a due date is a calendar day (`calendarDay`). Time shown with its zone name | seen |
 | What counts as done (scheduled work running, email set up, the name of the usual-offices act) | `platform/readiness.ts` | `readiness.ts` | Home, Settings and the last page of setup all read it, so they never disagree | seen |
-| A sentence about a recorded change | `sentence`, `changeLine` in `app/audit/words.ts` | `words.ts` | The one list for the history of the lodge and of one office | seen |
+| A sentence about a recorded change | `sentence`, `changeLine` in `app/(members)/audit/words.ts` | `words.ts` | The one list for the history of the lodge and of one office | seen |
 | A destructive entry point | `Confirm`, or `Dialog` when the person must type something | `parts.tsx`, `Dialog.tsx` | The danger button names the act ("Restore this backup") | seen / not run |
 | A window over the page (add, assign, confirm) | `Dialog` | `Dialog.tsx` | Native `<dialog>`: the page behind is inert, Tab stays inside, Escape closes, focus returns to the opener. Mark the first box `data-first` (for a pure confirmation, the Cancel button). The opener is a link to `?dialog=ID` (give `href` the page's other parameters too): pass `open={searchParams.dialog === id}` so the page works without JavaScript | not run |
 | A short confirmation, with Undo | `toast({ text, undo })` from client code | `toast.ts`, `Toasts.tsx` | A message without Undo stays 10 seconds, never while hovered (mouse), focused or in a hidden tab. One with Undo never leaves by itself. Undo and Dismiss have names of their own ("Undo: Order the wreaths…"); after either, the focus goes back to where it was, else to the main part. It is said once, with "Undo is available". At most three. **Every undoable act also has a permanent way back on the page** (unticking the box, an edit link): the toast is never the only way back | not run |

@@ -68,7 +68,7 @@ test('a read that fails gives Lodge room for a while without another read, then 
 
 test('the history can be narrowed to the look, and says it in words', () => {
   const said = run(`import { KINDS } from './src/modules/audit/kinds.ts'
-    import { sentence, changeLine } from './src/app/audit/words.ts'
+    import { sentence, changeLine } from './src/app/(members)/audit/words.ts'
     const e = { actor: 'A', office: null, action: 'lodge.look.set', changes: { look: { from: 'full', to: 'original' } } }
     console.log(JSON.stringify({ prefixes: KINDS.settings.prefixes, said: sentence(e), line: changeLine('look', e.changes.look) }))`)
   assert.ok(said.prefixes.includes('lodge.look.'))
@@ -77,7 +77,7 @@ test('the history can be narrowed to the look, and says it in words', () => {
 })
 
 test('issue 99: a status is said in words, never as the code that is stored', () => {
-  const said = run(`import { changeLine } from './src/app/audit/words.ts'
+  const said = run(`import { changeLine } from './src/app/(members)/audit/words.ts'
     console.log(JSON.stringify([changeLine('status', { from: 'draft', to: 'awaiting_approval' }), changeLine('status', { from: 'awaiting_approval', to: 'invited' })]))`)
   assert.deepEqual(said, ['Status: draft to waiting for approval', 'Status: waiting for approval to waiting for the new holder'])
 })

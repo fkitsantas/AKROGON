@@ -1,6 +1,5 @@
 import { currentPerson } from '../../../modules/auth/session'
 import { listTransfers, transferView } from '../../../modules/transfers/service'
-import { Members } from '../../_ui/Members'
 import { Empty, LinkButton, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../../_ui/parts'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { whoAmI } from './me'
@@ -16,7 +15,7 @@ const seatOf = (v: View | null) => (v && v.seat > 1 ? `, seat ${v.seat}` : '')
 // what), and each open one is read again for what it waits for.
 export default async function Handovers() {
   const person = await currentPerson().catch(() => null)
-  if (!person) return <Members title={TITLE} current="/handovers"><PageHeading title={TITLE} /><SignedOut /></Members>
+  if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
   const me = await whoAmI(person)
   const zone = await lodgeZone()
   let rows: Listed[] | null = null, broken = false
@@ -30,7 +29,7 @@ export default async function Handovers() {
     name={<a href={`/handovers/${r.id}`}>{r.office.name}{seatOf(v)}: to {r.incomingEmail}</a>}
     detail={<>{w?.line ?? 'Open it to see where it stands.'}{r.effectiveAt && <> Planned for {day(r.effectiveAt, zone)}.</>}</>}
     state={yours ? 'Needs you' : v ? stateWord(v) : stateWord({ displayStatus: r.status, held: r.held })} tone={yours ? 'warn' : undefined} />
-  return <Members title={TITLE} current="/handovers">
+  return <>
     <PageHeading title={TITLE} lead={<>An office moves from one person to another during the year. The office keeps its records. Access moves only when the handover is completed. Your <a href="/notices">notices</a> include these handovers.</>} actions={me.manage ? <LinkButton href="/handovers/new">Start a handover</LinkButton> : undefined} />
     {broken && <Notice tone="warn" label="Not available now.">The handovers cannot be read at the moment. Try again in a minute.</Notice>}
     {rows === null && !broken && <Notice label="Nothing to show.">Handovers are shown to people who manage them, to the holder of the office that is being handed over, and to the people who must approve. You are none of these at the moment. Your notices are still there.</Notice>}
@@ -38,5 +37,5 @@ export default async function Handovers() {
     {mine.length > 0 && <Sheet title={`Waiting for you (${mine.length})`} id="mine"><Rows>{mine.map((x) => row(x, true))}</Rows></Sheet>}
     {others.length > 0 && <Sheet title={mine.length ? `Other open handovers (${others.length})` : `Open handovers (${others.length})`} id="others"><Rows>{others.map((x) => row(x, false))}</Rows></Sheet>}
     {ended.length > 0 && <Sheet title="Ended lately" id="ended"><Rows>{ended.map((r) => <Row key={r.id} name={<a href={`/handovers/${r.id}`}>{r.office.name}: to {r.incomingEmail}</a>} state={stateWord({ displayStatus: r.status, held: false })} />)}</Rows></Sheet>}
-  </Members>
+  </>
 }

@@ -435,6 +435,7 @@ html[data-nav]::after{content:"";position:fixed;inset:0 0 auto 0;height:3px;z-in
 @media (prefers-reduced-motion:no-preference){@keyframes nav-wait{from{transform:scaleX(.05)}to{transform:scaleX(.9)}}html[data-nav]::after{animation:nav-wait 8s cubic-bezier(.1,.6,.2,1) forwards}}
 @media (forced-colors:active){html[data-nav]::after{background:Highlight}}
 .main[aria-busy=true]{cursor:progress}
+.loading{margin:2rem 0;font-size:1.125rem;color:var(--muted)}@media (prefers-reduced-motion:no-preference){@keyframes loading-pulse{50%{opacity:.4}}.loading{animation:loading-pulse 1.4s ease-in-out infinite}}
 
 /* The step line of an update sits under what is offered, with room above and below */
 .stage .steps.line,.panel>.steps.line{margin:1.5rem 0 1rem}

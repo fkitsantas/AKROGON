@@ -33,11 +33,12 @@ test('the stylesheet has no remote address, no font file, no script hook and no 
   assert.deepEqual(files(path.join(root, 'src'), /\.css$/).map((f) => path.relative(root, f)), ['src/app/_ui/ui.css'])
 })
 
-test('every page of the members\' area is wrapped in Members and names itself, and a page keeps its refusal text', () => {
+test('every page of the members\' area names itself with PageHeading (the layout draws the frame), and a page keeps its refusal text', () => {
   for (const page of ['home', 'settings', 'audit', 'backups', 'updates', 'account/sessions']) {
-    const text = readFileSync(path.join(root, 'src/app', page, 'page.tsx'), 'utf8')
-    assert.match(text, /<Members title=/, page)
-    assert.doesNotMatch(text, /<main>|metadata/, `${page}: the shell makes the main element and the title`)
+    const text = readFileSync(path.join(root, 'src/app/(members)', page, 'page.tsx'), 'utf8')
+    assert.match(text, /<PageHeading title=|<Arrive title=/, page)
+    assert.doesNotMatch(text, /<Members|<Shell/, `${page}: the layout of the (members) group draws the menu, once`)
+    assert.doesNotMatch(text, /<main>|metadata/, `${page}: the layout makes the main element and PageHeading the title`)
     assert.match(text, /SignedOut/, `${page}: it still says what to do when nobody is signed in`)
   }
   assert.match(readFileSync(path.join(root, 'src/app/_ui/parts.tsx'), 'utf8'), /Sign in first<\/a>, then come back to this page\./)
