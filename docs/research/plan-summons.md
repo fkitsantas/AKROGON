@@ -32,3 +32,10 @@ The email carries `/reply/<token>`. Only the SHA-256 is stored. Opening the page
 2. Visitors' names are personal data of non-members and are not reached by the member erasure. Keep for how long?
 3. May a summons be edited after it is sent (as built: yes, until the meeting is held, with no second email)? Should a change email everyone?
 4. Should the reply deadline be a field, or is "until the meeting ends" enough?
+5. The reply link is a random token (only its SHA-256 stored, reusable until the meeting ends or the membership ends), not a signed one: it can be cut at once, which a signature cannot. Agreed?
+6. Guest names a member types are personal data of non-members: removed when the member is erased (as built); visitors' names recorded by the Secretary stay (question 2).
+
+## Known gaps (step 1)
+- A summons email that failed to send leaves the job `uncertain` and the recipient row in place, so pressing Send again does not retry that person. A way to resend one person (new job key) is step 2.
+- Ending a membership (resigned, ceased, excluded, deceased, transferred out) cuts the person's reply links in that body; a member who returns must be given the summons again (step 2).
+- The permission cases for the new functions are in `tests/summons-database.test.mjs`; `tests/bodies-database.test.mjs` only has the new tables and permissions added, not yet one case for each function.

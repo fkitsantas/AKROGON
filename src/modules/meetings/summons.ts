@@ -65,7 +65,7 @@ export async function saveSummons(idValue: unknown, value: unknown): Promise<'sa
   const input = value as Record<string, unknown>
   const business = text(input.business, 4000, false), offered = input.diningOffered === true || input.diningOffered === 'on' || input.diningOffered === 'yes'
   const details = offered ? text(input.diningDetails, 300, false) : null, price = offered ? parsePrice(input.diningPrice) : null
-  return mutate(actor, 'meetings.summon', body, id, async (em, meeting) => {
+  try { return await mutate(actor, 'meetings.summon', body, id, async (em, meeting) => {
     if (!meeting || !open(meeting)) throw refuse('CLOSED')
     const row = await em.findOne(MeetingSummons, { meetingId: id }, lockWrite)
     if (!row) {
@@ -74,11 +74,11 @@ export async function saveSummons(idValue: unknown, value: unknown): Promise<'sa
       return { result: 'saved' as const, entry: entry('meeting.summons.saved', 'meeting_summons', id, body, { summons: { from: null, to: 'created' } }) }
     }
     const fields = ([['business', row.business, business], ['diningOffered', row.diningOffered, offered], ['diningDetails', row.diningDetails, details], ['diningPrice', row.diningPrice, price]] as const).filter(([, a, b]) => a !== b).map(([n]) => n)
-    if (!fields.length) return { result: 'unchanged' as const, entry: entry('meeting.summons.saved', 'meeting_summons', id, body, { summons: { from: 'same', to: 'same' } }) }
+    if (!fields.length) throw refuse('UNCHANGED') // nothing changed, nothing written
     Object.assign(row, { business, diningOffered: offered, diningDetails: details, diningPrice: price })
     await em.flush()
     return { result: 'saved' as const, entry: entry('meeting.summons.saved', 'meeting_summons', id, body, { fields: { from: null, to: fields.join(', ') } }) }
-  })
+  }) } catch (error) { if ((error as { code?: string }).code === 'UNCHANGED') return 'unchanged'; throw error }
 }
 
 // Sends the summons to every member of the body who has not been sent it and has an address: one job each, in the same transaction as the list, so a member is never sent it twice and pressing the
@@ -168,10 +168,12 @@ export async function replyInApp(idValue: unknown, value: unknown): Promise<'sav
 export async function replyLinkFor(tokenValue: unknown): Promise<MyMeeting & { lodge: Body }> {
   if (!isToken(tokenValue)) throw refuse('REPLY_LINK')
   const em = await entityManager()
-  const found = await em.findOne(MeetingRecipient, { tokenHash: sha256(tokenValue), expiresAt: { $gt: new Date() } })
+  const found = await em.findOne(MeetingRecipient, { tokenHash: sha256(tokenValue) })
   const meeting = found && (await em.findOne(Meeting, { id: found.meetingId }))
   const summons = meeting && (await em.findOne(MeetingSummons, { meetingId: meeting.id }))
   if (!found || !meeting || !summons?.sentAt || !open(meeting)) throw refuse('REPLY_LINK')
+  // Still a current member of the body, as writeReply asks: a person who resigned or was erased reads nothing.
+  if (!(await membersOf(em, meeting.body as Body)).some((m) => m.person.id === found.personId)) throw refuse('REPLY_LINK')
   const reply = await em.findOne(MeetingReply, { meetingId: meeting.id, personId: found.personId })
   return { id: meeting.id, lodge: meeting.body as Body, kind: meeting.kind, title: meeting.title ?? null, startsAt: iso(meeting.startsAt), endsAt: iso(meeting.endsAt), zone: meeting.zone, place: meeting.place ?? null, business: summons.business ?? null, diningOffered: summons.diningOffered, diningDetails: summons.diningDetails ?? null, diningPrice: summons.diningPrice ?? null, currency: (await sharedSettings()).currency, reply: replyView(reply) }
 }
@@ -184,7 +186,7 @@ export async function replyByLink(tokenValue: unknown, value: unknown): Promise<
   if (!found) throw refuse('REPLY_LINK')
   try {
     return await writeReply(linkActor, found.meetingId, found.personId, 'link', value, async (em) => {
-      if (!(await em.count(MeetingRecipient, { tokenHash: hash, meetingId: found.meetingId, personId: found.personId, expiresAt: { $gt: new Date() } }))) throw refuse('REPLY_LINK')
+      if (!(await em.count(MeetingRecipient, { tokenHash: hash, meetingId: found.meetingId, personId: found.personId }))) throw refuse('REPLY_LINK')
     })
   } catch (error) {
     if ((error as { code?: string }).code === 'NOT_FOUND' || (error as { code?: string }).code === 'CLOSED') throw refuse('REPLY_LINK')

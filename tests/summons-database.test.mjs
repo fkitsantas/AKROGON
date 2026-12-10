@@ -197,6 +197,22 @@ for (const server of databases) {
       assert.equal(await w.refused(S.session, 'recordAttendance', cancelled, { present: [] }), 'CLOSED')
     })
 
+    test('a member who resigns loses the reply link and the page behind it, and comes back with it', async () => {
+      const id = await meeting(S, '2031-10-01')
+      await w.ok(S.session, 'saveSummons', id, dinner)
+      const m = await member('lodge', { linked: true }), keep = await member('lodge', { linked: true })
+      await w.ok(S.session, 'sendSummons', id); await w.run()
+      const link = w.linkFor(m.email, 'reply'), other = w.linkFor(keep.email, 'reply')
+      await w.ok(null, 'replyByLink', link, reply(id)); await w.ok(null, 'replyByLink', other, reply(id))
+      await w.d.q(`update meetings set starts_at = ${w.d.ago(7200)} where id = ?`, [id])
+      await w.ok(S.session, 'recordAttendance', id, { present: [m.id] })
+      await w.d.q(`update memberships set current_status = 'resigned' where person_id = ?`, [keep.id])
+      await w.d.q(`update meetings set starts_at = ${w.d.ago(-86400)} where id = ?`, [id])
+      assert.equal(await w.refused(null, 'replyLinkFor', other), 'REPLY_LINK', 'a resigned member reads nothing')
+      await w.d.q(`update memberships set current_status = 'active' where person_id = ?`, [keep.id])
+      assert.equal((await w.ok(null, 'replyLinkFor', other)).id, id, 'back in good standing, the same link works')
+    })
+
     test('two replies at once from one member end as one row', async () => {
       const id = await meeting(S, '2031-09-01')
       await w.ok(S.session, 'saveSummons', id, dinner)
