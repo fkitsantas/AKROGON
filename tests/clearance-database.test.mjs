@@ -272,7 +272,7 @@ for (const server of databases) {
       const both = await w.holder(await w.office(`Lodge Secretary ${++n}`, { permissions: MANAGE, body: 'lodge' })), chapterSeat = await w.office(`Chapter Treasurer ${++n}`, { permissions: STATE, body: 'chapter' })
       await w.assign(chapterSeat, both.userId)
       assert.equal((await w.ok(both.session, 'getRequest', b)).id, b, 'reads the chapter\'s request by the chapter\'s right')
-      assert.equal(await w.refused(both.session, 'withdrawRequest', b), 'FORBIDDEN', 'but cannot withdraw it: that right is the lodge\'s')
+      assert.equal(await w.refused(both.session, 'withdrawRequest', b), 'NOT_FOUND', 'but cannot withdraw it: the right to manage is the lodge\'s, so the chapter\'s record is not found for it, as in every record service')
       assert.equal(await w.refused(both.session, 'stateStanding', a, { indebted: false }), 'NOT_FOUND', 'and cannot state for the lodge')
       assert.equal(await w.count("clearance_requests where status = 'open'"), 2)
     })
