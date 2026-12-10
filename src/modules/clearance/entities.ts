@@ -36,15 +36,16 @@ const ClearanceRequestSchema = defineEntity({
     issuedByOffice: p.string().length(120).nullable(),
     issuedCase: p.text().nullable(),
     templateVersion: p.smallint().nullable(),
+    createdBy: p.uuid(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()),
+    // After the columns of the first migration (the restore test compares the order).
     deliveredHow: p.string().length(10).nullable(), // how it was given: 'handed' or 'posted'; recorded facts only, no copy of the certificate
     deliveredOn: p.string().length(10).nullable(),
     postReference: p.string().length(60).nullable(), // the post office's reference, only when posted
     deliveredAt: p.datetime().length(3).nullable(),
     deliveredByUserId: p.uuid().nullable(),
     deliveredByOffice: p.string().length(120).nullable(),
-    createdBy: p.uuid(),
-    createdAt: p.datetime().length(3).onCreate(() => new Date()),
-    updatedAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })
 export class ClearanceRequest extends ClearanceRequestSchema.class {}

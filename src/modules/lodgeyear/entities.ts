@@ -24,11 +24,12 @@ const LodgeYearDateSchema = defineEntity({
     month: p.smallint(),
     day: p.smallint(),
     leadDays: p.smallint().default(30),
-    returnMonths: p.smallint().default(1), // only the year end uses it: the annual return is due this many months after it [CHECK 146]
     setBy: p.uuid(), // the person who last set it: the reminders' tasks are made in their name, as the office's own
     setByOffice: p.uuid().nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
+    // After the columns of the first migration (the restore test compares the order).
+    returnMonths: p.smallint().default(1), // only the year end uses it: the annual return is due this many months after it [CHECK 146]
   },
 })
 export class LodgeYearDate extends LodgeYearDateSchema.class {}

@@ -118,19 +118,21 @@ const MailboxMessageSchema = defineEntity({
     uid: p.bigint('number').nullable(),
     seq: p.bigint('number'),
     messageIdHash: p.string().length(64),
-    messageId: p.string().length(998).nullable(), // as the sender wrote it: a reply names it in In-Reply-To
     inReplyToHash: p.string().length(64).nullable(),
     subject: p.string().length(255),
     fromAddress: p.string().length(254),
     fromName: p.string().length(255),
     toAddresses: p.text(), // plain addresses, comma separated, at most 20
     sentAt: p.datetime().length(3),
-    automatic: p.boolean().default(false), // Auto-Submitted, bulk or a bounce: not counted as a message to read before answering
     seen: p.boolean(),
     flagged: p.boolean(),
     size: p.integer(),
     hasAttachments: p.boolean(),
     preview: p.text().nullable(), // sealed
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    // After the columns of the first migration, in the order the later migrations add them (the restore test compares the order).
+    messageId: p.string().length(998).nullable(), // as the sender wrote it: a reply names it in In-Reply-To
+    automatic: p.boolean().default(false), // Auto-Submitted, bulk or a bounce: not counted as a message to read before answering
     // A message a person deleted in Akrogon: hidden at once, and the row stays as the record that stops a later read of the server from bringing it back (same Message-ID hash).
     // `deleteState`: pending (the job `mailbox.delete` has not finished it on the server), done, or failed (given up: the screen says so).
     deletedAt: p.datetime().length(3).nullable(),
@@ -138,7 +140,6 @@ const MailboxMessageSchema = defineEntity({
     deleteTries: p.smallint().default(0),
     deleteError: p.string().length(32).nullable(),
     deleteBy: p.uuid().nullable(),
-    createdAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })
 export class MailboxMessage extends MailboxMessageSchema.class {}
@@ -164,15 +165,16 @@ const MailDraftSchema = defineEntity({
     content: p.text(), // sealed
     contentHash: p.string().length(64),
     note: p.text().nullable(), // sealed
-    baseSeq: p.bigint('number').nullable(), // the newest message of the thread when the draft was started
     approvedBy: p.uuid().nullable(),
     approvedRevision: p.integer().nullable(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()),
+    // After the columns of the first migration, in the order the later migrations add them (the restore test compares the order).
+    baseSeq: p.bigint('number').nullable(), // the newest message of the thread when the draft was started
     // The editing lease: one editor at a time. Taken by starting to edit, renewed by every save, free once `leaseUntil` has passed (the next person may then take over).
     editorUserId: p.uuid().nullable(),
     editorOfficeId: p.uuid().nullable(),
     leaseUntil: p.datetime().length(3).nullable(),
-    createdAt: p.datetime().length(3).onCreate(() => new Date()),
-    updatedAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })
 export class MailDraft extends MailDraftSchema.class {}
@@ -199,13 +201,14 @@ const MailOutboxSchema = defineEntity({
     approvedBy: p.uuid(),
     attempts: p.integer().default(0),
     claimToken: p.uuid().nullable(),
-    ackSeq: p.bigint('number').nullable(), // the newest message of the thread that the approver had seen: a newer one holds the mail
-    copiedAt: p.datetime().length(3).nullable(), // the copy in the mailbox's Sent folder
-    copyError: p.string().length(32).nullable(),
     activeMarker: p.smallint().nullable(),
     lastError: p.string().length(32).nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()),
+    // After the columns of the first migration, in the order the later migrations add them (the restore test compares the order).
+    ackSeq: p.bigint('number').nullable(), // the newest message of the thread that the approver had seen: a newer one holds the mail
+    copiedAt: p.datetime().length(3).nullable(), // the copy in the mailbox's Sent folder
+    copyError: p.string().length(32).nullable(),
   },
 })
 export class MailOutbox extends MailOutboxSchema.class {}
