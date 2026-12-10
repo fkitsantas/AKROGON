@@ -24,11 +24,11 @@ export async function seedStartingSet(d) {
   }
 }
 
-// What setup leaves in office_permissions, from the owner's list and not from the code: 67 rows, none for deputies, transfers.manage only for the Master, the calendar to see for every office and to edit for three,
+// What setup leaves in office_permissions, from the owner's list and not from the code: 73 rows, none for deputies, transfers.manage only for the Master, the calendar to see for every office and to edit for three,
 // installation.elect for the Master and the Secretary, and the sets of the Secretary and the Assistant Secretary. `d` is a database of tests/support/sign-in.mjs.
 export async function assertStartingPermissions(assert, d) {
   const rows = await d.q('select o.name, p.capacity, p.permission from office_permissions p join offices o on o.id = p.office_id')
-  assert.equal(rows.length, 70, 'the Master 9, the Secretary 14, the Membership Officer 6, the Mentor 3, the Director of Ceremonies 4, every other office 2')
+  assert.equal(rows.length, 73, 'the Master 9, the Secretary 17, the Membership Officer 6, the Mentor 3, the Director of Ceremonies 4, every other office 2')
   assert.equal(rows.filter((r) => r.capacity !== 'holder').length, 0, 'nobody has a deputy set')
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
