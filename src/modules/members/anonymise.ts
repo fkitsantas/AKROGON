@@ -28,6 +28,10 @@ async function signIns(em: EntityManager, person: Person): Promise<string[]> {
 // Erases the person's data in ONE body (#134, owner's decision of 10 December 2026: the lodge and the chapter are separate bodies and a member of both acts in each on their own). That body's
 // membership is marked erased and unlinked, and the names this person's sign-ins left in THAT body's files, minutes, degrees and statuses become FORMER. The shared person record, the sign-in, its sessions
 // and presence are anonymised only when no other body still holds a membership of them; otherwise they stay for the other body. The history (audit_entries.actor_name) is never rewritten.
+/**
+ * Erases one body's hold on a person and, if it is the last body, the shared record and sign-in (rules above).
+ * No permission check: the caller has done them. Writes no audit entry; the caller's entry is in the same transaction.
+ */
 export async function anonymisePerson(em: EntityManager, person: Person, body: Body): Promise<void> {
   const id = person.id
   const membership = await em.findOneOrFail(Membership, { personId: id, body })

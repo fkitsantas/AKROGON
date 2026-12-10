@@ -18,6 +18,9 @@ import { day, officer, refuse, uuid, type Officer } from './shared'
 // only the body, the outcome and the day stay, and the history entry names nobody. An elected candidate is made a member by `initiate` (an Initiate in the lodge, exalted in the chapter): the person, the
 // membership, the first status and the first degree are written with the audit entry in one transaction, and the candidate row then loses the name and the address too. Every function checks
 // candidates.manage in the body itself, and again after the lock on the row. Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, BAD_STATE (not pending, not elected, already initiated), EMAIL_ON_FILE, CHANGED.
+/**
+ * One candidate as the officer's list shows it. Names of proposer and seconder are already hidden for people this body erased.
+ */
 export type CandidateRow = { id: string; name: string | null; email: string | null; proposer: string | null; seconder: string | null; meetingDay: string | null; outcome: string; decidedOn: string | null; initiated: boolean }
 const OUTCOMES = ['elected', 'not_elected', 'withdrawn'] as const
 const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
@@ -54,6 +57,9 @@ async function sponsor(em: EntityManager, body: Body, personId: unknown): Promis
   return id
 }
 
+/**
+ * The body's candidates, newest first. Needs candidates.manage in the body (FORBIDDEN otherwise). Reads only.
+ */
 export async function listCandidates(body: Body): Promise<CandidateRow[]> {
   await officer('candidates.manage', body)
   const em = await entityManager()

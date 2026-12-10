@@ -6,7 +6,9 @@ import { forbidden, requirePermission } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
 
 // What the members services share (docs/research/plan-members-and-files.md, sections 4 and 5). Kept out of service.ts and status.ts so that no helper is a service function.
+// Builds the error every service throws: the message is the code, and `code` is what pages read.
 export const refuse = (code: string) => Object.assign(new Error(code), { code })
+// The membership statuses, as stored. `honorary` and `active` are in good standing; the rest do not open the members' area.
 export const STATUSES = ['active', 'suspended', 'resigned', 'ceased', 'excluded', 'deceased', 'transferred_out', 'honorary'] as const
 // Why a status was changed: a code, never free text. The words are in src/app/members/messages.ts.
 export const REASONS = ['own_request', 'non_payment', 'lodge_decision', 'grand_lodge_decision', 'not_known', 'other'] as const
@@ -16,8 +18,10 @@ export const MOVES: Record<string, readonly string[]> = {
   active: ['honorary', 'suspended', ...ENDED], honorary: ['active', 'suspended', ...ENDED], suspended: ['active', ...ENDED],
   resigned: ['active'], ceased: ['active'], excluded: ['active'], transferred_out: ['active'], deceased: [],
 }
+// The statuses that end a member's access (every ended status).
 export const ENDS_ACCESS = ENDED
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+// A well-formed id, or NOT_FOUND: a malformed id is treated as an id that does not exist.
 export const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
 // A day that exists, 'YYYY-MM-DD', not in the future and not before the first lodge of the English constitution (1717).
 export const day = (value: unknown, today: string): string => {
@@ -25,8 +29,9 @@ export const day = (value: unknown, today: string): string => {
   return value
 }
 
-// A person who acts: the pilot secret passes the guard while nobody is Administrator, and it may not run members.
+// A signed-in person who acts. The pilot secret passes the guard while nobody is Administrator, but it is not a person and may not run members.
 export type Officer = Actor & { id: string }
+// Checks `permission` in `body` (FORBIDDEN otherwise) and returns the acting person. Services call it first, then read the permission again after taking their locks.
 export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'members.contact.view' | 'candidates.manage' | 'levels.set' | 'files.manage' | 'minutes.manage', body: Body): Promise<Officer> {
   if (!isBody(body)) throw forbidden()
   const actor = await requirePermission(permission, body)

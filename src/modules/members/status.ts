@@ -23,7 +23,9 @@ import { day, ENDS_ACCESS, MOVES, officer, type Officer, REASONS, refuse, STATUS
 const SENSITIVE = ['suspended', 'excluded']
 const goodStanding = (status: string) => status === 'active' || status === 'honorary'
 
+// What `move` hands back: the audit entry to write and the person's sign-in, if any.
 type Done = { entry: Entry; userId: string | null }
+// Changes one body's status under the membership lock. The caller owns the transaction; no officer may change their own membership.
 async function move(em: EntityManager, actor: Officer, body: Body, personId: string, to: string, on: string, reason: string | null): Promise<Done> {
   const membership = await em.findOne(Membership, { personId, body }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
   if (!membership || membership.erasedAt) throw refuse('NOT_FOUND') // a body that erased the person (#134) treats them like an anonymised one
@@ -48,6 +50,10 @@ async function move(em: EntityManager, actor: Officer, body: Body, personId: str
   return { entry, userId: person.userId ?? null }
 }
 
+/**
+ * Needs members.status in the body; suspension and exclusion also need a sign-in from the last 15 minutes. Refuses BAD_TRANSITION per `MOVES`.
+ * A Craft suspension or exclusion also suspends the chapter membership unless `chapter: 'authority_declared'`. Returns what happened in the chapter.
+ */
 export async function changeStatus(body: Body, personId: unknown, to: unknown, input: Record<string, unknown> = {}): Promise<{ chapter: 'changed' | 'not-permitted' | 'none' }> {
   const actor = await officer('members.status', body)
   const id = uuid(personId)
