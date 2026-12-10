@@ -45,7 +45,7 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
     assert.match(html, /data-look="original"[^>]*aria-hidden="true"|aria-hidden="true"[^>]*data-look="original"/, 'the small picture of the second look is drawn from its own colours')
   })
 
-  test('saving Original changes every page at once, for people who are signed out too, and writes one entry', async () => {
+  test('saving Daylight changes every page at once, for people who are signed out too, and writes one entry', async () => {
     const saved = await a.submit('/settings', 'Save the look', { look: 'original' })
     assert.ok(saved.status < 400)
     assert.equal(lookOf(saved.text), 'original', 'without script, the page that comes back after the form is sent is already in the new look')
@@ -56,7 +56,7 @@ for (const server of databases) describe(`look on ${server.server} ${server.url.
     const changes = typeof made[0].changes === 'string' ? JSON.parse(made[0].changes) : made[0].changes
     assert.deepEqual(changes, { look: { from: 'full', to: 'original' } })
     for (const [who, url] of [[anyone, '/sign-in'], [a, '/home'], [a, '/settings'], [a, '/audit']]) assert.equal(lookOf((await who.get(url)).text), 'original', url)
-    assert.match((await a.get('/audit')).text, /changed the look of the pages to Original/)
+    assert.match((await a.get('/audit')).text, /changed the look of the pages to Daylight/)
   })
 
   test('saving the same look again changes nothing and writes nothing', async () => {
