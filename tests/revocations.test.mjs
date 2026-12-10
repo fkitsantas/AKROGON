@@ -23,6 +23,6 @@ test('revocations.jsonl keeps an erasure unless it was withdrawn, once per perso
     // a malformed or torn line is skipped, the next fact stays readable; an ambiguous failure keeps the line unless the person is known not to be erased
     assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT2 (.*)$/m)[1]), { tornKept: true, committed: false, unknown: false, afterKept: true, rolled: true, afterWithdrawn: false })
     assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT4 (.*)$/m)[1]), { revoked: [{ id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', body: 'lodge', action: 'delete' }, { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', body: 'chapter', action: 'clear' }], keys: ['action,at,body,id,kind,n'], people: false }, 'a delete outranks a clear, a withdrawn line is ignored, ids and times only')
-    assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT3 (.*)$/m)[1]), ['chapter', 'lodge'], 'a line without a body counts for every body')
+    assert.deepEqual(JSON.parse(done.stdout.match(/^RESULT3 (.*)$/m)[1]), [], 'a line without a body is not read (no such line is ever written)')
   } finally { rmSync(shared, { recursive: true, force: true }) }
 })

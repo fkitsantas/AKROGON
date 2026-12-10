@@ -32,7 +32,6 @@ import { currentVersion, markRestored, takeInstallLock, updateState, write } fro
 const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 const fail = (code: string) => Object.assign(new Error(code), { code })
 // Used when the marker names nobody who started the run: only the maintenance page can have run it.
-const MAINTENANCE_ACTOR: HistoryActor = { kind: 'maintenance-code', id: null, name: 'Maintenance code', officeId: null, officeName: null }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const codeOf = (error: unknown) => { const c = (error as { code?: unknown })?.code; return c === 'ENOSPC' || c === 'EDQUOT' ? 'DISK_FULL' : typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
 const pointerFile = () => path.join(home(), 'current.txt')
@@ -91,12 +90,14 @@ async function finish(id: string) {
   // The history entry: after the data is back and before the site opens. The attempt's own id is the entry's, so a repeat writes nothing more.
   // Nobody can have read the history of a restore that has not finished, and a backup from before the history table existed has none to add to.
   if (m.restore.kind === 'backup' && m.backup) {
-    await writeRestoreEntry({ id: id, actor: m.restore.actor ?? MAINTENANCE_ACTOR, file: m.backup, fresh: m.restore.fresh && m.restore.fresh !== m.backup ? m.restore.fresh : null })
+    const actor = m.restore.actor // every restore of a backup is started with one (resume, restoreFreshBackup, restoreChosen)
+    if (!actor) throw fail('UNFINISHED')
+    await writeRestoreEntry({ id: id, actor, file: m.backup, fresh: m.restore.fresh && m.restore.fresh !== m.backup ? m.restore.fresh : null })
     // A person erased after this backup was made must not come back (src/platform/revocations.ts). Their access is cut now, always and whatever the schema (cutAccess); the erasure itself
     // follows here if no migration is pending, otherwise in migration.ts once they are applied (while the site is still closed). Not caught: if it fails the site stays closed and
     // "Run it again" repeats it, because a person who is not erased must not be let in. Chosen over keeping the site closed until the migrations ran: that would need a person to press Update first.
     await cutAccess()
-    if (!(await pendingMigrations()).length) await reapplyErasures(m.restore.actor ?? MAINTENANCE_ACTOR)
+    if (!(await pendingMigrations()).length) await reapplyErasures(actor)
   }
   // Decided at the first claim and kept in the marker: removing the pointer (a slot) would change the answer on a repeat.
   if (m.restore.update) {
