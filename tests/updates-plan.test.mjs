@@ -37,3 +37,10 @@ test('a person whose name is that of a system actor is shown by their own name, 
   assert.equal(said('Maintenance code', 'maintenance-code'), 'The maintenance code made a backup')
   assert.equal(said('Pilot administrator', 'pilot-administrator'), 'The hosting account made a backup')
 })
+
+test('the Administrators are told of a rollback or a closed site, and nothing for a refusal that may pass', () => {
+  const told = (code) => run(`console.log(JSON.stringify(p.told('${code}')))`)
+  assert.equal(told('ROLLED_BACK'), 'rolled-back')
+  for (const code of ['ROLLBACK_FAILED', 'FAILED', 'CHANGED_SINCE_BACKUP', 'stopped']) assert.equal(told(code), 'closed')
+  for (const code of ['BUSY', 'UPDATE_NOT_ACCEPTED']) assert.equal(told(code), null)
+})

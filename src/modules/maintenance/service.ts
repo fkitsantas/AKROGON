@@ -38,7 +38,7 @@ export async function maintenanceProgress(at: string): Promise<MaintenanceProgre
  */
 export async function applyChanges() {
   await requireMaintenanceAccess()
-  const names = await applyDatabaseChanges()
+  const names = await applyDatabaseChanges(maintenanceActor)
   if (names.length) await record(maintenanceActor, { action: 'database.applied', recordType: 'migration', recordId: names.at(-1)!, changes: { applied: { from: null, to: names } } })
   return names
 }

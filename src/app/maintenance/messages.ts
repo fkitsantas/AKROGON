@@ -30,6 +30,8 @@ const messages: Record<string, string> = {
   SCHEMA_MISMATCH: 'The tables built for the backup do not match its file, so the restore stopped.',
   FAILED: 'The restore stopped on a database error.',
   TABLE_EXISTS: 'This database already holds a table with the name of one Akrogon needs, from another program or from records whose list of changes was lost. Nothing has been changed and nothing was removed. Use an empty database of its own for Akrogon (your hosting control panel can make one), or ask for help at support@akrogon.org.',
+  ROLLED_BACK: 'The database changes failed and were rolled back. The backup made just before was put back and the previous version is running again; nothing was lost. The site is open.',
+  ROLLBACK_FAILED: 'The database changes failed, and putting the backup back did not finish. The site stays closed. Reload this page: it offers to run the restore again.',
   IN_PROGRESS: 'An update is being installed at this moment. Wait a few minutes and try again.',
   BAD_CONFIRM: 'The word was not typed as shown, so nothing was done.',
   NOT_FOUND: 'That backup could not be found.',
