@@ -6,6 +6,7 @@ import { entityManager, retrying } from '../../platform/db'
 import { enqueue } from '../../platform/db/jobs'
 import type { Handlers } from '../../platform/jobs'
 import { sendMessage } from '../../platform/mail'
+import { readAttached } from './attachment-files'
 import { audited, type Actor, type Entry } from '../audit/service'
 import { bodyOfOffice } from '../offices/bodies'
 import { Office, OfficeAssignment } from '../offices/entities'
@@ -41,7 +42,7 @@ async function tell(tx: EntityManager, kind: NoticeKind, mailbox: { id: string; 
   const office = await tx.findOne(Office, { id: mailbox.officeId }, { fields: ['name'] })
   await addNotices(tx, [approver, draft.authorUserId, ...holders], { kind, officeId: mailbox.officeId, officeName: office?.name ?? '', recordType: 'mail_draft', recordId: draft.id })
 }
-type Claim = { content: Content; messageId: string; date: Date; from: string; smtp: { host: string; port: number; user: string; password: string }; draftId: string; mailboxId: string; officeId: string; body: 'lodge' | 'chapter' }
+type Claim = { attachments: { filename: string; content: Buffer; contentType: string }[]; content: Content; messageId: string; date: Date; from: string; smtp: { host: string; port: number; user: string; password: string }; draftId: string; mailboxId: string; officeId: string; body: 'lodge' | 'chapter' }
 
 export async function sendOutbox(outboxId: string): Promise<void> {
   const em = await entityManager()
@@ -67,6 +68,8 @@ export async function sendOutbox(outboxId: string): Promise<void> {
       let content: Content, password: string
       try { content = JSON.parse(unseal(`mail_drafts:${draft.id}:content`, draft.content)) as Content } catch { return await hold('UNREADABLE') }
       if (hashOf(mailbox.id, content) !== outbox.contentHash) return await hold('HASH_MISMATCH') // the stored text is not what was approved
+      const attachments = await readAttached(content.files ?? [])
+      if (!attachments) return await hold('ATTACHMENT_MISSING') // a file is gone or is not the one that was approved
       try { password = unseal(`mailboxes:${mailbox.id}:credential`, mailbox.credential) } catch { return await hold('UNREADABLE') }
       if (mailbox.status !== 'active') return await hold('PAUSED')
       if (await tx.count(Office, { id: mailbox.officeId, archivedAt: { $ne: null } })) return await hold('ARCHIVED')
@@ -81,7 +84,7 @@ export async function sendOutbox(outboxId: string): Promise<void> {
       }
       outbox.status = 'sending'; outbox.claimToken = randomUUID(); outbox.attempts += 1; outbox.updatedAt = new Date(); draft.state = 'sending'; draft.updatedAt = new Date()
       return {
-        result: { content, messageId: outbox.messageId, date: outbox.sentDate, from: mailbox.address, smtp: { host: mailbox.smtpHost, port: mailbox.smtpPort, user: mailbox.username, password }, draftId: draft.id, mailboxId: mailbox.id, officeId: mailbox.officeId, body: scope },
+        result: { attachments, content, messageId: outbox.messageId, date: outbox.sentDate, from: mailbox.address, smtp: { host: mailbox.smtpHost, port: mailbox.smtpPort, user: mailbox.username, password }, draftId: draft.id, mailboxId: mailbox.id, officeId: mailbox.officeId, body: scope },
         entry: { ...at, action: 'mail.sending' },
       }
     }))
@@ -98,7 +101,7 @@ export async function sendOutbox(outboxId: string): Promise<void> {
   }))
   const at = { recordType: 'mail_outbox', recordId: outboxId, officeId: claim.officeId, body: claim.body }
   try {
-    await sendMessage(claim.smtp, { from: claim.from, ...claim.content, text: claim.content.body, messageId: claim.messageId, date: claim.date })
+    await sendMessage(claim.smtp, { from: claim.from, ...claim.content, attachments: claim.attachments, text: claim.content.body, messageId: claim.messageId, date: claim.date })
   } catch (error) {
     const { code, notSent } = error as { code?: string; notSent?: boolean }
     if (notSent) { // known not to have been sent: try again later, or give up after MAX_TRIES

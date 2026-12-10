@@ -10,7 +10,7 @@ import { bodyOfOffice } from '../offices/bodies'
 import { Office } from '../offices/entities'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
-import { Mailbox, MailboxFolder, MailboxGrant, MailboxMessage, MailboxThread } from './entities'
+import { Mailbox, MailAttachment, MailboxFolder, MailboxGrant, MailboxMessage, MailboxThread } from './entities'
 import { addressOf, hostOf, imapPortOf, passwordOf, refuse, smtpPortOf, usernameOf, uuid } from './schemas'
 import type { Officer } from '../members/shared'
 
@@ -115,6 +115,7 @@ export async function removeMailbox(idValue: unknown): Promise<void> {
     if (!mailbox) throw refuse('NOT_FOUND')
     await em.nativeDelete(MailboxGrant, { mailboxId: mailbox.id }) // what was shared goes with the connection
     await em.nativeDelete(MailboxMessage, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxThread, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxFolder, { mailboxId: mailbox.id }) // and the copy of its mail kept here: the mail itself stays on the server
+    await em.nativeDelete(MailAttachment, { mailboxId: mailbox.id }) // the bytes of attached files go with the next sweep of the file store
     em.remove(mailbox)
     return { result: undefined, entry: { action: 'mailbox.removed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body } }
   }, true)

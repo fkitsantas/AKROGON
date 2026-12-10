@@ -48,5 +48,6 @@ export function cautions(c: Content, mailboxAddress: string, earlier: readonly s
   const known = new Set(earlier.map((a) => a.toLowerCase()))
   if ([...c.to, ...c.cc].some((a) => !known.has(a) && domain(a) !== domain(mailboxAddress))) out.push('It goes to an address that has not written to this mailbox, outside the lodge’s own domain.')
   if (c.to.length + c.cc.length > 5) out.push(`It goes to ${c.to.length + c.cc.length} people.`)
+  if (c.files?.length) out.push(`It has ${c.files.length} attached ${c.files.length === 1 ? 'file' : 'files'}. Open ${c.files.length === 1 ? 'it' : 'each one'} and check it before you approve.`)
   return out
 }

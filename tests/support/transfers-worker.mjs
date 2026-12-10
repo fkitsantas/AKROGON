@@ -36,7 +36,8 @@ async function serve({ id, session, call, args = [] }) {
     }
     if (call === 'exports') return say({ id, ok: true, result: Object.fromEntries(files.map((file, i) => [file, Object.keys(modules[i]).filter((name) => typeof modules[i][name] === 'function')])) }) // for the test that every service function has a case of its own
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)
-    const result = await als.run(session ?? undefined, () => functions[call](...args))
+    const given = args.map((a) => (a && typeof a === 'object' && typeof a.$base64 === 'string' ? Buffer.from(a.$base64, 'base64') : a)) // file bytes come as { $base64 }
+    const result = await als.run(session ?? undefined, () => functions[call](...given))
     say({ id, ok: true, result: result ?? null })
   } catch (error) {
     say({ id, ok: false, error: { code: error?.code, message: String(error?.message).slice(0, 200), detail: error?.detail } })

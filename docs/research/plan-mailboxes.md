@@ -94,6 +94,15 @@ Akrogon downloads mail and never deletes it on the server by itself. **Sync is r
 - A failure that may pass is tried again by the tick every 10 minutes, 6 times. Then the message is `failed` with a fixed code, stays hidden, the screen says how many are still on the server, the owner office's holders and the person who deleted it get an in-app notice (`mail.deletefailed`, not emailed, no text of the mail), and a sender can try again.
 - shortcut: INBOX only, like reading; a copy already in another folder or in Trash is not touched by Akrogon.
 
+## Attachments on drafts (10 December 2026)
+
+- Added to a draft by someone who may edit it (the author's office at level 2, a sender on a submitted draft). Up to 10 files and 10 MB in all for one draft. Only document and picture kinds (PDF, Word, Excel, PowerPoint, OpenDocument, text, PNG, JPEG, GIF), told from the extension and the first bytes (`attachment-rules.ts`), never from what the browser said; no program, script, archive or web page. The name is cleaned (no folder, letters, digits and ` ._()-`).
+- The bytes are in the file store under `<shared>/files/store/` (`platform/filestore.ts`; outside the web root, mode 0600), never in the database; the table `mail_attachments` has the id, mailbox, draft, size and SHA-256 only. The name and type are in the sealed draft content. So the files are in every backup and restore with the files of the files module (`platform/backup-files.ts` reads both tables), and the daily sweep keeps them (`platform/db/files.ts attachedIds`).
+- Part of the approval: the list of files (id, name, type, size, SHA-256) is in the content and so in the approval hash (version 2). Adding or removing a file is an edit: a new revision, and a submitted draft must be approved again. The approver's screen names the files and says to open each; the word diff shows added and removed file names.
+- At sending, the claim reads each file and checks its size and SHA-256; a missing or different file holds the mail (`ATTACHMENT_MISSING`). The Sent copy is built from the same checked bytes.
+- Served only through `/mail/<mailbox>/drafts/<draft>/attachments/<file>`, which asks `attachmentOf` on every request (the draft level, which includes mailbox.view, the author's office or a sender, and level 4 for a private conversation). Always `Content-Disposition: attachment`, `application/octet-stream`, `nosniff`, a sandbox CSP, never cached; never drawn in a page.
+- shortcut: the bytes are not sealed (as for the files module); seal them if a sealing file store is built. Attachments of received mail are not stored or forwarded.
+
 ## Open questions for the owner (recommended default)
 
 1. **Who may connect a mailbox?** Default: only the Administrator (`mailbox.connect`), as the design says; the lodge can give it to the Secretary. 

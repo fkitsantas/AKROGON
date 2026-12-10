@@ -4,17 +4,19 @@ import { readDraft } from '../../../../../modules/mailbox/drafts'
 import { dateTimeIn } from '../../../../../platform/zone'
 import { ActionForm } from '../../../../_ui/ActionForm'
 import { Members } from '../../../../_ui/Members'
-import { Confirm, Field, Notice, PageHeading, Sheet, SignedOut } from '../../../../_ui/parts'
-import { approveDraftAction, recallDraftAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
-import { EVENT_WORDS, HELD_WORDS, NOT_HERE, STATE_WORDS } from '../../../words'
+import { ActionButton } from '../../../../_ui/ActionButton'
+import { Confirm, Empty, Field, Notice, PageHeading, Sheet, SignedOut } from '../../../../_ui/parts'
+import { approveDraftAction, recallDraftAction, removeAttachmentAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
+import { EVENT_WORDS, HELD_WORDS, MAIL_MESSAGES, NOT_HERE, STATE_WORDS } from '../../../words'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Mail'
 
 // One draft. What each button shows follows the person's level and the draft's state, but only as a convenience: every service checks the level, the revision it was shown and the
 // state again, so a stale page changes nothing (CHANGED). Nothing is sent from this page: approving queues a job for the next check.
-export default async function DraftPage({ params }: { params: Promise<{ id: string; draft: string }> }) {
+export default async function DraftPage({ params, searchParams }: { params: Promise<{ id: string; draft: string }>; searchParams: Promise<{ problem?: string }> }) {
   const { id, draft: draftId } = await params
+  const { problem } = await searchParams
   if (!(await currentPerson().catch(() => null))) return <Members title={TITLE} current="/mail"><PageHeading title={TITLE} /><SignedOut /></Members>
   const [d, zone] = await Promise.all([readDraft(draftId).catch(() => null), lodgeZone()])
   const back = <a href={`/mail/${id}/drafts`}>Back to the drafts</a>
@@ -55,6 +57,19 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
       <p className="quiet">{d.inReplyTo ? 'A reply.' : 'A new message.'}</p>
       <pre>{d.body}</pre>
     </Sheet>}
+
+    <Sheet title={`Attachments (${d.files.length})`} id="files">
+      {problem && <Notice tone="warn" label="Not attached.">{MAIL_MESSAGES[problem] ?? 'The file could not be attached. Nothing was changed.'}</Notice>}
+      {d.files.length === 0 ? <Empty>No files are attached.</Empty> : <ul className="rows">{d.files.map((f) => <li key={f.id}>
+        <span><a href={`/mail/${id}/drafts/${d.id}/attachments/${f.id}`}>{f.name}</a><span className="quiet">{Math.max(1, Math.round(f.size / 1024))} KB. It is downloaded, never opened here.</span></span>
+        {d.mayEdit && <ActionForm action={removeAttachmentAction} label={`Remove ${f.name}`} tone="plain">{hidden}<input type="hidden" name="file" value={f.id} /></ActionForm>}
+      </li>)}</ul>}
+      {d.mayEdit && <form method="post" action={`/mail/${id}/drafts/${d.id}/attachments`} encType="multipart/form-data">
+        <input type="hidden" name="revision" value={d.revision} />
+        <Field label="Add a file" hint="PDF, Word, Excel, PowerPoint, OpenDocument, text or a picture (PNG, JPEG, GIF). Up to 10 MB in all, at most 10 files. Adding a file changes the draft: it needs approving again."><input name="file" type="file" required accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,.png,.jpg,.jpeg,.gif" /></Field>
+        <div className="acts"><ActionButton>Attach</ActionButton></div>
+      </form>}
+    </Sheet>
 
     <Sheet title="What you can do" id="do">
       <div className="acts">

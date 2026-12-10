@@ -8,6 +8,9 @@ export const MAIL_MESSAGES: Record<string, string> = {
   NEW_MESSAGE: 'A new message has come into this conversation since the draft was written. Read it below, then approve again.',
   TOO_LATE: 'It is already being sent, so it can no longer be stopped.',
   ARCHIVED: 'The office of this mailbox is archived, so nothing is fetched for it.',
+  BAD_TYPE: 'That file cannot be attached. Only PDF, Word, Excel, PowerPoint, OpenDocument, text and picture (PNG, JPEG, GIF) files are allowed, and the file must really be of the kind its name says.',
+  TOO_BIG: 'That file is too big. A draft may carry 10 MB of attachments in all.',
+  TOO_MANY: 'A draft may have at most 10 attachments.',
 }
 export const STATE_WORDS: Record<string, string> = {
   editing: 'Being written', submitted: 'Waiting for approval', returned: 'Sent back', approved: 'Approved, waiting to be sent', held: 'Held', sending: 'Being sent', sent: 'Sent', uncertain: 'Not known whether it was sent', failed: 'Could not be sent', withdrawn: 'Withdrawn',
@@ -16,6 +19,7 @@ export const EVENT_WORDS: Record<string, string> = { submitted: 'Submitted', edi
 export const HELD_WORDS: Record<string, string> = {
   HASH_MISMATCH: 'The text is not what was approved.', UNREADABLE: 'The saved text or password cannot be read; the website’s keys may have changed.', PAUSED: 'The mailbox is paused.', ARCHIVED: 'The office is archived.',
   NEW_MESSAGE: 'A new message came into the conversation after this was approved. Read it, then release the mail or withdraw it.',
+  ATTACHMENT_MISSING: 'An attached file is missing or is not the file that was approved. Write the message again with the file attached.',
   APPROVER_LEFT: 'The person who approved it may no longer send from this mailbox.', NO_BODY: 'The office has no lodge or chapter.',
 }
 export const NOT_HERE = 'This mailbox cannot be found, or you may not read it.'

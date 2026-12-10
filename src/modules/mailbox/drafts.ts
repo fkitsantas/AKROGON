@@ -1,6 +1,7 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { put, unlink } from '../../platform/filestore'
 import { seal, unseal } from '../../platform/credentials'
 import { changedByOther, entityManager, retrying } from '../../platform/db'
 import { enqueue } from '../../platform/db/jobs'
@@ -8,9 +9,10 @@ import { audited, type Entry } from '../audit/service'
 import { Office } from '../offices/entities'
 import { forbidden, requireSession } from '../offices/guard'
 import { levelFor, requireMailbox, type Access } from './access'
+import { checkFile, MAX_TOTAL, type Attached } from './attachment-rules'
 import { cautions, contentOf, hashOf, noteOf, type Content } from './draft-content'
 import { contentDiff, type FieldDiff } from './draft-diff'
-import { Mailbox, MailboxMessage, MailboxThread, MailDraft, MailDraftRevision, MailOutbox } from './entities'
+import { Mailbox, MailAttachment, MailboxMessage, MailboxThread, MailDraft, MailDraftRevision, MailOutbox } from './entities'
 import { DRAFT, MANAGE, SEND } from './levels'
 import { STALE_MS } from './send'
 import { newestSeq } from './thread-seq'
@@ -69,7 +71,7 @@ async function snapshot(em: EntityManager, c: Ctx, draft: MailDraft, event: 'sub
   const id = randomUUID()
   em.create(MailDraftRevision, { id, draftId: draft.id, revision: draft.revision, event, byUserId: c.a.actor.id, byOfficeId: c.actingOffice, content: seal(`mail_draft_revisions:${id}:content`, unseal(where(draft.id, 'content'), draft.content)) })
 }
-const read = (draft: MailDraft): Content => JSON.parse(unseal(where(draft.id, 'content'), draft.content)) as Content
+const read = (draft: MailDraft): Content => { const c = JSON.parse(unseal(where(draft.id, 'content'), draft.content)) as Content; c.files ??= []; return c }
 
 // A conversation with a message newer than the one the draft was started on (or than the last one the person acknowledged) cannot be approved until the person has read it:
 // `ack` must be the number of the newest message, as the screen showed it (NEW_MESSAGE otherwise). Returns the number to remember, or null for a new conversation.
@@ -120,7 +122,7 @@ export async function saveDraft(idValue: unknown, input: Record<string, unknown>
     const editable = (EDITABLE as readonly string[]).includes(draft.state) || (draft.state === 'submitted' && c.level >= SEND)
     if (!editable || draft.revision !== seen) throw refuse('CHANGED')
     const before = read(draft)
-    const content = contentOf(input, before.inReplyTo)
+    const content = contentOf(input, before.inReplyTo, before.files) // the attached files stay as they are: they change only through addAttachment and removeAttachment
     draft.content = seal(where(draft.id, 'content'), JSON.stringify(content))
     draft.contentHash = hashOf(c.mailbox.id, content)
     const from = draft.revision
@@ -237,7 +239,7 @@ async function requeue(em: EntityManager, draft: MailDraft, outbox: MailOutbox, 
 }
 
 export type DraftSummary = { id: string; state: string; revision: number; subject: string; to: string; updatedAt: string; mine: boolean }
-export type DraftView = DraftSummary & { cc: string; body: string; inReplyTo: boolean; threadId: string | null; note: string | null; cautions: string[]; outbox: { status: string; notBefore: string; error: string | null; copied: boolean } | null; changes: FieldDiff[]; history: { event: string; revision: number; at: string }[]; newer: { newest: number; messages: { fromName: string; fromAddress: string; sentAt: string; preview: string | null }[] } | null; mayEdit: boolean; maySend: boolean; own: boolean }
+export type DraftView = DraftSummary & { files: { id: string; name: string; size: number }[]; cc: string; body: string; inReplyTo: boolean; threadId: string | null; note: string | null; cautions: string[]; outbox: { status: string; notBefore: string; error: string | null; copied: boolean } | null; changes: FieldDiff[]; history: { event: string; revision: number; at: string }[]; newer: { newest: number; messages: { fromName: string; fromAddress: string; sentAt: string; preview: string | null }[] } | null; mayEdit: boolean; maySend: boolean; own: boolean }
 const summary = (d: MailDraft, c: Content | null, me: string): DraftSummary => ({ id: d.id, state: d.state, revision: d.revision, subject: c?.subject ?? '(cannot be read)', to: c?.to.join(', ') ?? '', updatedAt: d.updatedAt.toISOString(), mine: d.authorUserId === me })
 const safe = (d: MailDraft): Content | null => { try { return read(d) } catch { return null } } // the keys changed: nothing to show, not an error
 
@@ -275,9 +277,76 @@ export async function readDraft(idValue: unknown): Promise<DraftView> {
   let note: string | null = null
   try { note = d.note ? unseal(where(d.id, 'note'), d.note) : null } catch { note = null }
   return {
-    ...summary(d, c, a.actor.id), cc: c?.cc.join(', ') ?? '', body: c?.body ?? '', inReplyTo: !!c?.inReplyTo, threadId: d.threadId ?? null, note,
+    ...summary(d, c, a.actor.id), files: (c?.files ?? []).map((f) => ({ id: f.id, name: f.name, size: f.size })), cc: c?.cc.join(', ') ?? '', body: c?.body ?? '', inReplyTo: !!c?.inReplyTo, threadId: d.threadId ?? null, note,
     changes, history: shots.map((r) => ({ event: r.event, revision: r.revision, at: r.createdAt.toISOString() })).reverse(), newer, cautions: a.level >= SEND && c && box ? cautions(c, box.address, earlier) : [],
     outbox: outbox ? { status: outbox.status === 'sending' && Date.now() - outbox.updatedAt.getTime() > STALE_MS ? 'uncertain' : outbox.status, notBefore: outbox.notBefore.toISOString(), error: outbox.lastError ?? null, copied: !!outbox.copiedAt } : null,
     mayEdit: (EDITABLE as readonly string[]).includes(d.state) || (d.state === 'submitted' && a.level >= SEND), maySend: a.level >= SEND, own: d.authorUserId === a.actor.id,
   }
+}
+
+// Attachments (docs/research/plan-mailboxes.md). A file attached to a draft is part of what is approved: the list (id, name, type, size, SHA-256) is in the sealed content and so in the
+// approval hash, so adding or removing a file is an edit like any other (a new revision; a submitted draft is edited only by someone who may send, and then needs approving again).
+// The bytes go to the file store (platform/filestore.ts, in every backup) before the transaction, and are removed again if it fails; the type is told from the name and the first bytes
+// (attachment-rules.ts), never from what the browser said. Files are never shown in a page: they are only sent as downloads (app/mail/.../attachments, the same checks on every request).
+// shortcut: the bytes are stored as they are, not sealed (the file store is outside the web root, mode 0600, and served only through the check below), as for the files module;
+// seal them when a file store with sealing exists.
+export async function addAttachment(idValue: unknown, revisionValue: unknown, rawName: unknown, bytes: Uint8Array): Promise<{ revision: number }> {
+  const { a, id } = await ofDraft(idValue, DRAFT)
+  const seen = revisionOf(revisionValue)
+  if (!(bytes instanceof Uint8Array) || bytes.length > MAX_TOTAL) throw refuse(bytes instanceof Uint8Array && bytes.length ? 'TOO_BIG' : 'BAD_INPUT')
+  checkFile(rawName, bytes, []) // the kind, before anything is written
+  const fileId = randomUUID(), sha256 = createHash('sha256').update(bytes).digest('hex')
+  await put(fileId, bytes)
+  try {
+    return await mutate(a, DRAFT, async (em, c) => {
+      await open(em, c)
+      const draft = await load(em, c, id)
+      const editable = (EDITABLE as readonly string[]).includes(draft.state) || (draft.state === 'submitted' && c.level >= SEND)
+      if (!editable || draft.revision !== seen) throw refuse('CHANGED')
+      const before = read(draft)
+      const { name, type } = checkFile(rawName, bytes, before.files)
+      const file: Attached = { id: fileId, name, type, size: bytes.length, sha256 }
+      em.create(MailAttachment, { id: fileId, mailboxId: c.mailbox.id, draftId: draft.id, size: bytes.length, sha256 })
+      return changed(em, c, draft, { ...before, files: [...before.files, file] }, 'mail.draft.attached', before.files.length)
+    })
+  } catch (error) { unlink(fileId); throw error }
+}
+export async function removeAttachment(idValue: unknown, fileValue: unknown, revisionValue: unknown): Promise<{ revision: number }> {
+  const { a, id } = await ofDraft(idValue, DRAFT)
+  const fileId = uuid(fileValue), seen = revisionOf(revisionValue)
+  return mutate(a, DRAFT, async (em, c) => {
+    await open(em, c)
+    const draft = await load(em, c, id)
+    const editable = (EDITABLE as readonly string[]).includes(draft.state) || (draft.state === 'submitted' && c.level >= SEND)
+    if (!editable || draft.revision !== seen) throw refuse('CHANGED')
+    const before = read(draft)
+    if (!before.files.some((f) => f.id === fileId)) throw refuse('NOT_FOUND')
+    await em.nativeDelete(MailAttachment, { id: fileId, draftId: draft.id }) // the bytes go with the next sweep of the file store
+    return changed(em, c, draft, { ...before, files: before.files.filter((f) => f.id !== fileId) }, 'mail.draft.detached', before.files.length)
+  })
+}
+// The content with its new list of files: sealed again, hashed again, a new revision; the history entry has the counts only.
+async function changed(em: EntityManager, c: Ctx, draft: MailDraft, content: Content, action: string, from: number) {
+  draft.content = seal(where(draft.id, 'content'), JSON.stringify(content))
+  draft.contentHash = hashOf(c.mailbox.id, content)
+  const was = draft.revision
+  draft.revision += 1
+  if (draft.state === 'returned') draft.state = 'editing'
+  draft.updatedAt = new Date()
+  if (draft.authorUserId !== c.a.actor.id) await snapshot(em, c, draft, 'edited')
+  return { result: { revision: draft.revision }, entry: entry(c, draft, action, { revision: { from: was, to: draft.revision }, files: { from, to: content.files.length } }) }
+}
+
+// One attached file for download, after the same checks as reading the draft (mailbox.view and the draft's visibility) on every request: the draft's own office or a sender, and a private
+// conversation's drafts at level 4 only. Gives the stored name, type, size and hash; the route reads the bytes and sends them as an attachment.
+export async function attachmentOf(idValue: unknown, fileValue: unknown): Promise<Attached> {
+  const { a, id } = await ofDraft(idValue, DRAFT)
+  const fileId = uuid(fileValue)
+  const em = await entityManager()
+  const d = await em.findOne(MailDraft, { id, mailboxId: a.mailbox.id }, { refresh: true })
+  if (!d || (a.level < SEND && d.authorOfficeId !== a.actor.officeId)) throw refuse('NOT_FOUND')
+  if (d.threadId && a.level < MANAGE && !(await em.count(MailboxThread, { id: d.threadId, visibility: 'shared' }))) throw refuse('NOT_FOUND')
+  const file = read(d).files.find((f) => f.id === fileId)
+  if (!file || !(await em.count(MailAttachment, { id: fileId, draftId: id }))) throw refuse('NOT_FOUND')
+  return file
 }

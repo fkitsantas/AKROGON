@@ -30,3 +30,12 @@ export function matchOf(stored: { uidValidity: number | null; uid: number | null
 
 // A failed run is tried again by the next ticks; after this many it is given up and the person is told.
 export const MAX_DELETE_TRIES = 6
+
+// The look at one UID on the server. Only a lookup that SUCCEEDS and finds no message is `missing` (already gone: nothing to do). A lookup that fails (the connection dropped, a timeout,
+// a server error) is `failed`, never `missing`: the message may still be there, so the row stays pending and the try is counted.
+export type Looked<T> = { kind: 'found'; value: T } | { kind: 'missing' } | { kind: 'failed' }
+export async function lookup<T>(work: () => Promise<T | false | null | undefined>): Promise<Looked<T>> {
+  let found: T | false | null | undefined
+  try { found = await work() } catch { return { kind: 'failed' } }
+  return found ? { kind: 'found', value: found } : { kind: 'missing' }
+}

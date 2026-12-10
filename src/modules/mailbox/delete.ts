@@ -12,7 +12,7 @@ import { Office, OfficeAssignment } from '../offices/entities'
 import { forbidden } from '../offices/guard'
 import { levelFor, requireMailbox, type Access } from './access'
 import { Mailbox, MailboxFolder, MailboxMessage, MailboxThread } from './entities'
-import { matchOf, MAX_DELETE_TRIES, removalFor, trashOf, type Removal } from './delete-plan'
+import { lookup, matchOf, MAX_DELETE_TRIES, removalFor, trashOf, type Removal } from './delete-plan'
 import { MANAGE, READ, SEND } from './levels'
 import { clean, idHash } from './parse'
 import { refuse, uuid } from './schemas'
@@ -125,7 +125,9 @@ export async function removeFromServer(mailboxId: string): Promise<void> {
         for (const row of rows.filter((r) => r.folderId === folder.id)) {
           if (Date.now() > deadline) break
           const uid = Number(row.uid)
-          const found = await client.fetchOne(String(uid), { uid: true, envelope: true }, { uid: true }).catch(() => null)
+          const looked = await lookup(() => client.fetchOne(String(uid), { uid: true, envelope: true }, { uid: true }))
+          if (looked.kind === 'failed') { outcomes.push({ id: row.id, result: 'retry', code: 'FAILED' }); break } // not known to be gone: it stays pending, and the connection is not trusted for the rest
+          const found = looked.kind === 'found' ? looked.value : null
           const hash = found && found.envelope ? idHash(clean(found.envelope.messageId, 998) || `no-id:${uid}`) : null
           const match = matchOf({ uidValidity: folder.uidValidity ?? null, uid, idHash: row.messageIdHash }, { uidValidity: validity, found: found ? { idHash: hash ?? '' } : null })
           if (match !== 'same') { outcomes.push({ id: row.id, result: match === 'gone' ? 'gone' : match === 'other' ? 'other' : 'later' }); continue }

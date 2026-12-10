@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './support/ts-hooks.mjs'
-const { trashOf, removalFor, matchOf, MAX_DELETE_TRIES } = await import('../src/modules/mailbox/delete-plan.ts')
+const { trashOf, removalFor, matchOf, lookup, MAX_DELETE_TRIES } = await import('../src/modules/mailbox/delete-plan.ts')
 const { checkFile, cleanName, headerName, MAX_FILES, MAX_TOTAL } = await import('../src/modules/mailbox/attachment-rules.ts')
 const { contentOf, hashOf } = await import('../src/modules/mailbox/draft-content.ts')
 
@@ -61,4 +61,12 @@ test('the approval hash covers the attachments', () => {
   const [h0, h1, h2] = [without, withFile, changed].map((c) => hashOf('m', c))
   assert.notEqual(h0, h1); assert.notEqual(h1, h2)
   assert.equal(hashOf('m', contentOf(base, null, [file])), h1, 'the same list, the same hash')
+})
+
+test('a lookup that fails is never taken for a message that is gone', async () => {
+  assert.deepEqual(await lookup(async () => { throw Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' }) }), { kind: 'failed' })
+  assert.deepEqual(await lookup(() => Promise.reject(new Error('timeout'))), { kind: 'failed' })
+  assert.deepEqual(await lookup(async () => false), { kind: 'missing' }, 'the server answered: no such message')
+  assert.deepEqual(await lookup(async () => undefined), { kind: 'missing' })
+  assert.deepEqual(await lookup(async () => ({ envelope: {} })), { kind: 'found', value: { envelope: {} } })
 })

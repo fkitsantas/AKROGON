@@ -273,6 +273,9 @@ jobs:
       # Deleting mail: level 3, hidden at once, one job, nothing brought back by a later read of the server, given-up deletions and trying again.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/mailbox-delete-database.test.mjs
+      # Attachments of drafts: the file store, the approval hash that covers the files, who may add and download, the limits, the hold when a file is not what was approved.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/mailbox-attachments-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

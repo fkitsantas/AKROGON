@@ -1,6 +1,6 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
-import { approveDraft, createDraft, recallDraft, releaseDraft, resolveUncertain, returnDraft, saveDraft, submitDraft, withdrawDraft } from '../../modules/mailbox/drafts'
+import { approveDraft, createDraft, removeAttachment, recallDraft, releaseDraft, resolveUncertain, returnDraft, saveDraft, submitDraft, withdrawDraft } from '../../modules/mailbox/drafts'
 import { MAIL_MESSAGES } from './words'
 
 // Each action only passes the form on: the service checks the level, the revision and the state itself. No redirect(), and nothing is closed over. Nothing here sends: approval
@@ -34,4 +34,7 @@ export async function releaseDraftAction(_: Answer, form: FormData): Promise<Ans
 }
 export async function resolveDraftAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await resolveUncertain(text(form, 'draft'), text(form, 'outcome')); return { ok: form.get('outcome') === 'again' ? 'Queued to be sent again, with the same message number.' : 'Marked as delivered.' } })
+}
+export async function removeAttachmentAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await removeAttachment(text(form, 'draft'), text(form, 'file'), text(form, 'revision')); return { ok: 'Removed from the draft.' } })
 }

@@ -4,6 +4,7 @@ import { entityManager } from '../../platform/db'
 import { withImap } from '../../platform/imap'
 import type { Handlers } from '../../platform/jobs'
 import { composeMessage } from '../../platform/mail'
+import { readAttached } from './attachment-files'
 import type { Content } from './draft-content'
 import { Mailbox, MailDraft, MailOutbox } from './entities'
 
@@ -13,7 +14,7 @@ import { Mailbox, MailDraft, MailOutbox } from './entities'
 // NO_SENT_FOLDER. Expected failures (server down, login) end the run normally with a code on the outbox, and the next check asks again for a few days (the job is queued by the
 // outbox, not by retries: see `retrySentCopies`). The message text is rebuilt from the sealed draft; nothing of it is logged.
 const COMMON = /^(sent|sent items|sent messages|inbox\.sent|inbox\/sent)$/i
-const KNOWN = ['CONNECT_FAILED', 'TLS_FAILED', 'LOGIN_FAILED', 'HOST_PRIVATE', 'DNS_FAILED', 'FAILED', 'SEAL_BAD']
+const KNOWN = ['CONNECT_FAILED', 'TLS_FAILED', 'LOGIN_FAILED', 'HOST_PRIVATE', 'DNS_FAILED', 'FAILED', 'SEAL_BAD', 'ATTACHMENT_MISSING']
 
 export async function saveSentCopy(outboxId: string): Promise<void> {
   const em = await entityManager()
@@ -25,7 +26,9 @@ export async function saveSentCopy(outboxId: string): Promise<void> {
   try {
     const password = unseal(`mailboxes:${mailbox.id}:credential`, mailbox.credential)
     const content = JSON.parse(unseal(`mail_drafts:${draft.id}:content`, draft.content)) as Content
-    const raw = await composeMessage({ from: mailbox.address, to: content.to, cc: content.cc, subject: content.subject, text: content.body, messageId: outbox.messageId, date: outbox.sentDate, inReplyTo: content.inReplyTo })
+    const attachments = await readAttached(content.files ?? [])
+    if (!attachments) throw Object.assign(new Error('ATTACHMENT_MISSING'), { code: 'ATTACHMENT_MISSING' }) // the copy is not made from other bytes than were sent
+    const raw = await composeMessage({ attachments, from: mailbox.address, to: content.to, cc: content.cc, subject: content.subject, text: content.body, messageId: outbox.messageId, date: outbox.sentDate, inReplyTo: content.inReplyTo })
     const result = await withImap({ host: mailbox.imapHost, port: mailbox.imapPort, user: mailbox.username, password }, async (client) => {
       const folders = await client.list()
       const sent = folders.find((f) => f.specialUse === '\\Sent') ?? folders.find((f) => COMMON.test(f.path))
