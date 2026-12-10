@@ -31,16 +31,15 @@ export type ShellView = {
 }
 const nobody: ShellView = { lodge: null, bodies: [], names: { lodge: 'the lodge', chapter: 'the chapter' }, who: 'lodge', person: null, pilot: false, menu: { groups: [], links: [] } }
 
-/**
- * Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
- * guard makes). Several are allowed: the menu is the sum of them.
- */
-export async function officesHeld(userId: string): Promise<Held[]> {
+// Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
+// guard makes). Several are allowed: the menu is the sum of them. Once per request (the menu and the page both ask), which is safe because it only
+// decides what is shown.
+export const officesHeld = cache(async (userId: string): Promise<Held[]> => {
   const em = await entityManager()
   const assignments = (await em.find(OfficeAssignment, { userId, activeMarker: 1 })).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
   if (!assignments.length) return []
-  const names = new Map((await em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } }, { fields: ['id', 'name'] })).map((o) => [o.id, o.name]))
-  const grants = await holdings(em, userId)
+  const [offices, grants] = await Promise.all([em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } }), holdings(em.fork(), userId)]) // two reads at once: the wait is one round trip, not two
+  const names = new Map(offices.map((o) => [o.id, o.name]))
   return assignments.map((a) => ({
     id: a.officeId,
     office: names.get(a.officeId) ?? (a.officeId === ADMIN_OFFICE_ID ? ADMIN_OFFICE_NAME : 'Office'),
@@ -49,7 +48,7 @@ export async function officesHeld(userId: string): Promise<Held[]> {
     open: grants.find((g) => g.officeId === a.officeId)?.open ?? true,
     permissions: grants.find((g) => g.officeId === a.officeId && g.capacity === a.capacity)?.permissions ?? [],
   }))
-}
+})
 
 /**
  * The one source of what the shell and the colours follow: the bodies of a person's active seats, as holder or deputy. The Administrator office counts for none (it belongs to

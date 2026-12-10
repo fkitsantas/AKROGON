@@ -18,7 +18,11 @@ const PRESS = { mouse: { grow: 6, press: [417.6, 29.2], release: [230, 13] }, to
 type Live = Spring & { paint: () => void; set: (to: number, now?: boolean, feel?: Feel) => void }
 type Pressed = { el: HTMLElement; r: DOMRect; x: number; y: number; feel: (typeof PRESS)['mouse'] | (typeof PRESS)['touch'] }
 
-function start(): () => void {
+// Where each drop was when its page went away (the Shell is part of each page, so a move builds a new one). The new drop starts from there and settles
+// on the new current item, so a move that arrives while the drop is still flying does not make it jump. shortcut: the speed is not carried, only the place.
+const carried = new Map<string, { x: number; y: number; lift: number }>()
+
+function start(moved: boolean): () => void {
   const gone = new AbortController()
   const { signal } = gone
   const undo: Array<() => void> = []
@@ -82,6 +86,7 @@ function start(): () => void {
     box.prepend(lens); box.setAttribute('data-liquid', '')
     const items = () => [...box.querySelectorAll<HTMLElement>('a,summary,button')].filter((a) => inBox(a) && a.offsetParent)
     const chosen = () => items().find((a) => a.matches('[aria-current],[aria-pressed=true]'))
+    const carry = moved ? carried.get(box.className) : undefined
     const origin = chosen() // what the server drew as current: the Back button puts it there again
     const at = (a: HTMLElement) => { const b = box.getBoundingClientRect(), r = a.getBoundingClientRect(); return { x: r.left - b.left - box.clientLeft, y: r.top - b.top - box.clientTop, w: r.width, h: r.height } }
     let size = { w: 0, h: 0 }, hold: { id: number; cx: number; cy: number; x: number; y: number; moved: boolean } | null = null, shown = false, eat = false, flight = false
@@ -165,7 +170,8 @@ function start(): () => void {
     let wait = 0
     const watch = new MutationObserver(() => { cancelAnimationFrame(wait); wait = requestAnimationFrame(() => settle()) })
     watch.observe(box, { subtree: true, attributeFilter: ['aria-current', 'aria-pressed'] })
-    const size$ = new ResizeObserver(() => settle(true))
+    let first = !!carry // the observer reports once at the start: that is not a resize, and must not end the flight
+    const size$ = new ResizeObserver(() => { if (first) { first = false; return } settle(true) })
     size$.observe(box)
     // Back or forward from the browser's cache: the page comes back as it was left, with the marker on the link that was clicked. It goes to the current item again.
     window.addEventListener('pageshow', (e) => {
@@ -174,8 +180,10 @@ function start(): () => void {
       origin?.setAttribute('aria-current', 'page')
       settle(true)
     }, { signal })
-    settle(true)
-    undo.push(() => { cancelAnimationFrame(wait); watch.disconnect(); size$.disconnect(); lens.remove(); box.removeAttribute('data-liquid'); box.removeAttribute('data-over'); box.removeAttribute('data-away'); if (origin) { box.querySelectorAll('[aria-current]').forEach((o) => o.removeAttribute('aria-current')); origin.setAttribute('aria-current', 'page') } })
+    const here = chosen()
+    if (carry && here) { dress(here); shown = true; x.set(carry.x, true); y.set(carry.y, true); lift.set(carry.lift, true) }
+    settle(!carry)
+    undo.push(() => { carried.set(box.className, { x: x.x, y: y.x, lift: lift.x }); cancelAnimationFrame(wait); watch.disconnect(); size$.disconnect(); lens.remove(); box.removeAttribute('data-liquid'); box.removeAttribute('data-over'); box.removeAttribute('data-away'); if (origin) { box.querySelectorAll('[aria-current]').forEach((o) => o.removeAttribute('aria-current')); origin.setAttribute('aria-current', 'page') } })
   }
   document.querySelectorAll<HTMLElement>('.side .wide,.side .narrow').forEach(drop)
 
@@ -244,13 +252,14 @@ function onClick(e: MouseEvent) {
 /** Mounts the liquid movement and draws nothing. It runs only while reduced motion and forced colours are both off, and stops when either turns on. */
 export function Liquid() {
   useLayoutEffect(() => { // before the first paint: the new page's menu (a new one: the Shell is part of each page) never shows a frame without its drop
+    let moved = !!leaving
     if (leaving) { arrived(); document.getElementById('main')?.focus({ preventScroll: true }) } // the link that was clicked is gone with the old page
     document.addEventListener('click', onClick, true)
     const still = matchMedia('(prefers-reduced-motion:reduce)'), forced = matchMedia('(forced-colors:active)')
     let stop: (() => void) | null = null
     const sync = () => {
       const want = !still.matches && !forced.matches
-      if (want && !stop) stop = start()
+      if (want && !stop) { stop = start(moved); moved = false } // only the first start follows a move
       if (!want && stop) { stop(); stop = null }
     }
     sync()
