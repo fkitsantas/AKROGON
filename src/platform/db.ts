@@ -112,11 +112,7 @@ export async function migrateUnderLock(hooks: {
     const pending = (await migrator.getPending()).map((m) => m.name)
     if (!pending.length) return []
     await hooks.start(pending, run)
-    // PostgreSQL has transactional DDL, and MikroORM runs one call as one transaction (allOrNothing): a failure leaves the database as it was.
-    // shortcut: the file then names the first migration only and `completed` stays empty; fine, because nothing is half done on failure.
-    if (config().database.server === 'postgres') await hooks.step(pending[0]!, () => migrator.up({ migrations: pending }))
-    // MariaDB and MySQL commit each statement as it runs: one at a time, so the file names the one that may be half done.
-    else for (const name of pending) await hooks.step(name, () => migrator.up({ migrations: [name] }))
+    for (const name of pending) await hooks.step(name, () => migrator.up({ migrations: [name] }))
     return pending
   })
 }
