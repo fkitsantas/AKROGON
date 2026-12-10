@@ -27,7 +27,10 @@ const MAIL: Record<string, string> = {
   failed: 'Akrogon cannot tell whether the invitation was sent. Send it again: the old link stops working when you do.',
 }
 
-/** The handover page (Server Component). `?dialog=` opens a dialog without script. */
+/**
+ * One handover (`/handovers/[id]`): where it stands, who must act, the checklist and the buttons the person may press. Permission: transferView()
+ * decides what is seen (FORBIDDEN shows 'Not for you'; NOT_FOUND shows 'Not found'). Each button is refused again by its own action.
+ */
 export default async function HandoverPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ dialog?: string }> }) {
   const { id } = await params
   const { dialog } = await searchParams

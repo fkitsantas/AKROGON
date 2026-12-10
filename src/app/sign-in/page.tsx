@@ -26,7 +26,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
     return <Solo title="Sign in" narrow>
       {!canBegin && <GoOn href={next ?? '/home'} />}
       <h1>Sign in</h1>
-      <p><span className="tickmark" aria-hidden="true">✓</span>You are signed in as <strong>{person.email}</strong>.</p>
+      <p><span className="tickmark" aria-hidden="true">✓</span>You are signed in as <strong>{person.email}</strong>.{!canBegin && ' If this page does not move on by itself, press the button below.'}</p>
       {administrator ? <p>You hold the office of Administrator.</p>
         : <p>Signing in proves that this address is yours. It gives no access: the lodge must give you an office.</p>}
       {canBegin && <AdministratorForm email={person.email}>

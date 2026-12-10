@@ -1,11 +1,12 @@
 import { currentPerson } from '../../../../modules/auth/session'
-import { appearsOffline, listOwnSessions } from '../../../../modules/auth/sessions'
+import { listOwnSessions } from '../../../../modules/auth/sessions'
 import { Confirm, Field, Notice, PageHeading, SignedOut } from '../../../_ui/parts'
 import { ActionForm } from '../../../_ui/ActionForm'
 import { listOwnPasskeys } from '../../../../modules/auth/passkeys'
-import { presenceAction, removePasskeyAction, renamePasskeyAction } from '../actions'
+import { appearsOffline } from '../../../../modules/presence/service'
+import { removePasskeyAction, renamePasskeyAction } from '../actions'
 import { AddPasskey } from '../passkeys'
-import { EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
+import { AppearForm, EndOneForm, EndOthersForm, SessionAnswers } from '../forms'
 import { lodgeZone } from '../../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../../platform/zone'
 
@@ -15,8 +16,8 @@ const TITLE = 'Where you are signed in'
 // A list, not a table, so that it fits at 320 px. Nothing about a browser is stored, so none is shown: the two times and "this browser" are what tell them apart.
 // This browser is always in the list and has no button: signing out of it is the Sign out button of the menu.
 /**
- * /account/sessions: the signed-in person's own open sessions, passkeys and online setting. Any signed-in person may see it, about themselves only (a stranger gets
- * SignedOut); the services read the person from the session. The actions stay thin and call the services.
+ * The signed-in person's own sessions (`/account/sessions`): one row per browser, this one marked, and the buttons to end the others.
+ * Permission: signed in (currentPerson); the list is the person's own only (listOwnSessions). Nothing about a browser is shown beyond the two times.
  */
 export default async function Sessions() {
   const person = await currentPerson().catch(() => null)
@@ -46,6 +47,9 @@ export default async function Sessions() {
         <p>This signs out every other browser where you are signed in. You stay signed in here, and each of them must ask for a new code to get back in.</p>
         <EndOthersForm />
       </Confirm> : <p className="quiet">No other browser is signed in.</p>}
+      <h2 id="presence">Who is online</h2>
+      <p>{offline ? <><b>You appear offline.</b> Other people do not see you in the list of who is online.</> : <>By default the people who hold an office see you in the list of who is online, by your office and never by your email address.</>}</p>
+      <AppearForm offline={offline} />
     </SessionAnswers>
     </section>
     {passkeys && <section className="sheet" aria-labelledby="passkeys">
@@ -67,10 +71,5 @@ export default async function Sessions() {
       <p>You need to have signed in with a code in the last 15 minutes.</p>
       <AddPasskey />
     </section>}
-    <section className="sheet" aria-labelledby="online">
-      <h2 id="online">Who is online</h2>
-      <p>{offline ? <>You <b>appear offline</b>: nobody else sees you in the list of who is online.</> : <>You <b>appear online</b>: other people who are signed in see the offices you hold, never your address, while a page of yours is open.</>}</p>
-      <ActionForm action={presenceAction} label={offline ? 'Appear online' : 'Appear offline'} working="Saving…" tone="plain" asleep={false}><input type="hidden" name="offline" value={offline ? '0' : '1'} /></ActionForm>
-    </section>
   </>
 }

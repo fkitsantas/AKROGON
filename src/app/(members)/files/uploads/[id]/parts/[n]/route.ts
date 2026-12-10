@@ -2,7 +2,7 @@
 
 import { PART_NUMBER } from '../../../../../../../modules/files/upload-rules'
 import { receivePart } from '../../../../../../../modules/files/uploads'
-import { sameOrigin } from '../../../../../../../modules/auth/presence-rules'
+import { sameOrigin } from '../../../../../../../modules/auth/same-origin'
 import { fail, json } from '../../../../json'
 
 export const dynamic = 'force-dynamic'

@@ -1,6 +1,6 @@
 // Route handler: GET /me/export downloads the signed-in person's own data as JSON.
 
-import { sameOrigin } from '../../../../modules/auth/presence-rules'
+import { sameOrigin } from '../../../../modules/auth/same-origin'
 import { exportOwnData } from '../../../../modules/members/personal'
 
 // The signed-in person's own data as a file, nobody else's: the service takes the person from the session and wants a sign-in from the last 15 minutes. An answer for anybody who may not

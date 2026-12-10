@@ -1,3 +1,6 @@
+// The setup wizard (docs/deployment-strategy.md, "Installation"): the one page of a new installation, by stage from modules/setup/stage.ts: the code,
+// the checks, the web address, the database, preparing the tables, and the first Administrator. Each form posts to setup/actions.ts. Once the
+// Administrator exists the page is closed for good (platform/setup.ts) and only the Finished screen is shown, to that person.
 import { Solo } from '../_ui/Solo'
 import { emailIsSetUp } from '../../platform/readiness'
 import { cookies, headers } from 'next/headers'
@@ -31,6 +34,7 @@ const Heading = ({ n, title }: { n?: number; title: string }) => <>
 </>
 const Back = ({ href, text }: { href: string; text: string }) => <div className="acts"><a href={href}>{text}</a></div>
 
+/** Asks for the setup code from shared/setup-code.txt, which proves that the person looks after the website. Permission: none; the code is the proof. */
 function CodeScreen() {
   return <Frame>
     <Heading title="Enter the setup code" />
@@ -50,6 +54,7 @@ function CodeScreen() {
   </Frame>
 }
 
+/** Step 1: the system checks (Node, folders, HTTPS, disk). Nothing is sent to anyone; the failures say what to fix. */
 function Checks({ proto, host }: { proto: string | null; host: string | null }) {
   const checks = [...systemChecks(proto, host)].sort((a, b) => Number(a.ok) - Number(b.ok)) // what needs attention comes first
   const problems = checks.filter((c) => !c.ok).length
@@ -69,6 +74,7 @@ function Checks({ proto, host }: { proto: string | null; host: string | null }) 
   </Frame>
 }
 
+/** Step 2: the web address this page was opened at, which the lodge confirms. Refused when the address cannot be known for sure (see ownAddress). */
 function Address({ address }: { address: string | null }) {
   return <Frame at={2}>
     <Heading n={2} title="The web address" />
@@ -95,6 +101,10 @@ function Address({ address }: { address: string | null }) {
   </Frame>
 }
 
+/**
+ * Step 5 and 6: the email step (skippable) and then the first Administrator. Making the Administrator needs a sign-in from the last 15 minutes
+ * (AdministratorForm); the email step can be skipped, and the skip is remembered by the back link.
+ */
 async function Administrator({ skipped }: { skipped: boolean }) {
   const person = await currentPerson().catch(() => null)
   const left = person?.codeAt ? Math.ceil((person.codeAt.getTime() + FRESH_MS - Date.now()) / 60_000) : 0 // how long the sign-in may still make the Administrator
@@ -140,6 +150,7 @@ async function Administrator({ skipped }: { skipped: boolean }) {
 }
 
 // The end. It says that setup is finished, says what to do first, and lists what is left as things to do, so it cannot be mistaken for another step.
+/** The end screen, shown once setup is closed for good, to the Administrator only. Says what is still to do, as a list. */
 async function Finished() {
   // Details are saved when every open body has its jurisdiction (setup writes the rows, with it empty).
   const bodies = await openBodies().catch(() => [] as Body[])
@@ -157,8 +168,8 @@ async function Finished() {
 }
 
 /**
- * /setup: the wizard. It exists only while setup is open: when it is closed for good, or in doubt, it is a plain 404 that says nothing. Without the setup code's cookie only the code screen
- * shows. The page only renders; the services in modules/setup check the cookie and the stage again.
+ * The setup page (`/setup`). Permission: none for the code screen; the later steps need the setup cookie from the code, and the Administrator step
+ * needs a sign-in. Returns 404 (notFound) when setup is closed or in doubt, so a stranger cannot tell it apart from a missing page.
  */
 export default async function Setup({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const now = await stage()

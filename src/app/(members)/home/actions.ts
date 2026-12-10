@@ -13,7 +13,7 @@ const MESSAGES: Record<string, string> = {
 const field = (form: FormData, name: string) => { const value = form.get(name); return typeof value === 'string' ? value : '' }
 
 const change = (work: () => Promise<unknown>, ok: string): Promise<Answer> => answering('Tasks on Home', MESSAGES, async () => { await work(); return { ok } })
-/** Marks a task done. The service checks `tasks.manage` in that office. */
+/** Marks a task done. Permission and refusals: completeTask() (`tasks.manage` in that office). The answer is shown on the page. */
 export const completeAction = async (form: FormData): Promise<Answer> => change(() => completeTask(field(form, 'office'), field(form, 'task')), 'The task was marked done.')
-/** Opens a done task again. The service checks `tasks.manage` in that office. */
+/** Opens a task again. Permission and refusals: reopenTask() (`tasks.manage` in that office). The answer is shown on the page. */
 export const reopenAction = async (form: FormData): Promise<Answer> => change(() => reopenTask(field(form, 'office'), field(form, 'task')), 'The task is open again.')

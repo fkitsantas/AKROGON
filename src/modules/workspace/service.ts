@@ -55,7 +55,9 @@ async function neverSent(em: Awaited<ReturnType<typeof entityManager>>, officeId
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
 /**
- * Everything the office page shows, trimmed to what the viewer may see (see the rules above). Errors: FORBIDDEN, NOT_FOUND, BAD_INPUT.
+ * The data of one office's workspace page, for what the person may see (see the rules above). Reads only: it changes nothing and audits nothing.
+ * Refuses FORBIDDEN when the person has no part in the office and no office-wide view, NOT_FOUND for an unknown office, BAD_INPUT for a cursor
+ * that is not this office's. Tasks are left out (null) when the right to them was taken away meanwhile.
  */
 export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   const person = await currentPerson()
@@ -131,6 +133,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
 
 // The administration data of the page (permissions, who holds it, who held it before), for somebody who may see the offices: null when a right is gone
 // by now, the normal refusal and not a failure. The addresses of former holders are taken out here unless `former` says the viewer may see them.
+/** Lists the admin data of one office for a viewer of the offices. Permission: `offices.view` through getOffice(); the former holders' addresses only when `former` is true. */
 export async function officeAdmin(officeId: string, former: boolean) {
   try {
     const data = await getOffice(officeId)

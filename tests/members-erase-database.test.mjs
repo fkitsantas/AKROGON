@@ -39,8 +39,7 @@ for (const server of databases) {
       const P = await w.person()
       await w.d.q('update people set user_id = ?, email = ?, phone = \'07700 900123\', address = \'1 High Street\' where id = ?', [P.userId, P.email, id])
       await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = ?`, [id, body])
-      await w.d.q(`update sessions set contact_at = ${w.d.ago(5)} where user_id = ?`, [P.userId])
-      await w.d.q('update users set appear_offline = ? where id = ?', [true, P.userId])
+      await w.d.q(`insert into presence (user_id, seen_at, appear_offline) values (?, ${w.d.ago(5)}, ${w.d.postgres ? 'true' : '1'})`, [P.userId])
       await w.d.q(`insert into passkeys (id, user_id, credential_id, public_key, alg, sign_count, backup_eligible, name, created_at) values (?, ?, ?, 'AA', -7, 0, ${w.d.postgres ? 'false' : '0'}, 'Her phone', ${w.d.ago(0)})`, [randomUUID(), P.userId, randomUUID().replace(/-/g, '')])
       await w.d.q(`insert into invitations (id, token_hash, email, purpose, expires_at, created_by, created_at) values (?, ?, ?, 'link_membership', ${w.d.ago(-3600)}, ?, ${w.d.ago(0)})`, [randomUUID(), randomUUID().replaceAll('-', '').padEnd(64, '0'), P.email, s.userId])
       return { id, P }
@@ -54,7 +53,6 @@ for (const server of databases) {
       assert.deepEqual([mine.person.firstName, mine.person.knownAs, mine.person.email], ['Ann', 'Annie', a.P.email])
       assert.deepEqual([mine.person.phone, mine.person.address], ['07700 900123', '1 High Street'], 'contact details are the person\'s own data')
       assert.equal(mine.signIn.email, a.P.email); assert.equal(mine.signIn.appearOffline, true)
-      assert.ok(mine.signIn.sessions[0].lastAskedWhoIsOnlineAt, 'what who-is-online kept is included')
       assert.deepEqual(mine.signIn.passkeys.map((k) => k.name), ['Her phone']); assert.ok(!JSON.stringify(mine).includes('AA"'), 'a passkey is listed by name and time, never its key')
       assert.deepEqual(mine.memberships.map((m) => [m.body, m.status, m.linked]), [['lodge', 'active', true]])
       const text = JSON.stringify(mine)
@@ -150,8 +148,8 @@ for (const server of databases) {
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0, 'and with them what who-is-online kept')
       assert.equal(await w.count('passkeys where user_id = ?', [a.P.userId]), 0, 'and the passkeys, which sign the person in')
       assert.equal(await w.count('invitations where email = ?', [a.P.email]), 0)
-      const user = (await w.d.q('select email, appear_offline from users where id = ?', [a.P.userId]))[0]
-      assert.ok(!user.email.includes(a.P.email.split('@')[0])); assert.ok(!user.appear_offline)
+      const user = (await w.d.q('select email from users where id = ?', [a.P.userId]))[0]
+      assert.ok(!user.email.includes(a.P.email.split('@')[0])); assert.equal(await w.count('presence where user_id = ?', [a.P.userId]), 0)
       assert.equal(await w.count('memberships where person_id = ? and linked_at is null', [a.id]), before_.memberships)
       assert.deepEqual([await w.count('memberships where person_id = ?', [a.id]), await w.count('membership_statuses'), await w.count('person_levels where person_id = ?', [a.id])], [before_.memberships, before_.statuses, before_.levels])
       assert.equal(await w.count("membership_statuses where set_by_name = 'Ann Smith'"), 0)

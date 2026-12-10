@@ -11527,10 +11527,27 @@
       "comment": null
     },
     {
-      "name": "sessions",
+      "name": "presence",
       "columns": {
-        "contact_at": {
-          "name": "contact_at",
+        "appear_offline": {
+          "name": "appear_offline",
+          "type": "tinyint(1)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "false",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "boolean"
+        },
+        "seen_at": {
+          "name": "seen_at",
           "type": "datetime(3)",
           "unsigned": false,
           "autoincrement": false,
@@ -11546,6 +11563,54 @@
           "enumItems": [],
           "mappedType": "datetime"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "varchar(36)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": 36,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "PRIMARY",
+          "primary": true,
+          "unique": true
+        },
+        {
+          "columnNames": [
+            "seen_at"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "presence_seen_at_index",
+          "primary": false,
+          "unique": false
+        }
+      ],
+      "checks": [],
+      "triggers": [],
+      "foreignKeys": {},
+      "comment": null
+    },
+    {
+      "name": "sessions",
+      "columns": {
         "created_at": {
           "name": "created_at",
           "type": "datetime(3)",
@@ -12307,23 +12372,6 @@
     {
       "name": "users",
       "columns": {
-        "appear_offline": {
-          "name": "appear_offline",
-          "type": "tinyint(1)",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": false,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": "false",
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "boolean"
-        },
         "created_at": {
           "name": "created_at",
           "type": "datetime(3)",

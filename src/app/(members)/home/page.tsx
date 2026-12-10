@@ -24,9 +24,11 @@ const unreadable = (name: string, detail: string) => <Row key={name} name={name}
 
 // An office such as Scribe E. already ends in its full stop
 const sentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
+// What needs doing for THIS person, joined over every office they hold, and what they may do next. Every figure comes from a service that checks the
+// permission itself. A part that cannot be read (a table that a waiting database change has not made yet) says so; it is never left out as if all were well.
 /**
- * /home: what needs doing for THIS person, joined over every office they hold, and what they may do next. Any signed-in person may see it. Every figure comes from a service
- * that checks the permission itself. A part that cannot be read (a table that a waiting database change has not made yet) says so; it is never left out as if all were well.
+ * The Home page (`/`): what needs doing for the signed-in person, their news and their offices. Permission: signed in; every figure is read through
+ * a service that checks its own permission, and a part that cannot be read is shown as such (never left out). Read only.
  */
 export default async function Home() {
   const person = await currentPerson().catch(() => null)

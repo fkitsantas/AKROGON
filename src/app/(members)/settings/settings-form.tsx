@@ -1,4 +1,6 @@
 'use client'
+// The lodge's details form on Settings: every box, with its errors and the stale-version notice. The reducer is save() in actions.ts; it saves
+// nothing itself. Read only (no save button) when `readOnly`, for a person without settings.edit.
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionButton } from '../../_ui/ActionButton'
 import { Field } from '../../_ui/parts'
@@ -39,7 +41,7 @@ function Group({ id, title, why, children }: { id: string; title: string; why: s
   </section>
 }
 
-/** The details form of one body. The checks the browser makes are only a convenience; the server checks again with the same words. */
+/** The details form of one body. Permission: none here; save() and saveSettings() check `settings.edit`. `initial` is the saved version the form was opened with. */
 export function SettingsForm({ initial, body, readOnly }: { initial: State; body: Body; readOnly?: boolean }) {
   const [state, action] = useActionState<State, FormData>(save, initial)
   const labels = labelsOf(body), hints = hintsOf(body), required = requiredOf(body)
@@ -74,7 +76,7 @@ export function SettingsForm({ initial, body, readOnly }: { initial: State; body
       <fieldset className="plain-set" disabled={readOnly}>
       <input type="hidden" name="version" value={state.version} />
       <input type="hidden" name="body" value={body} />
-      {failed && <p ref={message} tabIndex={-1} role="alert" className="say bad">{state.message}</p>}
+      {failed && <p ref={message} tabIndex={-1} className="say bad">{state.message}</p>}
       {failed && bad.length > 0 && <ul className="se-fix">{bad.map((n) => <li key={n}><a href={`#${n}`}>{labels[n]}</a></li>)}</ul>}
       {state.signedOut && <p><a href="/sign-in" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a></p>}
       <Group id="lodge" title={body === 'lodge' ? 'The lodge' : 'The chapter'} why={`Who the ${body} is. Akrogon uses this in the menu, in page titles and in the emails it sends.`}>

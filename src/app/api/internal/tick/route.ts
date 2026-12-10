@@ -1,3 +1,5 @@
+// The scheduled call (docs/deployment-strategy.md): the hosting account's cron job posts here about every 15 minutes with the tick secret. It runs the
+// due jobs, the scheduled update and, while the site is closed, the scheduled apply. It is the only route that starts that work; nothing runs at startup.
 import { config } from '../../../../platform/config'
 import { settle } from '../../../../platform/maintenance'
 import { enqueue } from '../../../../platform/db/jobs'
@@ -20,8 +22,8 @@ const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a req
 const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers, ...lodgeYearHandlers, ...mailboxHandlers, ...sendHandlers, ...sentCopyHandlers, ...deleteHandlers } // a fixed map: nothing is registered at run time
 
 /**
- * The scheduled call (cPanel cron, every 15 minutes). Needs the tick secret in `x-akrogon-tick`. Queues the daily jobs and runs due jobs within BUDGET_MS, then checks for an update;
- * each part fails alone. In maintenance it does nothing and touches no database.
+ * The tick (`POST /api/internal/tick`). Permission: the `x-akrogon-tick` header must match the secret in config.json; anything else gets 403 and nothing
+ * runs. Returns a short JSON answer (update, jobs, apply) and records the tick (`pilot` event) unless an install has just begun.
  */
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()

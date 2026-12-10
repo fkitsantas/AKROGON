@@ -67,8 +67,10 @@ export async function downgradeBodies(run, postgres) {
   await run('alter table transfer_groups drop column body')
   await run(`delete from mikro_orm_migrations where name like '%\\_bodies'`)
 }
-// The presence migration out, and the audit_visible_rank and files_uploads ones that follow it (the newest five): their columns, tables and rows. Call it before downgradeBodies.
+// The presence migration (the newest of all) out, then every migration newer than the bodies one in turn: their columns, tables and rows. Call it before downgradeBodies.
 export async function downgradePresence(run) {
+  await run('drop table presence')
+  await run(`delete from mikro_orm_migrations where name like '%\\_presence'`)
   await run(`delete from mikro_orm_migrations where name like '%\\_mail\\_lease'`) // the newest of all; its columns go with mail_drafts below
   await run(`delete from mikro_orm_migrations where name like '%\\_mail\\_delete'`) // its columns go with mailbox_messages below
   await run('drop table mail_attachments')
@@ -107,9 +109,6 @@ export async function downgradePresence(run) {
   await run(`delete from mikro_orm_migrations where name like '%\\_files\\_uploads'`)
   await run('alter table audit_entries drop column visible_rank') // the audit_visible_rank migration is newer still: out first
   await run(`delete from mikro_orm_migrations where name like '%\\_audit\\_visible\\_rank'`)
-  await run('alter table sessions drop column contact_at')
-  await run('alter table users drop column appear_offline')
-  await run(`delete from mikro_orm_migrations where name like '%\\_presence'`)
 }
 // The Master Elect's migration out (older than presence, newer than the meetings): its tables, the head key of offices, the route and the old check of transfers, and its row. Every other
 // take-out calls it first through downgradeBodies.

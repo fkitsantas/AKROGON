@@ -11,6 +11,7 @@ import { addTaskAction, completeTaskAction, editTaskAction, reopenTaskAction } f
 
 // The tasks of one office: the part the lodge uses every week. Ticking says so in a message with Undo; the way back also stays on the page (Reopen, in Done).
 // Without script every tick, edit and add is a plain form.
+/** The Tasks tab of an office: add, tick, edit and reopen. Each action checks `tasks.manage` in this office (see offices/[id]/actions.ts). */
 export function Tasks({ officeId, tasks, archived, dialog, here, now, zone }: { officeId: string; tasks: TaskView[]; archived: boolean; dialog?: string; here: (dialog: string) => string; now: Date; zone: string }) {
   const open = tasks.filter((t) => !t.done), done = tasks.filter((t) => t.done)
   const late = (t: TaskView) => !!t.dueAt && daysFrom(t.dueAt, now, zone) < 0

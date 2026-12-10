@@ -12,6 +12,7 @@ type Admin = NonNullable<Awaited<ReturnType<typeof officeAdmin>>>
 
 // What the holder and a deputy may do, in groups and in plain words, each with what it lets a person do. A person who may change them gets a box for each;
 // one they do not hold themselves is shown but cannot be changed (and is sent as it is, so that saving does not take it away).
+/** The Permissions tab: what the holder and the deputy may do, one box per permission. Saving checks `offices.manage` in the action (setPermissions). */
 export function Permissions({ admin, manage, officeId }: { admin: Admin; manage: boolean; officeId: string }) {
   return <section aria-labelledby="of-perms" className="of-stack">
     <h2 id="of-perms">What this office may do</h2>

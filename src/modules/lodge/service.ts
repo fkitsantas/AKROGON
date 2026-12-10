@@ -127,14 +127,13 @@ const readLook = sharedLook(async () => {
   const row = await (await entityManager()).findOne(InstallationSettings, { slot: 1 })
   return isLook(row?.look) ? row.look : 'full'
 })
-/**
- * The look of this request, read once per request.
- */
+/** The installation's look for this request, read once per request. Permission: none, and it never fails (the default look is used instead). */
 export const currentLook = cache(readLook)
 
-// One setting for the whole installation. Anything but the two known values is refused. The change and its history entry are written together.
-// It is the whole installation's, so the person needs settings.edit in EVERY body that is open: with a lodge only that is the lodge's, with both a chapter's Secretary alone
-// cannot change what the lodge sees, and the Administrator, who holds it in each, can.
+/**
+ * Saves the look for the whole installation, with its history entry in one transaction. Permission: `settings.edit`. Anything but the two
+ * known values returns `invalid`; the same value again returns `unchanged`; `CHANGED` is thrown when saves keep clashing.
+ */
 export async function saveLook(input: unknown): Promise<'saved' | 'unchanged' | 'invalid'> {
   const actors = await Promise.all((await openBodies()).map((body) => requirePermission('settings.edit', body)))
   const actor = actors[0]

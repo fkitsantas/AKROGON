@@ -8,7 +8,10 @@ import { isClosed, mayDecide, mayReplace } from '../handovers/words'
 export type Work = { decisions: { id: string; office: string }[]; checklists: { id: string; office: string; open: number }[]; reach: Map<string, string>; failed: boolean }
 const MAX = 12 // each handover is read once; a lodge has a few open at a time
 
-/** Reads the handovers the person may open. A person with no handover rights gets nothing to do; a part that cannot be read sets `failed`. */
+/**
+ * The handovers that wait for this person: approvals they may give and checklists they may tick. Reads at most `MAX` handovers. Read only.
+ * A person with no handover rights gets an empty result, not a failure. Permission: each service checks its own.
+ */
 export async function handoverWork(person: { id: string; email: string }): Promise<Work> {
   const none: Work = { decisions: [], checklists: [], reach: new Map(), failed: false }
   let rows: Awaited<ReturnType<typeof listTransfers>>
@@ -29,4 +32,5 @@ export async function handoverWork(person: { id: string; email: string }): Promi
 }
 
 // One rule for "may this notice link to its handover": the person can open it (it is in `reach`) and it is not over. Home and the notices page both ask it.
+/** True when the handover `id` may be linked from a notice: the person can open it and it is not over. Display only. */
 export const linkable = (work: Work, id: string | null): boolean => { const status = id ? work.reach.get(id) : undefined; return !!status && !['completed', 'rejected', 'declined', 'cancelled'].includes(status) }

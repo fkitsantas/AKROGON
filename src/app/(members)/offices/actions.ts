@@ -18,7 +18,7 @@ const field = (form: FormData, name: string) => form.get(name) ?? undefined
 /** Says 'nothing changed' when the service reports 'unchanged'. */
 const said = (result: string, saved: string): Result => ({ ok: result === 'unchanged' ? 'Nothing was different, so nothing was changed.' : saved })
 
-/** Creates an office in the body named by the form. Returns the new office's id. */
+/** Creates an office. Permission and refusals: createOffice() (`offices.manage`). The answer carries the new office's id. */
 export async function createOfficeAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => ({ ok: 'The office was created.', id: (await createOffice(isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge', Object.fromEntries(form))).id }))
 }
@@ -33,23 +33,23 @@ export async function saveOfficeAction(_: Result, form: FormData): Promise<Resul
     return { ok: saved.length ? saved.join(' ') : 'Nothing was different, so nothing was changed.' }
   })
 }
-/** Moves an office up or down in the list. */
+/** Moves an office up or down in the list. Permission and refusals: moveOffice() (`offices.manage`). */
 export async function moveOfficeAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => said(await moveOffice(field(form, 'id'), field(form, 'direction')), 'The office was moved.'))
 }
-/** Archives an office, which is kept with its history. Refused while someone holds it. */
+/** Archives an office; its history is kept. Permission and refusals: archiveOffice() (`offices.manage`). */
 export async function archiveOfficeAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await archiveOffice(field(form, 'id')); return { ok: 'The office was archived. Its history is kept.' } })
 }
-/** Sets what the holder or a deputy of an office may do. A person can only grant what they hold. */
+/** Saves what one seat (holder or deputy) of an office may do. Permission and refusals: setPermissions(). */
 export async function setPermissionsAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => said(await setPermissions(field(form, 'id'), field(form, 'capacity'), form.getAll('permission')), 'The permissions were saved.'))
 }
-/** Puts a person, by email address, in a seat of an office as holder or deputy. */
+/** Gives an office's seat to a person by address. Permission and refusals: assignPerson() (`offices.manage`). */
 export async function assignPersonAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await assignPerson(field(form, 'id'), field(form, 'email'), field(form, 'capacity'), field(form, 'seat')); return { ok: 'The person was assigned.' } })
 }
-/** Ends an assignment. It stays in the history; the last Administrator cannot be ended. */
+/** Ends one assignment; it stays in the history. Permission and refusals: endAssignment() (`offices.manage`). */
 export async function endAssignmentAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await endAssignment(field(form, 'assignment')); return { ok: 'The assignment was ended. It stays in the history.' } })
 }

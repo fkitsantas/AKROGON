@@ -17,6 +17,7 @@ const HANDOVER: Record<string, string> = {
 }
 
 // Who holds the office: one card for each seat, the vacant ones too. A manager ends and assigns here, in windows over the page.
+/** The People tab: one card per seat with its holder, and the handover in progress. Ending and assigning are shown only to `manage`; their actions check it. */
 export function People({ view, admin, manage, dialog, here, zone }: { view: Workspace; admin: Admin | null; manage: boolean; dialog?: string; here: (dialog: string) => string; zone: string }) {
   const { office } = view
   const handover = view.openHandover

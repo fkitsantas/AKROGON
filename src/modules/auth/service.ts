@@ -73,7 +73,7 @@ export async function requestCode(raw_: unknown, browserToken: string | undefine
   const id = randomUUID()
   const em = await entityManager()
   const user = await em.findOne(User, { email })
-  const exempt = !!user && (await em.count(OfficeAssignment, { userId: user.id, activeMarker: 1 })) > 0
+  const exempt = (await em.count(OfficeAssignment, { userId: user?.id ?? randomUUID(), activeMarker: 1 })) > 0 // the same query for an unknown address: equal work
   try { em.create(SignInGate, { slot: 1, turns: 0 }); await em.flush() } catch (error) { if (!changedByOther(error)) throw error } // made once
   const issued = await (await entityManager()).transactional(async (tx) => {
     // Takes the gate's row first: requests take turns, and each counts after the one before has committed.

@@ -24,7 +24,10 @@ export const dynamic = 'force-dynamic'
 const refusal = (error: { code?: string; message?: string }) => error.code === 'NOT_FOUND' ? 'notfound' : error.message === 'FORBIDDEN' ? 'forbidden' : null
 type Params = { history?: string; tab?: string; dialog?: string }
 
-/** The office page (Server Component). `?tab=` chooses the tab, `?history=` is the history cursor, `?dialog=` opens a dialog without script. */
+/**
+ * One office (`/offices/[id]`): its seats, people, tasks, permissions and history, as tabs. Permission: workspace() decides who sees it (a holder
+ * of this office, or `offices.view` or `audit.view`). Edit and archive are shown only with `offices.manage`; their actions check it again.
+ */
 export default async function OfficePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }) {
   const { id } = await params
   const zone = await lodgeZone()

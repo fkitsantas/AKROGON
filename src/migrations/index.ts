@@ -43,9 +43,6 @@ import { Migration20261209112946_meetings as postgres15 } from './postgres/Migra
 // The elect migration adds the Master Elect's tables, the head key of offices and the route and the arranged status of transfers: the old transfer check is dropped last (hand-ordered after generating).
 import { Migration20261209113025_elect_tables as mysql16 } from './mysql/Migration20261209113025_elect_tables'
 import { Migration20261209113025_elect_tables as postgres16 } from './postgres/Migration20261209113025_elect_tables'
-// The presence migration adds a last-contact time to sessions and the "appear offline" choice to users.
-import { Migration20261209120021_presence as mysql17 } from './mysql/Migration20261209120021_presence'
-import { Migration20261209120021_presence as postgres17 } from './postgres/Migration20261209120021_presence'
 // The audit_visible_rank migration adds the degree that opens an entry about a file (audit_entries.visible_rank).
 import { Migration20261209122750_audit_visible_rank as mysql18 } from './mysql/Migration20261209122750_audit_visible_rank'
 import { Migration20261209122750_audit_visible_rank as postgres18 } from './postgres/Migration20261209122750_audit_visible_rank'
@@ -108,4 +105,8 @@ import { Migration20261210131811_mail_delete as postgres36 } from './postgres/Mi
 import { Migration20261210134421_mail_lease as mysql37 } from './mysql/Migration20261210134421_mail_lease'
 import { Migration20261210134421_mail_lease as postgres37 } from './postgres/Migration20261210134421_mail_lease'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28, mysql29, mysql30, mysql31, mysql32, mysql33, mysql34, mysql35, mysql36, mysql37], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28, postgres29, postgres30, postgres31, postgres32, postgres33, postgres34, postgres35, postgres36, postgres37] }
+// The presence migration adds who is online (last contact and the choice to appear offline).
+import { Migration20261210163739_presence as mysql38 } from './mysql/Migration20261210163739_presence'
+import { Migration20261210163739_presence as postgres38 } from './postgres/Migration20261210163739_presence'
+
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28, mysql29, mysql30, mysql31, mysql32, mysql33, mysql34, mysql35, mysql36, mysql37, mysql38], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28, postgres29, postgres30, postgres31, postgres32, postgres33, postgres34, postgres35, postgres36, postgres37, postgres38] }

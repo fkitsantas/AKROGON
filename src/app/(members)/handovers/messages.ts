@@ -46,11 +46,11 @@ const BAD: Record<Ctx, string> = {
   reason: 'Please write the reason in a few words (at most 200 characters).',
   note: 'Please check the note. It can be at most 500 characters, and a note is needed here.',
 }
-/** True for an engine code that has words here; others are logged as real failures. */
+/** True when the engine's code has a sentence here. Any other code gets the generic answer. */
 export const known = (code: string) => code in MESSAGES
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
-/** The plain-words answer for an engine code, using `detail` where the engine supplies it. */
+/** The sentence for a refusal of the handover engine, by its code and where it was asked (`ctx`). The code itself is never shown. */
 export function explain(code: string, ctx: Ctx = 'general', detail?: unknown): string {
   if (code === 'BAD_INPUT') return BAD[ctx]
   if (code === 'TOO_SOON') {

@@ -116,8 +116,7 @@ const NEWEST_COLUMNS = {
   lodge_settings: ['closed_at'],
   office_assignments: ['capacity', 'seat', 'transfer_id'],
   audit_entries: ['subject_office_id', 'body', 'visible_rank'],
-  users: ['appear_offline'],
-  sessions: ['contact_at', 'method'],
+  sessions: ['method'],
   installation_settings: ['files_quota_bytes', 'contacts_lodge', 'contacts_chapter'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }

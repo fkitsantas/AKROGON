@@ -10,6 +10,10 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Test email and scheduled work'
 
 // Two things the lodge cannot see by looking: that email leaves, and that the hosting account calls Akrogon. Each says what happened.
+/**
+ * The checks page (`/settings/checks`): sends the test email and shows whether the scheduled call arrives. Permission: `settings.view` for the page and
+ * `updates.manage` for the content (the hosting account's business); anyone else gets a plain notice.
+ */
 export default async function Checks() {
   const allowed = await getSettings('lodge').then(() => true, (error) => { if (error.message === 'FORBIDDEN') return false; throw error })
   if (!allowed) return <><PageHeading title={TITLE} /><SignedOut /></>

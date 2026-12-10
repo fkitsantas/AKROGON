@@ -15,7 +15,7 @@ import { nextDay, startOfDay } from '../../platform/zone'
 import { AuditEntry } from './entities'
 import { KINDS, isKind } from './kinds'
 
-// Made only by the guard (src/modules/offices/guard.ts), from the person and the office they act in, at the moment they act.
+// Made by the guard (src/modules/offices/guard.ts) and its system actors, from the person and the office they act in, at the moment they act.
 export type Actor = { kind: string; id: string | null; name: string; officeId: string | null; officeName: string | null }
 
 // `result` is 'success' unless the entry says what it is instead (an update that has started has not succeeded).
@@ -56,6 +56,7 @@ export async function record(actor: Actor, entry: Entry): Promise<void> {
 
 // How a module opts in to recording values: it lists the fields that are safe to keep (settings, names of things, never codes,
 // passwords, message text or welfare detail). Fields not listed are never read, so a new sensitive field is left out by default.
+/** The fields in `safe` whose values differ between `before` and `after`, as the `changes` of an Entry. Pure: reads and writes nothing. */
 export function changed(before: Record<string, unknown> | null, after: Record<string, unknown>, safe: readonly string[]) {
   const result: Record<string, { from: unknown; to: unknown }> = {}
   for (const field of safe) if (before?.[field] !== after[field]) result[field] = { from: before?.[field] ?? null, to: after[field] }

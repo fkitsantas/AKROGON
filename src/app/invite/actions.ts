@@ -8,6 +8,7 @@ import { explain, known, SIGN_IN_AGAIN } from '../(members)/handovers/messages'
 // answered and shows it. The service checks the person, a sign-in from the last 15 minutes, the address and the token.
 export type Result = { done?: 'accepted' | 'declined'; error?: string; signIn?: boolean }
 
+/** Runs one invitation answer and turns a refusal into words (messages.ts), with the sign-in offer when the sign-in is older than 15 minutes. */
 async function answer(work: () => Promise<'accepted' | 'declined'>): Promise<Result> {
   try {
     return { done: await work() }
@@ -19,11 +20,11 @@ async function answer(work: () => Promise<'accepted' | 'declined'>): Promise<Res
     return { error: explain(named) }
   }
 }
-/** Accepts the office offered by the emailed link. The service checks the person, a sign-in from the last 15 minutes, the address and the token. */
+/** Accepts the invitation in the token field. Permission: the signed-in person must be the invited address (the service checks). Refusals as the service gives them. */
 export async function acceptAction(_: Result, form: FormData): Promise<Result> {
   return answer(() => acceptInvitation(form.get('token')))
 }
-/** Declines the office offered by the emailed link. The same checks as acceptAction. */
+/** Declines the invitation in the token field. Permission and refusals as acceptAction(). */
 export async function declineAction(_: Result, form: FormData): Promise<Result> {
   return answer(() => declineInvitation(form.get('token')))
 }

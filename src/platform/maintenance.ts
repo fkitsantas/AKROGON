@@ -9,7 +9,8 @@ import { stylesheetLinks } from './stylesheet'
 // Maintenance mode (docs/deployment-strategy.md, "Upgrades"). The state is one small file in shared/, never the database: it
 // must work when the database is damaged, and the proxy must not need a connection to refuse visitors.
 //   preparing  an update or migration run has entered maintenance and is making the backup. Nothing is changed yet.
-//   prepared   the backup is made and checked. Waiting for a person to apply the database changes (or to cancel).
+//   prepared   the backup is made and checked. Waiting for a person to apply the database changes or cancel (for an automatic update, the
+//              scheduled task applies them instead: updates-plan.ts).
 //   migrating  a migration may be running. Never run again by anything: whatever happens next ends in `failed` or in the file's removal.
 //   failed     a migration failed or its process died. Only a restore (or, for a first installation, starting over) leaves this state.
 //   restoring  src/platform/recovery.ts is putting a backup back (or clearing a first installation). `restore` says how far it got.
@@ -17,7 +18,7 @@ import { stylesheetLinks } from './stylesheet'
 // A process may be killed at any point. Each write is whole or absent (temporary file, fsync, rename, fsync of the folder).
 /** The stages of one maintenance attempt; described above. */
 export type MaintenanceState = 'preparing' | 'prepared' | 'migrating' | 'failed' | 'restoring'
-/** The contents of shared/maintenance.json. Holds codes and names only, never messages. */
+/** The maintenance marker: one small JSON file in shared/. Changed only through the functions of this module, which check the attempt's id. */
 export type Maintenance = {
   id: string // one attempt; every later write must name it
   state: MaintenanceState
@@ -35,7 +36,7 @@ export type Maintenance = {
   // Only while restoring (and after a failed restore returns to `failed`). Never a message, only codes and names of our own files.
   restore?: Restore
 }
-/** How far a restore has got. Only the press whose `run` is named here may write it. */
+/** The state of one restore run, kept in the marker while it runs. */
 export type Restore = {
   kind: 'backup' | 'reset' // `reset`: a first installation has no backup, so Akrogon's own tables are removed
   run: string // one press; only the press that owns it may write
@@ -52,9 +53,9 @@ export type Restore = {
 // Every backup file the marker names: none of them is ever pruned while the marker exists.
 export const pinned = (m: Maintenance | null = readMaintenance()) => [m?.backup, m?.restore?.chosen, m?.restore?.fresh].filter((name): name is string => !!name)
 
-/** A heartbeat older than this means the process that made it has stopped. */
+/** How long a heartbeat may be silent before the attempt counts as stopped. */
 export const STALE_MS = 90_000
-/** How often a live process refreshes the heartbeat. */
+/** How often a running process writes its heartbeat. */
 export const BEAT_MS = 5_000
 const fail = (code: string) => Object.assign(new Error(code), { code })
 const stateFile = () => path.join(shared(), 'maintenance.json')
@@ -76,7 +77,7 @@ function put(file: string, text: string, create = false) {
 
 // A file that exists but cannot be read still means maintenance (closed, not open), and nothing may be changed from it.
 const UNREADABLE: Maintenance = { id: '', state: 'failed', from: null, to: '', backup: null, applied: [], migration: null, completed: [], failure: 'UNREADABLE', startedAt: '', heartbeat: '' }
-/** The marker, null when the site is open, or an `UNREADABLE` failed marker if the file cannot be read (the site then stays closed). */
+/** The marker as it is on disk: null when there is none, and an unreadable file counts as `failed` (closed). Read only. */
 export function readMaintenance(): Maintenance | null {
   let text: string
   try { text = readFileSync(stateFile(), 'utf8') } catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE }
@@ -89,7 +90,7 @@ export function readMaintenance(): Maintenance | null {
 export const inMaintenance = () => existsSync(stateFile())
 
 const stamp = () => new Date().toISOString()
-/** Closes the site: claims the marker and then writes the maintenance code. Throws BUSY if another attempt already holds them. */
+/** Starts maintenance for one attempt: writes the code file and the marker, and fails with BUSY if another attempt already owns them. */
 export function enter(from: string | null, to: string, applied: string[]): Maintenance {
   const state: Maintenance = { id: randomUUID(), state: 'preparing', from, to, backup: null, applied, migration: null, completed: [], failure: null, startedAt: stamp(), heartbeat: stamp() }
   // Claim the marker first (an exclusive link: one process wins), and only then write the code. A refused attempt writes nothing, so it can
@@ -125,6 +126,7 @@ export function leave(id: string, expect: MaintenanceState[]): boolean {
 // Keeps the heartbeat fresh while long work runs in this process. If the process dies, it goes stale and settle() decides.
 // It beats only for the states it was started for (and, for a restore, only for that run), and stops for good the first time the file is
 // in another state, gone or someone else's: a frozen process that wakes later must not make another run look alive.
+/** Starts the heartbeat for attempt `id`; the returned function stops it. Call the stop in a `finally`. */
 export function beat(id: string, { states = ['preparing', 'prepared', 'migrating'], run }: { states?: MaintenanceState[]; run?: string } = {}): () => void {
   const timer = setInterval(() => {
     try {
@@ -135,15 +137,19 @@ export function beat(id: string, { states = ['preparing', 'prepared', 'migrating
   timer.unref()
   return () => clearInterval(timer)
 }
-/** The code that opens /maintenance, or null. Never log it. */
+/** The maintenance code the Administrator types on /maintenance, or null when there is none. Never logged or sent. */
 export const maintenanceCode = () => { try { return readFileSync(codeFile(), 'utf8').trim() } catch { return null } }
 
-/** True when the heartbeat is old or unreadable. */
+/** True when the attempt's heartbeat is too old, so the process that owns it has stopped or cannot be known to be alive. */
 export const stale = (m: Maintenance) => !(Date.now() - Date.parse(m.heartbeat) < STALE_MS) // also true for an unreadable time
 // What a stopped process leaves behind (no database needed):
 //  - preparing, stale: nothing was changed, so the files go and the update can be tried again.
 //  - prepared, stale, with the pointer still at `from`: the update was never switched to. The same when the launcher went back.
 //  - migrating, stale: the process died or was stopped. A migration may be half done, so it is `failed`, never run again.
+/**
+ * Called on every request through inMaintenance() and before the update and restore steps. Settles a stopped process's attempt if it is
+ * stale (removes or fails it, as below) and returns the marker as it now is. It never runs any work itself.
+ */
 export function settle(): Maintenance | null {
   const m = inMaintenance() ? readMaintenance() : null // the common case, every request, is one cheap check
   if (!m || m.id === '' || !stale(m)) return m

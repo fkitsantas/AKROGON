@@ -1,6 +1,6 @@
 import { addAttachment } from '../../../../../../../modules/mailbox/drafts'
 import { MAX_TOTAL } from '../../../../../../../modules/mailbox/attachment-rules'
-import { sameOrigin } from '../../../../../../../modules/auth/presence-rules'
+import { sameOrigin } from '../../../../../../../modules/auth/same-origin'
 
 export const dynamic = 'force-dynamic'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/

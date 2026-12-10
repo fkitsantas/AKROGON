@@ -9,7 +9,9 @@ import { record } from '../audit/service'
 import { maintenanceActor } from '../offices/guard'
 import { maintenanceAllowed, requireMaintenanceAccess } from './access'
 
-// Each function checks access itself: the page, the actions and the download route can all be reached directly.
+// Each function checks access itself (requireMaintenanceAccess: the maintenance code, not an office), because the page, the actions and the
+// download route can all be reached directly. Nothing here is shown to a stranger; see src/modules/maintenance/access.ts.
+/** The maintenance page's data, or null when the site is not in maintenance. Reads the marker and the backups' names; the database is optional. */
 export async function maintenanceView() {
   await requireMaintenanceAccess()
   const state = settle()
@@ -33,9 +35,7 @@ export async function maintenanceProgress(at: string): Promise<MaintenanceProgre
   return { moved: false, state: m.state, kind: m.restore?.kind, phase: m.restore?.phase ?? null, finished: m.completed.length }
 }
 
-/**
- * Applies waiting database changes. Needs the maintenance session. Records database.applied afterwards (the database cannot undo them). Returns the names applied.
- */
+/** Applies the waiting database changes from the maintenance page. Access: the maintenance code. Audits `database.applied`; refusals as applyDatabaseChanges(). */
 export async function applyChanges() {
   await requireMaintenanceAccess()
   const names = await applyDatabaseChanges(maintenanceActor)
@@ -44,6 +44,7 @@ export async function applyChanges() {
 }
 
 // A new backup while waiting, for example when records changed after the first one was made.
+/** Makes a new backup while the site waits in `prepared`, and points the marker at it. Refuses UNFINISHED otherwise. Audits `backup.created`. */
 export async function backupAgain() {
   await requireMaintenanceAccess()
   const state = settle()
@@ -54,6 +55,7 @@ export async function backupAgain() {
 }
 
 // Only the backups the file names: the page offers no other, and a stranger's name is not looked up.
+/** Opens a backup the marker pins, or returns null. Access: the maintenance code. Audits `backup.downloaded` (see below). */
 export async function downloadPinnedBackup(name: string) {
   await requireMaintenanceAccess()
   const file = pinned().includes(name) ? openBackup(name) : null
@@ -71,22 +73,26 @@ export async function downloadPinnedBackup(name: string) {
 }
 
 // The way out of `failed` (and "Run it again" for a restore that stopped). Never run by anything but a person pressing the button.
+/** Restores the pinned backup (resume). Access: the maintenance code. Never run by the schedule or the visitors' requests. */
 export async function restorePinned() {
   await requireMaintenanceAccess()
   await resume(maintenanceActor)
 }
 // A failed first installation, which has no backup.
+/** Starts the first installation over: removes Akrogon's own tables. Access: the maintenance code. Only for a first installation with no backup. */
 export async function startAgain() {
   await requireMaintenanceAccess()
   await startOver()
 }
 // After the restore of a chosen file failed: the backup made just before is restored instead.
+/** Restores the backup made just before a restore (`fresh`). Access: the maintenance code. */
 export async function restoreFresh() {
   await requireMaintenanceAccess()
   await restoreFreshBackup(maintenanceActor)
 }
 
 // Only before a migration has begun, when nothing in the database has changed: the previous release is put back.
+/** Cancels a prepared update (cancelUpdate in platform/updates). Access: the maintenance code. */
 export async function cancelUpdate() {
   await requireMaintenanceAccess()
   await cancel()

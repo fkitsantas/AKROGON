@@ -1,4 +1,4 @@
-import { sameOrigin } from '../../../../../../modules/auth/presence-rules'
+import { sameOrigin } from '../../../../../../modules/auth/same-origin'
 import { doorPdfOf } from '../../../../../../modules/meetings/door'
 
 // The door sheet as a PDF, made now and not kept. An answer for anybody who may not is an empty one with the status only.

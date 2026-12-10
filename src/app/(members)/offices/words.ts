@@ -4,7 +4,7 @@ import type { Permission } from '../../../modules/offices/permissions'
 // Record<Permission, ...> makes a new permission a compile error here, so it cannot be left without words.
 /** Words for one permission: a label, what it lets a person do, and optionally a warning. */
 export type Words = { label: string; does: string; heavy?: string }
-/** Words for every permission. */
+/** The plain words for every permission: its label, what it lets a person do, and the warning when it is a heavy one. */
 export const WORDS: Record<Permission, Words> = {
   'backups.manage': { label: 'Make and download backups', does: 'Make a copy of all the lodge’s records, list the copies and download them.' },
   'backups.restore': { label: 'Restore a backup', does: 'Put the lodge’s records back as they were when a backup was made. Anything recorded since is lost.', heavy: 'Anyone who holds this can replace all the lodge’s records.' },
@@ -41,7 +41,7 @@ export const WORDS: Record<Permission, Words> = {
   'mailbox.connect': { label: 'Connect a mailbox', does: 'Connect the mailbox of an office, replace its saved password and pause it. This does not let the person read the mail.' },
   'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
-/** The permissions in the groups the Permissions tab shows. Every permission should appear in one group. */
+/** The groups the permissions are shown in on the Permissions tab. */
 export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Backups and updates', items: ['backups.manage', 'backups.restore', 'updates.manage', 'database.apply'] },
   { title: 'The lodge', items: ['settings.view', 'settings.edit', 'audit.view'] },
@@ -57,10 +57,10 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
 // Days are read in the lodge's time zone (platform/zone.ts); a due date is a calendar day and is read as that date.
 export { calendarDay as day, daysUntilCalendarDay as daysFrom } from '../../../platform/zone'
 
-/** The badge letters from an email address. */
+/** The one or two letters of an office's badge, taken from the first holder's address. */
 export const initials = (email: string) => (email.split('@')[0] ?? '').split(/[._+-]+/).filter(Boolean).slice(0, 2).map((s) => s[0]!.toUpperCase()).join('') || '?'
 
 // "A", "A and B", "A and 2 others".
 export const holderLine = (emails: string[]) => emails.length < 3 ? emails.join(' and ') : `${emails[0]} and ${emails.length - 1} others`
-/** '1 seat', '2 seats'. */
+/** `n` with its word in the right form: '1 office', '2 offices'. */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

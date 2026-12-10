@@ -11,7 +11,7 @@ import { LodgeSettings } from '../modules/lodge/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { InstallationSettings } from '../modules/lodge/installation.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
-import { User, SignInChallenge, Session, SignInGate, Passkey, PasskeyChallenge } from '../modules/auth/entities.ts'
+import { User, SignInChallenge, Session, SignInGate, Presence, Passkey, PasskeyChallenge } from '../modules/auth/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { Meeting, MeetingItem, MeetingWorkType, MeetingSummons, MeetingRecipient, MeetingReply, MeetingAttendance } from '../modules/meetings/entities.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
@@ -40,7 +40,7 @@ Object.defineProperty(types.bigint, 'name', { value: 'BigIntType' })
 // Shared by the app and the migration generator, so both always see the same models.
 /** MikroORM options for either family. MariaDB and MySQL use utf8mb4_bin so comparisons are exact; times are always UTC. */
 export const ormOptions = (postgres: boolean) => ({
-  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Passkey, PasskeyChallenge, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, InstallationPlan, InstallationChair, InstallationItem, InstallationMail, Meeting, MeetingItem, MeetingWorkType, Minutes, MinutesVersion, MeetingSummons, MeetingRecipient, MeetingReply, MeetingAttendance, File, FileUpload, FileUploadPart, Person, Membership, MembershipStatus, Candidate, PersonLevel, PersonTitle, LodgeYearDate, LodgeYearReminder, ClearanceRequest, Mailbox, MailboxGrant, MailboxFolder, MailboxThread, MailboxMessage, MailDraft, MailDraftRevision, MailOutbox, MailAttachment],
+  entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Presence, Passkey, PasskeyChallenge, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, InstallationPlan, InstallationChair, InstallationItem, InstallationMail, Meeting, MeetingItem, MeetingWorkType, Minutes, MinutesVersion, MeetingSummons, MeetingRecipient, MeetingReply, MeetingAttendance, File, FileUpload, FileUploadPart, Person, Membership, MembershipStatus, Candidate, PersonLevel, PersonTitle, LodgeYearDate, LodgeYearReminder, ClearanceRequest, Mailbox, MailboxGrant, MailboxFolder, MailboxThread, MailboxMessage, MailDraft, MailDraftRevision, MailOutbox, MailAttachment],
   extensions: [Migrator],
   ensureDatabase: false,
   forceUtcTimezone: true,

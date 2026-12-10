@@ -2,11 +2,12 @@ import { emailIsSetUp } from '../../../platform/readiness'
 import { LinkButton, Row, Rows, Sheet } from '../../_ui/parts'
 import { schedule } from './cron'
 
-// What is left to do after the setup wizard.
+// What is left to do after the setup wizard. `lastCall` is the time of the last scheduled call (null: none yet, undefined: it could not be read). `what`: what the details are of, from the open bodies: "lodge", "chapter" or "lodge and chapter".
 export type Todo = { details: boolean; what: string; email: boolean; scheduled: boolean }
-// `lastCall`: the time of the last scheduled call (null: none yet, undefined: it could not be read). `what`: what the details are of, from the open bodies: "lodge", "chapter" or "lodge and chapter".
+/** The three steps after setup, each read now: details saved, email set up, scheduled call seen. Read only. */
 export const todoFrom = (saved: boolean, lastCall: string | null | undefined, what = 'lodge'): Todo =>
   ({ details: saved, what, email: emailIsSetUp(), scheduled: schedule(lastCall) === 'running' })
+/** True when all three steps are done. */
 export const finished = (t: Todo) => t.details && t.email && t.scheduled
 const count = (t: Todo) => [t.details, t.email, t.scheduled].filter(Boolean).length
 

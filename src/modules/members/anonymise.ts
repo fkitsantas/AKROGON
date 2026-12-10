@@ -1,7 +1,7 @@
 import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
 import { AuditEntry } from '../audit/entities'
-import { Passkey, PasskeyChallenge, Session, SignInChallenge, User } from '../auth/entities'
+import { Passkey, PasskeyChallenge, Presence, Session, SignInChallenge, User } from '../auth/entities'
 import { renameAdder } from '../files/service'
 import { cutReplyLinks } from '../meetings/links'
 import { PersonLevel } from '../levels/entities'
@@ -66,7 +66,8 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
     await em.nativeDelete(SignInChallenge, { email: { $in: emails } })
   }
   if (userId) {
-    if (user) { user.email = `erased-${userId}@erased.invalid`; user.appearOffline = false }
+    if (user) { user.email = `erased-${userId}@erased.invalid` }
+    await em.nativeDelete(Presence, { userId }) // the choice to appear offline and the last contact go with the person
     await em.nativeDelete(Session, { userId })
     await em.nativeDelete(Passkey, { userId }) // a passkey signs the person in: it goes with the sign-in
     await em.nativeDelete(PasskeyChallenge, { userId })

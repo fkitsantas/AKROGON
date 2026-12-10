@@ -21,7 +21,10 @@ function dayName(day: string, zone: string): string {
 
 // The history, newest first, narrowed on the server (the history is long). It is one list for every width. Each entry is a sentence; the code, the record and the
 // result are in a fold for whoever helps with a problem.
-/** The history page (Server Component). Filters and the cursor are in the address. */
+/**
+ * The History page (`/audit`): the lodge's changes, newest first, filtered on the server. Permission: `audit.view`, checked by historyPage();
+ * a person without it sees the sign-in page. Filters are read from the URL; an invalid one is ignored, never an error.
+ */
 export default async function Audit({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams
   const body = await bodyFrom(searchParams)

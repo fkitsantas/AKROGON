@@ -2,7 +2,7 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { audited } from '../audit/service'
 import { personActor } from '../offices/guard'
-import { Session, User } from './entities'
+import { Session } from './entities'
 import { IDLE_MS, requirePerson } from './session'
 
 // A person's own sessions (docs/authentication-and-permissions.md, Sessions). Every function takes the person from the session cookie itself and
@@ -48,20 +48,3 @@ export async function endOtherSessions(): Promise<void> {
   }).catch(unlessNone)
 }
 
-// "Appear offline" (#115): by default everyone shows in the list of who is online, and each person may turn that off for themselves. Only their own row changes,
-// and a press that changes nothing leaves no entry.
-export async function appearsOffline(): Promise<boolean> {
-  const person = await requirePerson()
-  return (await (await entityManager()).findOne(User, { id: person.id }, { fields: ['id', 'appearOffline'] }))?.appearOffline === true
-}
-/**
- * Sets the person's own "appear offline" choice (INVALID unless a boolean). Audit entry auth.presence.changed, only on a real change.
- */
-export async function setAppearOffline(value: unknown): Promise<void> {
-  const person = await requirePerson()
-  if (typeof value !== 'boolean') throw Object.assign(new Error('INVALID'), { code: 'INVALID' })
-  await audited(personActor(person, null, null), async (em) => {
-    if ((await em.nativeUpdate(User, { id: person.id, appearOffline: !value }, { appearOffline: value })) !== 1) throw none()
-    return { result: null, entry: { action: 'auth.presence.changed', recordType: 'user', recordId: person.id, changes: { appearOffline: { from: !value, to: value } } } }
-  }).catch(unlessNone)
-}

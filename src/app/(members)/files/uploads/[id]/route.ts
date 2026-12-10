@@ -1,7 +1,7 @@
 // Route handler: GET /files/uploads/<id> says which parts of an upload have arrived.
 
 import { uploadParts } from '../../../../../modules/files/uploads'
-import { sameOrigin } from '../../../../../modules/auth/presence-rules'
+import { sameOrigin } from '../../../../../modules/auth/same-origin'
 import { fail, json } from '../../json'
 
 export const dynamic = 'force-dynamic'

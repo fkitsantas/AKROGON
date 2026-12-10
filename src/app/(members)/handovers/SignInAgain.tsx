@@ -11,7 +11,7 @@ import { SignInSteps } from '../../sign-in/steps'
 // `next` is built by the page from an address it has validated: never from a parameter of the request.
 export const stale = (person: { codeAt: Date | null }) => !person.codeAt || Math.abs(Date.now() - person.codeAt.getTime()) > FRESH_MS
 
-/** Server Component. Shows the sign-in steps and returns the person to `next` afterwards. */
+/** The 'Sign in again first' box shown in place of a form when the sign-in is old (a passkey sign-in is always old for this). `next` is the page to come back to. */
 export async function SignInAgain({ next, why }: { next: string; why?: string }) {
   return <Sheet title="Sign in again first" id="again">
     <p>{why ?? 'For safety, changes to a handover need a sign-in from the last 15 minutes, and yours is older.'} Sign in again with a new code below. You will come back to this same page.</p>
