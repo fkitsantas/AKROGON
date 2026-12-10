@@ -1,6 +1,6 @@
 {
   "name": "akrogon",
-  "version": "0.0.8",
+  "version": "0.0.12",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "engines": {
@@ -16,7 +16,7 @@
     "publish:release": "node scripts/publish-release.mjs",
     "deploy": "bash scripts/deploy/local.sh",
     "test:all": "node scripts/test-all.mjs",
-    "test:browser": "node tests/browser/focus.browser.mjs && node tests/browser/liquid.browser.mjs",
+    "test:browser": "node tests/browser/focus.browser.mjs && node tests/browser/liquid.browser.mjs && node tests/browser/menu-office.browser.mjs",
     "test:docker": "node --test --test-timeout=1200000 tests/docker.mjs",
     "pilot:check": "node scripts/pilot-check.mjs",
     "imap:speed": "node scripts/imap-speed.mjs",

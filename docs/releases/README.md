@@ -29,12 +29,12 @@ In `shared/config.json`, all optional (an installed copy updating into a version
 | Setting | Meaning |
 |---|---|
 | `channel` | `stable` (default): finished releases from `main`. `preview`: test versions too. `off`: never contacts akrogon.org |
-| `automatic` | `true` installs new versions by itself, checked once a day by the scheduled task. Never a version that changes the database |
+| `automatic` | `true` installs new versions by itself, checked once a day by the scheduled task, also a version that changes the database (after Akrogon's own checked backup, with the site closed briefly; see [deployment-strategy.md](../deployment-strategy.md#upgrades)). Set it on the Updates page |
 | `url` | Where the files are (default `https://akrogon.org/releases`). |
 
 ## Limits
 
-- **A version that changes the database** is installed in maintenance mode, after a checked backup that the old release makes, and its changes are applied from `/maintenance` ([deployment-strategy.md](../deployment-strategy.md#upgrades)). The old "I have backed up" tick box is gone. Going back to the previous release does not undo database changes: after a migration has begun only a restore does, and the maintenance page offers it.
+- **A version that changes the database** is installed in maintenance mode, after a checked backup that the old release makes, and its changes are applied from `/maintenance`, or by the scheduled task when automatic updates are on ([deployment-strategy.md](../deployment-strategy.md#upgrades)). The old "I have backed up" tick box is gone. Going back to the previous release does not undo database changes: after a migration has begun only a restore does, and the maintenance page offers it.
 - An update puts the launcher of the version you are leaving in place, so a launcher fix takes effect one update later.
 - Docker: the same updates and the same return to the previous version work there; see [docker.md](../docker.md). The image is not replaced by an update.
 - Someone controlling akrogon.org or the network could hide new versions from a site. They could also offer an older signed version, as long as it is newer than the installed one, because the signed list (`latest.json`) has no end date. They cannot install anything unsigned. An end date would need somebody to sign the list again regularly; the owner decides whether to add one. Installed copies refuse a redirect from the download site.

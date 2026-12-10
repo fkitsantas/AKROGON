@@ -97,7 +97,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   const wanted = [...(can.present ? assignments.map((a) => a.userId) : []), ...outgoing.map((a) => a.userId)]
   const emails = new Map((wanted.length ? await em.find(User, { id: { $in: [...new Set(wanted)] } }) : []).map((u) => [u.id, u.email]))
 
-  let history: { entries: { id: string; at: string; actor: string; office: string | null; action: string; recordType: string; changes: Record<string, { from: unknown; to: unknown }> | null }[]; next: string | null } | null = null
+  let history: { entries: { id: string; at: string; actor: string; kind: string; office: string | null; action: string; recordType: string; changes: Record<string, { from: unknown; to: unknown }> | null }[]; next: string | null } | null = null
   if (can.history) {
     const after = cursor ? decode(officeId, cursor) : null
     // A handover that was never sent (a draft, or one cancelled as a draft) is not the holder's to see: leave out its entries, its checklist's and its
@@ -109,7 +109,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
     const page = rows.slice(0, HISTORY_PAGE)
     const erased = await erasedActors(em, scopeOf(office))
     history = {
-      entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), office: r.officeName ?? null, action: r.action, recordType: r.recordType, changes: r.changes ?? null })),
+      entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), kind: r.actorKind, office: r.officeName ?? null, action: r.action, recordType: r.recordType, changes: r.changes ?? null })),
       next: rows.length > HISTORY_PAGE ? encode(officeId, page[page.length - 1]!) : null,
     }
   }

@@ -30,6 +30,8 @@ export type Maintenance = {
   failure: string | null // a code, never a message
   startedAt: string
   heartbeat: string
+  automatic?: boolean // the scheduled task installed this update, so the scheduled task applies it (src/platform/updates-plan.ts)
+  notified?: boolean // the Administrators were emailed about a stop, or the scheduled task gave up: it never acts on this attempt again
   // Only while restoring (and after a failed restore returns to `failed`). Never a message, only codes and names of our own files.
   restore?: Restore
 }

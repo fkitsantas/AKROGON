@@ -2,8 +2,16 @@
 // Server Actions of the Updates page. They stay thin: the updates service checks `updates.manage` (`database.apply` for the database changes) itself. A FORBIDDEN is thrown on;
 // any other failure is logged by its code only and answered in plain words.
 import { refresh } from 'next/cache'
-import { applyNow, checkNow as check, installNow } from '../../modules/updates/service'
+import { applyNow, checkNow as check, installNow, setAutomatic } from '../../modules/updates/service'
 import { explain, explainApply } from './messages'
+
+// A form with a button that says what to do next: no script needed, and no redirect.
+export async function switchAutomatic(form: FormData): Promise<void> {
+  const value = form.get('automatic')
+  if (value !== 'on' && value !== 'off') throw new Error('BAD_INPUT')
+  await setAutomatic(value === 'on')
+  refresh()
+}
 
 export type Result = { installing?: string; error?: string }
 /** Asks the download site whether a newer version exists. */

@@ -50,12 +50,13 @@ for (let i = 0; i < 60 && !ws; i++) {
 await new Promise((r) => (ws.onopen = r))
 let id = 0
 const waiting = new Map()
-/** Every navigation of the page itself, in order, so a test can see whether a page was reloaded. */
-export const navigations = [] // every navigation of the page itself, in order
+/** Every navigation of the page itself, in order, so a test can see whether a page was reloaded (a full load, or a move Next makes inside the page: the menu links do the latter). */
+export const navigations = []
 ws.onmessage = (m) => {
   const x = JSON.parse(m.data)
   if (x.id && waiting.has(x.id)) { waiting.get(x.id)(x); waiting.delete(x.id) }
   if (x.method === 'Page.frameNavigated' && !x.params.frame.parentId) navigations.push(x.params.frame.url)
+  if (x.method === 'Page.navigatedWithinDocument') navigations.push(x.params.url)
 }
 /** Sends one DevTools command and resolves with its answer. */
 export const send = (method, params = {}) => new Promise((r) => { const i = ++id; waiting.set(i, r); ws.send(JSON.stringify({ id: i, method, params })) })

@@ -450,6 +450,7 @@ html{scroll-padding-top:5rem}
 :root{--spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)}
 .side .wide,.side .narrow{position:relative}
 [data-liquid]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+[data-liquid] a{-webkit-user-drag:none} /* Safari drags a link after a few pixels; Liquid cancels the drag and Safari then sends no click */
 .side .wide[data-liquid]{touch-action:auto}
 [data-liquid]>*:not(.lens){position:relative;z-index:1}
 .lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;will-change:transform;transition:opacity .2s}
@@ -496,6 +497,11 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
 .meter span{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (prefers-reduced-motion:no-preference){.meter progress::-webkit-progress-value{transition:width .4s var(--ease)}.reveal:not([hidden]){animation:step-in .22s ease-out}}
 @media (forced-colors:active){.cue{border:1px solid CanvasText}.meter progress{border:1px solid CanvasText}}
+/* A menu click that waits for the next page (Liquid.tsx): a thin line at the top, still in forced colours and with reduced motion (still, half way, with reduced motion). */
+html[data-nav]::after{content:"";position:fixed;inset:0 0 auto 0;height:3px;z-index:99;pointer-events:none;background:var(--accent);transform-origin:0 50%;transform:scaleX(.5)}
+@media (prefers-reduced-motion:no-preference){@keyframes nav-wait{from{transform:scaleX(.05)}to{transform:scaleX(.9)}}html[data-nav]::after{animation:nav-wait 8s cubic-bezier(.1,.6,.2,1) forwards}}
+@media (forced-colors:active){html[data-nav]::after{background:Highlight}}
+.main[aria-busy=true]{cursor:progress}
 
 /* The step line of an update sits under what is offered, with room above and below */
 .stage .steps.line,.panel>.steps.line{margin:1.5rem 0 1rem}

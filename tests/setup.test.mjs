@@ -68,6 +68,52 @@ test('the first config.json is never replaced: of many processes at once, one wr
   } finally { rmSync(shared, { recursive: true, force: true }) }
 })
 
+// A later change reads, changes and renames: without a lock two processes at once lose one of the changes.
+test('later changes to config.json are all kept when several processes write at once, and no lock or temporary copy is left', async () => {
+  const shared = tmpFolder('akrogon-change-')
+  try {
+    writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ keep: 'me', padding: 'x'.repeat(50_000) }))
+    const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname, new URL('support/change-config-worker.mjs', import.meta.url).pathname]
+    const runs = await Promise.all(Array.from({ length: 4 }, (_, i) => new Promise((resolve) => {
+      const child = spawn(process.execPath, flags, { env: { PATH: process.env.PATH, AKROGON_SHARED: shared, WHO: `w${i}`, COUNT: '10' } })
+      let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d)); child.on('exit', (code) => resolve({ code, out }))
+    })))
+    assert.deepEqual(runs.map((r) => r.code), Array(4).fill(0), runs.map((r) => r.out).join())
+    const config = JSON.parse(readFileSync(path.join(shared, 'config.json'), 'utf8'))
+    assert.equal(config.keep, 'me')
+    assert.equal(Object.keys(config).filter((k) => /^w\d-\d+$/.test(k)).length, 40, 'every change landed')
+    assert.deepEqual(readdirSync(shared), ['config.json'])
+  } finally { rmSync(shared, { recursive: true, force: true }) }
+})
+
+test('a stale config.json lock is broken, a fresh one is waited for and never removed, and the writer leaves none behind', async () => {
+  const shared = tmpFolder('akrogon-lock-')
+  const lock = path.join(shared, 'config.json.lock')
+  const flags = ['--experimental-strip-types', '--no-warnings', '--import', new URL('support/ts-hooks.mjs', import.meta.url).pathname, new URL('support/change-config-once.mjs', import.meta.url).pathname]
+  const once = () => new Promise((resolve) => {
+    const child = spawn(process.execPath, flags, { env: { PATH: process.env.PATH, AKROGON_SHARED: shared } })
+    let out = ''; child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d)); child.on('exit', () => resolve(out))
+  })
+  try {
+    writeFileSync(path.join(shared, 'config.json'), JSON.stringify({ keep: 'me' }))
+    writeFileSync(lock, 'dead-process')
+    const old = new Date(Date.now() - 120_000)
+    utimesSync(lock, old, old)
+    assert.match(await once(), /RESULT ok/, 'a lock left by a process that died is taken over')
+    assert.deepEqual(readdirSync(shared).sort(), ['config.json'])
+    assert.deepEqual(JSON.parse(readFileSync(path.join(shared, 'config.json'), 'utf8')), { keep: 'me', once: true })
+
+    writeFileSync(lock, 'live-holder') // fresh: its holder is working
+    const waiting = once()
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    assert.equal(readFileSync(lock, 'utf8'), 'live-holder', 'a fresh lock is not broken')
+    assert.equal(JSON.parse(readFileSync(path.join(shared, 'config.json'), 'utf8')).once, true)
+    rmSync(lock)
+    assert.match(await waiting, /RESULT ok/, 'the writer went on when the holder let go')
+    assert.deepEqual(readdirSync(shared).sort(), ['config.json'])
+  } finally { rmSync(shared, { recursive: true, force: true }) }
+})
+
 test('many first requests at once make one code', async () => {
   const app = await startApp({ bare: true })
   try {

@@ -83,9 +83,9 @@ const ofBody = async (body: Body, actorId: string | null): Promise<FilterQuery<A
 export async function recentEntries(body: Body, limit = 100) {
   const actor = await requirePermission('audit.view', body)
   const em = await entityManager(), erased = await erasedActors(em, body)
-  const rows = await em.find(AuditEntry, await ofBody(body, actor.id), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorId', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
+  const rows = await em.find(AuditEntry, await ofBody(body, actor.id), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorId', 'actorName', 'actorKind', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   return rows.map((r) => ({
-    id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), office: r.officeName, action: r.action,
+    id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), kind: r.actorKind, office: r.officeName, action: r.action,
     recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result,
   }))
 }
@@ -120,11 +120,11 @@ export async function historyPage(body: Body, filter: HistoryFilter, size = 30) 
   if (to) and.push({ createdAt: { $lt: to } })
   const after = position(filter.cursor)
   if (after) and.push({ $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] })
-  const rows = await em.find(AuditEntry, { $and: and }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorId', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
+  const rows = await em.find(AuditEntry, { $and: and }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorId', 'actorName', 'actorKind', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   const last = rows[size - 1]
   return {
     zone,
     next: rows.length > size && last ? Buffer.from(JSON.stringify([last.createdAt.getTime(), last.id])).toString('base64url') : null,
-    entries: rows.slice(0, size).map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), office: r.officeName, action: r.action, recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result })),
+    entries: rows.slice(0, size).map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), kind: r.actorKind, office: r.officeName, action: r.action, recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result })),
   }
 }

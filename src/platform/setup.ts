@@ -3,7 +3,7 @@
 
 import 'server-only'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readdirSync, readSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeSync } from 'node:fs'
+import { chmodSync, closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { home, parseSecret, shared } from './config'
 import { hostPattern } from './hosts'
@@ -155,16 +155,49 @@ export function writeFirstConfig(value: object): 'written' | 'exists' {
   syncFolder(file)
   return 'written'
 }
-// A later change (the email settings): every other key stays as it is, including keys this release does not know. Atomic: temporary, fsync, rename, fsync of the folder.
-// shortcut: no lock around the read and the rename, because the wizard is the only writer while it is open (two people at once with the code could lose one change). Upgrade when anything else writes config.json.
-/** Changes config.json in place (atomically) through `change`, which edits the raw object. */
+// A later change (the email settings, automatic updates): every other key stays as it is, including keys this release does not know. Atomic: temporary,
+// fsync, rename, fsync of the folder. Read, change and rename happen under an exclusive lock file (created with 'wx', which only one process can do),
+// so two writers, even in two processes, both land. A lock older than 30 seconds belongs to a process that died and is taken over.
+const LOCK_STALE_MS = 30_000
+const LOCK_WAIT_MS = 10_000
+const tokenOf = (file: string) => { try { return readFileSync(file, 'utf8') } catch { return null } }
+// The lock holds a token of its own, put there in the same step that creates it (a hard link of a finished file), so a reader never sees it empty.
+// A stale one is moved to a unique name first and removed only if it still holds the token that was seen to be stale: a waiter that was slow
+// cannot remove the fresh lock somebody else took meanwhile (it finds another token, puts nothing back, and tries again).
+function takeLock(lock: string): string {
+  const token = randomBytes(16).toString('hex')
+  const give = Date.now() + LOCK_WAIT_MS
+  for (;;) {
+    const mine = `${lock}.${process.pid}.${randomBytes(4).toString('hex')}`
+    writeFileSync(mine, token, { mode: 0o600, flag: 'wx' })
+    try { linkSync(mine, lock); return token } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+    } finally { rmSync(mine, { force: true }) }
+    const seen = tokenOf(lock)
+    if (seen !== null && Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_STALE_MS) {
+      const moved = `${lock}.stale.${randomBytes(8).toString('hex')}`
+      try { renameSync(lock, moved) } catch { continue }
+      // Another token: a fresh lock was moved by mistake. Give it back if the name is still free (the link fails if somebody has locked since).
+      if (tokenOf(moved) !== seen) try { linkSync(moved, lock) } catch { /* taken again: that holder's own check at the end copes */ }
+      rmSync(moved, { force: true })
+      continue
+    }
+    if (Date.now() > give) throw Object.assign(new Error('CONFIG_BUSY'), { code: 'CONFIG_BUSY' })
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25) // a synchronous wait: this function is synchronous
+  }
+}
+/** Changes config.json in place (atomically, under the lock) through `change`, which edits the raw object. */
 export function changeConfig(change: (raw: Record<string, unknown>) => void): void {
   const file = path.join(shared(), 'config.json')
-  const raw = parseSecret(file) as Record<string, unknown>
-  change(raw)
-  const temporary = writeTemporary(file, JSON.stringify(raw, null, 2))
-  try { renameSync(temporary, file) } catch (error) { rmSync(temporary, { force: true }); throw error }
-  syncFolder(file)
+  const lock = `${file}.lock`
+  const token = takeLock(lock)
+  try {
+    const raw = parseSecret(file) as Record<string, unknown>
+    change(raw)
+    const temporary = writeTemporary(file, JSON.stringify(raw, null, 2))
+    try { renameSync(temporary, file) } catch (error) { rmSync(temporary, { force: true }); throw error }
+    syncFolder(file)
+  } finally { if (tokenOf(lock) === token) rmSync(lock, { force: true }) } // a lock taken over from a slow holder is not removed by it
 }
 
 // "System checks" (docs/product-requirements.md P1). Nothing here contacts another server. Each failure says what to do.

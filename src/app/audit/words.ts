@@ -3,7 +3,7 @@
 /** One field of a change, as the audit entry recorded it. */
 export type Change = { from: unknown; to: unknown }
 /** What `sentence` needs to say an entry: who, in which office, which action code and what changed. */
-export type Said = { actor: string; office: string | null; action: string; recordId?: string; changes: Record<string, Change> | null }
+export type Said = { actor: string; kind?: string; office: string | null; action: string; recordId?: string; changes: Record<string, Change> | null }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -13,8 +13,9 @@ const officeOf = (c: Said['changes']) => text(c?.office?.to) ?? text(c?.office?.
 const the = (name: string | null) => (name ? `the office of ${name}` : 'an office')
 
 // Who did it, in words. The hosting account is not a person.
-/** Who did it, in words. The hosting account, the maintenance code and the schedule are not people. */
-export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting account' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' ? 'The schedule' : name)
+/** Who did it, in words. The hosting account, the maintenance code and the schedule are not people: decided by the kind of actor the entry stores (set by the code, in src/modules/offices/guard.ts), never by the name: a person's name is their own. */
+const SYSTEM: Record<string, string> = { 'pilot-administrator': 'The hosting account', 'maintenance-code': 'The maintenance code', schedule: 'The schedule' }
+export const actorName = (name: string, kind?: string) => (kind && Object.hasOwn(SYSTEM, kind) ? SYSTEM[kind]! : name)
 
 type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
@@ -22,7 +23,7 @@ const SAYINGS: Record<string, Say> = {
   'lodge.settings.update': (e) => `changed the ${e.recordId === '2' ? 'chapter' : 'lodge'}’s details`,
   'lodge.shared.update': () => 'changed the settings that the lodge and the chapter share',
   'files.quota.set': () => 'changed the space for files',
-  'lodge.look.set': (e) => `changed the look of the pages to ${e.changes?.look?.to === 'original' ? 'Original' : 'Full colour'}`,
+  'lodge.look.set': (e) => `changed the look of the pages to ${LOOKS[String(e.changes?.look?.to)] ?? 'Lodge room'}`,
   'setup.bodies.saved': (e) => `chose what this installation runs: ${e.changes?.runs?.to === 'both' ? 'a lodge and its chapter' : e.changes?.runs?.to === 'chapter' ? 'a chapter' : 'a lodge'}`,
   'body.added': (e) => `added the ${e.recordId === '2' ? 'chapter' : 'lodge'} to this installation`,
   'body.closed': (e) => `closed the ${e.recordId === '2' ? 'chapter' : 'lodge'}: its offices were archived and its seats ended`,
@@ -31,6 +32,7 @@ const SAYINGS: Record<string, Say> = {
   'backup.downloaded': () => 'downloaded a backup',
   'backup.restored': () => 'restored the lodge from a backup',
   'update.started': (e) => `started the update to Akrogon ${e.recordId}`,
+  'update.automatic': (e) => (e.changes?.automatic?.to ? 'switched on automatic updates' : 'switched off automatic updates'),
   'database.applied': () => 'brought the lodge’s records up to date',
   'office.administrator.first': () => 'became the first Administrator',
   'office.created': (e) => `added ${the(text(e.changes?.name?.to))}`,
@@ -167,7 +169,7 @@ export const KNOWN = Object.keys(SAYINGS)
 /** One entry as a sentence. `known` is false for a code with no words, which is then shown as the code. */
 export function sentence(e: Said): { text: string; known: boolean } {
   const say = SAYINGS[e.action]
-  return say ? { text: `${actorName(e.actor)} ${say(e)}`, known: true } : { text: `${actorName(e.actor)}: ${e.action}`, known: false }
+  return say ? { text: `${actorName(e.actor, e.kind)} ${say(e)}`, known: true } : { text: `${actorName(e.actor, e.kind)}: ${e.action}`, known: false }
 }
 
 // The names of the fields in a change of the lodge's details; other fields show as they are named.
@@ -182,8 +184,10 @@ const CHAPTER: Record<string, string> = { lodgeName: 'Name of the chapter', lodg
 const VALUES: Record<string, string> = { awaiting_approval: 'waiting for approval', invited: 'waiting for the new holder' }
 // Never raw JSON: a list reads as its items, a set of fields as "Name: value" pairs.
 const shown = (value: unknown): string => Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' && value !== null ? Object.entries(value).map(([key, item]) => `${FIELDS[key] ?? key}: ${shown(item)}`).join('; ') : typeof value === 'string' ? VALUES[value] ?? value : String(value)
+const LOOKS: Record<string, string> = { full: 'Lodge room', original: 'Daylight' } // the stored values of the look, by the names people see
 /** One changed field as 'Label: old to new'. The chapter has its own names for two fields. */
-export function changeLine(name: string, { from, to }: Change, body: 'lodge' | 'chapter' = 'lodge'): string {
+export function changeLine(name: string, change: Change, body: 'lodge' | 'chapter' = 'lodge'): string {
+  const { from, to } = name === 'look' ? { from: LOOKS[String(change.from)] ?? change.from, to: LOOKS[String(change.to)] ?? change.to } : change
   const label = body === 'chapter' && name in CHAPTER ? CHAPTER[name]! : (FIELDS[name] ?? name)
   if (from === null || from === undefined || from === '') return `${label}: was empty, now ${shown(to)}`
   if (to === null || to === undefined || to === '') return `${label}: ${shown(from)}, now empty`
