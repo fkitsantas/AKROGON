@@ -1,3 +1,6 @@
+// The files of one body that this person may open, found by title, with the Add and Change forms for officers who may file.
+// Who may see which file: listFiles returns only files at or below the person's own degree; this page renders them. Changing needs files.manage and is checked again by each action.
+
 import { ActionForm } from '../_ui/ActionForm'
 import { Members } from '../_ui/Members'
 import { Empty, PageHeading, SignedOut } from '../_ui/parts'
@@ -17,6 +20,7 @@ const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round
 
 // The files of one body this person may open. A person who is no member, has no degree or has no files sees the same page, in the same words. Nothing here counts or names a file
 // the person may not open: the service returns only what they may.
+/** The files page (Server Component). `?body=`, `?q=` and `?cursor=` are in the address. */
 export default async function Files({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams
   const person = await currentPerson()

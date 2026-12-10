@@ -1,3 +1,5 @@
+// Route handler: PUT /files/uploads/<id>/parts/<n> receives one part of an upload.
+
 import { PART_NUMBER } from '../../../../../../modules/files/upload-rules'
 import { receivePart } from '../../../../../../modules/files/uploads'
 import { sameOrigin } from '../../../../../../modules/auth/presence-rules'
@@ -7,6 +9,7 @@ export const dynamic = 'force-dynamic'
 
 // One part of an upload (modules/files/uploads.ts decides everything; this only reads the request). A signed-in session, the same origin and a header a plain form cannot send (so a page of
 // another site cannot make the browser do it); the permission and the degree are checked again on every part. The length must be exactly the part's and the sha256 must match what arrived.
+/** Receives one part. Answers with a status and a code only. */
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string; n: string }> }) {
   const { id, n } = await params
   if (!sameOrigin(request.headers, true) || request.headers.get('x-akrogon-upload') !== '1') return json(403, 'FORBIDDEN')

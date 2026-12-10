@@ -1,3 +1,6 @@
+// Client component that adds a file by sending it in parts, so it needs script. It holds no authority: startUploadAction, the part route and finishUploadAction check the officer's right and degree.
+// A resumable upload is remembered in localStorage by file name, size and date.
+
 'use client'
 import { useRef, useState } from 'react'
 import type { Answer } from '../_ui/answer'
@@ -13,6 +16,7 @@ const hex = async (data: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.
 const MB = (bytes: number) => `${(bytes / 1048576).toFixed(1)} MB`
 const WORDS: Record<string, string> = { 403: 'You may no longer add files here.', 404: 'This upload no longer exists. Start again.', 409: 'This upload has ended or is being finished. Start again.', 413: 'That part was refused as too large.', 503: 'The website is closed for an update. Try again later.', 507: 'The server has no room for this file. Nothing was added.' }
 
+/** The add-file form for one body. `degrees` are the degrees the officer may file at. */
 export function AddFile({ body, degrees }: { body: string; degrees: { value: number; label: string }[] }) {
   const [state, setState] = useState<'idle' | 'running' | 'paused' | 'finishing' | 'done'>('idle')
   const [done, setDone] = useState(0), [total, setTotal] = useState(0), [bytes, setBytes] = useState({ size: 0, part: 0 }), [message, setMessage] = useState(''), [error, setError] = useState('')
