@@ -27,11 +27,15 @@ const write = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const iso = (d: Date | null | undefined) => d?.toISOString() ?? null
 const log = (what: string, error: unknown) => console.error(`${what} failed:`, (error as { code?: string }).code ?? (error as Error).name)
 
-// The meeting of a plan, locked first (before any office). Only the lock is taken here: whether the person may, and whether the meeting is fit, is asked after the other locks
-// (checkInstallationMeeting), so that nobody who may not learns anything about a meeting.
+/**
+ * The meeting of a plan, locked first (before any office). Only the lock is taken here: whether the person may, and whether the meeting is fit, is asked after the other locks
+ * (checkInstallationMeeting), so that nobody who may not learns anything about a meeting.
+ */
 export const lockMeeting = (em: EntityManager, meetingId: string) => em.findOne(Meeting, { id: meetingId }, write)
-// Fit to carry the Installation: of the plan's body (else it does not exist), an Installation, planned, and still to come. `check` false: a confirmed plan pressed again, whose meeting
-// may be held or past by now.
+/**
+ * Fit to carry the Installation: of the plan's body (else it does not exist), an Installation, planned, and still to come. `check` false: a confirmed plan pressed again, whose meeting
+ * may be held or past by now.
+ */
 export function checkInstallationMeeting(meeting: Meeting | null, body: string, now: Date, check = true): Meeting {
   if (!meeting || meeting.body !== body) throw refuse('NOT_FOUND')
   if (!check) return meeting
@@ -51,8 +55,10 @@ async function audience(em: EntityManager, plan: InstallationPlan) {
   return { head, masters, chairs, leavers, items }
 }
 
-// A mail for an address that was told (a welcome exists for this revision of the item): one row and one job, never the same twice (seq counts them).
-// `item` may be a copy of the row as it was (withdrawn: the address and revision that were told, taken before the row changed).
+/**
+ * A mail for an address that was told (a welcome exists for this revision of the item): one row and one job, never the same twice (seq counts them).
+ * `item` may be a copy of the row as it was (withdrawn: the address and revision that were told, taken before the row changed).
+ */
 export async function queueMail(em: EntityManager, plan: InstallationPlan, item: Pick<InstallationItem, 'id' | 'outcome' | 'email' | 'revision'>, kind: 'moved' | 'cancelled' | 'withdrawn') {
   if (item.outcome !== 'person' || !item.email || !(await em.count(InstallationMail, { itemId: item.id, kind: 'welcome', revision: item.revision }))) return
   const seq = (await em.count(InstallationMail, { itemId: item.id, kind, revision: item.revision })) + 1
@@ -61,8 +67,10 @@ export async function queueMail(em: EntityManager, plan: InstallationPlan, item:
   await enqueue(em, { kind: 'installation.mail', key: `installation.mail:${mail.id}`, payload: { mailId: mail.id } })
 }
 
-// The moment of a confirmed plan (and of its group) changes: both dates, the history, the notices and the mails, in the transaction that decided it. The group and the plan are
-// locked by the caller, in that order. `why`: moved (a new time, or the meeting is back), cancelled (the meeting is off), held (the Secretary says it is done: nobody is told, it takes effect).
+/**
+ * The moment of a confirmed plan (and of its group) changes: both dates, the history, the notices and the mails, in the transaction that decided it. The group and the plan are
+ * locked by the caller, in that order. `why`: moved (a new time, or the meeting is back), cancelled (the meeting is off), held (the Secretary says it is done: nobody is told, it takes effect).
+ */
 export async function setMoment(em: EntityManager, plan: InstallationPlan, group: TransferGroup | null, to: Date | null, why: 'moved' | 'cancelled' | 'held' | 'linked', now: Date): Promise<Entry[]> {
   const from = plan.effectiveAt
   if (iso(from) === iso(to)) return []
@@ -85,7 +93,9 @@ export async function setMoment(em: EntityManager, plan: InstallationPlan, group
   return entries
 }
 
-// Runs inside the meeting's transaction, after its row is locked and flushed, for a meeting that was made, moved, cancelled, marked held or changed in kind. Returns history entries.
+/**
+ * Runs inside the meeting's transaction, after its row is locked and flushed, for a meeting that was made, moved, cancelled, marked held or changed in kind. Returns history entries.
+ */
 export async function followMeeting(em: EntityManager, before: MeetingState | null, after: MeetingState): Promise<Entry[]> {
   if (!before) return []
   const plans = await em.find(InstallationPlan, { meetingId: after.id, state: { $in: ['elect', 'confirmed', 'done'] } }, { fields: ['id', 'groupId', 'openMarker', 'state'] })
@@ -103,11 +113,15 @@ export async function followMeeting(em: EntityManager, before: MeetingState | nu
   return setMoment(em, plan, group, to, after.status === 'cancelled' ? 'cancelled' : after.status === 'held' && before.status !== 'held' ? 'held' : 'moved', now)
 }
 
-// After the commit of "marked held": the confirmed Installation of that meeting takes effect now, by the same completion the tick runs (the moment is already now or earlier).
-// Best effort: when it cannot (a handover not ready), the tick tries again and tells the managers when it is late. Nothing here decides anything.
-// Says what happened, for the Secretary who pressed the button: null (no Installation hangs on this meeting), 'applied' (the officers changed now), 'waiting' (not yet: the next scheduled run
-// tries again, and the managers are told when it is late).
+/**
+ * Says what happened, for the Secretary who pressed the button: null (no Installation hangs on this meeting), 'applied' (the officers changed now), 'waiting' (not yet: the next scheduled run
+ * tries again, and the managers are told when it is late).
+ */
 export type Applied = 'applied' | 'waiting' | null
+/**
+ * After the commit of "marked held": the confirmed Installation of that meeting takes effect now, by the same completion the tick runs (the moment is already now or earlier).
+ * Best effort: when it cannot (a handover not ready), the tick tries again and tells the managers when it is late. Nothing here decides anything.
+ */
 export async function applyHeldInstallation(meetingId: string): Promise<Applied> {
   const plan = await (await entityManager()).findOne(InstallationPlan, { meetingId, state: 'confirmed' }, { fields: ['id', 'groupId'] })
   if (!plan) return null
@@ -124,8 +138,11 @@ export async function applyHeldInstallation(meetingId: string): Promise<Applied>
   }
 }
 
-// A confirmed plan whose moment passed an hour ago and which has not taken effect: the Master, the chairs and the managers are told once, with where to look.
+/** How long after its moment a confirmed Installation may wait before the managers are told: one hour. */
 export const LATE_MS = 3_600_000
+/**
+ * A confirmed plan whose moment passed an hour ago and which has not taken effect: the Master, the chairs and the managers are told once, with where to look.
+ */
 export async function lateOne(planId: string): Promise<void> {
   const known = await (await entityManager()).findOne(InstallationPlan, { id: planId }, { fields: ['groupId'] }) // read before the transaction, only to know what to lock
   await change(scheduleActor, async (em) => {
