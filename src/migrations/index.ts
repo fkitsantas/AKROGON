@@ -68,8 +68,14 @@ import { Migration20261210083840_candidates as postgres23 } from './postgres/Mig
 // The contacts migration adds the phone and address of a person and the two switches that keep them.
 import { Migration20261210084127_contacts as mysql24 } from './mysql/Migration20261210084127_contacts'
 import { Migration20261210084127_contacts as postgres24 } from './postgres/Migration20261210084127_contacts'
-// The summons migration adds the summons, recipients, replies and attendance tables of a meeting; the newest.
+// The summons migration adds the summons, recipients, replies and attendance tables of a meeting.
 import { Migration20261210084311_summons as mysql25 } from './mysql/Migration20261210084311_summons'
 import { Migration20261210084311_summons as postgres25 } from './postgres/Migration20261210084311_summons'
+// The lodge-year migration adds the by-law dates of a body and the proof of each reminder sent.
+import { Migration20261210124459_lodge_year as mysql26 } from './mysql/Migration20261210124459_lodge_year'
+import { Migration20261210124459_lodge_year as postgres26 } from './postgres/Migration20261210124459_lodge_year'
+// The lodge-year return migration adds the months after the year end that the annual return is due; the newest.
+import { Migration20261210124823_lodge_year_return as mysql27 } from './mysql/Migration20261210124823_lodge_year_return'
+import { Migration20261210124823_lodge_year_return as postgres27 } from './postgres/Migration20261210124823_lodge_year_return'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27] }

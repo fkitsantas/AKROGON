@@ -38,6 +38,7 @@ export const ITEMS: readonly Item[] = [
   { section: 'Lodge', scope: 'body', label: 'Minutes', href: '/minutes', need: 'signed-in', icon: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7' }, // as Files: for every signed-in member of a body; the page shows only what the person's degree opens
   { section: 'Lodge', scope: 'body', label: 'Offices', href: '/offices', need: 'offices.view', icon: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 20h16' },
   { section: 'Lodge', scope: 'body', label: 'Meetings', href: '/meetings', need: 'meetings.view', icon: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4' },
+  { section: 'Lodge', scope: 'body', label: 'Lodge year', href: '/lodge-year', need: 'meetings.view', icon: 'M5 4h14v16H5zM5 9h14M9 13l2 2 4-4' },
   { section: 'Lodge', scope: 'body', label: 'My meetings', href: '/meetings/mine', need: 'signed-in', icon: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5' }, // a member's own summonses and replies: the page answers a person who is no linked member in the same words as for no page
   { section: 'Lodge', scope: 'body', label: 'Installation', href: '/installation', need: 'elect', icon: 'M12 3l2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.8L6.7 19.6l1-6L3.3 9.4l6-.9z' },
   { section: 'Lodge', scope: 'body', label: 'Handovers', href: '/handovers', need: 'holds-office', icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }, // for everyone signed in: approvers and outgoing holders need not manage handovers; the page answers each person for itself
@@ -56,7 +57,7 @@ const TASKS_ICON = 'M5 6h2M5 12h2M5 18h2M10 6h9M10 12h9M10 18h9'
  * `belongs`: the bodies the person is in (an office there, or a linked membership); Members, Files, Meetings and Installation are shown only for those (default: every open body).
  */
 export type Where = { scopes?: readonly Scope[]; open?: readonly Body[]; belongs?: readonly Body[] }
-const OF_BELONGING = ['/members', '/files', '/minutes', '/meetings', '/meetings/mine', '/installation']
+const OF_BELONGING = ['/members', '/files', '/minutes', '/meetings', '/meetings/mine', '/lodge-year', '/installation']
 /**
  * What each of the person's offices allows (one list per active assignment, as holder or deputy) is added together. A link allowed by two
  * offices is there once. The order is the table's, so the menu does not jump between people or pages.

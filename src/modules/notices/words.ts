@@ -27,6 +27,8 @@ export const NOTICE_KINDS = {
   'installation.late': { email: false, text: (office: string) => `The Installation has not taken effect. Open the Installation page to see why. (${office})` },
   'installation.done': { email: false, text: (office: string) => `The Installation is complete, and the officers for next year hold their offices. (${office})` },
   'seat.by-administrator': { email: false, text: (office: string) => `The Administrator seated someone as ${office}, an office with permissions the Administrator does not hold. The history says who.` }, // no name: a notice holds only a kind and an office
+  'lodgeyear.unset': { email: false, text: (office: string) => `Some by-law dates of the lodge year are not set. Open the Lodge year page to set them. (${office})` },
+  'lodgeyear.reminder': { email: false, text: (office: string) => `A date in the lodge year is coming up. Open the tasks of ${office} to see which.` },
 } as const
 /**
  * A key of NOTICE_KINDS.
@@ -51,6 +53,8 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'handover.open': (o) => `Handover items for ${o} are not finished`,
   'file.damaged': (o) => `A file kept by the lodge needs attention from the ${o}`,
   'restore.held': (o) => `The handover of ${o} was paused`,
+  'lodgeyear.unset': () => 'Some by-law dates of the lodge year are not set',
+  'lodgeyear.reminder': (o) => `A date in the lodge year is coming up for ${o}`,
   'installation.elect.set': (o) => `You have been chosen as the next ${o}`,
   'installation.elect.removed': (o) => `You are no longer chosen as the next ${o}`,
   'installation.confirmed': () => 'The officers for next year have been arranged',

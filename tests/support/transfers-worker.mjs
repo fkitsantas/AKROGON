@@ -10,7 +10,7 @@ import readline from 'node:readline'
 
 const als = (globalThis.__akrogonSession ??= new AsyncLocalStorage())
 const src = (name) => import(new URL(`../../src/${name}`, import.meta.url).href)
-const files = ['modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/files/jobs.ts', 'modules/files/quota.ts', 'modules/installation/service.ts', 'modules/installation/arrange.ts', 'modules/installation/right.ts', 'modules/installation/apply.ts', 'modules/installation/mine.ts', 'modules/installation/mail.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts', 'modules/lodge/bodies-admin.ts',
+const files = ['modules/lodgeyear/service.ts', 'modules/lodgeyear/jobs.ts', 'modules/transfers/service.ts', 'modules/transfers/approvals.ts', 'modules/transfers/invite.ts', 'modules/transfers/complete.ts', 'modules/transfers/groups.ts', 'modules/transfers/jobs.ts', 'modules/files/jobs.ts', 'modules/files/quota.ts', 'modules/installation/service.ts', 'modules/installation/arrange.ts', 'modules/installation/right.ts', 'modules/installation/apply.ts', 'modules/installation/mine.ts', 'modules/installation/mail.ts', 'modules/handover/service.ts', 'modules/notices/service.ts', 'modules/offices/guard.ts', 'modules/offices/service.ts', 'modules/lodge/bodies-admin.ts',
   'modules/transfers/choices.ts', 'modules/tasks/service.ts', 'modules/workspace/service.ts', 'modules/audit/service.ts', 'modules/lodge/service.ts', 'modules/lodge/shared.ts', 'modules/lodge/zone.ts', 'modules/offices/colour.ts', 'modules/lodge/identity.ts', 'modules/offices/shell.ts',
   'modules/members/service.ts', 'modules/members/status.ts', 'modules/members/link.ts', 'modules/members/personal.ts', 'modules/members/import.ts', 'modules/members/candidates.ts', 'modules/members/contacts.ts', 'modules/members/export.ts', 'modules/members/access.ts', 'modules/levels/service.ts', 'modules/levels/rank.ts', 'modules/files/access.ts', 'modules/files/service.ts', 'modules/files/uploads.ts', 'modules/meetings/service.ts', 'modules/meetings/summons.ts', 'modules/meetings/door.ts', 'modules/minutes/service.ts']
 const modules = await Promise.all(files.map(src))
@@ -22,12 +22,13 @@ const say = (value) => console.log('OUT ' + JSON.stringify(value))
 
 async function serve({ id, session, call, args = [] }) {
   try {
-    if (call === 'runDue') return say({ id, ok: true, result: await runDue({ ...functions.transferHandlers, ...functions.linkHandlers, ...functions.fileHandlers }, args[0] ?? 5000) })
+    if (call === 'runDue') return say({ id, ok: true, result: await runDue({ ...functions.transferHandlers, ...functions.linkHandlers, ...functions.fileHandlers, ...functions.lodgeYearHandlers }, args[0] ?? 5000) })
     if (call === 'enqueueDue') { // what the tick route does
       const due = await functions.transfersDue()
       if (due) await (await entityManager()).transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
       return say({ id, ok: true, result: due })
     }
+    if (call === 'enqueueLodgeYear') { await (await entityManager()).transactional((tx) => functions.enqueueLodgeYear(tx, args[0] ? new Date(args[0]) : undefined)); return say({ id, ok: true, result: null }) } // the daily reminders, as the tick route does
     if (call === 'enqueueFiles') { await (await entityManager()).transactional((tx) => functions.enqueueDaily(tx)); return say({ id, ok: true, result: null }) } // the daily file jobs, as the tick route does
     if (call === 'putPart') { // a part's bytes come as base64 (args: upload id, n, base64 or null, { length, sha256 }) and are given to receivePart as the request's body would be
       const [uploadId, n, base64, meta] = args
