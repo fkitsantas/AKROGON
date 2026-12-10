@@ -81,7 +81,7 @@ const OfficeAssignmentSchema = defineEntity({
 export class OfficeAssignment extends OfficeAssignmentSchema.class {}
 OfficeAssignmentSchema.setClass(OfficeAssignment)
 
-// The tables below have no service yet: transfers, invitations, tasks and notices come next (docs/office-and-handover-model.md).
+// The tables below are used by src/modules/transfers (transfers, groups, approvals, invitations), handover (handover items), tasks and notices (docs/office-and-handover-model.md).
 
 // A group of transfers that complete together (Installation night). status: open, completed, cancelled. The members' own effectiveAt stays empty: the group's applies.
 const TransferGroupSchema = defineEntity({
