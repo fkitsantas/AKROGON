@@ -32,13 +32,13 @@ export function EndOneForm({ id, label }: { id: string; label: string }) {
   const { run } = use()
   return <form className="inline" action={run}>
     <input type="hidden" name="what" value="one" /><input type="hidden" name="id" value={id} />
-    <ActionButton className="plain" working="Signing out…" asleep={false}>End this session<span className="sr">{`: ${label}`}</span></ActionButton>
+    <ActionButton className="plain" working="Signing out…" asleep={false}>Sign out of this browser<span className="sr">{`: ${label}`}</span></ActionButton>
   </form>
 }
 export function EndOthersForm() {
   const { run } = use()
   return <form action={run}>
     <input type="hidden" name="what" value="others" />
-    <div className="acts"><ActionButton className="danger" working="Signing out…" asleep={false}>End all the other sessions</ActionButton></div>
+    <div className="acts"><ActionButton className="danger" working="Signing out…" asleep={false}>Sign out of the other browsers</ActionButton></div>
   </form>
 }

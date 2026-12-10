@@ -13,7 +13,7 @@ export function AddPasskey() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const line = useId()
-  if (!can) return <p className="quiet">This browser cannot make passkeys. Open this page in a current browser, on a device with a screen lock, fingerprint or face.</p>
+  if (!can) return <p className="quiet">Adding a passkey needs scripts switched on in a current browser.</p>
   async function add(form: HTMLFormElement) {
     const name = String(new FormData(form).get('name') ?? '')
     setBusy(true); setError(undefined)

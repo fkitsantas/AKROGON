@@ -11,7 +11,7 @@ import { lodgeZone } from '../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../platform/zone'
 
 export const dynamic = 'force-dynamic'
-const TITLE = 'Your sessions'
+const TITLE = 'Where you are signed in'
 
 // A list, not a table, so that it fits at 320 px. Nothing about a browser is stored, so none is shown: the two times and "this browser" are what tell them apart.
 // This browser is always in the list and has no button: signing out of it is the Sign out button of the menu.
@@ -19,16 +19,16 @@ export default async function Sessions() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><SignedOut /></Members>
   const sessions = await listOwnSessions().catch(() => null)
-  if (!sessions) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">The sessions cannot be shown at the moment. Try again later.</Notice></Members>
+  if (!sessions) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><Notice tone="warn" label="Not available now.">This list cannot be shown at the moment. Try again later.</Notice></Members>
   const passkeys = await listOwnPasskeys().catch(() => null)
   const offline = await appearsOffline().catch(() => false)
   const zone = await lodgeZone()
   const time = (value: Date) => dateTimeIn(value, zone)
   const others = sessions.filter((s) => !s.current)
   return <Members title={TITLE} current="/account/sessions">
-    <PageHeading title={TITLE} lead={<>Each one is a browser where <strong>{person.email}</strong> is signed in. End any you do not know.</>} />
+    <PageHeading title={TITLE} lead={<>Each one is a browser where <strong>{person.email}</strong> is signed in. Sign out of any you do not know.</>} />
     <section className="sheet" aria-labelledby="open">
-      <h2 id="open">Open sessions</h2>
+      <h2 id="open">Browsers signed in</h2>
       <SessionAnswers>
       <ul className="rows">{[...sessions].sort((a, b) => Number(b.current) - Number(a.current)).map((s) => <li key={s.id} className="wrap">
         <span>
@@ -42,19 +42,19 @@ export default async function Sessions() {
       {others.length > 0 ? <Confirm summary={`Sign out of the other ${others.length === 1 ? 'browser' : `${others.length} browsers`}`}>
         <p>This signs out every other browser where you are signed in. You stay signed in here, and each of them must ask for a new code to get back in.</p>
         <EndOthersForm />
-      </Confirm> : <p className="quiet">No other session is open.</p>}
+      </Confirm> : <p className="quiet">No other browser is signed in.</p>}
     </SessionAnswers>
     </section>
     {passkeys && <section className="sheet" aria-labelledby="passkeys">
       <h2 id="passkeys">Passkeys</h2>
-      <p>A passkey lets you sign in with the screen lock, fingerprint or face of a device, instead of an emailed code. It opens your sign-in only: it gives no access to the lodge's records, and your offices stay as they are. The emailed code still works if a passkey is lost.</p>
+      <p>A passkey lets you sign in with the screen lock, fingerprint or face of a device, instead of an emailed code. It opens your sign-in only: it gives no access to the lodge’s records, and your offices stay as they are. The emailed code still works if a passkey is lost.</p>
       {passkeys.length > 0 ? <ul className="rows">{passkeys.map((k) => <li key={k.id} className="wrap">
         <span>
           <b>{k.name}</b>
           <span className="quiet">Added {time(k.createdAt)}</span>
           <span className="quiet">{k.lastUsedAt ? `Last used ${time(k.lastUsedAt)}` : 'Not used yet'}</span>
         </span>
-        <ActionForm action={renamePasskeyAction} label="Rename" working="Saving…" tone="plain" asleep={false}>
+        <ActionForm action={renamePasskeyAction} label={`Rename ${k.name}`} working="Saving…" tone="plain" asleep={false}>
           <input type="hidden" name="id" value={k.id} />
           <Field label={`New name for ${k.name}`}><input name="name" maxLength={60} required defaultValue={k.name} /></Field>
         </ActionForm>

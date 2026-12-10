@@ -7,25 +7,25 @@ const labels = (menu) => menu.links.map((l) => l.label)
 const names = (menu) => menu.groups.map((g) => g.name)
 
 // A person with no office: Home and "You", nothing else; a stranger: nothing at all, not even a heading.
-out.noOffice = JSON.stringify(labels(menuFor([], true))) === JSON.stringify(['Home', 'Files', 'Minutes', 'My meetings', 'Your sessions']) && JSON.stringify(names(menuFor([], true))) === JSON.stringify([null, 'Lodge', 'You'])
+out.noOffice = JSON.stringify(labels(menuFor([], true))) === JSON.stringify(['Home', 'Files', 'Minutes', 'My meetings', 'Where you are signed in']) && JSON.stringify(names(menuFor([], true))) === JSON.stringify([null, 'Lodge', 'You'])
 out.stranger = menuFor([], false).links.length === 0 && menuFor([], false).groups.length === 0
 
 // Two offices: the links of both, each once, even when both allow it.
 const lodge = ['settings.view', 'audit.view'], akrogon = ['backups.manage', 'updates.manage']
 const both = menuFor([lodge, akrogon], true)
-out.twoOffices = JSON.stringify(labels(both)) === JSON.stringify(['Home', 'Settings', 'Files', 'Minutes', 'My meetings', 'Handovers', 'History', 'Backups', 'Updates', 'Your sessions'])
+out.twoOffices = JSON.stringify(labels(both)) === JSON.stringify(['Home', 'Settings', 'Files', 'Minutes', 'My meetings', 'Handovers', 'History', 'Backups', 'Updates', 'Where you are signed in'])
 out.officesBehindPermission = !labels(menuFor([['settings.view']], true)).includes('Offices') && labels(menuFor([['offices.view']], true)).includes('Offices')
 out.sameLinkTwice = labels(menuFor([['settings.view', 'backups.manage'], ['settings.view', 'audit.view']], true)).filter((l) => l === 'Settings').length === 1
 out.everyLinkOnce = new Set(both.links.map((l) => l.href)).size === both.links.length
 
 // One of them ends: only its links go. The order of the lists does not change the order of the menu.
 const rest = menuFor([akrogon], true)
-out.oneEnds = JSON.stringify(labels(rest)) === JSON.stringify(['Home', 'Files', 'Minutes', 'My meetings', 'Handovers', 'Backups', 'Updates', 'Your sessions'])
+out.oneEnds = JSON.stringify(labels(rest)) === JSON.stringify(['Home', 'Files', 'Minutes', 'My meetings', 'Handovers', 'Backups', 'Updates', 'Where you are signed in'])
 out.orderFixed = JSON.stringify(labels(menuFor([akrogon, lodge], true))) === JSON.stringify(labels(both))
 out.sectionsInOrder = (() => { const seen = names(menuFor([PERMISSIONS], true)); return seen.every((n, i) => i === 0 || SECTIONS.indexOf(n) > SECTIONS.indexOf(seen[i - 1])) })()
 
 // A deputy holds a smaller set: only what that gives (a deputy is one list, like a holder).
-out.deputy = JSON.stringify(labels(menuFor([['settings.view']], true))) === JSON.stringify(['Home', 'Settings', 'Files', 'Minutes', 'My meetings', 'Handovers', 'Your sessions'])
+out.deputy = JSON.stringify(labels(menuFor([['settings.view']], true))) === JSON.stringify(['Home', 'Settings', 'Files', 'Minutes', 'My meetings', 'Handovers', 'Where you are signed in'])
 
 // A section with no visible link has no heading; the Administrator sees all of it.
 out.noEmptySection = menuFor([['audit.view']], true).groups.every((g) => g.links.length > 0) && !names(menuFor([['audit.view']], true)).includes('Akrogon')

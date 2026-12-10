@@ -45,7 +45,7 @@ for (const server of databases) {
       await signInAs(eb)
       const page = (await a1.get('/account/sessions')).text
       assert.match(page, /This browser/); assert.match(page, /Another device or browser/)
-      assert.equal((page.match(/End this session/g) ?? []).length, 1, 'a button for the other session only')
+      assert.equal((page.match(/Sign out of this browser/g) ?? []).length, 1, 'a button for the other session only')
       assert.match(page, /Started .*(GMT|BST|UTC)/); assert.match(page, /Last used .*(GMT|BST|UTC)/)
       const [, idA2] = await mine(ea), [idB1] = await mine(eb)
       assert.ok(page.includes(idA2), 'the row id of the other session is in its form')
@@ -62,14 +62,14 @@ for (const server of databases) {
       const [, idA2] = await mine(ea), [idB1] = await mine(eb)
       const before = await count('audit_entries', "action = 'auth.session.ended'")
       // b presses a button copied from a's page: the id is a's, the session is b's.
-      await b1.submit('/account/sessions', 'End this session', { id: idA2 }, { from: a1 })
+      await b1.submit('/account/sessions', 'Sign out of this browser', { id: idA2 }, { from: a1 })
       assert.equal((await mine(ea)).length, 2, 'b cannot end a\'s session')
       assert.ok(await alive(a2), 'it still works')
-      for (const bad of ['x', '', "' or 1=1 --", '00000000-0000-4000-8000-000000000000', idB1]) await a1.submit('/account/sessions', 'End this session', { id: bad })
+      for (const bad of ['x', '', "' or 1=1 --", '00000000-0000-4000-8000-000000000000', idB1]) await a1.submit('/account/sessions', 'Sign out of this browser', { id: bad })
       assert.equal((await mine(eb)).length, 1, 'a cannot end b\'s session either')
       assert.equal((await mine(ea)).length, 2)
       assert.equal(await count('audit_entries', "action = 'auth.session.ended'"), before, 'nothing was changed, so nothing is recorded')
-      const answered = await a1.submit('/account/sessions', 'End this session', { id: idA2 })
+      const answered = await a1.submit('/account/sessions', 'Sign out of this browser', { id: idA2 })
       assert.match(answered.text, /Signed out of that browser/, 'without JavaScript the page that comes back says what happened, though the row is gone')
       assert.equal((await mine(ea)).length, 1)
       assert.ok(!(await alive(a2)), 'the ended session is dead at once')
@@ -85,7 +85,7 @@ for (const server of databases) {
       await signInAs(email)
       const a2 = await signInAs(email) // the page offers a button for the other session only, so its form is used with this browser's own id
       const [, id2] = await mine(email)
-      await a2.submit('/account/sessions', 'End this session', { id: id2 })
+      await a2.submit('/account/sessions', 'Sign out of this browser', { id: id2 })
       assert.ok(!(await mine(email)).includes(id2), 'the row is gone')
       assert.equal(a2.signedIn(), false, 'the browser forgot the cookie')
     })
@@ -94,17 +94,17 @@ for (const server of databases) {
       const [ea, eb] = [unique('a'), unique('b')]
       const a1 = await signInAs(ea), a2 = await signInAs(ea), a3 = await signInAs(ea), b1 = await signInAs(eb)
       const [idA1] = await mine(ea)
-      await Promise.all(Array.from({ length: 6 }, () => a1.submit('/account/sessions', 'End all the other sessions').catch(() => null))) // a press that loads the page after another has landed finds no form
+      await Promise.all(Array.from({ length: 6 }, () => a1.submit('/account/sessions', 'Sign out of the other browsers').catch(() => null))) // a press that loads the page after another has landed finds no form
       assert.deepEqual(await mine(ea), [idA1], 'only this one is left')
       assert.ok(await alive(a1), 'this one is kept, whatever the number of presses')
       assert.ok(!(await alive(a2)) && !(await alive(a3)))
       assert.ok(await alive(b1), 'another person\'s session is untouched')
-      assert.ok((await a1.get('/account/sessions')).text.includes('No other session is open'))
+      assert.ok((await a1.get('/account/sessions')).text.includes('No other browser is signed in'))
       const [{ id: userA }] = await d.q('select id from users where email = ?', [ea])
       assert.equal(await count('audit_entries', "action = 'auth.sessions.others.ended' and record_id = ?", [userA]), 1, 'six presses, one change, one history entry')
       // Two at once may end each other: that fails safe (none, never more than one).
       const c1 = await signInAs(ea), c2 = await signInAs(ea)
-      await Promise.all([c1, c2].map((c) => c.submit('/account/sessions', 'End all the other sessions').catch(() => null)))
+      await Promise.all([c1, c2].map((c) => c.submit('/account/sessions', 'Sign out of the other browsers').catch(() => null)))
       assert.ok((await mine(ea)).length <= 1, `at most one left: ${(await mine(ea)).length}`)
       assert.ok(await alive(b1))
     })

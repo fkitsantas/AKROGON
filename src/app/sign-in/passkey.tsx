@@ -23,7 +23,7 @@ export function PasskeySignIn({ next }: { next?: string }) {
   return <div className="passkey-sign-in">
     <h2>Or use a passkey</h2>
     <div className="acts"><button type="button" aria-disabled={busy || undefined} onClick={() => { if (!busy) void go() }}>{busy ? 'Waiting for your passkey…' : 'Sign in with a passkey'}</button></div>
-    <p role="status" tabIndex={-1} className={error ? 'say bad' : 'say'}>{error && <><b>Problem: </b>{error}</>}</p>
+    <p role="status" tabIndex={-1} className={error ? 'say bad' : 'say'} ref={(el) => { if (el && error) el.focus() }}>{error && <><b>Problem: </b>{error}</>}</p>
     <p className="quiet">No passkey yet, or not on this device? Use the emailed code above.</p>
   </div>
 }

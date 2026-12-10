@@ -78,7 +78,7 @@ for (const server of databases) {
       }
     })
 
-    test('a person with no office sees Home and Your sessions only (Handovers needs a seat), and every other page still refuses them', async () => {
+    test('a person with no office sees Home and Where you are signed in only (Handovers needs a seat), and every other page still refuses them', async () => {
       const email = unique('nobody')
       const b = await signInAs(email)
       const home = (await b.get('/home')).text
