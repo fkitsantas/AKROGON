@@ -3,6 +3,7 @@ export const KINDS = {
   settings: { label: 'Settings', prefixes: ['lodge.settings.', 'lodge.shared.', 'lodge.look.', 'setup.', 'body.'] },
   offices: { label: 'Offices and handovers', prefixes: ['office.', 'transfer.', 'handover.', 'installation.'] },
   members: { label: 'Members', prefixes: ['member.'] },
+  minutes: { label: 'Minutes', prefixes: ['minutes.'] },
   files: { label: 'Files', prefixes: ['file.'] },
   tasks: { label: 'Tasks', prefixes: ['task.'] },
   backups: { label: 'Backups and updates', prefixes: ['backup.', 'update.', 'database.'] },

@@ -41,6 +41,7 @@ export const BODY_PERMISSIONS = [
   'meetings.edit', // make, change, cancel and plan the work of the body's meetings
   'meetings.summon', // prepare and send the summons of a meeting
   'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
+  'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
 ] as const
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
@@ -113,6 +114,7 @@ export const LABELS: Record<Permission, string> = {
   'meetings.edit': 'Make and change meetings and the work to be done at them',
   'meetings.summon': 'Prepare and send the summons of a meeting',
   'meetings.attend': 'See the replies and the dining numbers, and record who was present',
+  'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -127,7 +129,7 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
@@ -151,7 +153,7 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
   office('chaplain', 'Chaplain', 'Leads the lodge’s prayers.'),
   office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.'),
-  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage']),
+  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'minutes.manage']),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the lodge.'),
   office('almoner', 'Almoner', 'Looks after the welfare of members, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the lodge’s giving to charity.'),
@@ -178,7 +180,7 @@ export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
   office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect', 'members.view', 'levels.set']),
   office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),
   office('third-principal', 'Third Principal', 'Third in the chapter; helps the First and Second Principals.'),
-  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage']),
+  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'minutes.manage']),
   office('scribe-n', 'Scribe N.', 'Keeps the chapter’s second record and helps the Scribe E.'),
   office('treasurer', 'Treasurer', 'Keeps the chapter’s accounts and its money.'),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the chapter.'),

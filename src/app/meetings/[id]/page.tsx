@@ -9,14 +9,16 @@ import { Members } from '../../_ui/Members'
 import { Field, LinkButton, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { addItemAction, moveItemAction, removeItemAction, statusAction } from '../actions'
 import { MeetingForm, Warnings } from '../parts'
+import { MinutesSection } from '../../minutes/MinutesSection'
 import { BODY_WORDS, KIND_WORDS, STATUS_WORDS } from '../words'
 
 export const dynamic = 'force-dynamic'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MOVES: Record<string, [string, string, boolean?][]> = { planned: [['held', 'Mark as held'], ['cancelled', 'Cancel the meeting', true]], held: [['planned', 'Mark as planned again']], cancelled: [['planned', 'Plan it again']] }
 
-export default async function Meeting({ params }: { params: Promise<{ id: string }> }) {
+export default async function Meeting({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ version?: string }> }) {
   const { id } = await params
+  const asked = Number((await searchParams).version)
   const person = await currentPerson().catch(() => null)
   const gone = (label: string, text: string) => <Members title="Meeting" current="/meetings"><PageHeading title="Meeting" back={<a href="/meetings">The calendar</a>} /><Notice tone="warn" label={label}>{text}</Notice></Members>
   if (!person) return <Members title="Meeting" current="/meetings"><PageHeading title="Meeting" /><SignedOut /></Members>
@@ -68,6 +70,7 @@ export default async function Meeting({ params }: { params: Promise<{ id: string
         </div>
       </ActionForm>
     </Sheet>}
+    <MinutesSection meetingId={m.id} body={body} status={m.status} zone={zone} version={Number.isInteger(asked) && asked > 0 ? asked : undefined} />
     {canEdit && <Sheet title="Change the meeting" id="edit"><MeetingForm body={body} zone={zone} meeting={m} /></Sheet>}
     {!canEdit && <p className="quiet">You can see this meeting. Changing it is for the offices that plan meetings.</p>}
   </Members>

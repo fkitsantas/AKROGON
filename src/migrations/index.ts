@@ -51,18 +51,21 @@ import { Migration20261209134717_files_uploads as postgres19 } from './postgres/
 // The memberships_erased_at migration adds the per-body erasure mark (memberships.erased_at).
 import { Migration20261210020637_memberships_erased_at as mysql20 } from './mysql/Migration20261210020637_memberships_erased_at'
 import { Migration20261210020637_memberships_erased_at as postgres20 } from './postgres/Migration20261210020637_memberships_erased_at'
+// The minutes migration adds the minutes of meetings and their versions.
+import { Migration20261210083012_minutes as mysql21 } from './mysql/Migration20261210083012_minutes'
+import { Migration20261210083012_minutes as postgres21 } from './postgres/Migration20261210083012_minutes'
 // The passkeys migration adds the tables of passkeys and their challenges.
-import { Migration20261210083729_passkeys as mysql21 } from './mysql/Migration20261210083729_passkeys'
-import { Migration20261210083729_passkeys as postgres21 } from './postgres/Migration20261210083729_passkeys'
+import { Migration20261210083729_passkeys as mysql22 } from './mysql/Migration20261210083729_passkeys'
+import { Migration20261210083729_passkeys as postgres22 } from './postgres/Migration20261210083729_passkeys'
 
 // The candidates migration adds the table of people proposed for membership.
-import { Migration20261210083840_candidates as mysql22 } from './mysql/Migration20261210083840_candidates'
-import { Migration20261210083840_candidates as postgres22 } from './postgres/Migration20261210083840_candidates'
+import { Migration20261210083840_candidates as mysql23 } from './mysql/Migration20261210083840_candidates'
+import { Migration20261210083840_candidates as postgres23 } from './postgres/Migration20261210083840_candidates'
 // The contacts migration adds the phone and address of a person and the two switches that keep them.
-import { Migration20261210084127_contacts as mysql23 } from './mysql/Migration20261210084127_contacts'
-import { Migration20261210084127_contacts as postgres23 } from './postgres/Migration20261210084127_contacts'
+import { Migration20261210084127_contacts as mysql24 } from './mysql/Migration20261210084127_contacts'
+import { Migration20261210084127_contacts as postgres24 } from './postgres/Migration20261210084127_contacts'
 // The summons migration adds the summons, recipients, replies and attendance tables of a meeting; the newest.
-import { Migration20261210084311_summons as mysql24 } from './mysql/Migration20261210084311_summons'
-import { Migration20261210084311_summons as postgres24 } from './postgres/Migration20261210084311_summons'
+import { Migration20261210084311_summons as mysql25 } from './mysql/Migration20261210084311_summons'
+import { Migration20261210084311_summons as postgres25 } from './postgres/Migration20261210084311_summons'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25] }

@@ -5,15 +5,13 @@ import { entityManager } from '../../platform/db'
 import { adopt, assemble, freeBytes, incomingSlice, partWriter, unlink, unlinkIncoming, unlinkJoined } from '../../platform/filestore'
 import { inMaintenance } from '../../platform/maintenance'
 import { audited } from '../audit/service'
-import { InstallationSettings } from '../lodge/installation'
 import { memberAccess } from '../members/access'
 import { officer, refuse, uuid, type Officer } from '../members/shared'
-import { Office } from '../offices/entities'
 import { forbidden } from '../offices/guard'
-import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
+import type { Body } from '../offices/permissions'
 import { File, FileUpload, FileUploadPart, MAX_FILE_BYTES } from './entities'
-import { degree, description, entry, myDegree, retry, title } from './shared'
-import { DEFAULT_QUOTA, DISK_MARGIN, EXPIRES_MS, FINISH_TAKEOVER_MS, PART_SIZE, expectedPartSize, partsFor, sniffKind, type Kind } from './upload-rules'
+import { degree, description, entry, lockAdmin, myDegree, retry, title, usage } from './shared'
+import { DISK_MARGIN, EXPIRES_MS, FINISH_TAKEOVER_MS, PART_SIZE, expectedPartSize, partsFor, sniffKind, type Kind } from './upload-rules'
 
 // Adding a file is an upload in parts (#126, step F3): startUpload reserves the space and makes the upload; receivePart (called by the route PUT /files/uploads/<id>/parts/<n>) writes one part of
 // 4 MiB to a file of its own, incoming/<id>/<n>.part, with no database connection held; finishUpload joins the recorded parts, hashes the whole, reads the kind from its bytes only, moves it into the store and, in one transaction, adds the row and the
@@ -29,15 +27,6 @@ function declared(value: unknown): number {
   return n
 }
 const fileNameOf = (value: unknown): string => String(typeof value === 'string' ? value : 'file').replace(/\p{Cc}/gu, '').slice(0, 100) || 'file'
-
-// shortcut: the live sizes are added up here, not by the database, so a start reads one number per file; upgrade to a SUM in src/platform/db if a lodge keeps tens of thousands of files.
-async function usage(em: EntityManager, except?: string): Promise<{ used: number; quota: number }> {
-  const quota = (await em.findOne(InstallationSettings, { slot: 1 }))?.filesQuotaBytes ?? DEFAULT_QUOTA
-  const live = await em.find(File, { removedAt: null }, { fields: ['size'], disableIdentityMap: true })
-  const open = await em.find(FileUpload, { state: { $in: OPEN }, ...(except ? { id: { $ne: except } } : {}) }, { fields: ['reserved'], disableIdentityMap: true })
-  return { used: live.reduce((s, f) => s + Number(f.size), 0) + open.reduce((s, u) => s + Number(u.reserved), 0), quota }
-}
-const lockAdmin = (em: EntityManager) => em.findOne(Office, { id: ADMIN_OFFICE_ID }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
 
 export type Started = { id: string; partSize: number; parts: number }
 // Start an upload: the same checks as adding a file (files.manage, the officer's own degree, a degree at or below it), then the quota (live files + open reservations + this size) and the free disk.

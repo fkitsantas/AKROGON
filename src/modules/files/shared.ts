@@ -7,8 +7,12 @@ import { memberAccess } from '../members/access'
 import { Membership, Person } from '../members/entities'
 import { refuse, type Officer } from '../members/shared'
 import { openBodies } from '../offices/bodies'
+import { InstallationSettings } from '../lodge/installation'
+import { Office } from '../offices/entities'
 import { forbidden, heldHere, holdings } from '../offices/guard'
-import type { Body } from '../offices/permissions'
+import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
+import { File, FileUpload } from './entities'
+import { DEFAULT_QUOTA } from './upload-rules'
 
 // What service.ts (moving, editing, removing) and uploads.ts (adding) share: the words of a title and a description, the degree, and the officer's own degree read after the lock.
 // Not a service: nothing here is exported for a caller to act with.
@@ -40,3 +44,13 @@ export async function myDegree(em: EntityManager, actor: Officer, body: Body): P
   if (!access || access.rank < 1) throw forbidden()
   return access.rank
 }
+
+// The quota: what the live files and the open reservations add up to, against the limit. Used by adding a file (uploads.ts) and by the PDF of minutes (generated.ts); both lock the Administrator office row first.
+// shortcut: the live sizes are added up here, not by the database, so a start reads one number per file; upgrade to a SUM in src/platform/db if a lodge keeps tens of thousands of files.
+export async function usage(em: EntityManager, except?: string): Promise<{ used: number; quota: number }> {
+  const quota = (await em.findOne(InstallationSettings, { slot: 1 }))?.filesQuotaBytes ?? DEFAULT_QUOTA
+  const live = await em.find(File, { removedAt: null }, { fields: ['size'], disableIdentityMap: true })
+  const open = await em.find(FileUpload, { state: { $in: ['open', 'finishing'] }, ...(except ? { id: { $ne: except } } : {}) }, { fields: ['reserved'], disableIdentityMap: true })
+  return { used: live.reduce((s, f) => s + Number(f.size), 0) + open.reduce((s, u) => s + Number(u.reserved), 0), quota }
+}
+export const lockAdmin = (em: EntityManager) => em.findOne(Office, { id: ADMIN_OFFICE_ID }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })

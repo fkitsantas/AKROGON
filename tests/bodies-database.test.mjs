@@ -14,9 +14,9 @@ import { ADMIN_OFFICE, world } from './support/transfers.mjs'
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('bodies tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 
-const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'installation.elect', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend']
+const BODY_PERMISSIONS = ['offices.view', 'offices.manage', 'transfers.manage', 'settings.view', 'settings.edit', 'audit.view', 'tasks.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'installation.elect', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage']
 const REFUSED = ['FORBIDDEN', 'NOT_FOUND']
-const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'people', 'memberships', 'membership_statuses', 'candidates', 'person_levels', 'person_titles', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails', 'meeting_summons', 'meeting_recipients', 'meeting_replies', 'meeting_attendance']
+const TABLES = ['offices', 'office_permissions', 'office_assignments', 'office_transfers', 'transfer_groups', 'transfer_approvals', 'handover_items', 'office_tasks', 'audit_entries', 'notices', 'jobs', 'lodge_settings', 'installation_settings', 'invitations', 'people', 'minutes', 'minutes_versions', 'memberships', 'membership_statuses', 'candidates', 'person_levels', 'person_titles', 'meetings', 'meeting_items', 'meeting_work_types', 'installation_plans', 'installation_chairs', 'installation_items', 'installation_mails', 'meeting_summons', 'meeting_recipients', 'meeting_replies', 'meeting_attendance']
 const PATTERN = { nth: 3, weekday: 5, months: [9, 11], startYear: 2030, firstMonth: 9, start: '19:00', end: '22:00' }
 const SETTINGS = { lodgeName: 'Changed', lodgeNumber: '9', jurisdiction: 'Changed', financialYearStartMonth: '1', financialYearStartDay: '1' }
 const SHARED = { currency: 'GBP', timezone: 'Europe/London', dateFormat: 'd MMMM yyyy', language: 'en-GB' }
@@ -65,18 +65,21 @@ for (const server of databases) {
       await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', 'planned', ${at(50)}, ${at(53)}, 'Europe/London', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [meeting, body, P.userId])
       await w.d.q(`insert into meeting_items (id, meeting_id, position, title, created_at, updated_at) values (?, ?, 1, 'First Degree Ceremony', ${w.d.ago(60)}, ${w.d.ago(60)})`, [meetingItem, meeting])
       await w.d.q('insert into meeting_work_types (id, body, name, sort_order) values (?, ?, ?, 0)', [workType, body, `Supper ${body}`])
+      const minutes = randomUUID() // the minutes of that meeting (a draft, with one version)
+      await w.d.q(`insert into minutes (id, body, meeting_id, min_rank, status, created_at, updated_at) values (?, ?, ?, 1, 'draft', ${w.d.ago(60)}, ${w.d.ago(60)})`, [minutes, body, meeting])
+      await w.d.q(`insert into minutes_versions (id, minutes_id, number, text, author_user_id, author_name, author_office, created_at) values (?, ?, 1, 'Draft', ?, 'N', 'Secretary', ${w.d.ago(60)})`, [randomUUID(), minutes, P.userId])
       const plan = randomUUID() // an open plan of this body, with no Elect recorded
       await w.d.q(`insert into installation_plans (id, body, state, open_marker, principals_appoint, set_by, created_at, updated_at) values (?, ?, 'elect', 1, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [plan, body, P.userId])
       const welcomed = randomUUID() // an item of that plan, arranged for a person: the one a resend of a welcome email is about
       await w.d.q(`insert into installation_items (id, plan_id, office_id, seat, outcome, email, revision, record_only, updated_by, updated_at) values (?, ?, ?, 1, 'person', ?, 0, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)})`, [welcomed, plan, office, `welcomed-${body}@example.org`, P.userId])
-      return { plan, welcomed, body, office, P, meeting, meetingItem, workType, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
+      return { plan, welcomed, minutes, body, office, P, meeting, meetingItem, workType, target: draft.target, assignment: P.assignment, draft: draft.id, open: open.id, held: held.id, invited: invited.id, accepted: accepted.id, item, task, group: await w.group(`${body} night`, P.userId, { body }) }
     }
     const counts = async () => Object.fromEntries(await Promise.all(TABLES.map(async (t) => [t, await w.count(t)])))
     // 'FORBIDDEN' for anything that says no without an error: a false, a null for a person who may not see.
     const outcome = async (session, name, ...args) => {
       const answer = await w.call(0, session, name, ...args)
       if (!answer.ok) return answer.error.code ?? answer.error.message
-      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView', 'filesSpaceView', 'openFile', 'filingView'].includes(name)) ? 'FORBIDDEN' : 'OK'
+      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView', 'filesSpaceView', 'openFile', 'filingView', 'getMinutes', 'minutesOfMeeting'].includes(name)) ? 'FORBIDDEN' : 'OK'
     }
 
     // One call of every exported service function, as a person of `mine` makes it, about the records of `theirs`.
@@ -101,6 +104,7 @@ for (const server of databases) {
         ['editMeeting', theirs.meeting, 'x', { day: '2030-01-04', start: '19:00', end: '22:00' }], ['setMeetingStatus', theirs.meeting, 'held', 'x'], ['addItem', theirs.meeting, { title: 'x' }],
         ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
         ['getSummons', theirs.meeting], ['saveSummons', theirs.meeting, { business: 'x' }], ['sendSummons', theirs.meeting], ['myMeetings', other], ['replyInApp', theirs.meeting, { attending: 'no' }], ['repliesOf', theirs.meeting], ['attendanceOf', theirs.meeting], ['recordReplyFor', theirs.meeting, randomUUID(), { attending: 'no' }], ['recordAttendance', theirs.meeting, { present: [] }],
+        ['draftMinutes', theirs.meeting, { text: 'x', minRank: 1 }], ['saveMinutes', theirs.minutes, { text: 'y' }], ['confirmMinutes', theirs.minutes, { confirmingMeetingId: theirs.meeting, chairPersonId: randomUUID() }], ['setMinutesDegree', theirs.minutes, 2], ['issueMinutesPdf', theirs.minutes], ['getMinutes', theirs.minutes], ['minutesOfMeeting', theirs.meeting], ['confirmChoices', theirs.minutes], ['listMinutes', other],
         ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
         ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['resendMail', theirs.welcomed], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],

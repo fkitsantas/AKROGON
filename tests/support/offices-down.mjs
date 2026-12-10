@@ -79,6 +79,8 @@ export async function downgradePresence(run) {
   for (const table of ['passkey_challenges', 'passkeys']) await run(`drop table ${table}`) // the passkeys migration is the newest of all: out first
   await run('alter table sessions drop column method')
   await run(`delete from mikro_orm_migrations where name like '%\\_passkeys'`)
+  for (const table of ['minutes_versions', 'minutes']) await run(`drop table ${table}`) // the minutes migration is the newest of all: out first
+  await run(`delete from mikro_orm_migrations where name like '%\\_minutes'`)
   await run('alter table memberships drop column erased_at') // the memberships_erased_at migration is the newest of all
   await run(`delete from mikro_orm_migrations where name like '%\\_memberships\\_erased\\_at'`)
   for (const table of ['file_upload_parts', 'file_uploads']) await run(`drop table ${table}`) // the files_uploads migration is the newest of all: out first
