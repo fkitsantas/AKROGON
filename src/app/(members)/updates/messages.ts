@@ -1,5 +1,5 @@
 const messages: Record<string, string> = {
-  SWITCHED_OFF: 'Updates are switched off in the configuration.',
+  SWITCHED_OFF: 'Updates are switched off for this site. Nothing was changed.',
   IN_PROGRESS: 'An update is already running. Please wait a few minutes.',
   RESTART_NEEDED: 'A new version is installed and waiting for the app to restart. If this lasts, restart the app in your hosting control panel.',
   CHANGED: 'The available version has changed. Check for updates again.',
@@ -12,7 +12,7 @@ const messages: Record<string, string> = {
   NOT_PUBLISHED: 'The download is not available yet. Nothing was changed.',
   BAD_SIGNATURE: 'The update is not signed by the Akrogon project, so it was refused.',
   BAD_DOWNLOAD: 'The download was damaged or altered, so it was refused.',
-  TOO_LARGE: 'The download was damaged or altered, so it was refused.',
+  TOO_LARGE: 'The download is larger than expected, so it was refused. Nothing was changed.',
 }
 export const explain = (code: string) => messages[code] ?? 'The update could not be installed. The current version is still running.'
 

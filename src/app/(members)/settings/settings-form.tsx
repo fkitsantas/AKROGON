@@ -77,7 +77,7 @@ export function SettingsForm({ initial, lists, readOnly }: { initial: State; lis
     <form className="form se-form" id="settings-form" key={key} action={action} noValidate>
       <fieldset className="plain-set" disabled={readOnly}>
       <input type="hidden" name="version" value={state.version} />
-      {failed && <p ref={message} tabIndex={-1} role="alert" className="say bad">{state.message}</p>}
+      {failed && <p ref={message} tabIndex={-1} className="say bad">{state.message}</p>}
       {failed && bad.length > 0 && <ul className="se-fix">{bad.map((n) => <li key={n}><a href={`#${n}`}>{labels[n]}</a></li>)}</ul>}
       {state.signedOut && <p><a href="/sign-in" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a></p>}
       <Group id="lodge" title="The lodge" why="Who the lodge is. Akrogon uses this in the menu, in page titles and in the emails it sends.">

@@ -302,7 +302,7 @@ test('altered, unsigned, older and unsuitable releases are refused', async () =>
     await submit(app, 'Check for updates')
     for (const [options, message] of [
       [{ serve: altered }, /damaged or altered/],
-      [{ serve: Buffer.concat([good, good]) }, /damaged or altered/],
+      [{ serve: Buffer.concat([good, good]) }, /larger than expected/],
       [{ key: theirs.privateKey }, /not signed by the Akrogon project/],
       [{ channel: 'preview' }, /not signed by the Akrogon project/],
       [{ node: '99.0.0' }, /needs a newer Node.js/],
