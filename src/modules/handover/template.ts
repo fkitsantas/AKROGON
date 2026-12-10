@@ -34,6 +34,7 @@ export const itemsFor = (role: string | null | undefined): Item[] => (role && Ob
  */
 export async function createItems(em: EntityManager, transferId: string, role: string | null | undefined, officeId: string): Promise<number> {
   const items = [...itemsFor(role)]
+  for (const box of await em.find(Mailbox, { officeId }, { orderBy: { address: 'asc' }, fields: ['address'] })) items.push({ title: `Mailbox ${box.address}: login handed over and still working`.slice(0, 200), required: true })
   items.forEach((item, i) => em.create(HandoverItem, { transferId, title: item.title, required: item.required, sortOrder: i + 1, completedBy: null, completedAt: null, acceptedRiskBy: null, note: null }))
   return items.length
 }
