@@ -87,13 +87,17 @@ export function readMaintenance(): Maintenance | null {
 export const inMaintenance = () => existsSync(stateFile())
 
 const stamp = () => new Date().toISOString()
-/** Closes the site: writes the maintenance code and then the marker. Throws BUSY if another attempt already holds them. */
+/** Closes the site: claims the marker and then writes the maintenance code. Throws BUSY if another attempt already holds them. */
 export function enter(from: string | null, to: string, applied: string[]): Maintenance {
   const state: Maintenance = { id: randomUUID(), state: 'preparing', from, to, backup: null, applied, migration: null, completed: [], failure: null, startedAt: stamp(), heartbeat: stamp() }
-  if (inMaintenance()) throw fail('BUSY') // before the code is written: a refused attempt must not replace the running one's code
-  put(codeFile(), randomBytes(16).toString('hex') + '\n') // 128 bits, so no counter or lockout that a stranger could use against the Administrator
+  // Claim the marker first (an exclusive link: one process wins), and only then write the code. A refused attempt writes nothing, so it can
+  // never replace the winner's code. Between the two writes the marker exists without a code, and /maintenance simply has none to accept.
   try { put(stateFile(), JSON.stringify(state), true) } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw fail('BUSY') // not an error to hide: another run owns the files
+    throw error
+  }
+  try { put(codeFile(), randomBytes(16).toString('hex') + '\n') } catch (error) { // 128 bits, so no counter or lockout that a stranger could use against the Administrator
+    rmSync(stateFile(), { force: true })
     throw error
   }
   return state
