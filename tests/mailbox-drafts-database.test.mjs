@@ -214,6 +214,91 @@ for (const server of databases) {
       assert.equal(await w.refused(x.SEC.session, 'createDraft', x.id, draft()), 'ARCHIVED')
     })
 
+    // A conversation with one stored message, for the tests of newer messages.
+    async function conversation(x) {
+      const thread = randomUUID(), folder = randomUUID(), no = w.d.postgres ? 'false' : '0'
+      await w.d.q('insert into mailbox_folders (id, mailbox_id, path, uid_validity, last_uid, failures) values (?, ?, ?, 1, 1, 0)', [folder, x.id, 'INBOX'])
+      await w.d.q(`insert into mailbox_threads (id, mailbox_id, subject, last_message_at, message_count, visibility, status) values (?, ?, 'Question', ${w.d.ago(600)}, 1, 'shared', 'open')`, [thread, x.id])
+      const add = (seq) => w.d.q(`insert into mailbox_messages (id, mailbox_id, folder_id, thread_id, uid, seq, message_id_hash, message_id, subject, from_address, from_name, to_addresses, sent_at, seen, flagged, size, has_attachments, preview, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'Question', 'brother@example.org', 'A Brother', 'sec@lodge.example.org', ${w.d.ago(600 - seq)}, ${no}, ${no}, 10, ${no}, null, ${w.d.ago(600)})`, [randomUUID(), x.id, folder, thread, seq, seq, String(seq).padEnd(64, 'd'), `<m${seq}@example.org>`])
+      await add(1)
+      return { thread, add }
+    }
+    const notices = (draft) => w.d.q('select kind, user_id from notices where record_id = ?', [draft])
+    const makeDue = async (id) => { await w.d.q(`update mail_outbox set not_before = ${w.d.ago(60)} where draft_id = ?`, [id]); return outboxOf(id) }
+
+    test('a message that comes in after the draft was started must be read before approval; one that comes in after approval holds the mail, and a sender releases it having read it', async () => {
+      const x = await setup()
+      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [x.id])
+      const c = await conversation(x)
+      const id = (await w.ok(x.AS.session, 'createDraft', x.id, draft({ thread: c.thread }))).id
+      assert.equal(Number((await row(id)).base_seq), 1)
+      await w.ok(x.AS.session, 'submitDraft', id, 1)
+      assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).newer, null, 'nothing new yet')
+      await c.add(2)
+      const view = await w.ok(x.SEC.session, 'readDraft', id)
+      assert.equal(view.newer.newest, 2); assert.equal(view.newer.messages.length, 1)
+      assert.equal(await w.refused(x.SEC.session, 'approveDraft', id, 1), 'NEW_MESSAGE')
+      assert.equal(await w.refused(x.SEC.session, 'approveDraft', id, 1, 1), 'NEW_MESSAGE', 'the wrong number does not count')
+      await w.ok(x.SEC.session, 'approveDraft', id, 1, 2)
+      assert.equal(Number((await outboxOf(id)).ack_seq), 2)
+      await c.add(3) // after approval
+      const o = await makeDue(id); await w.ok(null, 'sendOutbox', o.id)
+      const held = await outboxOf(id)
+      assert.equal(held.status, 'held'); assert.equal(held.last_error, 'NEW_MESSAGE'); assert.equal(Number(held.attempts), 0, 'nothing was tried')
+      assert.ok((await notices(id)).some((n) => n.kind === 'mail.held' && n.user_id === x.SEC.userId), 'the Secretary is told')
+      assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).newer.messages.length, 1, 'only what came after the approval is shown')
+      assert.equal(await w.refused(x.SEC.session, 'releaseDraft', id), 'NEW_MESSAGE')
+      await w.ok(x.SEC.session, 'releaseDraft', id, 3)
+      const back = await outboxOf(id); assert.equal(back.status, 'queued'); assert.equal(Number(back.ack_seq), 3)
+      const own = await w.ok(x.SEC.session, 'createDraft', x.id, draft({ thread: c.thread })); await c.add(4)
+      assert.equal(await w.refused(x.SEC.session, 'submitDraft', own.id, 1), 'NEW_MESSAGE', 'the Secretary\'s own draft too')
+      assert.deepEqual(await w.ok(x.SEC.session, 'submitDraft', own.id, 1, 4), { state: 'approved' })
+    })
+
+    test('a mailbox that has sent 30 in the last hour puts the next one off by ten minutes, and holds nothing', async () => {
+      for (const [already, deferred] of [[30, true], [29, false]]) {
+        const x = await setup()
+        await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [x.id])
+        for (let i = 0; i < already; i++) await w.d.q(`insert into mail_outbox (id, draft_id, mailbox_id, status, message_id, sent_date, not_before, content_hash, approved_by, attempts, created_at, updated_at) values (?, ?, ?, 'sent', '<x@lodge.example.org>', ${w.d.ago(60)}, ${w.d.ago(60)}, ?, ?, 1, ${w.d.ago(60)}, ${w.d.ago(60)})`, [randomUUID(), randomUUID(), x.id, 'a'.repeat(64), x.SEC.userId])
+        const id = await create(x, x.SEC); await w.ok(x.SEC.session, 'submitDraft', id, 1)
+        const o = await makeDue(id); await w.ok(null, 'sendOutbox', o.id)
+        const after = await outboxOf(id)
+        assert.equal(after.status, 'queued', `${already} already`)
+        assert.equal(Number(after.attempts), deferred ? 0 : 1, deferred ? 'not tried' : 'tried, and failed before sending')
+        if (deferred) { assert.ok(new Date(after.not_before).getTime() > Date.now() + 9 * 60_000); assert.equal((await row(id)).state, 'approved'); assert.ok((await history(o.id)).some((e) => e.action === 'mail.deferred')) }
+      }
+    })
+
+    test('a send that is given up tells the Secretary and the approver in Akrogon, without any text of the mail', async () => {
+      const x = await setup()
+      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [x.id])
+      const id = await create(x); await w.ok(x.AS.session, 'submitDraft', id, 1); await w.ok(x.SEC.session, 'approveDraft', id, 1)
+      for (let i = 0; i < 6; i++) { const o = await makeDue(id); await w.ok(null, 'sendOutbox', o.id) }
+      assert.equal((await outboxOf(id)).status, 'failed')
+      const told = await notices(id)
+      assert.ok(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id).includes(x.SEC.userId))
+      assert.ok(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id).includes(x.AS.userId), 'the author too')
+      assert.equal(new Set(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id)).size, told.filter((n) => n.kind === 'mail.failed').length, 'each person once')
+      assert.ok(!JSON.stringify(await w.d.q('select * from notices')).match(/Thursday|brother/))
+    })
+
+    test('the copy in the Sent folder: only for a sent message of an active mailbox; a failure is a code on the outbox and is asked for again for three days', async () => {
+      const x = await setup()
+      const id = await create(x, x.SEC); await w.ok(x.SEC.session, 'submitDraft', id, 1)
+      const o = await outboxOf(id)
+      await w.ok(null, 'saveSentCopy', o.id); assert.equal((await outboxOf(id)).copy_error, null, 'not sent yet: nothing to copy')
+      await w.d.q("update mail_outbox set status = 'sent', active_marker = null where id = ?", [o.id]); await w.d.q("update mailboxes set imap_host = 'localhost' where id = ?", [x.id])
+      await w.ok(null, 'saveSentCopy', o.id)
+      let after = await outboxOf(id); assert.equal(after.copy_error, 'HOST_PRIVATE'); assert.equal(after.copied_at, null)
+      assert.equal(await w.ok(null, 'retrySentCopies'), 1)
+      assert.equal(await w.count("jobs where kind = 'mailbox.append'"), 1)
+      await w.d.q("update mail_outbox set copy_error = 'NO_SENT_FOLDER' where id = ?", [o.id]); assert.equal(await w.ok(null, 'retrySentCopies'), 0, 'a mailbox with no Sent folder is not asked again')
+      await w.d.q(`update mail_outbox set copy_error = 'HOST_PRIVATE', sent_date = ${w.d.ago(4 * 86400)} where id = ?`, [o.id]); assert.equal(await w.ok(null, 'retrySentCopies'), 0, 'after three days it stops')
+      await w.d.q(`update mail_outbox set copied_at = ${w.d.ago(5)}, copy_error = null where id = ?`, [o.id]); await w.ok(null, 'saveSentCopy', o.id)
+      assert.equal((await outboxOf(id)).copy_error, null, 'a copy that is made is left alone')
+      assert.ok(!JSON.stringify(await w.d.q('select * from audit_entries')).match(/Thursday|brother/))
+    })
+
     test('an ended grant ends the Assistant\'s access to drafts at once, while the draft stays with the office', async () => {
       const x = await setup()
       const id = await create(x); await w.ok(x.AS.session, 'submitDraft', id, 1)

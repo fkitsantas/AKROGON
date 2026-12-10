@@ -62,3 +62,9 @@ export async function sendMessage(smtp: { host: string; port: number; user: stri
     throw Object.assign(new Error(problem), { code: problem, notSent })
   }
 }
+
+// The raw text of a message, for the copy in the Sent folder: built the same way as the one sent, with the same Message-ID and Date. Not sent anywhere.
+export async function composeMessage(m: Outgoing): Promise<Buffer> {
+  const { default: MailComposer } = await import('nodemailer/lib/mail-composer')
+  return new Promise((resolve, reject) => new MailComposer({ from: m.from, to: m.to, cc: m.cc, subject: m.subject, text: m.text, messageId: m.messageId, date: m.date, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) }).compile().build((error, buffer) => (error ? reject(error) : resolve(buffer))))
+}

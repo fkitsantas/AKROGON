@@ -69,7 +69,8 @@ export async function downgradeBodies(run, postgres) {
 }
 // The presence migration out, and the audit_visible_rank and files_uploads ones that follow it (the newest five): their columns, tables and rows. Call it before downgradeBodies.
 export async function downgradePresence(run) {
-  for (const table of ['mail_outbox', 'mail_drafts']) await run(`drop table ${table}`) // the drafts migration is the newest of all: out first (its column of mailbox_messages goes with that table below)
+  await run(`delete from mikro_orm_migrations where name like '%\\_mail\\_safeguards'`) // the newest of all: its columns go with the tables below
+  for (const table of ['mail_outbox', 'mail_drafts']) await run(`drop table ${table}`) // the drafts migration is the one before it (its column of mailbox_messages goes with that table below)
   await run(`delete from mikro_orm_migrations where name like '%\\_mail\\_drafts'`)
   for (const table of ['mailbox_messages', 'mailbox_threads', 'mailbox_folders']) await run(`drop table ${table}`) // the mail migration is the one before it
   await run(`delete from mikro_orm_migrations where name like '%\\_mailbox_mail'`)

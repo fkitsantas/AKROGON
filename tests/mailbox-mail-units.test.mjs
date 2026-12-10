@@ -5,7 +5,7 @@ import './support/ts-hooks.mjs' // resolves 'server-only' and extensionless impo
 const { clean, cutoff, hasAttachment, idHash, incoming, previewOf, referencesOf, textPartOf, KEEP_DAYS, MAX_MESSAGES } = await import('../src/modules/mailbox/parse.ts')
 const { withImap } = await import('../src/platform/imap.ts')
 const { addressesOf, contentOf, hashOf, noteOf, cautions } = await import('../src/modules/mailbox/draft-content.ts')
-const { sendMessage } = await import('../src/platform/mail.ts')
+const { sendMessage, composeMessage } = await import('../src/platform/mail.ts')
 
 const NOW = new Date('2026-12-10T12:00:00Z')
 const message = (extra = {}) => ({ uid: 7, flags: new Set(['\\Seen']), size: 1234, internalDate: '2026-12-09T10:00:00Z',
@@ -106,4 +106,10 @@ test('the approver is warned of an address that has never written and is outside
 test('sending refuses a name that points at this computer before connecting, and says it was NOT sent (so trying again is safe)', async () => {
   const error = await sendMessage({ host: 'localhost', port: 465, user: 'u', password: 'p' }, { from: 'a@b.org', to: ['c@d.org'], cc: [], subject: 's', text: 't', messageId: '<m@b.org>', date: new Date(), inReplyTo: null }).then(() => null, (e) => e)
   assert.equal(error.code, 'HOST_PRIVATE'); assert.equal(error.notSent, true); assert.equal(error.message, 'HOST_PRIVATE')
+})
+
+test('the copy for the Sent folder carries the Message-ID and Date it was sent with, the recipients, the answered message and the text', async () => {
+  const raw = (await composeMessage({ from: 'sec@lodge.example.org', to: ['a@example.org'], cc: ['b@example.org'], subject: 'Moved', text: 'Dear Brother', messageId: '<fixed@lodge.example.org>', date: new Date('2026-12-10T12:00:00Z'), inReplyTo: '<q1@example.org>' })).toString()
+  assert.match(raw, /^Message-ID: <fixed@lodge\.example\.org>$/mi); assert.match(raw, /^Date: Thu, 10 Dec 2026 12:00:00 \+0000$/mi); assert.match(raw, /^In-Reply-To: <q1@example\.org>$/mi)
+  assert.match(raw, /^To: a@example\.org$/mi); assert.match(raw, /^Cc: b@example\.org$/mi); assert.match(raw, /Dear Brother/); assert.ok(!/^Bcc:/mi.test(raw))
 })

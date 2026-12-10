@@ -15,7 +15,7 @@ export async function saveDraftAction(_: Answer, form: FormData): Promise<Answer
   return run(async () => { await saveDraft(text(form, 'draft'), Object.fromEntries(form)); return { ok: 'Saved.' } })
 }
 export async function submitDraftAction(_: Answer, form: FormData): Promise<Answer> {
-  return run(async () => ({ ok: (await submitDraft(text(form, 'draft'), text(form, 'revision'))).state === 'approved' ? 'Queued. It is sent at the next check, at least 15 seconds from now, and you can still withdraw it until then.' : 'Sent for approval.' }))
+  return run(async () => ({ ok: (await submitDraft(text(form, 'draft'), text(form, 'revision'), text(form, 'ack'))).state === 'approved' ? 'Queued. It is sent at the next check, at least 15 seconds from now, and you can still withdraw it until then.' : 'Sent for approval.' }))
 }
 export async function recallDraftAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await recallDraft(text(form, 'draft'), text(form, 'revision')); return { ok: 'Taken back. You can edit it again.' } })
@@ -24,13 +24,13 @@ export async function returnDraftAction(_: Answer, form: FormData): Promise<Answ
   return run(async () => { await returnDraft(text(form, 'draft'), text(form, 'revision'), text(form, 'note')); return { ok: 'Sent back with your note.' } })
 }
 export async function approveDraftAction(_: Answer, form: FormData): Promise<Answer> {
-  return run(async () => { await approveDraft(text(form, 'draft'), text(form, 'revision')); return { ok: 'Approved. It is sent at the next check, at least 15 seconds from now, and you can still withdraw it until then.' } })
+  return run(async () => { await approveDraft(text(form, 'draft'), text(form, 'revision'), text(form, 'ack')); return { ok: 'Approved. It is sent at the next check, at least 15 seconds from now, and you can still withdraw it until then.' } })
 }
 export async function withdrawDraftAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await withdrawDraft(text(form, 'draft')); return { ok: 'Withdrawn. Nothing was sent.' } })
 }
 export async function releaseDraftAction(_: Answer, form: FormData): Promise<Answer> {
-  return run(async () => { await releaseDraft(text(form, 'draft')); return { ok: 'Released. It is looked at again before it is sent.' } })
+  return run(async () => { await releaseDraft(text(form, 'draft'), text(form, 'ack')); return { ok: 'Released. It is looked at again before it is sent.' } })
 }
 export async function resolveDraftAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await resolveUncertain(text(form, 'draft'), text(form, 'outcome')); return { ok: form.get('outcome') === 'again' ? 'Queued to be sent again, with the same message number.' : 'Marked as delivered.' } })

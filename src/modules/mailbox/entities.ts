@@ -156,6 +156,7 @@ const MailDraftSchema = defineEntity({
     content: p.text(), // sealed
     contentHash: p.string().length(64),
     note: p.text().nullable(), // sealed
+    baseSeq: p.bigint('number').nullable(), // the newest message of the thread when the draft was started
     approvedBy: p.uuid().nullable(),
     approvedRevision: p.integer().nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
@@ -186,6 +187,9 @@ const MailOutboxSchema = defineEntity({
     approvedBy: p.uuid(),
     attempts: p.integer().default(0),
     claimToken: p.uuid().nullable(),
+    ackSeq: p.bigint('number').nullable(), // the newest message of the thread that the approver had seen: a newer one holds the mail
+    copiedAt: p.datetime().length(3).nullable(), // the copy in the mailbox's Sent folder
+    copyError: p.string().length(32).nullable(),
     activeMarker: p.smallint().nullable(),
     lastError: p.string().length(32).nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),

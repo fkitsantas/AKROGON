@@ -73,8 +73,11 @@ import { Migration20261210123345_mailboxes as postgres26 } from './postgres/Migr
 // The mail migration adds what sync keeps of a mailbox's mail (folders, threads, messages).
 import { Migration20261210124341_mailbox_mail as mysql27 } from './mysql/Migration20261210124341_mailbox_mail'
 import { Migration20261210124341_mailbox_mail as postgres27 } from './postgres/Migration20261210124341_mailbox_mail'
-// The drafts migration adds drafts of outgoing mail and the outbox, and the Message-ID of a stored message; the newest.
+// The drafts migration adds drafts of outgoing mail and the outbox, and the Message-ID of a stored message.
 import { Migration20261210130037_mail_drafts as mysql28 } from './mysql/Migration20261210130037_mail_drafts'
 import { Migration20261210130037_mail_drafts as postgres28 } from './postgres/Migration20261210130037_mail_drafts'
+// The safeguards migration adds what a draft and its outbox row need to hold a mail back for a newer message, and the copy in the Sent folder; the newest.
+import { Migration20261210130740_mail_safeguards as mysql29 } from './mysql/Migration20261210130740_mail_safeguards'
+import { Migration20261210130740_mail_safeguards as postgres29 } from './postgres/Migration20261210130740_mail_safeguards'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28, mysql29], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28, postgres29] }

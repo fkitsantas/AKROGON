@@ -108,6 +108,7 @@ const SAYINGS: Record<string, Say> = {
   'mail.uncertain.delivered': () => 'said that an email of unknown outcome was delivered',
   'mail.uncertain.again': () => 'sent an email of unknown outcome again',
   'mail.held': () => 'an approved email was held back before sending',
+  'mail.deferred': () => 'an approved email was put off for a few minutes because the mailbox has sent many in the last hour',
   'mail.sending': () => 'began sending an approved email',
   'mail.sent': () => 'an approved email was sent',
   'mail.retry': () => 'an approved email could not be handed over and will be tried again',

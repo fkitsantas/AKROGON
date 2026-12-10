@@ -19,7 +19,8 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
   const [d, zone] = await Promise.all([readDraft(draftId).catch(() => null), lodgeZone()])
   const back = <a href={`/mail/${id}/drafts`}>Back to the drafts</a>
   if (!d) return <Members title={TITLE} current="/mail"><PageHeading title={TITLE} back={back} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice></Members>
-  const hidden = <><input type="hidden" name="draft" value={d.id} /><input type="hidden" name="revision" value={d.revision} /></>
+  const hidden = <><input type="hidden" name="draft" value={d.id} /><input type="hidden" name="revision" value={d.revision} />{d.newer && <input type="hidden" name="ack" value={d.newer.newest} />}</>
+  const sendLabel = d.maySend && d.own ? (d.newer ? 'I have read the new messages, send (after 15 seconds)' : 'Send (after 15 seconds)') : 'Send for approval'
   const waiting = d.outbox && ['queued', 'held', 'sending', 'uncertain'].includes(d.outbox.status)
   return <Members title={TITLE} current="/mail">
     <PageHeading title={d.subject} back={back} lead={STATE_WORDS[d.state] ?? d.state} />
@@ -29,6 +30,12 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
     {d.outbox?.status === 'held' && <Notice tone="warn" label="Held.">{HELD_WORDS[d.outbox.error ?? ''] ?? 'It was held.'} {d.maySend ? 'Release it when that is put right, or withdraw it.' : 'Someone who may send must decide.'}</Notice>}
     {d.outbox?.status === 'uncertain' && <Notice tone="bad" label="Not known whether it was sent.">The connection failed at a moment when the message may or may not have arrived. Check the sent mail of the mailbox{d.maySend ? ', then say what happened below' : '. Someone who may send must decide'}. It is never sent again by itself.</Notice>}
     {d.outbox?.status === 'failed' && <Notice tone="bad" label="Could not be sent.">The mail server did not accept it after several tries. Check the mailbox settings, then write the message again.</Notice>}
+
+    {d.newer && <Sheet title={`New in this conversation (${d.newer.messages.length})`} id="newer">
+      <p className="quiet">These came in after the draft was started. Read them before you send or approve.</p>
+      {d.newer.messages.map((m, i) => <p key={i}><b>{m.fromName || m.fromAddress}</b>, {dateTimeIn(new Date(m.sentAt), zone)}<br />{m.preview ?? 'No preview is kept for this message.'}</p>)}
+    </Sheet>}
+    {d.outbox?.status === 'sent' && <Notice tone="ok" label="Sent.">{d.outbox.copied ? 'A copy is in the mailbox’s Sent folder.' : 'A copy has not been saved in the mailbox’s Sent folder yet.'}</Notice>}
 
     {d.mayEdit ? <Sheet title="The message" id="edit">
       <ActionForm action={saveDraftAction} label="Save changes">
@@ -46,11 +53,11 @@ export default async function DraftPage({ params }: { params: Promise<{ id: stri
 
     <Sheet title="What you can do" id="do">
       <div className="acts">
-        {(d.state === 'editing' || d.state === 'returned') && <ActionForm action={submitDraftAction} label={d.maySend && d.own ? 'Send (after 15 seconds)' : 'Send for approval'}>{hidden}</ActionForm>}
+        {(d.state === 'editing' || d.state === 'returned') && <ActionForm action={submitDraftAction} label={sendLabel}>{hidden}</ActionForm>}
         {d.state === 'submitted' && !d.maySend && <ActionForm action={recallDraftAction} label="Take it back to edit" tone="plain">{hidden}</ActionForm>}
-        {d.state === 'submitted' && d.maySend && <ActionForm action={approveDraftAction} label="Approve this text and send">{hidden}</ActionForm>}
+        {d.state === 'submitted' && d.maySend && <ActionForm action={approveDraftAction} label={d.newer ? 'I have read the new messages, approve and send' : 'Approve this text and send'}>{hidden}</ActionForm>}
         {d.state === 'submitted' && d.maySend && <Confirm summary="Send it back with a note…"><ActionForm action={returnDraftAction} label="Send back" tone="plain">{hidden}<Field label="What should change?"><textarea className="ha-area" name="note" required rows={3} maxLength={1000} /></Field></ActionForm></Confirm>}
-        {d.state === 'held' && d.maySend && <ActionForm action={releaseDraftAction} label="Release" tone="plain"><input type="hidden" name="draft" value={d.id} /></ActionForm>}
+        {d.state === 'held' && d.maySend && <ActionForm action={releaseDraftAction} label={d.newer ? 'I have read the new messages, release' : 'Release'} tone="plain"><input type="hidden" name="draft" value={d.id} />{d.newer && <input type="hidden" name="ack" value={d.newer.newest} />}</ActionForm>}
         {d.outbox?.status === 'uncertain' && d.maySend && <>
           <ActionForm action={resolveDraftAction} label="It was delivered" tone="plain"><input type="hidden" name="draft" value={d.id} /><input type="hidden" name="outcome" value="delivered" /></ActionForm>
           <Confirm summary="Send it again…"><ActionForm action={resolveDraftAction} label="Send it again, with the same message number" tone="danger"><input type="hidden" name="draft" value={d.id} /><input type="hidden" name="outcome" value="again" /></ActionForm></Confirm>
