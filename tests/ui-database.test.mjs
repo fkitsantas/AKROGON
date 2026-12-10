@@ -4,6 +4,8 @@
 // Every request is made as a browser without JavaScript does. A failure names the step.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { ADMIN_OFFICE, SESSION, browser, mailSettings, makeAdministrator, ownDatabase, smtpServer } from './support/sign-in.mjs'
@@ -155,6 +157,22 @@ for (const server of databases) {
       assert.equal((await b.get(`/offices/${first}`)).status, 200)
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, second])
       assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/settings', '/handovers', '/audit', `/offices/${first}`, '/account/sessions'], 'when one office ends only what it alone gave goes')
+    })
+
+    test('the switch for automatic updates needs updates.manage and database.apply: a holder of the first alone is not shown it and is refused', async () => {
+      await noOffices()
+      const admin = unique('admin'); await makeAdministrator(d, admin)
+      const manager = unique('manager'); const user = await person(manager)
+      await seat(user, await makeOffice('Updates Only Office', ['updates.manage']), 'holder', 1, 5)
+      const holder = await signInAs(admin), only = await signInAs(manager)
+      assert.match((await holder.get('/updates')).text, /Install updates automatically/)
+      assert.equal((await only.get('/updates')).status, 200)
+      assert.doesNotMatch((await only.get('/updates')).text, /Install updates automatically/, 'the switch is not shown')
+      // The form, as the person who holds both gets it, posted by the person who holds one: the service judges, not the page.
+      const response = await only.submit('/updates', 'Switch on', {}, { from: holder, refusal: true })
+      assert.ok(response.status >= 400 || /FORBIDDEN|not allowed|Sign in/i.test(response.text), 'refused')
+      const config = JSON.parse(readFileSync(path.join(app.shared, 'config.json'), 'utf8'))
+      assert.notEqual(config.updates?.automatic, true, 'nothing was written')
     })
 
     test('a deputy is shown only what the deputy seat gives, and a person who holds the same office twice has its link once', async () => {

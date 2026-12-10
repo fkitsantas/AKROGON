@@ -34,8 +34,10 @@ export async function pendingCount(): Promise<number> {
 }
 
 // The switch on the Updates page. Written to config.json with every other key kept, then recorded. Checked here, not only by the page.
+// Switching it on lets the schedule apply database changes, which by hand needs `database.apply`: so the person needs both. Switching it off needs only `updates.manage`.
 export async function setAutomatic(on: boolean) {
   const actor = await requirePermission('updates.manage')
+  if (on) await requirePermission('database.apply')
   const before = !!settings().automatic
   changeConfig((raw) => { raw.updates = { ...(raw.updates as object | undefined), automatic: on } })
   if (before !== on) await record(actor, { action: 'update.automatic', recordType: 'settings', recordId: 'updates.automatic', changes: { automatic: { from: before, to: on } } })

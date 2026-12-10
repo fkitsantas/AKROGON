@@ -25,7 +25,8 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const { settings: { channel, automatic }, check, state, running, newer } = await updatesView()
   const { dialog, now } = await searchParams
-  const waiting = await allowed('database.apply').then((yes) => yes ? pendingCount() : 0).catch(() => 0)
+  const mayApply = await allowed('database.apply') // switching automatic updates on needs it too: the schedule applies database changes
+  const waiting = await (mayApply ? pendingCount() : Promise.resolve(0)).catch(() => 0)
   const available = check?.available && newer(check.available.version, running) ? check.available : null
   const checked = check && !check.error
   const brought = now === running && check?.available?.version === running ? check.available : null // the check still holds the notes of the version just installed
@@ -59,7 +60,7 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
         <p className="quiet">{check ? `Last checked ${time(check.at)}.` : 'Akrogon has not looked for a newer version yet.'}</p>
         {checkForm}
       </section>}
-    {channel !== 'off' && <section className="sheet" aria-labelledby="auto">
+    {channel !== 'off' && (automatic || mayApply) && <section className="sheet" aria-labelledby="auto">
       <h2 id="auto">Install updates automatically</h2>
       <p className="quiet">{automatic ? 'On.' : 'Off.'} When on, Akrogon installs each new version by itself, checked once a day. A version that changes the database closes the site for a short time: Akrogon makes a checked backup first, then applies the changes. If anything goes wrong the site stays closed, the backup is kept, and the Administrators are emailed.</p>
       <form action={switchAutomatic}>
