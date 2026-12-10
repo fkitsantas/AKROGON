@@ -13,6 +13,7 @@ import { afterInstallation } from '../installation/apply'
 import { mailHandlers } from '../installation/mail'
 import { LATE_MS, lateOne } from '../installation/meeting'
 import { inviteHandlers } from './invite'
+import { summonsHandlers } from '../meetings/summons-mail'
 import { dateCame, refuse } from './policy'
 import { change, lockTransfer, managersOf, nameOf, notify, transferEntry } from './service'
 
@@ -120,4 +121,4 @@ const due = {
     for (const id of found.late) await lateOne(id).catch((error) => log('Telling of a late Installation', error)) // refuses (CHANGED) when the completions above took effect
   },
 }
-export const transferHandlers: Handlers = { ...inviteHandlers, ...noticeHandlers, ...mailHandlers, 'transfers.due': due }
+export const transferHandlers: Handlers = { ...inviteHandlers, ...noticeHandlers, ...mailHandlers, ...summonsHandlers, 'transfers.due': due }

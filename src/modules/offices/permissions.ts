@@ -37,6 +37,8 @@ export const BODY_PERMISSIONS = [
   'installation.elect', // set, or change, the Master Elect (the Principals Elect of a chapter); held by the Master and the Secretary, and an Administrator only while both seats are empty
   'meetings.view', // the body's calendar of meetings and the work to be done at each
   'meetings.edit', // make, change, cancel and plan the work of the body's meetings
+  'meetings.summon', // prepare and send the summons of a meeting
+  'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
 ] as const
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
 export type InstallationPermission = (typeof INSTALLATION_PERMISSIONS)[number]
@@ -105,6 +107,8 @@ export const LABELS: Record<Permission, string> = {
   'installation.elect': 'Set the Master Elect (the Principals Elect in a chapter)',
   'meetings.view': 'See the calendar of meetings and the work to be done',
   'meetings.edit': 'Make and change meetings and the work to be done at them',
+  'meetings.summon': 'Prepare and send the summons of a meeting',
+  'meetings.attend': 'See the replies and the dining numbers, and record who was present',
 }
 
 export type Capacity = 'holder' | 'deputy'
@@ -119,7 +123,7 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.
@@ -129,8 +133,11 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
 // `role` is stored on the office (offices.role), for features that must find it whatever it is called later; a lookup never uses a name.
 export type DefaultOffice = { role: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
 // Every officer sees the calendar; the Master, the Secretary and the Director of Ceremonies also make it.
-const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(role) ? ['meetings.edit' as const] : [])], deputy: [] })
+const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(role) ? ['meetings.edit' as const] : []), ...(SUMMONERS.includes(role) ? ['meetings.summon' as const] : []), ...(ATTENDANCE.includes(role) ? ['meetings.attend' as const] : [])], deputy: [] })
 const CALENDAR_MAKERS = ['master', 'secretary', 'director-of-ceremonies', 'first-principal', 'scribe-e']
+// The Secretary (Scribe E.) prepares and sends the summons; with the Director of Ceremonies, sees the replies and records who was present (#146).
+const SUMMONERS = ['secretary', 'scribe-e']
+const ATTENDANCE = ['secretary', 'scribe-e', 'director-of-ceremonies']
 // The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
 export const HEAD_ROLES: readonly string[] = ['master', 'first-principal']
 export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
