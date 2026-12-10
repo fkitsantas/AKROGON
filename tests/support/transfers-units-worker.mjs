@@ -46,6 +46,7 @@ out.emailed = Object.entries(words.NOTICE_KINDS).filter(([, v]) => v.email).map(
 out.isKind = [words.isNoticeKind('transfer.completed'), words.isNoticeKind('toString'), words.isNoticeKind(undefined)]
 
 // The checklist template: every office has a list, at least one required item, and no title is repeated.
-out.templates = Object.fromEntries(['Secretary', 'Treasurer', 'Worshipful Master', 'Almoner'].map((name) => { const items = template.itemsFor(name); return [name, [items.length, items.some((i) => i.required), new Set(items.map((i) => i.title)).size === items.length]] }))
+out.templates = Object.fromEntries(['secretary', 'scribe-e', 'treasurer', 'master', 'first-principal', 'almoner', null, 'toString'].map((name) => { const items = template.itemsFor(name); return [String(name), [items.length, items.some((i) => i.required), new Set(items.map((i) => i.title)).size === items.length]] }))
+out.sameList = [template.itemsFor('scribe-e') === template.itemsFor('secretary'), template.itemsFor('first-principal') === template.itemsFor('master'), template.itemsFor('almoner') === template.itemsFor(null), template.itemsFor('treasurer') !== template.itemsFor(null)]
 console.log('RESULT ' + JSON.stringify(out))
 process.exit(0)
