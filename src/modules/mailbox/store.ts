@@ -2,9 +2,13 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { enqueue } from '../../platform/db/jobs'
 import { unseal } from '../../platform/credentials'
-import { requireMailbox, type Access } from './access'
+import { bodyOfOffice } from '../offices/bodies'
+import { Office } from '../offices/entities'
+import { holdings, requireSession } from '../offices/guard'
+import { isBody, type Body } from '../offices/permissions'
+import { liveGrants, requireMailbox, type Access } from './access'
 import { Mailbox, MailboxFolder, MailboxMessage, MailboxThread } from './entities'
-import { MANAGE, READ } from './levels'
+import { levelOf, MANAGE, READ } from './levels'
 import { refuse, uuid } from './schemas'
 
 // What the screens may read of a mailbox's mail (docs/research/plan-mailboxes.md, step 4). Every function needs mailbox.view (level 1) in this mailbox, from the person's own
@@ -75,5 +79,26 @@ export async function requestSync(mailboxId: unknown): Promise<void> {
   const em = await entityManager()
   const box = await em.findOne(Mailbox, { id: access.mailbox.id }, { refresh: true, fields: ['status'] })
   if (box?.status !== 'active') throw refuse('PAUSED')
+  if (await em.count(Office, { id: access.mailbox.officeId, archivedAt: { $ne: null } })) throw refuse('ARCHIVED') // nothing is fetched for an archived office
   await em.transactional((tx) => enqueue(tx, { kind: 'mailbox.sync', key: `mailbox.sync:${access.mailbox.id}:now:${Math.floor(Date.now() / 60_000)}`, payload: { mailboxId: access.mailbox.id } }))
+}
+
+// The person's own list: the mailboxes in which they have a level of 1 or more (their own offices' mailboxes, or a grant to one of their offices), in the bodies they are in. A person
+// with none gets an empty list, not a refusal. Nobody signed in is FORBIDDEN. The Administrator office has no level in any mailbox, so it lists none.
+export type MailboxEntry = { id: string; address: string; office: string; body: Body; level: number; paused: boolean }
+export async function readableMailboxes(): Promise<MailboxEntry[]> {
+  const person = await requireSession()
+  const em = await entityManager()
+  const seats = await holdings(em, person.id)
+  const out: MailboxEntry[] = []
+  for (const box of await em.find(Mailbox, {}, { orderBy: { address: 'asc' }, refresh: true })) {
+    const body = await bodyOfOffice(em, box.officeId)
+    if (!body || !isBody(body)) continue
+    const { level } = levelOf(seats, { officeId: box.officeId, body }, await liveGrants(em, box.id))
+    if (level < READ) continue
+    const office = await em.findOne(Office, { id: box.officeId }, { fields: ['name', 'archivedAt'] })
+    if (office?.archivedAt) continue // an archived office's mailbox is not read or synced
+    out.push({ id: box.id, address: box.address, office: office?.name ?? '', body, level, paused: box.status === 'paused' })
+  }
+  return out
 }

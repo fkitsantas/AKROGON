@@ -202,6 +202,40 @@ for (const server of databases) {
       assert.equal(await w.count("jobs where kind = 'mailbox.sync'"), 2, 'after three failures the key is the 15-minute one')
     })
 
+    test('the person\'s own list holds the mailboxes they may read: their office\'s, and those shared with their office; nothing for a stranger; a refusal for nobody', async () => {
+      const b = await box(['mailbox.manage', 'mailbox.connect', 'mailbox.view'])
+      const assistant = await w.office(`Assistant ${++n}`), reader = await w.holder(assistant)
+      const stranger = await w.holder(await w.office(`Treasurer ${++n}`, { permissions: ['tasks.manage'] }))
+      assert.deepEqual((await w.ok(reader.session, 'readableMailboxes')), [], 'no grant yet')
+      await w.ok(b.S.session, 'grantMailbox', b.id, { office: assistant, level: 1 })
+      const mine = await w.ok(b.S.session, 'readableMailboxes'), theirs = await w.ok(reader.session, 'readableMailboxes')
+      assert.deepEqual([mine.map((m) => [m.id, m.level, m.body]), theirs.map((m) => [m.id, m.level, m.body])], [[[b.id, 4, 'lodge']], [[b.id, 1, 'lodge']]])
+      assert.ok(!JSON.stringify(theirs).includes('Correct-Horse') && !JSON.stringify(theirs).includes('v1.'), 'no password, sealed or not')
+      assert.deepEqual(await w.ok(stranger.session, 'readableMailboxes'), [])
+      assert.equal(await w.refused(null, 'readableMailboxes'), 'FORBIDDEN')
+      const chapter = await w.holder(await w.office(`Scribe ${++n}`, { body: 'chapter', permissions: ['mailbox.view', 'mailbox.manage'] }))
+      assert.deepEqual(await w.ok(chapter.session, 'readableMailboxes'), [], 'the chapter\'s officer has nothing in the lodge\'s mailbox')
+    })
+
+    test('an archived office\'s mailbox is not synced, not asked, not stored into and not listed; when the office is restored it resumes', async () => {
+      const b = await box(['mailbox.manage', 'mailbox.connect', 'mailbox.view'])
+      await w.d.q("update mailboxes set imap_host = 'localhost' where id = ?", [b.id]) // a sync that runs fails at once, which counts
+      await w.d.q(`update offices set archived_at = ${w.d.ago(0)} where id = ?`, [b.office])
+      await w.ok(null, 'syncMailbox', b.id)
+      await w.ok(null, 'enqueueSyncs')
+      assert.equal(Number((await w.d.q('select failures from mailbox_folders where id = ?', [b.folder]))[0].failures), 0, 'not tried')
+      assert.equal(await w.count("jobs where kind = 'mailbox.sync'"), 0, 'not queued')
+      assert.equal(await ingest(b, 0, 1, [incoming(1)]), 'stale')
+      assert.deepEqual(await w.ok(b.S.session, 'readableMailboxes').catch(() => []), [])
+      assert.ok(['ARCHIVED', 'NOT_FOUND', 'FORBIDDEN'].includes(await w.refused(b.S.session, 'requestSync', b.id)))
+      await w.d.q('update offices set archived_at = null where id = ?', [b.office])
+      await w.ok(null, 'syncMailbox', b.id)
+      await w.ok(null, 'enqueueSyncs')
+      assert.equal(Number((await w.d.q('select failures from mailbox_folders where id = ?', [b.folder]))[0].failures), 1, 'tried again')
+      assert.equal(await w.count("jobs where kind = 'mailbox.sync'"), 1)
+      assert.equal(await ingest(b, 0, 1, [incoming(1)]), 'ok')
+    })
+
     test('a sync that cannot connect ends normally, counts the failure and keeps nothing of the server\'s words, the password or the address', async () => {
       const b = await box(['mailbox.manage', 'mailbox.connect'])
       await w.d.q("update mailboxes set imap_host = 'localhost' where id = ?", [b.id]) // a form never allows it; the connection refuses it

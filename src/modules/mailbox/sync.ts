@@ -6,6 +6,7 @@ import { entityManager } from '../../platform/db'
 import { enqueue } from '../../platform/db/jobs'
 import type { Handlers } from '../../platform/jobs'
 import { withImap } from '../../platform/imap'
+import { Office } from '../offices/entities'
 import { Mailbox, MailboxFolder, MailboxMessage, MailboxThread } from './entities'
 import { cutoff, incoming, MAX_MESSAGES, previewOf, type Fetched, type Incoming } from './parse'
 
@@ -18,10 +19,13 @@ const FOLDER = 'INBOX'
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const previewWhere = (id: string) => `mailbox_messages:${id}:preview`
 
-// Locks the mailbox row (read) and then the folder row (write), in this order everywhere, and answers null when the mailbox is gone or paused.
-async function lockedFolder(tx: Awaited<ReturnType<typeof entityManager>>, mailboxId: string, folderId: string) {
-  const mailbox = await tx.findOne(Mailbox, { id: mailboxId }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true, fields: ['id', 'status'] })
-  if (!mailbox || mailbox.status !== 'active') return null
+// Locks the mailbox row (read) and then the folder row (write), in this order everywhere, and answers null when the mailbox is gone or paused, or its office is archived
+// (nothing is fetched for an archived office; if the office is restored, syncing resumes by itself).
+type Tx = Awaited<ReturnType<typeof entityManager>>
+const officeOpen = async (em: Tx, officeId: string) => (await em.count(Office, { id: officeId, archivedAt: null })) > 0
+async function lockedFolder(tx: Tx, mailboxId: string, folderId: string) {
+  const mailbox = await tx.findOne(Mailbox, { id: mailboxId }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true, fields: ['id', 'status', 'officeId'] })
+  if (!mailbox || mailbox.status !== 'active' || !(await officeOpen(tx, mailbox.officeId))) return null
   return tx.findOne(MailboxFolder, { id: folderId, mailboxId }, lockWrite)
 }
 
@@ -45,7 +49,7 @@ export async function dropUnmatched(mailboxId: string, folderId: string): Promis
     await recount(tx, [...new Set(gone.map((m) => m.threadId))])
   })
 }
-async function recount(tx: Awaited<ReturnType<typeof entityManager>>, threadIds: string[]) {
+async function recount(tx: Tx, threadIds: string[]) {
   for (const id of threadIds) {
     const left = await tx.count(MailboxMessage, { threadId: id })
     if (left) await tx.nativeUpdate(MailboxThread, { id }, { messageCount: left })
@@ -133,7 +137,7 @@ export async function syncMailbox(mailboxId: string): Promise<void> {
   const deadline = Date.now() + DEADLINE_MS
   const em = await entityManager()
   const mailbox = await em.findOne(Mailbox, { id: mailboxId }, { refresh: true })
-  if (!mailbox || mailbox.status !== 'active') return
+  if (!mailbox || mailbox.status !== 'active' || !(await officeOpen(em, mailbox.officeId))) return
   const find = () => em.findOne(MailboxFolder, { mailboxId, path: FOLDER }, { refresh: true })
   // Two first runs at once: the unique key lets one insert win, and both read the winner's row.
   const folder = (await find()) ?? (await em.insert(MailboxFolder, { id: randomUUID(), mailboxId, path: FOLDER, lastUid: 0, failures: 0 }).catch(() => null), (await find())!)
@@ -199,7 +203,9 @@ export const mailboxHandlers: Handlers = {
 // The key holds the interval's number, so two ticks queue one job.
 export async function enqueueSyncs(now = new Date()): Promise<void> {
   const em = await entityManager()
-  const boxes = await em.find(Mailbox, { status: 'active' }, { fields: ['id'] })
+  const all = await em.find(Mailbox, { status: 'active' }, { fields: ['id', 'officeId'] })
+  const open = new Set((await em.find(Office, { id: { $in: [...new Set(all.map((b) => b.officeId))] }, archivedAt: null }, { fields: ['id'] })).map((o) => o.id))
+  const boxes = all.filter((b) => open.has(b.officeId)) // an archived office's mailbox is not asked
   if (!boxes.length) return
   const failures = new Map((await em.find(MailboxFolder, { mailboxId: { $in: boxes.map((b) => b.id) } }, { fields: ['mailboxId', 'failures'] })).map((f) => [f.mailboxId, f.failures]))
   for (const { id } of boxes) {
