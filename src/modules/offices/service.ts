@@ -256,7 +256,7 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
     let byAdministrator = false
     if (missing.length) {
       const admin = (await holdings(em, actor.id, LockMode.PESSIMISTIC_READ)).some((h) => h.officeId === ADMIN_OFFICE_ID && h.capacity === 'holder')
-      if (!admin || office.id === ADMIN_OFFICE_ID || !missing.every((permission) => NOT_FOR_ADMINISTRATOR.includes(permission))) throw refuse('NOT_GRANTABLE')
+      if (!admin || office.id === ADMIN_OFFICE_ID || !isBody(scopeOf(office)) || !missing.every((permission) => NOT_FOR_ADMINISTRATOR.includes(permission))) throw refuse('NOT_GRANTABLE')
       if (user?.id === actor.id) throw refuse('NOT_FOR_ADMINISTRATOR')
       byAdministrator = true
     }

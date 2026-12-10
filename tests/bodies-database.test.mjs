@@ -74,7 +74,7 @@ for (const server of databases) {
     const outcome = async (session, name, ...args) => {
       const answer = await w.call(0, session, name, ...args)
       if (!answer.ok) return answer.error.code ?? answer.error.message
-      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView', 'openFile', 'filingView'].includes(name)) ? 'FORBIDDEN' : 'OK'
+      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView', 'filesSpaceView', 'openFile', 'filingView'].includes(name)) ? 'FORBIDDEN' : 'OK'
     }
 
     // One call of every exported service function, as a person of `mine` makes it, about the records of `theirs`.
@@ -102,7 +102,7 @@ for (const server of databases) {
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
         ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['resendMail', theirs.welcomed], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
         ['personMay', 'settings.edit', other], ['allowed', 'settings.edit', other],
-        ['addBody', other, { lodgeName: `Cross ${++n}`, lodgeNumber: '1' }], ['closeBody', other], ['reopenBody', other], ['bodiesAdminView'],
+        ['addBody', other, { lodgeName: `Cross ${++n}`, lodgeNumber: '1' }], ['closeBody', other], ['reopenBody', other], ['bodiesAdminView'], ['setFilesQuota', '5'], ['filesSpaceView'],
       ]
     }
 
@@ -149,6 +149,7 @@ for (const server of databases) {
     })
 
     test('seating is not giving permissions (#143): only the Administrator seats others in an office with permissions that are not for the Administrator office, never themself; every other officer and ending a seat keep the ceiling; the leaders are told', async () => {
+      const A = await w.administrator() // a fresh one: the shared A has been seated in offices by other tests
       const secretary = await w.office(`Secretary ${++n}`, { permissions: ['members.view', 'members.delete'] }), plain = await w.office(`Plain ${++n}`, { permissions: ['settings.view'] })
       const lead = await w.office(`Lead ${++n}`, { permissions: ['offices.manage'] }), leader = await w.holder(lead)
       await w.d.q("update offices set role = 'secretary' where id = ?", [lead])
@@ -157,13 +158,32 @@ for (const server of databases) {
       assert.equal(await w.count("notices where kind = 'seat.by-administrator' and user_id = ? and office_id = ?", [leader.userId, secretary]), 1, 'the Secretary is told')
       const entry = (await w.d.q("select changes from audit_entries where action = 'office.assignment.started' and record_id = ?", [id.id]))[0]
       assert.ok(JSON.stringify(entry.changes).includes(`${A.email} (the Administrator)`), 'the history names who seated')
-      assert.equal(await w.refused(A.session, 'assignPerson', secretary, A.email, 'deputy', 1), 'NOT_FOR_ADMINISTRATOR')
+      assert.equal(await w.refused(A.session, 'assignPerson', secretary, A.email, 'holder', 1), 'NOT_FOR_ADMINISTRATOR')
       assert.equal(await w.count('office_assignments where office_id = ? and user_id = ? and active_marker = 1', [secretary, A.userId]), 0)
       assert.ok((await w.ok(A.session, 'assignPerson', plain, A.email, 'holder', 1)).id, 'themself in an office of permissions they hold')
       assert.equal(await w.count("notices where kind = 'seat.by-administrator' and office_id = ?", [plain]), 0, 'nothing exceptional, nobody told')
       assert.equal(await w.refused(leader.session, 'assignPerson', secretary, w.email(), 'holder', 1), 'NOT_GRANTABLE', 'a Secretary has no such exemption')
       assert.equal(await w.refused(A.session, 'endAssignment', id.id), 'NOT_GRANTABLE', 'ending a seat keeps the old rule')
       assert.equal(await w.refused(A.session, 'setPermissions', secretary, 'deputy', ['members.status']), 'NOT_GRANTABLE', 'changing what an office carries keeps the ceiling')
+    })
+
+    test('space for files (#126): only the Administrator sees or sets it, in whole GB from 1; the default is 10; a change is recorded; nobody else is told the figures', async () => {
+      const first = await w.ok(A.session, 'filesSpaceView')
+      assert.equal(first.quotaGb, 10)
+      assert.ok(first.freeGb === null || first.freeGb > 0, 'the disk\'s free space is next to it')
+      assert.equal(await w.ok(A.session, 'setFilesQuota', '25'), 'saved')
+      assert.equal((await w.ok(A.session, 'filesSpaceView')).quotaGb, 25)
+      assert.equal(Number((await w.d.q('select files_quota_bytes as v from installation_settings where slot = 1'))[0].v), 25 * 2 ** 30)
+      assert.equal(await w.ok(A.session, 'setFilesQuota', '25'), 'unchanged')
+      for (const bad of ['0', '-1', '1.5', 'x', '', '100001', 5, null]) assert.equal(await w.ok(A.session, 'setFilesQuota', bad), 'invalid', String(bad))
+      assert.equal(await w.count("audit_entries where action = 'files.quota.set'"), 1)
+      assert.equal(await w.ok(LM.session, 'filesSpaceView'), null, 'the Master sees no figures')
+      const deputy = await w.person(); await w.d.q(`insert into office_assignments (id, office_id, user_id, capacity, seat, started_at, active_marker) values (?, ?, ?, 'deputy', 1, ${w.d.ago(3600)}, 1)`, [randomUUID(), ADMIN_OFFICE, deputy.userId])
+      assert.equal(await w.ok(deputy.session, 'filesSpaceView'), null, 'a deputy of the Administrator office sees nothing')
+      assert.equal(await w.refused(deputy.session, 'setFilesQuota', '1'), 'FORBIDDEN')
+      assert.equal(await w.refused(LM.session, 'setFilesQuota', '1'), 'FORBIDDEN')
+      assert.equal(await w.refused(null, 'setFilesQuota', '1'), 'FORBIDDEN')
+      assert.equal((await w.ok(A.session, 'filesSpaceView')).quotaGb, 25)
     })
 
     test('a lodge holder cannot grant a permission on a chapter office, even one held in the lodge, and a person of both grants only what they hold in that body', async () => {
