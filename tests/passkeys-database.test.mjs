@@ -17,7 +17,7 @@ for (const server of databases) {
     const signIn = async (email) => { await d.q(`update sign_in_challenges set created_at = ${d.ago(120)}`); const b = browser(app); await b.signIn(smtp, email); return b }
     const give = async (email, name) => {
       const id = randomUUID()
-      await d.q(`insert into passkeys (id, user_id, credential_id, public_key, alg, sign_count, name, created_at) select ?, id, ?, 'AA', -7, 0, ?, ${d.ago(0)} from users where email = ?`, [id, randomUUID().replace(/-/g, ''), name, email])
+      await d.q(`insert into passkeys (id, user_id, credential_id, public_key, alg, sign_count, backup_eligible, name, created_at) select ?, id, ?, 'AA', -7, 0, ${d.postgres ? 'false' : '0'}, ?, ${d.ago(0)} from users where email = ?`, [id, randomUUID().replace(/-/g, ''), name, email])
       return id
     }
     const names = async (email) => (await d.q('select p.name as n from passkeys p join users u on u.id = p.user_id where u.email = ? order by p.name', [email])).map((r) => r.n)
@@ -41,7 +41,6 @@ for (const server of databases) {
       for (const secret of ['public_key', 'credential', 'AA"']) assert.ok(!page.includes(secret))
       assert.ok(mine)
       assert.doesNotMatch((await browser(app).get('/account/sessions')).text, /Work laptop/)
-      assert.ok(b)
     })
 
     test('renaming changes only the own passkey, writes one entry, and an unchanged or foreign id writes nothing', async () => {
@@ -58,7 +57,6 @@ for (const server of databases) {
       assert.equal(await entries('auth.passkey.renamed'), before + 1, 'no change, no entry')
       for (const bad of ['', ' ', 'x'.repeat(61), 'tab\there']) await a.submit('/account/sessions', 'New name for Alpha 2', { id: mine, name: bad })
       assert.deepEqual(await names(ea), ['Alpha 2'], 'invalid names change nothing')
-      assert.ok(b)
     })
 
     test('removing needs a code from the last 15 minutes and touches only the own passkey; the entry has no key material', async () => {
@@ -88,7 +86,6 @@ for (const server of databases) {
       await d.q("update sessions set method = 'code' where user_id in (select id from users where email = ?)", [ea])
       await a.submit('/account/sessions', 'Remove Epsilon', { id: mine })
       assert.deepEqual(await names(ea), [])
-      assert.ok(b)
     })
 
   })
