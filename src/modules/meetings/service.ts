@@ -30,9 +30,9 @@ const ITEMS_MAX = 50, LIST_MAX = 500, SEASON_MAX_MONTHS = 12
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const iso = (d: Date) => d.toISOString()
 
-type Officer = Actor & { id: string }
-const asBody = (value: unknown): Body => { if (!isBody(value)) throw refuse('BAD_INPUT'); return value }
-async function member(permission: BodyPermission, body: Body): Promise<Officer> {
+export type Officer = Actor & { id: string }
+export const asBody = (value: unknown): Body => { if (!isBody(value)) throw refuse('BAD_INPUT'); return value }
+export async function member(permission: BodyPermission, body: Body): Promise<Officer> {
   const actor = await requirePermission(permission, body)
   if (!actor.id) throw forbidden()
   return actor as Officer
@@ -49,12 +49,12 @@ async function memberOfRecord<T extends { body: string }>(permission: BodyPermis
   if (!body) throw refuse('NOT_FOUND')
   return { actor: actor as Officer, id, body }
 }
-const ofMeeting = (permission: BodyPermission, value: unknown) => memberOfRecord(permission, value, (id, em) => em.findOne(Meeting, { id }, { fields: ['id', 'body'] }))
+export const ofMeeting = (permission: BodyPermission, value: unknown) => memberOfRecord(permission, value, (id, em) => em.findOne(Meeting, { id }, { fields: ['id', 'body'] }))
 const ofWorkType = (permission: BodyPermission, value: unknown) => memberOfRecord(permission, value, (id, em) => em.findOne(MeetingWorkType, { id }, { fields: ['id', 'body'] }))
 
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 // The one door: a new transaction per attempt (three at most). `meetingId` is locked first; the person's right is looked at again after it.
-async function mutate<T>(actor: Officer, permission: BodyPermission, body: Body, meetingId: string | null, work: (em: EntityManager, meeting: Meeting | null) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
+export async function mutate<T>(actor: Officer, permission: BodyPermission, body: Body, meetingId: string | null, work: (em: EntityManager, meeting: Meeting | null) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
   try {
     return await retrying(() => audited(actor, async (em) => {
       const meeting = meetingId ? await em.findOne(Meeting, { id: meetingId }, lockWrite) : null
@@ -68,7 +68,7 @@ async function mutate<T>(actor: Officer, permission: BodyPermission, body: Body,
     throw error
   }
 }
-const entry = (action: string, recordType: string, recordId: string, body: Body, changes?: Entry['changes']): Entry => ({ action, recordType, recordId, body, ...(changes ? { changes } : {}) })
+export const entry = (action: string, recordType: string, recordId: string, body: Body, changes?: Entry['changes']): Entry => ({ action, recordType, recordId, body, ...(changes ? { changes } : {}) })
 const stateOf = (m: Meeting): MeetingState => ({ id: m.id, body: m.body, kind: m.kind, status: m.status, startsAt: m.startsAt, endsAt: m.endsAt })
 
 // ---------- what a person typed ----------

@@ -505,3 +505,5 @@ html[data-motion] .plain[data-pressed]::after{background:radial-gradient(circle 
 .bundle{flex-basis:100%;margin:0}.bundle a{display:block;width:fit-content;margin-bottom:.5rem}
 .state.warn{margin-inline-start:.5rem}
 form:has([name=run][value=chapter]:checked) .for-lodge,form:has([name=run][value=lodge]:checked) .for-chapter,form:has([name=run]:not([value=both]):checked) details.how{display:none}
+
+.pre{white-space:pre-wrap}.check{display:flex;gap:.75rem;align-items:flex-start;min-height:2.75rem;padding:.3rem 0;font-weight:500}.check input[type=checkbox]{width:1.35rem;height:1.35rem;margin:.2rem 0 0;accent-color:var(--accent);flex:none}

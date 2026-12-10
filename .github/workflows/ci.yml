@@ -237,6 +237,9 @@ jobs:
       # The calendar's services: permission in the body of the record, one transaction with its history, versions, a season by pattern, order of the work.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/meetings-database.test.mjs
+      # The summons: who may prepare, send, see the replies and record attendance, the reply link that signs nobody in, a failed send tried again, erasure and ended membership cutting the links.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/summons-database.test.mjs
       # The Installation follows its meeting: confirm takes the meeting, a move, a cancel and "held" move or apply the moment, an hour late is told once, a cancelled plan mails its people.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/installation-meeting-database.test.mjs

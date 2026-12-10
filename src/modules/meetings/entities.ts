@@ -76,3 +76,94 @@ const MeetingWorkTypeSchema = defineEntity({
 })
 export class MeetingWorkType extends MeetingWorkTypeSchema.class {}
 MeetingWorkTypeSchema.setClass(MeetingWorkType)
+
+// The summons of a meeting (issue 146): what the Secretary prepares and sends. One per meeting. `sentAt` empty is a summons not yet sent. The price is money in minor units (bigint, as the finance
+// phase will want it); nothing is taken here.
+const MeetingSummonsSchema = defineEntity({
+  name: 'MeetingSummons',
+  tableName: 'meeting_summons',
+  uniques: [{ name: 'meeting_summons_meeting', properties: ['meetingId'] }],
+  checks: [{ name: 'meeting_summons_price', expression: 'dining_price is null or dining_price >= 0' }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    meetingId: p.uuid(),
+    body: p.string().length(8),
+    business: p.text().nullable(), // the service keeps it to 4000 characters
+    diningOffered: p.boolean().default(false),
+    diningDetails: p.string().length(300).nullable(),
+    diningPrice: p.bigint('number').nullable(), // minor units
+    replyBy: p.datetime().length(3).nullable(), // the end of the last day for replies, in the lodge's zone, as an instant; the summons cannot be sent without it, and members' replies close after it
+    revision: p.integer().default(1), // grows with every change after the first save; the key of the "changed" email carries it, so one change is one email to each member
+    sentAt: p.datetime().length(3).nullable(),
+    sentBy: p.uuid().nullable(),
+    createdBy: p.uuid(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate((s) => new Date(Math.max(Date.now(), s.updatedAt.getTime() + 1))),
+  },
+})
+export class MeetingSummons extends MeetingSummonsSchema.class {}
+MeetingSummonsSchema.setClass(MeetingSummons)
+
+// One row for each person the summons was sent to. The reply link's token is made by the mail job: only its SHA-256 is kept, never the token. The address is read when the job runs and is not copied.
+const MeetingRecipientSchema = defineEntity({
+  name: 'MeetingRecipient',
+  tableName: 'meeting_recipients',
+  uniques: [{ name: 'meeting_recipients_person', properties: ['meetingId', 'personId'] }, { name: 'meeting_recipients_token', properties: ['tokenHash'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    meetingId: p.uuid(),
+    personId: p.uuid(),
+    tokenHash: p.string().length(64).nullable(), // empty until the job makes the link
+    expiresAt: p.datetime().length(3).nullable(),
+    mailedAt: p.datetime().length(3).nullable(),
+    sendSeq: p.integer().default(1), // the job's key carries it: pressing Send again after a failed or uncertain send makes the next number, so the job can be made again
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MeetingRecipient extends MeetingRecipientSchema.class {}
+MeetingRecipientSchema.setClass(MeetingRecipient)
+
+// A member's answer: attending yes or no, dining (empty when no dinner is offered or they do not attend), guests, and how it came. One for each meeting and person; a second answer replaces the first.
+const MeetingReplySchema = defineEntity({
+  name: 'MeetingReply',
+  tableName: 'meeting_replies',
+  uniques: [{ name: 'meeting_replies_person', properties: ['meetingId', 'personId'] }],
+  checks: [
+    { name: 'meeting_replies_attending', expression: "attending is not null and attending in ('yes', 'no')" },
+    { name: 'meeting_replies_via', expression: "via is not null and via in ('link', 'app', 'office')" },
+    { name: 'meeting_replies_guests', expression: 'guests >= 0 and guests <= 10' },
+  ],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    meetingId: p.uuid(),
+    personId: p.uuid(),
+    attending: p.string().length(3),
+    dining: p.boolean().nullable(),
+    guests: p.smallint().default(0),
+    guestNote: p.string().length(200).nullable(),
+    via: p.string().length(6), // link: the email's link; app: the member; office: the Secretary or Director of Ceremonies, who may record a reply after the date
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
+  },
+})
+export class MeetingReply extends MeetingReplySchema.class {}
+MeetingReplySchema.setClass(MeetingReply)
+
+// Who was present: a member (personId) or a visitor (name and lodge), never both. The list of a meeting is replaced as a whole in one transaction.
+const MeetingAttendanceSchema = defineEntity({
+  name: 'MeetingAttendance',
+  tableName: 'meeting_attendance',
+  indexes: [{ properties: ['meetingId'] }],
+  checks: [{ name: 'meeting_attendance_who', expression: '(person_id is not null and visitor_name is null and visitor_lodge is null) or (person_id is null and visitor_name is not null)' }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    meetingId: p.uuid(),
+    personId: p.uuid().nullable(),
+    visitorName: p.string().length(120).nullable(),
+    visitorLodge: p.string().length(150).nullable(),
+    recordedBy: p.uuid(),
+    recordedAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MeetingAttendance extends MeetingAttendanceSchema.class {}
+MeetingAttendanceSchema.setClass(MeetingAttendance)

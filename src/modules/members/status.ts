@@ -10,6 +10,7 @@ import { openBodies } from '../offices/bodies'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { Membership, MembershipStatus, Person } from './entities'
+import { cutReplyLinks } from '../meetings/links'
 import { day, ENDS_ACCESS, MOVES, officer, type Officer, REASONS, refuse, STATUSES, uuid } from './shared'
 
 // The end of a membership, and its return (docs/research/plan-members-and-files.md, section 5). The reason is a code, never free text. Errors have a `code`: FORBIDDEN, NOT_FOUND,
@@ -41,6 +42,7 @@ async function move(em: EntityManager, actor: Officer, body: Body, personId: str
   await em.flush() // the old row stops being current before the new one starts: one current row, always
   em.create(MembershipStatus, { membershipId: membership.id, status: to, startsOn: on, endsOn: null, reasonCode: reason, activeMarker: 1, setByUserId: actor.id, setByName: actor.name })
   membership.currentStatus = to
+  if (ENDS_ACCESS.includes(to)) await cutReplyLinks(em, personId, body)
   await em.flush()
   const entry: Entry = { action: 'member.status', recordType: 'membership', recordId: membership.id, body, changes: { details: { from: null, to: reason ? 'status, reason, date' : 'status, date' } } }
   return { entry, userId: person.userId ?? null }

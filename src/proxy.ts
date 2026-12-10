@@ -34,7 +34,7 @@ export function proxy(request: NextRequest) {
   if (settle() && !stillOpen(pathname)) return visitorPage()
   const response = NextResponse.next()
   // The list of files (their titles) and the downloads are never kept by a browser, a shared cache or a CDN, even if a page forgets. An invitation link carries a secret in its address: no referrer, no search engine, nothing kept by a cache. The page's own meta tags stay as well.
-  if (pathname.startsWith('/invite/') || pathname.startsWith('/link/') || pathname === '/members/import' || pathname === '/members/export' || pathname === '/files' || pathname.startsWith('/files/')) {
+  if (pathname.startsWith('/invite/') || pathname.startsWith('/link/') || pathname.startsWith('/reply/') || pathname === '/members/import' || pathname === '/members/export' || pathname === '/files' || pathname.startsWith('/files/')) {
     response.headers.set('referrer-policy', 'no-referrer')
     response.headers.set('x-robots-tag', 'noindex')
     response.headers.set('cache-control', 'no-store, private, no-transform')

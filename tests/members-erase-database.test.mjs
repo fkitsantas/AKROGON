@@ -105,6 +105,30 @@ for (const server of databases) {
       }
     })
 
+    // #146 (security review). NOT RUN when written (no database was allowed).
+    test('erasing a member cuts their reply links and removes the guest names they typed, and keeps their reply and where they sat', async () => {
+      const s = await keeper(), a = await linked(s), b = await linked(s, 'chapter')
+      const m = [randomUUID(), randomUUID()], hash = () => randomUUID().replaceAll('-', '').padEnd(64, '0')
+      for (const [i, body] of ['lodge', 'chapter'].entries()) await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', 'planned', ${w.d.ago(-86400)}, ${w.d.ago(-80000)}, 'Europe/London', ?, ${w.d.ago(0)}, ${w.d.ago(0)})`, [m[i], body, s.userId])
+      await w.d.q(`insert into memberships (id, person_id, body, current_status, created_at, linked_at) values (?, ?, 'chapter', 'active', ${w.d.ago(0)}, ${w.d.ago(0)})`, [randomUUID(), a.id])
+      for (const meeting of m) {
+        await w.d.q(`insert into meeting_recipients (id, meeting_id, person_id, token_hash, expires_at, created_at) values (?, ?, ?, ?, ${w.d.ago(-3600)}, ${w.d.ago(0)})`, [randomUUID(), meeting, a.id, hash()])
+        await w.d.q(`insert into meeting_replies (id, meeting_id, person_id, attending, guests, guest_note, via, created_at, updated_at) values (?, ?, ?, 'yes', 1, 'Bro. Guest', 'link', ${w.d.ago(0)}, ${w.d.ago(0)})`, [randomUUID(), meeting, a.id])
+        await w.d.q(`insert into meeting_attendance (id, meeting_id, person_id, recorded_by, recorded_at) values (?, ?, ?, ?, ${w.d.ago(0)})`, [randomUUID(), meeting, a.id, s.userId])
+      }
+      const links = async (meeting) => Number((await w.d.q('select count(*) as n from meeting_recipients where meeting_id = ? and person_id = ?', [meeting, a.id]))[0].n)
+      const notes = async (meeting) => (await w.d.q('select guest_note from meeting_replies where meeting_id = ? and person_id = ?', [meeting, a.id]))[0].guest_note
+      await end(s, a.id)
+      assert.deepEqual([await links(m[0]), await notes(m[0])], [0, 'Bro. Guest'], 'resigning cuts the lodge link at once; the guest name stays until erasure')
+      assert.deepEqual([await links(m[1]), await notes(m[1])], [1, 'Bro. Guest'], 'the chapter\'s link is the chapter\'s')
+      assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
+      assert.equal(await notes(m[0]), null, 'the lodge\'s guest name is gone')
+      assert.deepEqual([await links(m[1]), await notes(m[1])], [1, 'Bro. Guest'], 'the chapter still has the person: its link and note stay')
+      assert.equal(Number((await w.d.q('select count(*) as n from meeting_replies where person_id = ?', [a.id]))[0].n), 2, 'the replies stay')
+      assert.equal(Number((await w.d.q('select count(*) as n from meeting_attendance where person_id = ?', [a.id]))[0].n), 2, 'attendance keeps the person; the name shown is Former member')
+      assert.equal(b.id !== a.id, true)
+    })
+
     test('no officer erases themselves', async () => {
       const s = await keeper(), other = await keeper(), id = (await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Self', lastName: `Eraser${++n}` })).id
       await w.d.q('update people set user_id = ? where id = ?', [s.userId, id])

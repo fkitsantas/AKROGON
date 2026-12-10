@@ -3,6 +3,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { AuditEntry } from '../audit/entities'
 import { Passkey, PasskeyChallenge, Session, SignInChallenge, User } from '../auth/entities'
 import { renameAdder } from '../files/service'
+import { cutReplyLinks } from '../meetings/links'
 import { PersonLevel } from '../levels/entities'
 import { Invitation, Notice } from '../offices/entities'
 import type { Body } from '../offices/permissions'
@@ -32,6 +33,7 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
   const names = await signIns(em, person)
   membership.erasedAt ??= new Date()
   membership.linkedAt = null
+  await cutReplyLinks(em, id, body, true) // this body's meetings: no reply link, no guest names
   const last = !(await em.count(Membership, { personId: id, body: { $ne: body }, erasedAt: null }))
   if (names.length) {
     // While another body still has the person, only this body's copies go. The last erasure renames every copy, whichever body it was written in (they may have acted as an officer in a body they were never a member of).
@@ -41,6 +43,7 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
     await em.nativeUpdate(MembershipStatus, { ...(here ? { membershipId: { $in: here } } : {}), setByUserId: { $in: names } }, { setByName: FORMER })
   }
   if (!last) { await em.flush(); return }
+  await cutReplyLinks(em, id, null, true) // the last erasure: every body's meetings (a person may have a link from a body they have left)
   const userId = person.userId ?? null
   const user = userId ? await em.findOne(User, { id: userId }, { refresh: true }) : null
   const emails = [person.email, user?.email].filter((e): e is string => !!e)
