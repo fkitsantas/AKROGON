@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 
+// Host events: ticks, job runs and settings test emails. Pilot-era table, kept for the checks and for the one-a-minute limit of the settings test email.
 const PilotEventSchema = defineEntity({
   name: 'PilotEvent',
   tableName: 'pilot_events',

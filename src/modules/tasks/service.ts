@@ -51,6 +51,9 @@ const view = (t: OfficeTask) => ({
   id: t.id, title: t.title, notes: t.notes, dueAt: iso(t.dueAt), done: t.status === 'done', createdAt: t.createdAt.toISOString(), completedAt: iso(t.completedAt),
   version: t.updatedAt.toISOString(), // what an edit form sends back
 })
+/**
+ * A task as a page sees it. `version` is what an edit form sends back.
+ */
 export type TaskView = ReturnType<typeof view>
 
 // Open tasks first (the ones with a date, soonest first), then the latest 50 done. One query, so a task that changes meanwhile cannot appear twice:
@@ -65,6 +68,9 @@ export async function listTasks(officeIdValue: unknown): Promise<TaskView[]> {
   return [...open, ...all.filter((t) => t.status === 'done').slice(0, 50)].map(view)
 }
 
+/**
+ * Adds an open task. Needs tasks.manage in the office. Audit entry task.added. TOO_MANY at 500 open.
+ */
 export async function addTask(officeIdValue: unknown, input: Record<string, unknown>): Promise<{ id: string }> {
   const officeId = uuid(officeIdValue)
   const actor = await member(officeId)
@@ -77,6 +83,9 @@ export async function addTask(officeIdValue: unknown, input: Record<string, unkn
   })
 }
 
+/**
+ * Marks a task done. Needs tasks.manage. Audit entry task.completed. CHANGED if it was not open.
+ */
 export async function completeTask(officeIdValue: unknown, taskId: unknown): Promise<'saved'> {
   const officeId = uuid(officeIdValue), id = uuid(taskId)
   const actor = await member(officeId)
@@ -91,6 +100,9 @@ export async function completeTask(officeIdValue: unknown, taskId: unknown): Pro
   })
 }
 
+/**
+ * Reopens a done task. Needs tasks.manage. Audit entry task.reopened. CHANGED if it was not done.
+ */
 export async function reopenTask(officeIdValue: unknown, taskId: unknown): Promise<'saved'> {
   const officeId = uuid(officeIdValue), id = uuid(taskId)
   const actor = await member(officeId)

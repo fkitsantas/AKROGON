@@ -8,6 +8,9 @@ import { sharedDefaults } from './schemas'
 // still has a time zone. No permission is needed to read them.
 export type Shared = { timezone: string; currency: string; dateFormat: string; language: string; sharedName: string | null; joinStyle: 'soft' | 'line' }
 
+/**
+ * Reads the installation-wide choices. Needs no permission; callers decide what to show.
+ */
 export async function sharedSettings(): Promise<Shared> {
   const em = await entityManager()
   const row = await em.findOne(InstallationSettings, { slot: 1 })

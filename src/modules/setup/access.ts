@@ -13,12 +13,18 @@ export const COOKIE = 'akrogon_setup'
 export const SESSION_SECONDS = 2 * 3600
 const clean = (text: string) => text.toLowerCase().replace(/[^0-9a-f]/g, '')
 const sign = (code: string, expires: string) => createHmac('sha256', code).update(`setup-session:${expires}`).digest('hex')
+/**
+ * The error every setup refusal throws.
+ */
 export const forbidden = () => new Error('FORBIDDEN')
 
 // The 32 characters in what was entered, or null. Spaces, dashes and line breaks inside the code are ignored, as before. Text copied along
 // with the code (a file name, a label) would add letters to it, so when that does not make exactly 32, a single separate run of 32 is taken.
 // Nothing here says how close an entry was.
 const WHOLE = /^[0-9a-f]{32}$/
+/**
+ * Finds the 32-hex setup code in what was typed, or null.
+ */
 export function findSetupCode(entered: string): string | null {
   if (entered.length > 500) return null
   const all = clean(entered)
@@ -27,12 +33,18 @@ export function findSetupCode(entered: string): string | null {
   return runs?.length === 1 ? runs[0]! : null
 }
 
+/**
+ * Makes a setup cookie value from the code typed, or null when it is wrong.
+ */
 export function startSetupSession(entered: string): string | null {
   const code = readSetupCode()
   if (!code || !same(clean(entered), code)) return null
   const expires = String(Date.now() + SESSION_SECONDS * 1000)
   return `${expires}.${sign(code, expires)}`
 }
+/**
+ * True when the request has a valid setup cookie for the current code.
+ */
 export async function setupCookieValid(): Promise<boolean> {
   const code = readSetupCode()
   const [expires = '', signature = ''] = ((await cookies()).get(COOKIE)?.value ?? '').split('.')

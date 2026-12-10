@@ -1,3 +1,5 @@
+// The scheduled call as the settings page sees it. The tick itself is recorded as a pilot event elsewhere.
+
 import 'server-only'
 import { entityManager } from '../../platform/db'
 import { requirePermission } from '../offices/guard'

@@ -33,6 +33,9 @@ export async function maintenanceProgress(at: string): Promise<MaintenanceProgre
   return { moved: false, state: m.state, kind: m.restore?.kind, phase: m.restore?.phase ?? null, finished: m.completed.length }
 }
 
+/**
+ * Applies waiting database changes. Needs the maintenance session. Records database.applied afterwards (the database cannot undo them). Returns the names applied.
+ */
 export async function applyChanges() {
   await requireMaintenanceAccess()
   const names = await applyDatabaseChanges()

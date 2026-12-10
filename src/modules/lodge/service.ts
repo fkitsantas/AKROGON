@@ -1,3 +1,6 @@
+// Settings of the lodge and the chapter, the installation-wide choices and the look. Every function checks its own permission; a save is refused as stale, never merged.
+// Also brandForMail(), which the mail code uses and which needs no permission.
+
 import 'server-only'
 import { LockMode } from '@mikro-orm/core'
 import { cache } from 'react'
@@ -14,6 +17,9 @@ import { sharedLook } from './look'
 import { bodyFields, defaults, isLook, sharedFields, validate, validateShared, type Errors, type SharedValues, type Values } from './schemas'
 import { sharedSettings } from './shared'
 
+/**
+ * A body's saved settings and the version a form must send back.
+ */
 export type Saved = { values: Values; version: number; updatedAt: string | null }
 export type SharedSaved = { values: SharedValues; version: number }
 export type SaveResult =
@@ -27,6 +33,9 @@ export type SharedResult =
 const toValues = (row: LodgeSettings): Values => ({ ...row, financialYearStartMonth: String(row.financialYearStartMonth), financialYearStartDay: String(row.financialYearStartDay) })
 // Version 0 means nothing has been saved yet.
 const saved = (row: LodgeSettings | null): Saved => row ? { values: toValues(row), version: row.version, updatedAt: row.updatedAt.toISOString() } : { values: defaults, version: 0, updatedAt: null }
+/**
+ * A body's settings. Needs settings.view in that body.
+ */
 export async function getSettings(body: Body): Promise<Saved> {
   await requirePermission('settings.view', body)
   return saved(await (await entityManager()).findOne(LodgeSettings, { slot: slotOf(body) }))
@@ -118,6 +127,9 @@ const readLook = sharedLook(async () => {
   const row = await (await entityManager()).findOne(InstallationSettings, { slot: 1 })
   return isLook(row?.look) ? row.look : 'full'
 })
+/**
+ * The look of this request, read once per request.
+ */
 export const currentLook = cache(readLook)
 
 // One setting for the whole installation. Anything but the two known values is refused. The change and its history entry are written together.

@@ -13,11 +13,17 @@ export const uuid = (value: unknown): string => {
 }
 
 const CONTROL = /[\p{Cc}\p{Cf}]/u
+/**
+ * A task title, trimmed and one line, or BAD_INPUT.
+ */
 export function titleOf(value: unknown): string {
   const title = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
   if (!title || title.length > TITLE_MAX || CONTROL.test(title)) throw refuse('BAD_INPUT')
   return title
 }
+/**
+ * Task notes, or null when empty; BAD_INPUT for too long or control characters.
+ */
 export function notesOf(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null
   if (typeof value !== 'string') throw refuse('BAD_INPUT')

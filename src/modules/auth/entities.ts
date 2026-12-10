@@ -1,3 +1,6 @@
+// The sign-in tables: users, emailed-code challenges, sessions, the gate row that orders code requests, passkeys and passkey challenges.
+// Read and written only by this folder (auth/service.ts, session.ts, passkeys.ts, sessions.ts). A row here proves who someone is and never gives access.
+
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 

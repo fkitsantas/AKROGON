@@ -17,6 +17,9 @@ const bodyOfNotice = async (officeId: string | null) => {
   const scope = officeId ? await scopeOfOffice(officeId) : 'installation'
   return scope === 'installation' ? undefined : scope
 }
+/**
+ * Job handlers for notice emails. The runner calls them; they check nothing about people because the job was queued inside the change itself.
+ */
 export const noticeHandlers: Handlers = {
   'notice.email': {
     repeatable: false,

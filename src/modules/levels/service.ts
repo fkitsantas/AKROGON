@@ -96,7 +96,11 @@ export async function setTitle(body: Body, personId: unknown, override: unknown)
   } catch (error) { retry(error) }
 }
 
+/**
+ * One row of a member's degree history.
+ */
 export type DegreeRow = { id: string; rank: number; degree: string; onDate: string | null; source: string; setBy: string; setByOffice: string | null; voided: boolean }
+/** A member's current degree, style and the history rows the viewer may see. */
 export type Degree = { rank: number; degree: string; style: string; chosenStyle: string | null; history: DegreeRow[]; mayVoid: boolean }
 // A member's degree, style and the history of the rows, for whoever may see the members of the body. Withdrawn rows are shown only to those who may set degrees.
 export async function memberDegree(body: Body, personId: unknown): Promise<Degree> {

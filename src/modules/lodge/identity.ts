@@ -9,4 +9,7 @@ import { LodgeSettings } from './entities'
 export async function bodyName(body: Body): Promise<string | null> {
   try { return (await (await entityManager()).findOne(LodgeSettings, { slot: slotOf(body) }))?.lodgeName || null } catch { return null }
 }
+/**
+ * The lodge's saved name, or null.
+ */
 export const lodgeName = () => bodyName('lodge')

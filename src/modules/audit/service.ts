@@ -77,6 +77,9 @@ const ofBody = async (body: Body, actorId: string | null): Promise<FilterQuery<A
   return actorId && (await heldHere(em, await holdings(em, actorId), 'installation')).has('audit.view') ? { $and: [mine, seen] } : { $and: [mine, seen, { $or: [{ subjectOfficeId: null }, { subjectOfficeId: { $ne: ADMIN_OFFICE_ID } }] }] }
 }
 
+/**
+ * The newest entries of a body's history. Needs audit.view in that body (FORBIDDEN otherwise). Shows what the viewer's degree allows.
+ */
 export async function recentEntries(body: Body, limit = 100) {
   const actor = await requirePermission('audit.view', body)
   const em = await entityManager(), erased = await erasedActors(em, body)
@@ -99,6 +102,9 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
     return typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) && !Number.isNaN(at.getTime()) ? { at, id } : null
   } catch { return null }
 }
+/**
+ * One page of a body's history, filtered on the server. Needs audit.view in that body. Returns the zone used for days, a cursor for the next page and the entries.
+ */
 export async function historyPage(body: Body, filter: HistoryFilter, size = 30) {
   const actor = await requirePermission('audit.view', body)
   const and: FilterQuery<AuditEntry>[] = [await ofBody(body, actor.id)]
