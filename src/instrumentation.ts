@@ -1,7 +1,9 @@
+// Next's instrumentation hook: register() runs once per server process before requests. Here it only restores Content-Length for exact-size downloads.
 // Next drops Content-Length from every Response (send-response.js, FORBIDDEN_HEADERS) because a body may have been decoded on the way, and then streams it in chunks. A download
 // whose size is known exactly (the whole backup, #142) needs the length, for progress and for resuming. Next has no supported way to send it, so a route names it in
 // `x-akrogon-length` (which Next passes on) and this turns it into Content-Length when Next flushes the headers of the Node response. It changes nothing without that header.
 // Idempotent: Next loads modules more than once per process. It starts no work and keeps nothing in memory.
+/** Patches ServerResponse.flushHeaders once per process (guarded by a Symbol, as Next loads modules more than once). Starts no work. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
   const { ServerResponse } = await import('node:http')

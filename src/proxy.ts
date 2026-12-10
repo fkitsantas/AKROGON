@@ -1,3 +1,7 @@
+// The proxy: the first code every request meets (Next 16 name for middleware). It decides, before any page or route runs, whether this copy is set up,
+// whether the web address is one the lodge owns, whether maintenance mode is on, and which cache headers a page gets.
+// It authorises nobody: every page and service function checks permission itself. It reads files only (config, maintenance.json), never the database,
+// and it keeps nothing in memory that matters.
 import { NextResponse, type NextRequest } from 'next/server'
 import { config } from './platform/config'
 import { hostIsKnown } from './platform/hosts'
@@ -19,6 +23,7 @@ const isPage = (pathname: string) => !/^\/(api|_next)\//.test(pathname) && !path
 
 // Runs on Node for every request: pages, route handlers, Server Actions and /_next/static alike (no matcher, on purpose).
 // If config() throws, for example because "hosts" is missing, every request fails with a 500, the health check included.
+/** Next's entry point for every request. Returns the setup, maintenance, 400 or 404 answer itself, or lets the request through with its headers set. */
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   // Setup mode: no settings, so no web addresses to compare with and no keys to make. Everything else is not there. maintenance.json still counts.
