@@ -35,7 +35,14 @@ export function Presence({ initial }: { initial: Online[] }) {
     return () => { stop = true; clearTimeout(timer); document.removeEventListener('visibilitychange', visible); window.removeEventListener('pagehide', leave) }
   }, [])
   const label = <><Dots people={people} /><span>{people.length} online</span></>
-  return <div className="presence" onKeyDown={(e) => { if (e.key === 'Escape' && open) { setOpen(false); button.current?.focus() } }}>
+  // Escape closes the list wherever the focus is: a mouse click does not focus the button in Safari, so a listener on the pill alone would miss it.
+  useEffect(() => {
+    if (!open) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); button.current?.focus() } }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [open])
+  return <div className="presence">
     {open && <div className="sheet presence-list" id="online-list">
       {people.length ? <ul>{people.map((p, i) => <li key={i}><span className="avatar" aria-hidden="true">{p.initials}</span>{p.name}</li>)}</ul> : <p className="quiet">Nobody else is online now.</p>}
       <p><a href="/account/sessions">Appear offline</a></p>
