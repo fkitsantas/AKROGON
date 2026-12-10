@@ -11,7 +11,8 @@ const config: NextConfig = {
   // Next keeps these external by default, through symbolic links that zip files and File Manager break.
   transpilePackages: ['@mikro-orm/core', 'pg'],
   // Optional imports of packages we do not install. The stub throws, exactly as a missing package would.
-  turbopack: { resolveAlias: Object.fromEntries(['tinyglobby', 'pg-native'].map((name) => [name, './src/platform/not-installed.ts'])) },
+  // pino is imapflow's default logger, which we never use (platform/imap.ts passes logger: false); its thread-stream would come as a symbolic link too.
+  turbopack: { resolveAlias: { ...Object.fromEntries(['tinyglobby', 'pg-native'].map((name) => [name, './src/platform/not-installed.ts'])), pino: './src/platform/no-pino.ts' } },
   images: { unoptimized: true },
   poweredByHeader: false,
   deploymentId: process.env.BUILD_SHA ?? pkg.version.replaceAll('.', '-'),
