@@ -3,6 +3,7 @@ import { useActionState, useEffect, useRef } from 'react'
 import { ActionButton } from '../_ui/ActionButton'
 import { applyChanges, type Applied } from './actions'
 
+/** The "Apply the database changes" form; on success it goes back to /updates. */
 export function ApplyForm({ count }: { count: number }) {
   const [result, run] = useActionState<Applied, FormData>(applyChanges, {})
   const message = useRef<HTMLParagraphElement>(null)

@@ -12,7 +12,11 @@ import { safeNext } from './words'
 
 export const dynamic = 'force-dynamic'
 
-// What the pages may say depends on the person only after they have signed in: a stranger sees the same page whatever address they know.
+// What the page says depends on the person only after they have signed in: a stranger sees the same page whatever address they know.
+/**
+ * /sign-in: the sign-in card. A stranger gets the two steps and the passkey button; a signed-in person gets their own address, and the first-Administrator button where the pilot allows it.
+ * It grants nothing: a sign-in proves only that the address is the person's.
+ */
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const next = safeNext((await searchParams).next)
   const person = await currentPerson().catch(() => null)

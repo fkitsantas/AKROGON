@@ -2,9 +2,9 @@ import { emailIsSetUp } from '../../platform/readiness'
 import { LinkButton, Row, Rows, Sheet } from '../_ui/parts'
 import { schedule } from './cron'
 
-// What is left to do after the setup wizard. `lastCall` is the time of the last scheduled call (null: none yet, undefined: it could not be read).
+// What is left to do after the setup wizard.
 export type Todo = { details: boolean; what: string; email: boolean; scheduled: boolean }
-// `what`: what the details are of, from the open bodies: "lodge", "chapter" or "lodge and chapter".
+// `lastCall`: the time of the last scheduled call (null: none yet, undefined: it could not be read). `what`: what the details are of, from the open bodies: "lodge", "chapter" or "lodge and chapter".
 export const todoFrom = (saved: boolean, lastCall: string | null | undefined, what = 'lodge'): Todo =>
   ({ details: saved, what, email: emailIsSetUp(), scheduled: schedule(lastCall) === 'running' })
 export const finished = (t: Todo) => t.details && t.email && t.scheduled

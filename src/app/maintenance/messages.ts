@@ -1,3 +1,5 @@
+// The words for the maintenance page: what a restore says about each phase, and what each failure code means. The code itself is never shown.
+/** What the restore says at each phase it has recorded. */
 export const PHASES: Record<string, string> = {
   checked: 'The backup was checked. Nothing has been removed yet.', dropping: 'Removing the current tables.', dropped: 'The current tables are removed.',
   rebuilt: 'The tables are built again.', loading: 'Putting the records back.', loaded: 'The records are back. Finishing.',
@@ -34,4 +36,5 @@ const messages: Record<string, string> = {
   IN_MAINTENANCE: 'The site is already closed for maintenance. Finish that first.',
   TOO_SLOW: 'The backup took too long, so it was stopped. Nothing has been changed.',
 }
+/** The words for a maintenance failure code; unknown codes get a general answer. */
 export const explain = (code: string) => messages[code] ?? 'That did not work. Reload this page to see where things stand.'

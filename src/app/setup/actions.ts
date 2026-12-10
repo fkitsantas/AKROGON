@@ -21,16 +21,20 @@ export async function enterSetupCode(_: Result, form: FormData): Promise<Result>
 }
 
 // Every other action asks the service, and the service asks for the code and the stage itself.
+/** Step 3: tries and saves the database details. The service checks the setup cookie and the stage. */
 export async function saveDatabaseStep(_: Result, form: FormData): Promise<Result> {
   const h = await headers()
   return saveDatabase(form, h.get('host'), h.get('x-forwarded-host'), behindProxy(h))
 }
+/** Step 4: makes the tables. The service checks the setup cookie and the stage. */
 export async function createTablesStep(): Promise<Result> {
   return createTables()
 }
+/** Step 6: saves the mail account. The service checks the setup cookie and the stage. */
 export async function saveEmailStep(_: Result, form: FormData): Promise<Result> {
   return saveEmail(form)
 }
+/** Step 5: saves what the installation runs (lodge, chapter or both). The service checks the setup cookie and the stage. */
 export async function saveBodiesStep(_: Result, form: FormData): Promise<Result> {
   return saveBodies(form)
 }

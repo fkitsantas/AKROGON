@@ -20,6 +20,10 @@ export const dynamic = 'force-dynamic'
 
 const jumps = (body: string) => [{ id: 'lodge-h', label: `The ${body}` }, { id: 'year-h', label: 'Financial year' }, { id: 'shared-h', label: 'Money, dates and time' }, { id: 'look-h', label: 'Look' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
 
+/**
+ * /settings: the details of the lodge or chapter, shared choices, look, files space, bodies, email and scheduled work. The service decides who may see it (the page only renders); the
+ * forms are read-only for a person who may not edit. Host sections show only to a person who may manage updates; the services check again.
+ */
 export default async function Settings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const body = await bodyFrom(searchParams)
   const TITLE = body === 'lodge' ? 'Lodge settings' : 'Chapter settings'

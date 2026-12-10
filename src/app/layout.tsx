@@ -1,3 +1,5 @@
+// The root layout of every page. It writes the look and the colours of the bodies on <html> for each request, and draws the chequered floor.
+// It reads display settings only; no record of a person is shown here.
 import type { ReactNode } from 'react'
 import { connection } from 'next/server'
 import { currentLook } from '../modules/lodge/service'

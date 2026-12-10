@@ -226,6 +226,7 @@ function start(): () => void {
   return () => { gone.abort(); undo.reverse().forEach((f) => f()) }
 }
 
+/** Mounts the liquid movement and draws nothing. It runs only while reduced motion and forced colours are both off, and stops when either turns on. */
 export function Liquid() {
   useEffect(() => {
     const still = matchMedia('(prefers-reduced-motion:reduce)'), forced = matchMedia('(forced-colors:active)')

@@ -1,3 +1,4 @@
+// The words for the codes a backup can fail with. Nothing here is shown to a person unless the code is in this list; the code itself is never shown.
 const messages: Record<string, string> = {
   BUSY: 'A backup or an update is already being made. Please wait a few minutes and try again.',
   DISK_FULL: 'There is not enough free disk space. Nothing was changed.',
@@ -10,4 +11,5 @@ const messages: Record<string, string> = {
   BINARY_NEEDS_SMALL_PAGE: 'A table with bytes in it has no small page size in this version, so a backup could not hold it safely. No backup was made. Ask for help at support@akrogon.org.',
   NOT_INSTALLED: 'The database is not set up yet. Apply the migrations first.',
 }
+/** The words for a backup failure code; unknown codes get a general answer. */
 export const explain = (code: string) => messages[code] ?? 'The backup could not be made. Nothing was changed.'

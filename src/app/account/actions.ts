@@ -6,10 +6,11 @@ import { beginAddPasskey, finishAddPasskey, removePasskey, renamePasskey } from 
 import { SESSION_COOKIE, requirePerson } from '../../modules/auth/session'
 
 // No redirect() here (it can leak the session cookie on shared hosts): the answer says what happened, and the page is drawn again, so the list is as it is now.
-// Both act on the signed-in person's own sessions only, and the service decides that itself. One action for the page's forms: `what` says which.
+// These act only on the signed-in person's own sessions, passkeys and online setting; each service decides that itself. `endAction` serves two forms: `what` says which.
 export type Result = Answer
 const MESSAGES = { FORBIDDEN: 'This did not work. If you are signed out, sign in again and try again.' }
 
+/** Ends one of the person's own sessions (`what=one`, with `id`) or all the others (`what=others`). Ending the current one also clears its cookie. */
 export async function endAction(_: Result, form: FormData): Promise<Result> {
   return answering('Ending sessions', MESSAGES, async () => {
   await requirePerson()
@@ -23,6 +24,7 @@ export async function endAction(_: Result, form: FormData): Promise<Result> {
   })
 }
 
+/** Sets whether the person appears offline in the list of who is online. */
 export async function presenceAction(_: Result, form: FormData): Promise<Result> {
   return answering('Changing whether you appear online', MESSAGES, async () => {
     const offline = form.get('offline') === '1'
@@ -40,18 +42,22 @@ const PASSKEY_MESSAGES = {
   DUPLICATE: 'This passkey is already saved.',
   HOST: 'Passkeys cannot be used at this web address. Open the site at one of its listed addresses.',
 }
+/** Renames one of the person's own passkeys. The service needs a sign-in from the last 15 minutes. */
 export async function renamePasskeyAction(_: Result, form: FormData): Promise<Result> {
   return answering('Naming a passkey', PASSKEY_MESSAGES, async () => { await renamePasskey(form.get('id'), form.get('name')); return { ok: 'The passkey has its new name.' } })
 }
+/** Removes one of the person's own passkeys. The service needs a sign-in from the last 15 minutes. */
 export async function removePasskeyAction(_: Result, form: FormData): Promise<Result> {
   return answering('Removing a passkey', PASSKEY_MESSAGES, async () => { await removePasskey(form.get('id')); return { ok: 'The passkey is removed. The emailed code still works.' } })
 }
 // Called by the page's script, not by a form: a passkey cannot be made without the browser's own screen. Neither returns key material, and both answer in plain words.
 export type Options = { options?: Record<string, unknown>; error?: string }
+/** First half of adding a passkey: returns the browser options (no key material). */
 export async function beginAddPasskeyAction(): Promise<Options> {
   const answer = await answering('Starting a passkey', PASSKEY_MESSAGES, async () => ({ id: JSON.stringify(await beginAddPasskey((await headers()).get('host'))) }))
   return answer.error ? { error: answer.error } : { options: JSON.parse(answer.id!) }
 }
+/** Second half: the service verifies the browser's response and saves the passkey under `name`. */
 export async function finishAddPasskeyAction(name: string, response: Record<string, unknown>): Promise<Result> {
   return answering('Saving a passkey', PASSKEY_MESSAGES, async () => { await finishAddPasskey((await headers()).get('host'), name, response); return { ok: 'The passkey is saved. You can use it to sign in.' } })
 }

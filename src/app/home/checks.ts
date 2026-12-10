@@ -15,6 +15,7 @@ export const when = (value: string, zone: string) => dateTimeIn(value, zone)
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
 const may = (permission: Parameters<typeof allowed<InstallationPermission>>[0]) => allowed(permission).catch(() => false)
 
+/** The Administrator's checks, each only if the person may see it. Nothing is returned for a check that is not theirs. */
 export async function adminChecks(zone: string, now = Date.now()): Promise<Check[]> {
   const [apply, backup, update] = await Promise.all((['database.apply', 'backups.manage', 'updates.manage'] as const).map(may))
   const settings = await allowedAnywhere('settings.view').catch(() => false)

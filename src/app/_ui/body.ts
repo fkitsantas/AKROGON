@@ -1,3 +1,4 @@
+// Which body (lodge or chapter) a page is about, from `?body=`. Display and choice only: every service checks the permission for the body it is given.
 import { currentPerson } from '../../modules/auth/session'
 import { visibleBodies } from '../../modules/offices/shell'
 import { isBody, type Body } from '../../modules/offices/permissions'

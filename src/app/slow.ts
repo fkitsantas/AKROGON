@@ -11,6 +11,7 @@ export function startSlowTimer(onSlow: () => void, ms = SLOW_MS): () => void {
   return () => clearTimeout(timer)
 }
 
+/** True once `busy` has lasted SLOW_MS, and false again when it ends. Client only. */
 export function useSlow(busy: boolean): boolean {
   const [slow, setSlow] = useState(false)
   useEffect(() => {

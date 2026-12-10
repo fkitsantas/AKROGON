@@ -1,13 +1,17 @@
 'use server'
+// Server Actions of the Updates page. They stay thin: the updates service checks `updates.manage` (`database.apply` for the database changes) itself. A FORBIDDEN is thrown on;
+// any other failure is logged by its code only and answered in plain words.
 import { refresh } from 'next/cache'
 import { applyNow, checkNow as check, installNow } from '../../modules/updates/service'
 import { explain, explainApply } from './messages'
 
 export type Result = { installing?: string; error?: string }
+/** Asks the download site whether a newer version exists. */
 export async function checkNow(): Promise<void> {
   await check()
   refresh()
 }
+/** Downloads and installs `version` (checked against the signature by the service). The app restarts on the next request. */
 export async function updateNow(_: Result, form: FormData): Promise<Result> {
   const version = String(form.get('version') ?? '')
   try {
