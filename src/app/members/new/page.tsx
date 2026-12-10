@@ -29,7 +29,7 @@ export default async function NewMember({ searchParams }: { searchParams: Promis
     {suggestions.length > 0 && <Sheet title="Already a member of another body">
       <p className="quiet">These people are members of the {other} but not yet of the {body}. Adding one makes the same person a member of the {body} too; the {other} does not change.</p>
       <ul className="rows">{suggestions.map((x) => <li key={x.personId}><span><b>{x.style} {x.name}</b>{x.email && <span className="quiet">{x.email}</span>}</span>
-        <ActionForm action={addMemberAction} label={`Add to the ${body}`} base="/members" suffix={body === 'lodge' ? '' : `?body=${body}`}><input type="hidden" name="body" value={body} /><input type="hidden" name="personId" value={x.personId} /></ActionForm></li>)}</ul>
+        <ActionForm action={addMemberAction} label={`Add ${x.name} to the ${body}`} base="/members" suffix={body === 'lodge' ? '' : `?body=${body}`}><input type="hidden" name="body" value={body} /><input type="hidden" name="personId" value={x.personId} /></ActionForm></li>)}</ul>
     </Sheet>}
   </Members>
 }
