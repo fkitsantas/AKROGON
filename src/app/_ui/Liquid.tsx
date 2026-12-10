@@ -1,5 +1,5 @@
 'use client'
-import { useEffect } from 'react'
+import { useLayoutEffect } from 'react'
 import { clamp, lensMap, plainClick, step, type Spring } from './liquid-math'
 
 // Liquid movement, after Glisse 1.0 (c) 2026 Kelvin Zhang, MIT: same springs and distances, written again small (licence text in third-party/glisse-LICENSE.txt,
@@ -242,7 +242,7 @@ function onClick(e: MouseEvent) {
 }
 
 export function Liquid() {
-  useEffect(() => {
+  useLayoutEffect(() => { // before the first paint: the new page's menu (a new one: the Shell is part of each page) never shows a frame without its drop
     if (leaving) { arrived(); document.getElementById('main')?.focus({ preventScroll: true }) } // the link that was clicked is gone with the old page
     document.addEventListener('click', onClick, true)
     const still = matchMedia('(prefers-reduced-motion:reduce)'), forced = matchMedia('(forced-colors:active)')
