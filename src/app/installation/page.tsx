@@ -16,6 +16,7 @@ const TITLE = 'Installation'
 
 // The Installation of next year's officers: who is chosen Master Elect (or Principals Elect), the meeting at which it takes effect, and the way on to arranging the officers. For the
 // holders of installation.elect and for the Elect. Display only: every service checks the right again, and the page offers no button that the service would refuse for this person.
+/** The Installation page (Server Component). `?body=` chooses the body. */
 export default async function InstallationPage({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const person = await currentPerson().catch(() => null)
   const wrap = (children: React.ReactNode) => <Members title={TITLE} current="/installation"><PageHeading title={TITLE} />{children}</Members>

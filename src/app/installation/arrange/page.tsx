@@ -19,6 +19,7 @@ const TITLE = 'Arrange the officers'
 
 // One page for every office: the present holder, the person for next year, the state of each welcome email, and the list of every address before it is confirmed. Plain forms that work
 // without script (each seat is a form of its own), with a progress bar and a toast added by script. Only the Elect arranges; others read.
+/** The arrange-the-officers page (Server Component). `?body=` chooses the body. */
 export default async function Arrange({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const person = await currentPerson().catch(() => null)
   const wrap = (children: React.ReactNode) => <Members title={TITLE} current="/installation"><PageHeading title={TITLE} back={<a href="/installation">The Installation</a>} />{children}</Members>
