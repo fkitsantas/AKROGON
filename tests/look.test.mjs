@@ -72,8 +72,8 @@ test('the history can be narrowed to the look, and says it in words', () => {
     const e = { actor: 'A', office: null, action: 'lodge.look.set', changes: { look: { from: 'full', to: 'original' } } }
     console.log(JSON.stringify({ prefixes: KINDS.settings.prefixes, said: sentence(e), line: changeLine('look', e.changes.look) }))`)
   assert.ok(said.prefixes.includes('lodge.look.'))
-  assert.deepEqual(said.said, { text: 'A changed the look of the pages to Original', known: true })
-  assert.equal(said.line, 'Look: full to original')
+  assert.deepEqual(said.said, { text: 'A changed the look of the pages to Daylight', known: true })
+  assert.equal(said.line, 'Look: Lodge room to Daylight')
 })
 
 test('issue 99: a status is said in words, never as the code that is stored', () => {

@@ -17,7 +17,7 @@ type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
   'lodge.settings.create': () => 'saved the lodge’s details for the first time',
   'lodge.settings.update': () => 'changed the lodge’s details',
-  'lodge.look.set': (e) => `changed the look of the pages to ${e.changes?.look?.to === 'original' ? 'Daylight' : 'Lodge room'}`,
+  'lodge.look.set': (e) => `changed the look of the pages to ${LOOKS[String(e.changes?.look?.to)] ?? 'Lodge room'}`,
   'backup.created': () => 'made a backup',
   'backup.downloaded': () => 'downloaded a backup',
   'backup.restored': () => 'restored the lodge from a backup',
@@ -86,7 +86,9 @@ const FIELDS: Record<string, string> = {
 const VALUES: Record<string, string> = { awaiting_approval: 'waiting for approval', invited: 'waiting for the new holder' }
 // Never raw JSON: a list reads as its items, a set of fields as "Name: value" pairs.
 const shown = (value: unknown): string => Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' && value !== null ? Object.entries(value).map(([key, item]) => `${FIELDS[key] ?? key}: ${shown(item)}`).join('; ') : typeof value === 'string' ? VALUES[value] ?? value : String(value)
-export function changeLine(name: string, { from, to }: Change): string {
+const LOOKS: Record<string, string> = { full: 'Lodge room', original: 'Daylight' } // the stored values of the look, by the names people see
+export function changeLine(name: string, change: Change): string {
+  const { from, to } = name === 'look' ? { from: LOOKS[String(change.from)] ?? change.from, to: LOOKS[String(change.to)] ?? change.to } : change
   const label = FIELDS[name] ?? name
   if (from === null || from === undefined || from === '') return `${label}: was empty, now ${shown(to)}`
   if (to === null || to === undefined || to === '') return `${label}: ${shown(from)}, now empty`
