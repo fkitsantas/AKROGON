@@ -7,7 +7,6 @@ export const MESSAGES: Record<string, string> = {
   EXISTS: 'This member already has a request that is open. Reload the page.',
   NOT_OPEN: 'This request is no longer open. Reload the page.',
   NOT_STATED: 'The Treasurer must first say whether he is indebted. The certificate always says so, and it may never be refused because of it.',
-  QUOTA: 'The files would take more space than this website is allowed to use for them. Remove a file you no longer need, or ask the Administrator.',
   CHANGED: 'Something changed a moment ago, so nothing was done. Reload the page to see it as it is now, then try again.',
 }
 export const CHANNEL_WORDS: Record<string, string> = { in_person: 'In person', letter: 'By letter', email: 'By email' }

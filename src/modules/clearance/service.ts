@@ -4,10 +4,8 @@ import { changedByOther, entityManager, retrying } from '../../platform/db'
 import { makePdf } from '../../platform/pdf'
 import { dayKey, longDay } from '../../platform/zone'
 import { audited, type Entry } from '../audit/service'
-import { adopt, checkQuota, discard, write } from '../files/generated'
 import { LodgeSettings } from '../lodge/entities'
 import { lodgeZone } from '../lodge/zone'
-import { memberAccess } from '../members/access'
 import { Membership, MembershipStatus, Person } from '../members/entities'
 import { erasedActors } from '../members/erased'
 import { actorShown } from '../members/names'
@@ -25,7 +23,7 @@ import { ClearanceRequest } from './entities'
 //    inside the transaction after the locks. A request of another body, or that does not exist, is answered NOT_FOUND to a person who holds the right somewhere.
 //  - Reading needs either permission in the body. Arrears never stop a request: the statement is a fact on the certificate.
 //  - Audit entries name what was done, never the statement itself.
-// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, DECEASED (no certificate for a deceased member), EXISTS (the person has an open request), NOT_OPEN, NOT_STATED (the Treasurer has not yet stated), QUOTA, CHANGED.
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, DECEASED (no certificate for a deceased member), EXISTS (the person has an open request), NOT_OPEN, NOT_STATED (the Treasurer has not yet stated), CHANGED (a lock timed out or another change won).
 const CHANNELS = ['in_person', 'letter', 'email'] as const
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
@@ -112,7 +110,7 @@ export async function withdrawRequest(idValue: unknown): Promise<void> {
 export type RequestView = {
   id: string; body: Body; personId: string; name: string; number: string | null; requestedOn: string; channel: string; status: string; case: Case
   statement: { indebted: boolean; clearTo: string | null; dischargedOn: string | null; statedAt: string; statedBy: string; statedByOffice: string } | null
-  issued: { at: string; by: string; office: string; fileId: string } | null
+  issued: { at: string; by: string; office: string } | null
   canState: boolean; canManage: boolean; canIssue: boolean // canIssue: stated, a case that has a certificate, and not his own record
 }
 
@@ -143,7 +141,7 @@ async function viewOf(em: EntityManager, r: ClearanceRequest, who: { manage: boo
     id: r.id, body: r.body as Body, personId: r.personId, name: named ? `${named.firstName} ${named.lastName}` : 'Former member', number: named ? membership?.membershipNumber ?? null : null,
     requestedOn: r.requestedOn, channel: r.channel, status: r.status, case: caseOf(rows),
     statement: r.indebted === null || r.indebted === undefined || !r.statedAt ? null : { indebted: r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null, statedAt: r.statedAt.toISOString(), statedBy: await officerShown(em, r.body as Body, r.statedByUserId), statedByOffice: r.statedByOffice ?? '' },
-    issued: r.status === 'issued' && r.issuedAt && r.fileId ? { at: r.issuedAt.toISOString(), by: await officerShown(em, r.body as Body, r.issuedByUserId), office: r.issuedByOffice ?? '', fileId: r.fileId } : null,
+    issued: r.status === 'issued' && r.issuedAt ? { at: r.issuedAt.toISOString(), by: await officerShown(em, r.body as Body, r.issuedByUserId), office: r.issuedByOffice ?? '' } : null,
     canState: who.state && r.status === 'open' && !(person?.userId && person.userId === who.userId), canManage: who.manage && r.status === 'open',
     canIssue: who.manage && r.status === 'open' && r.indebted !== null && r.indebted !== undefined && !!named && caseOf(rows).kind !== 'none' && !(person?.userId && person.userId === who.userId),
   }
@@ -178,47 +176,45 @@ export async function requestChoices(bodyValue: unknown): Promise<{ id: string; 
   return people.filter((x) => !open.has(x.id)).map((x) => ({ id: x.id, name: `${x.firstName} ${x.lastName}`, number: members.find((m) => m.personId === x.id)?.membershipNumber ?? null }))
 }
 
-// Make the certificate: needs the Treasurer's statement; never for the officer's own record; the arrears are never a reason to refuse. The PDF goes into Files at the officer's own degree (as minutes do), is written first
-// and removed if the transaction fails, and the request becomes `issued`. The facts are read again after the lock and must be what was printed (CHANGED otherwise). The amount owed is not held anywhere, so is not printed.
-export async function issueCertificate(idValue: unknown): Promise<{ fileId: string }> {
+// Make the certificate: needs the Treasurer's statement; never for the officer's own record (another officer makes it); the arrears are never a reason to refuse. Nothing is stored in Files: the request records the case
+// as it was read now (no names), who made it and the template version, and the PDF is made on demand by certificatePdf. The member's status row is locked as well, so the case read is the case recorded.
+export async function issueCertificate(idValue: unknown): Promise<void> {
   const { actor, id, body } = await ofRequest('clearance.manage', idValue)
-  const em = await entityManager(), zone = await lodgeZone(), today = dayKey(new Date(), zone), say = (d: string) => longDay(d)
-  const read = async (tx: EntityManager, r: ClearanceRequest) => {
-    const person = await tx.findOne(Person, { id: r.personId }), membership = await tx.findOne(Membership, { personId: r.personId, body })
+  await mutate(actor, async (tx) => {
+    const r = await tx.findOne(ClearanceRequest, { id }, lockWrite)
+    await still(tx, actor, 'clearance.manage', body)
+    if (!r || r.body !== body) throw refuse('NOT_FOUND')
+    if (r.status !== 'open') throw refuse('NOT_OPEN')
+    const membership = await tx.findOne(Membership, { personId: r.personId, body }, lockWrite), person = await tx.findOne(Person, { id: r.personId })
     if (!person || person.anonymisedAt || person.deletedAt || !membership || membership.erasedAt) throw refuse('NOT_FOUND')
     if (person.userId && person.userId === actor.id) throw forbidden() // the maker is never the subject: another officer issues it
     const found = caseOf(await tx.find(MembershipStatus, { membershipId: membership.id }, { refresh: true }))
     if (found.kind === 'none') throw refuse('DECEASED')
     if (r.indebted === null || r.indebted === undefined || !r.statedAt) throw refuse('NOT_STATED')
-    return { person, membership, found }
-  }
-  const r = await em.findOne(ClearanceRequest, { id }, { refresh: true })
-  if (!r || r.body !== body) throw refuse('NOT_FOUND')
-  if (r.status !== 'open') throw refuse('NOT_OPEN')
-  const { person, membership, found } = await read(em, r)
+    Object.assign(r, { status: 'issued', openMarker: null, issuedAt: new Date(), issuedByUserId: actor.id, issuedByOffice: actor.officeName ?? '', issuedCase: JSON.stringify(found), templateVersion: TEMPLATE_VERSION, updatedAt: new Date() })
+    await tx.flush()
+    return { result: undefined, entry: entry('clearance.issued', r) }
+  })
+}
+
+// The PDF of an issued request, made now from what the request holds. Either clearance right in the body reads it; another body's request, or one that does not exist, is NOT_FOUND to a person who holds the right somewhere.
+// The name is read now ("Former member" once erased). Nothing is written and nothing is kept.
+export async function certificatePdf(idValue: unknown): Promise<{ bytes: Buffer; fileName: string }> {
+  let id = ''
+  try { id = uuid(idValue) } catch { /* not an id */ }
+  const em = await entityManager()
+  const r = id ? await em.findOne(ClearanceRequest, { id }, { refresh: true }) : null
+  await reader(r && isBody(r.body) ? (r.body as Body) : 'any', true)
+  if (!r || !isBody(r.body)) throw refuse('NOT_FOUND')
+  if (r.status !== 'issued' || !r.issuedAt || !r.issuedCase || !r.statedAt || r.indebted === null || r.indebted === undefined) throw refuse('NOT_OPEN')
+  const body = r.body as Body, zone = await lodgeZone()
+  const person = await em.findOne(Person, { id: r.personId }), membership = await em.findOne(Membership, { personId: r.personId, body })
+  const named = person && !person.anonymisedAt && !membership?.erasedAt ? person : null
   const settings = await em.findOne(LodgeSettings, { slot: slotOf(body) })
   const bytes = makePdf({ title: 'Clearance certificate', blocks: certificateBlocks({
-    body, bodyName: settings?.lodgeName ?? '', bodyNumber: settings?.lodgeNumber ?? '', name: `${person.firstName} ${person.lastName}`, number: membership.membershipNumber ?? null, found,
-    indebted: !!r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null, statedBy: await officerShown(em, body, r.statedByUserId), statedOn: dayKey(r.statedAt!, zone), issuedOn: today,
-    signer: await officerShown(em, body, actor.id), office: actor.officeName ?? '',
-  }, say) })
-  const made = await write(bytes)
-  try {
-    await mutate(actor, async (tx) => {
-      const locked = await tx.findOne(ClearanceRequest, { id }, lockWrite)
-      await still(tx, actor, 'clearance.manage', body)
-      if (!locked || locked.body !== body) throw refuse('NOT_FOUND')
-      if (locked.status !== 'open') throw refuse('NOT_OPEN')
-      const again = await read(tx, locked)
-      if (JSON.stringify(again.found) !== JSON.stringify(found) || locked.statedAt!.getTime() !== r.statedAt!.getTime()) throw refuse('CHANGED') // what was printed is no longer true
-      const own = await memberAccess(tx, actor.id, body)
-      if (!own || own.rank < 1) throw forbidden() // the file is kept at the officer's own degree, so he must have one
-      await checkQuota(tx, made.size)
-      adopt(tx, made, actor, { body, minRank: own.rank, title: `Clearance certificate ${id.slice(0, 8)}`, fileName: `clearance-${today}-${id.slice(0, 8)}.pdf` }) // no name in the title: Files lists it to every reader of that degree
-      Object.assign(locked, { status: 'issued', openMarker: null, issuedAt: new Date(), issuedByUserId: actor.id, issuedByOffice: actor.officeName ?? '', fileId: made.id, templateVersion: TEMPLATE_VERSION, updatedAt: new Date() })
-      await tx.flush()
-      return { result: undefined, entry: { ...entry('clearance.issued', locked), visibleRank: own.rank } }
-    })
-  } catch (error) { discard(made.id); throw error }
-  return { fileId: made.id }
+    body, bodyName: settings?.lodgeName ?? '', bodyNumber: settings?.lodgeNumber ?? '', name: named ? `${named.firstName} ${named.lastName}` : 'Former member', number: named ? membership?.membershipNumber ?? null : null,
+    found: JSON.parse(r.issuedCase) as Exclude<Case, { kind: 'none' }>, indebted: !!r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null,
+    statedBy: await officerShown(em, body, r.statedByUserId), statedOn: dayKey(r.statedAt, zone), issuedOn: dayKey(r.issuedAt, zone), signer: await officerShown(em, body, r.issuedByUserId), office: r.issuedByOffice ?? '',
+  }, longDay) })
+  return { bytes: Buffer.from(bytes), fileName: `clearance-certificate-${r.id.slice(0, 8)}.pdf` }
 }

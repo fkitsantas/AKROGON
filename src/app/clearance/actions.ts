@@ -16,5 +16,5 @@ export async function withdrawRequestAction(_: Answer, form: FormData): Promise<
   return run(async () => { await withdrawRequest(form.get('id')); return { ok: 'The request is withdrawn.' } })
 }
 export async function issueCertificateAction(_: Answer, form: FormData): Promise<Answer> {
-  return run(async () => { await issueCertificate(form.get('id')); return { ok: 'The certificate is made and kept in Files.' } })
+  return run(async () => { await issueCertificate(form.get('id')); return { ok: 'The certificate is made. Download it below; nothing of it is kept, so download it again whenever you need it.' } })
 }

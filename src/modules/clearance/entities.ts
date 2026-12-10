@@ -29,10 +29,10 @@ const ClearanceRequestSchema = defineEntity({
     statedAt: p.datetime().length(3).nullable(),
     statedByUserId: p.uuid().nullable(),
     statedByOffice: p.string().length(120).nullable(),
-    issuedAt: p.datetime().length(3).nullable(), // the certificate: made once, kept as a PDF in Files (file_id); the PDF is the record of what was printed
+    issuedAt: p.datetime().length(3).nullable(), // the certificate is made once; nothing of it is kept: the PDF is made on demand from the facts stored here (issued_case holds the case read at issuing, no names)
     issuedByUserId: p.uuid().nullable(),
     issuedByOffice: p.string().length(120).nullable(),
-    fileId: p.uuid().nullable(),
+    issuedCase: p.text().nullable(),
     templateVersion: p.smallint().nullable(),
     createdBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),

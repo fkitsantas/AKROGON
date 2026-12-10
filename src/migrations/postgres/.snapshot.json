@@ -672,23 +672,6 @@
           "enumItems": [],
           "mappedType": "string"
         },
-        "file_id": {
-          "name": "file_id",
-          "type": "uuid",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": null,
-          "enumItems": [],
-          "mappedType": "uuid"
-        },
         "id": {
           "name": "id",
           "type": "uuid",
@@ -773,6 +756,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "uuid"
+        },
+        "issued_case": {
+          "name": "issued_case",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
         },
         "open_marker": {
           "name": "open_marker",
