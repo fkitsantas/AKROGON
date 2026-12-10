@@ -8,6 +8,9 @@ export const KNOWN_MS = 30 * 24 * 3600_000 // provisional
 export const KNOWN_EXTRA = 3 // provisional: codes an hour beyond the address's limit, for a browser that proves it; 60 seconds still apart
 const mac = (key: string, email: string, expires: string) => createHmac('sha256', key).update(`known-browser\n${email}\n${expires}`).digest('hex')
 
+/**
+ * Makes the "known browser" cookie value for one address, valid for KNOWN_MS. `key` is the first login key. Returns the value and its max age in seconds.
+ */
 export function knownValue(key: string, email: string, now: number): { value: string; maxAge: number } {
   const expires = String(Math.floor((now + KNOWN_MS) / 1000))
   return { value: `${expires}.${mac(key, email, expires)}`, maxAge: Math.floor(KNOWN_MS / 1000) }

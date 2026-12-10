@@ -24,6 +24,9 @@ const fail = (code: string): never => { throw Object.assign(new Error(code), { c
 const none = () => Object.assign(new Error('NONE'), { code: 'NONE' })
 const unlessNone = (error: unknown) => { if ((error as { code?: string }).code !== 'NONE') throw error }
 
+/**
+ * A passkey as its owner sees it. The key itself is never returned.
+ */
 export type OwnPasskey = { id: string; name: string; createdAt: Date; lastUsedAt: Date | null }
 
 // The relying party is the site's own address, one of the lodge's web addresses (the site and the members' area share it). An unknown host is refused.
@@ -62,6 +65,9 @@ async function take(purpose: 'register' | 'sign-in', userId: string | null, clie
   return taken === 1 ? raw_ : fail('INVALID')
 }
 
+/**
+ * The person's own passkeys, oldest first. Needs a session.
+ */
 export async function listOwnPasskeys(): Promise<OwnPasskey[]> {
   const person = await requirePerson()
   const rows = await (await entityManager()).find(Passkey, { userId: person.id }, { orderBy: { createdAt: 'asc' }, limit: MAX_PASSKEYS })
@@ -90,6 +96,10 @@ export async function beginAddPasskey(host: unknown): Promise<Record<string, unk
   }
 }
 
+/**
+ * Finishes adding a passkey. Needs a recent code. The person row is locked so the limit of ten holds; audit entry auth.passkey.added in the same transaction.
+ * Errors: INVALID, HOST, LIMIT, DUPLICATE.
+ */
 export async function finishAddPasskey(host: unknown, name: unknown, response: unknown): Promise<{ id: string }> {
   const person = await requireRecentCode(await requirePerson()) // a code, never a passkey sign-in
   const label = cleanName(name)

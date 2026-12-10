@@ -15,6 +15,9 @@ const TOUCH_MS = 60_000
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 export const isToken = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 
+/**
+ * The signed-in person as the server sees them. `codeAt` is when an emailed or recovery code was entered; null for a passkey session.
+ */
 export type Person = { id: string; email: string; sessionId: string; signedInAt: Date; codeAt: Date | null }
 
 // A new token at every sign-in. Only its hash is stored.
@@ -44,10 +47,16 @@ export async function personFromToken(token: string | undefined, touch = true): 
     signedInAt: session.createdAt, codeAt: session.method === 'passkey' ? null : session.createdAt }
 }
 
+/**
+ * The person for the session cookie of this request, or null. `touch: false` does not extend the idle time.
+ */
 export async function currentPerson(touch = true): Promise<Person | null> {
   return personFromToken((await cookies()).get(SESSION_COOKIE)?.value, touch)
 }
 
+/**
+ * Deletes the session with this token, if there is one.
+ */
 export async function endSession(token: string | undefined) {
   if (!isToken(token)) return
   await (await entityManager()).nativeDelete(Session, { tokenHash: sha256(token) })
@@ -59,6 +68,9 @@ export async function endSession(token: string | undefined) {
 export const FRESH_MS = 15 * 60_000
 export const SIGN_IN_AGAIN = 'SIGN_IN_AGAIN'
 export const needsSignInAgain = (error: unknown) => (error as { code?: string } | null)?.code === SIGN_IN_AGAIN
+/**
+ * Refuses with SIGN_IN_AGAIN unless the person entered a code in the last 15 minutes (FORBIDDEN with no person). Returns the person.
+ */
 export async function requireRecentCode(person?: Person | null): Promise<Person> {
   const who = person === undefined ? await currentPerson() : person
   if (!who) throw new Error('FORBIDDEN')

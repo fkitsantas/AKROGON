@@ -23,6 +23,9 @@ export const MAX_ADDRESS = 120 // the history keeps the address as the name of t
 // One plain address: letters, digits and . _ + - ' & = only (some mail servers treat % ! | / specially); no spaces, quotes, comments, line breaks or non-ASCII, so nothing can add a header or a second recipient.
 const LOCAL = /^[a-z0-9_+&'=-]+(?:\.[a-z0-9_+&'=-]+)*$/
 const DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
+/**
+ * Trimmed, lower-case address, or null when it is not one plain address (see the rule above). Used before any address is stored or mailed.
+ */
 export function normaliseEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null
   const email = value.trim().toLowerCase()
@@ -36,6 +39,9 @@ export function normaliseEmail(value: unknown): string | null {
 const hashWith = (key: string, id: string, email: string, code: string) => createHmac('sha256', key).update(`${id}\n${email}\nsign-in\n${code}`).digest('hex')
 const matches = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 
+/**
+ * The user for an address, made on first use. A race on the unique address is absorbed. Gives the user no access.
+ */
 export async function ensureUser(email: string): Promise<User> {
   const em = await entityManager()
   const found = await em.findOne(User, { email })
