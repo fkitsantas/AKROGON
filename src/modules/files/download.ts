@@ -1,7 +1,9 @@
 // What a download of a file is sent with (docs/research/plan-members-and-files.md, section 9). No 'server-only': tests run it as it is.
 // Always an attachment, never shown in the page; never cached by a browser, a shared cache or a CDN; no script and no same-origin if anything did render it.
+// The one 404 for every file that cannot be sent, whatever the reason, so the answer says nothing about hidden files.
 export const NOT_FOUND = () => new Response('Not found.\n', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store, private, max-age=0', 'x-content-type-options': 'nosniff', vary: 'cookie' } })
 
+// Content type and extension for each stored kind.
 const TYPES: Record<string, [string, string]> = {
   pdf: ['application/pdf', 'pdf'], epub: ['application/epub+zip', 'epub'], mobi: ['application/x-mobipocket-ebook', 'mobi'],
   jpeg: ['image/jpeg', 'jpg'], png: ['image/png', 'png'], webp: ['image/webp', 'webp'], heic: ['image/heic', 'heic'],
@@ -14,6 +16,7 @@ export function headerName(stored: string, kind = 'pdf'): string {
   return `${clean || 'file'}.${ext}`
 }
 
+// The headers of a download: an attachment, sandboxed, uncached, with the file's SHA-256 as its ETag.
 export function downloadHeaders(stored: string, size: number, kind = 'pdf', sha256?: string): Record<string, string> {
   return {
     'content-type': (TYPES[kind] ?? TYPES.pdf!)[0], 'content-disposition': `attachment; filename="${headerName(stored, kind)}"`, 'content-length': String(size),

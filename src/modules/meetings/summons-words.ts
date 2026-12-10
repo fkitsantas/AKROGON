@@ -1,7 +1,9 @@
 import { formatMinor } from './summons-rules.ts'
 
 // The summons as the email says it (plain text; the mail layer makes it a branded page). No 'server-only': a test runs it as it is. The link is the only thing in it that is private.
+// What the email may say: no address, no token other than the reply link itself.
 export type SummonsFacts = { body: 'lodge' | 'chapter'; name: string | null; title: string | null; when: string; place: string | null; business: string | null; diningOffered: boolean; diningDetails: string | null; diningPrice: number | null; currency: string; link: string; changed?: boolean; reply?: string | null; replyBy?: string | null }
+// Builds the subject and plain text of the summons, new or changed.
 export function summonsWords(f: SummonsFacts): { subject: string; text: string } {
   const what = f.title ?? (f.body === 'chapter' ? 'Meeting of the chapter' : 'Meeting of the lodge')
   const lines = [...(f.changed ? ['The summons has changed. This is it as it now stands; what you read before no longer applies.', ''] : []), `${f.name ? `${f.name}: ` : ''}${what}`, `When: ${f.when}`, ...(f.place ? [`Where: ${f.place}`] : [])]

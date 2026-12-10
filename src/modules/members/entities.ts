@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 
-// People and their membership of a body (docs/research/plan-members-and-files.md, sections 0 and 4). Plain uuid columns and no foreign keys, as everywhere.
+// Entities of the members module: Person, Membership, MembershipStatus and Candidate (docs/research/plan-members-and-files.md, sections 0 and 4). Plain uuid columns and no foreign keys, as everywhere.
 // A person is one row; a membership is one row for each body (a lodge and a chapter), so statuses are per body. Degrees are not here: they live only in
-// person_levels (a later step), and nothing that decides who may see what ever reads a date from this module.
-// Not collected yet: phone, address, birth date, dietary. The email is only there to invite the person to link their sign-in to the record (a later step).
+// person_levels (levels/entities.ts), and nothing that decides who may see what ever reads a date from this module.
+// phone and address are optional and body-controlled (contacts.ts). Not collected: birth date, dietary. The email is only there to invite the person to link their sign-in to the record (link.ts).
 const PersonSchema = defineEntity({
   name: 'Person',
   tableName: 'people',

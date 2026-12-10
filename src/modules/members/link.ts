@@ -30,11 +30,16 @@ import { officer, refuse, uuid } from './shared'
 const DAYS = 7
 export const GAP_MS = 60_000 // between two invitations to one person, as for sign-in codes
 export const PER_HOUR = 5 // invitations to one person in an hour
+// Statuses in good standing: the only ones that may be invited or linked.
 const GOOD = ['active', 'honorary']
 // Per body: a link for one membership never touches another body's.
 const kill = (em: EntityManager, membershipId: string) => em.nativeUpdate(Invitation, { purpose: 'link_membership', subjectId: membershipId, usedAt: null, expiresAt: { $gt: new Date() } }, { expiresAt: new Date() })
 const linkEntry = (action: string, body: Body, personId: string, fields: string): Entry => ({ action, recordType: 'person', recordId: personId, body, changes: { details: { from: null, to: fields } } })
 
+/**
+ * Queues an invitation to link a sign-in to this body's membership. Needs members.invite in the body and a sign-in from the last 15 minutes.
+ * Refuses with ALREADY_LINKED, TOO_SOON, LIMIT or NOT_FOUND (not in good standing). Lock order: membership, then person. Enqueues the mail job in the same transaction.
+ */
 export async function inviteToLink(body: Body, personId: unknown, address: unknown): Promise<{ sent: true }> {
   const actor = await officer('members.invite', body)
   const me = await requireRecentCode()
@@ -98,6 +103,10 @@ export const linkHandlers: Handlers = {
   },
 }
 
+/**
+ * Cuts this body's link. Needs members.invite in the body and a recent sign-in; an officer cannot unlink themselves. Refuses NOT_LINKED when there is no link.
+ * The person's sign-in is released only when no other body is still linked.
+ */
 export async function unlink(body: Body, personId: unknown): Promise<{ unlinked: true }> {
   const actor = await officer('members.invite', body)
   await requireRecentCode()
@@ -139,6 +148,10 @@ export async function linkFor(tokenValue: unknown): Promise<LinkView> {
   return { state: 'usable', name: `${person.firstName} ${person.lastName}`, lodge: (await bodyName(membership.body as Body)) || 'your lodge' }
 }
 
+/**
+ * The signed-in person accepts the link sent to their address. Every failure of the link is the one code INVITATION, so it says nothing about why.
+ * Spends the token with a conditional update, links this body only, and ends the person's other sessions on the first link.
+ */
 export async function acceptLink(tokenValue: unknown): Promise<{ linked: true }> {
   const user = await requireRecentCode(await requirePerson())
   if (!isToken(tokenValue)) throw refuse('INVITATION')

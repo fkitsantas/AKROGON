@@ -25,6 +25,7 @@ import { Minutes, MinutesVersion } from './entities'
 //  - Versions are added and never changed. Confirmed minutes are not edited: a correction is a new version with a reason; the earlier ones stay.
 // Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, EXISTS (minutes of that meeting are there), NOT_HELD (the meeting was not held), NOT_DRAFT, NOT_NEXT (the confirming meeting is not the very next held one), NOT_CONFIRMED, QUOTA (no room in the files), CHANGED.
 // shortcut: the text is kept to 15000 characters so that a `text` column (64 KB of utf8mb4) always holds it; upgrade with a mediumtext column if lodges write longer minutes.
+// Longest text of a version, in characters.
 export const TEXT_MAX = 15000
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
@@ -158,6 +159,7 @@ export async function setMinutesDegree(idValue: unknown, rankValue: unknown): Pr
 }
 
 const longDay = (at: Date, zone: string) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'long' }).format(at)
+// The title of the person who presides, by body.
 const HEAD = { lodge: 'Worshipful Master', chapter: 'First Principal' } as const
 
 // Make the PDF of confirmed minutes (the current version) and keep it in Files at the minutes' degree, replacing the earlier PDF. The bytes are written first and removed if the transaction fails.
@@ -199,6 +201,7 @@ export async function issueMinutesPdf(idValue: unknown): Promise<{ fileId: strin
 }
 
 // ---------- what a person sees ----------
+// What a person who may see the minutes gets back, with the earlier versions listed only for managers.
 export type MinutesView = { id: string; body: Body; meetingId: string; status: string; minRank: number; text: string; version: number; confirmedAt: string | null; pdfFileId: string | null; canManage: boolean; versions: { number: number; reason: string | null; authorName: string; authorOffice: string; createdAt: string }[] }
 
 // Who the signed-in person is for one body: whether they hold minutes.manage and their degree (0 when not a member). Read now, never kept.

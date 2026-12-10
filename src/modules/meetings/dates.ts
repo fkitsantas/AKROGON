@@ -12,9 +12,12 @@ export function easterSunday(year: number): string {
   const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
+// The Friday before Easter Sunday, as a day string.
 export const goodFriday = (year: number): string => addDays(easterSunday(year), -2)
 
+// A rule for repeating meetings: the nth weekday (0 = Sunday) of the listed months, between two years, with local start and end clock times in `zone`.
 export type Pattern = { nth: 1 | 2 | 3 | 4 | 5 | 'last'; weekday: number; months: number[]; fromYear: number; toYear: number; start: string; end: string; zone: string }
+// One meeting a pattern produces. `problems` is non-empty when a time falls in the hour the clocks skip.
 export type Occurrence = { day: string; startsAt: Date; endsAt: Date; endDay: string; problems: string[] }
 const GAP = 'That time does not exist on that night: the clocks go forward.'
 /**
@@ -38,6 +41,7 @@ export function expandPattern(p: Pattern): Occurrence[] {
   return out
 }
 
+// A pattern for one season instead of calendar years; see expandSeason.
 export type SeasonPattern = Omit<Pattern, 'fromYear' | 'toYear'> & { startYear: number; firstMonth: number }
 /**
  * The meetings of a pattern in one season: the twelve months from `firstMonth` of `startYear`. A lodge meets in a season (September to May), not in a calendar year,
@@ -48,8 +52,11 @@ export function expandSeason(p: SeasonPattern): Occurrence[] {
   return expandPattern({ ...p, fromYear: p.startYear, toYear: p.startYear + 1 }).filter((o) => (Number(o.day.slice(5, 7)) >= p.firstMonth) === (Number(o.day.slice(0, 4)) === p.startYear))
 }
 
+// A warning about one meeting. It names the Rule it rests on and never blocks saving.
 export type Warning = { code: 'SUNDAY' | 'CHRISTMAS_DAY' | 'GOOD_FRIDAY' | 'SAME_DAY' | 'EMERGENCY_NO_DISPENSATION'; rule: string; text: string }
+// The fields of a meeting that warningsFor reads.
 export type MeetingForWarnings = { id?: string; kind: string; startsAt: Date | string; zone: string; dispensationNote?: string | null }
+// The fields of another meeting of the body that warningsFor compares against.
 export type OtherMeeting = { id?: string; body?: Body; status: string; startsAt: Date | string; zone?: string }
 /**
  * What to warn about for one meeting. `others` are the other meetings of the same body. Days are the local days in the meeting's zone, never the UTC date.

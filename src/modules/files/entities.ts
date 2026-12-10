@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 
-// Tables for files kept by degree (docs/research/plan-members-and-files.md, sections 8 and 9). Only the tables: no service, page or upload yet.
+// Tables for files kept by degree (docs/research/plan-members-and-files.md, sections 8 and 9). Services are in service.ts, uploads.ts and access.ts.
 // Plain uuid columns and no foreign keys, as everywhere (a restore has no load order for them). The bytes are on disk (src/platform/filestore.ts), not in the database.
 // No column refers to a member's table: who added a file is a copy of their user id, name and office. `size` is in bytes and is checked against the one limit,
 // MAX_FILE_BYTES below. `delete_after` is when the sweep may unlink a removed file's bytes.
+// The one size limit for a file, in bytes; also a check on `files.size` and `file_uploads.declared_size`.
 export const MAX_FILE_BYTES = 150 * 2 ** 20
 const FileSchema = defineEntity({
   name: 'File',
@@ -70,6 +71,7 @@ const FileUploadSchema = defineEntity({
 export class FileUpload extends FileUploadSchema.class {}
 FileUploadSchema.setClass(FileUpload)
 
+// One received part of an upload: its number, size and SHA-256. The bytes are on disk, not here.
 const FileUploadPartSchema = defineEntity({
   name: 'FileUploadPart',
   tableName: 'file_upload_parts',

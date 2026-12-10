@@ -1,8 +1,10 @@
 // The pure rules of the summons (issue 146): what a reply may say, what the numbers are, how money in minor units is shown. No 'server-only': tests run it as it is.
 const refuse = (code: string) => Object.assign(new Error(code), { code })
 
+// Largest number of guests one member may bring.
 export const GUESTS_MAX = 10
 export const PRICE_MAX = 100_000_000 // minor units: a million pounds is far more than a dinner, and keeps the number a safe integer everywhere
+// A member's answer once parsed: someone not attending has no dinner and no guests.
 export type Reply = { attending: 'yes' | 'no'; dining: boolean | null; guests: number; guestNote: string | null }
 
 const yesNo = (value: unknown): boolean | null => (value === true || value === 'yes' || value === 'true' || value === 'on' ? true : value === false || value === 'no' || value === 'false' ? false : null)
@@ -52,7 +54,7 @@ export function formatMinor(minor: number, currency: string): string {
   return format.format(minor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
 }
 
-// A visitor, as the Secretary types him: a name and a lodge, plain text of sensible length.
+// A visitor, as the Secretary types them: a name and a lodge, plain text of sensible length.
 export function parseVisitor(value: unknown): { name: string; lodge: string | null } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw refuse('BAD_INPUT')
   const input = value as Record<string, unknown>

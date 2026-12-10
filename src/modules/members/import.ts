@@ -16,10 +16,12 @@ import { contactsOn, officer, refuse } from './shared'
 // Import the members of a body from a spreadsheet file (#144, docs/research/plan-members-import-export-candidates.md). The file is text in memory: it is read, checked and forgotten, never stored.
 // Both functions need members.create in the body and check it themselves. The same check runs for the preview and for the import, and the import runs it again inside the transaction,
 // after the body's settings row is locked (so two imports at once are one after the other, and the second sees the first one's addresses). One bad row refuses the whole file.
-// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT (no file or no mapping), BAD_FILE (cannot be read), TOO_BIG, NOTHING (no row), HAS_ERRORS (nothing was imported). Row errors carry no value.
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT (no file or no mapping), BAD_FILE (cannot be read), TOO_BIG, NOTHING (no row), HAS_ERRORS (nothing was imported), CHANGED (another change got there first). Row errors carry no value.
+// At most this many row errors are shown; `moreErrors` counts the rest.
 export const SHOWN_ERRORS = 100
 export type ImportPreview = { contacts: boolean; headers: string[]; mapping: Mapping; rows: number; sample: string[][]; good: number; errors: RowError[]; moreErrors: number }
 
+// Checks size and shape of the file text: BAD_INPUT when empty, TOO_BIG over the byte or row limit, BAD_FILE (from parseCsv) when it cannot be read.
 function read(csv: unknown): string[][] {
   if (typeof csv !== 'string' || !csv.trim()) throw refuse('BAD_INPUT')
   if (new TextEncoder().encode(csv).length > MAX_BYTES) throw refuse('TOO_BIG')
@@ -46,6 +48,10 @@ export async function previewImport(body: Body, csv: unknown, mapping?: Record<s
 // Phone and address are only taken when the body keeps contact details; otherwise those columns are ignored.
 const withoutContacts = (map: Mapping | null, on: boolean): Mapping | null => { if (!map || on) return map; const { phone: _p, address: _a, ...rest } = map; return rest }
 
+/**
+ * Imports every row as a new person with an active membership of the body, or none (one bad row refuses the file).
+ * Needs members.create in the body, read again after the settings row is locked. One audit entry holds the count only.
+ */
 export async function importMembers(body: Body, csv: unknown, mapping: Record<string, unknown>): Promise<{ imported: number }> {
   const actor = await officer('members.create', body)
   const rows = read(csv), asked = readMapping((n) => mapping[n], rows[0]!.length)
@@ -66,7 +72,7 @@ export async function importMembers(body: Body, csv: unknown, mapping: Record<st
         em.create(MembershipStatus, { membershipId: membership.id, status: 'active', startsOn: g.startsOn, endsOn: null, reasonCode: null, activeMarker: 1, setByUserId: actor.id, setByName: actor.name })
       }
       await em.flush()
-      // The one entry holds the count and the names of the boxes that were used, never a name or an address.
+      // The one entry holds the count only, never a name or an address.
       return { result: { imported: good.length }, entry: { action: 'member.imported', recordType: 'membership', recordId: crypto.randomUUID(), body, changes: { details: { from: null, to: `${good.length} members, from a file` } } } }
     })
   } catch (error) {
