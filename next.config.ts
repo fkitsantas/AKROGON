@@ -3,11 +3,13 @@ import pkg from './package.json' with { type: 'json' }
 
 // sharp is native and unused; Next traces it even with image optimisation off.
 const native = ['node_modules/@img/**', 'node_modules/sharp/**']
+// Not part of the app: another worktree's files changing mid-build broke the file copy (#172).
+const outside = ['.claude/**', '.git/**', 'dist/**']
 
 const config: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: import.meta.dirname,
-  outputFileTracingExcludes: { '/*': native, 'next-server': native },
+  outputFileTracingExcludes: { '/*': [...native, ...outside], 'next-server': [...native, ...outside] },
   // Next keeps these external by default, through symbolic links that zip files and File Manager break.
   transpilePackages: ['@mikro-orm/core', 'pg'],
   // Optional imports of packages we do not install. The stub throws, exactly as a missing package would.
