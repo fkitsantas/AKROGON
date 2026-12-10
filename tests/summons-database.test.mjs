@@ -12,7 +12,7 @@ if (!databases.length) test('summons tests', { skip: 'TEST_DATABASES is not set'
 for (const server of databases) {
   const where = `${server.server} ${server.url.split(':').at(-1).split('/')[0]}`
   describe(`summons on ${where}`, { concurrency: 1 }, () => {
-    let w, secretary, S, dc, D, steward, T, chapterScribe, CH, outsider, n = 0
+    let w, secretary, S, dc, D, steward, T, chapterScribe, CH, tyler, Y, chapterDoor, CD, outsider, n = 0
     before(async () => {
       w = await world(server)
       await w.openBodies(1, 2)
@@ -21,6 +21,8 @@ for (const server of databases) {
       steward = await w.office('Steward', { permissions: ['meetings.view', 'meetings.edit'] }); T = await w.holder(steward)
       chapterScribe = await w.office('Scribe E', { body: 'chapter', permissions: ['meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend'] }); CH = await w.holder(chapterScribe)
       outsider = await w.person()
+      tyler = await w.office('Tyler', { permissions: ['meetings.view', 'meetings.door'], role: 'tyler' }); Y = await w.holder(tyler)
+      chapterDoor = await w.office('Janitor', { body: 'chapter', permissions: ['meetings.view', 'meetings.door'] }); CD = await w.holder(chapterDoor)
     })
     after(async () => { await w?.close() })
 
@@ -301,6 +303,35 @@ for (const server of databases) {
       const results = await Promise.all([1, 2, 3, 4].map((i) => w.call(i % 2, m.person.session, 'replyInApp', id, reply(id, { guests: i }))))
       assert.ok(results.every((r) => r.ok || ['CHANGED'].includes(r.error.code)), JSON.stringify(results))
       assert.equal((await w.d.q('select count(*) as n from meeting_replies where meeting_id = ? and person_id = ?', [id, m.id]))[0].n.toString(), '1')
+    })
+
+    // The door sheet (issue 159): written, not run.
+    test('the door sheet: names only for the Tyler, the Secretary and the Director of Ceremonies; a Steward, the other body and an outsider are refused; no contacts, no price, a cancelled meeting is closed', async () => {
+      const id = await meeting(S, '2031-10-01')
+      await w.ok(S.session, 'saveSummons', id, dinner)
+      const a = await member('lodge', { linked: true, last: 'Aaronson' }), b = await member('lodge', { linked: true, last: 'Bellamy' }), _c = await member('lodge', { linked: true, last: 'Cooper' })
+      await w.ok(S.session, 'sendSummons', id)
+      await w.ok(a.person.session, 'replyInApp', id, reply(id, { guests: 2, guestNote: 'Bro. Visitor' }))
+      await w.ok(b.person.session, 'replyInApp', id, { attending: 'no' })
+      for (const who of [Y, S, D]) {
+        const sheet = await w.ok(who.session, 'doorSheetOf', id)
+        assert.equal(sheet.expected.length, 1); assert.match(sheet.expected[0].name, /Aaronson/)
+        assert.equal(sheet.guests, 2); assert.equal(sheet.dining, 3)
+        assert.equal(sheet.apologies.length, 1); assert.match(sheet.apologies[0], /Bellamy/)
+        assert.ok(sheet.noReply.some((x) => x.includes('Cooper')))
+        const text = JSON.stringify(sheet)
+        assert.ok(!text.includes('@') && !text.includes('3250') && !text.includes('Minutes') && !text.includes('courses'), 'no address, price or business on the sheet')
+      }
+      for (const who of [T, outsider, null]) assert.equal(await w.refused(who?.session ?? null, 'doorSheetOf', id), 'FORBIDDEN', 'a Steward has meetings.edit only')
+      assert.equal(await w.refused(CD.session, 'doorSheetOf', id), 'NOT_FOUND', 'a chapter door officer sees nothing of a lodge meeting')
+      assert.equal(await w.refused(Y.session, 'doorSheetOf', '00000000-0000-4000-8000-000000000000'), 'NOT_FOUND')
+      assert.equal((await w.d.q("select count(*) as n from audit_entries where action like 'meeting.door%'"))[0].n.toString(), '0', 'reading changes nothing')
+      assert.ok(!(await w.ok(Y.session, 'doorSheetOf', id)).visitors.length)
+      const bytes = await w.ok(Y.session, 'doorPdfOf', id)
+      assert.ok(JSON.stringify(bytes).length > 100)
+      const m = await w.ok(S.session, 'getMeeting', id)
+      await w.ok(S.session, 'setMeetingStatus', id, 'cancelled', m.version)
+      assert.equal(await w.refused(Y.session, 'doorSheetOf', id), 'CLOSED')
     })
   })
 }

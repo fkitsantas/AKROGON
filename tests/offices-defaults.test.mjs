@@ -37,6 +37,7 @@ test('every holder gets tasks.manage and meetings.view; the Master, the Secretar
     assert.equal(o.holder.includes('meetings.edit'), ['Worshipful Master', 'Secretary', 'Director of Ceremonies'].includes(o.name), o.name)
     assert.equal(o.holder.includes('meetings.summon'), o.name === 'Secretary', o.name)
     assert.equal(o.holder.includes('meetings.attend'), ['Secretary', 'Director of Ceremonies'].includes(o.name), o.name)
+    assert.equal(o.holder.includes('meetings.door'), ['Inner Guard', 'Tyler'].includes(o.name), o.name)
     assert.deepEqual(o.deputy, [], o.name)
     const rest = o.holder.filter((x) => !x.startsWith('meetings.')).sort()
     if (o.name === 'Worshipful Master') assert.deepEqual(rest, ['installation.elect', 'levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
@@ -67,6 +68,7 @@ test('in the chapter the First Principal has the Master\'s permissions and Scrib
     assert.equal(o.holder.includes('meetings.edit'), ['first-principal', 'scribe-e', 'director-of-ceremonies'].includes(o.role), o.name)
     assert.equal(o.holder.includes('meetings.summon'), o.role === 'scribe-e', o.name)
     assert.equal(o.holder.includes('meetings.attend'), ['scribe-e', 'director-of-ceremonies'].includes(o.role), o.name)
+    assert.equal(o.holder.includes('meetings.door'), o.role === 'janitor', o.name)
     const rest = o.holder.filter((x) => !x.startsWith('meetings.')).sort()
     if (o.role === 'first-principal') assert.deepEqual(rest, ['installation.elect', 'levels.set', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
     else if (o.role === 'scribe-e') assert.deepEqual(rest, ['candidates.manage', 'files.manage', 'installation.elect', 'levels.set', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'settings.view', 'tasks.manage'])
@@ -85,7 +87,7 @@ test('the calendar and summons permissions are permissions of a body, offered on
     import * as m from './src/modules/offices/permissions.ts'
     console.log(JSON.stringify({ body: m.BODY_PERMISSIONS, planned: m.PLANNED_PERMISSIONS, admin: m.ADMINISTRATOR_PERMISSIONS, labels: Object.keys(m.LABELS) }))
   `)
-  for (const permission of ['meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage']) {
+  for (const permission of ['meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage']) {
     assert.ok(m.body.includes(permission) && m.labels.includes(permission) && !m.planned.includes(permission) && !m.admin.includes(permission), permission)
   }
 })
