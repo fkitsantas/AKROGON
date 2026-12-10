@@ -4,7 +4,7 @@ import pkg from './package.json' with { type: 'json' }
 // sharp is native and unused; Next traces it even with image optimisation off.
 const native = ['node_modules/@img/**', 'node_modules/sharp/**']
 // Not part of the app: another worktree's files changing mid-build broke the file copy (#172).
-const outside = ['.claude/**', '.git/**', 'dist/**']
+const outside = ['.claude/**'] // other worktrees; not 'dist/**' or '.git/**': Next's globs also match node_modules/next/dist
 
 const config: NextConfig = {
   output: 'standalone',
