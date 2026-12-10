@@ -22,7 +22,7 @@ const ROWS = [
 export default async function Design({ searchParams }: { searchParams: Promise<{ dialog?: string; q?: string; group?: string }> }) {
   if (!(await personMay('settings.edit'))) {
     const signedIn = !!(await shellView()).person
-    return <><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for the Administrator.</p></Notice> : <SignedOut />}</>
+    return <><PageHeading title={TITLE} />{signedIn ? <Notice tone="info" label="Not for you"><p>This page is for people who can change the lodge settings.</p></Notice> : <SignedOut />}</>
   }
   const { dialog, q = '', group = '' } = await searchParams
   const matches = (r: (typeof ROWS)[number]) => (!q || r.text.toLowerCase().includes(q.toLowerCase())) && (!group || r.group === group) // what the page does without JavaScript
