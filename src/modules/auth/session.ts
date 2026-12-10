@@ -2,7 +2,7 @@ import 'server-only'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { cookies } from 'next/headers'
 import { entityManager } from '../../platform/db'
-import { columnExists } from '../../platform/db/restore'
+import { columnExists, insertSessionWithoutMethod } from '../../platform/db/restore'
 import { Session, User } from './entities'
 
 // Provisional until the owner confirms decision 7 (docs/development-roadmap.md): 12 hours in total and 1 hour idle for everybody.
@@ -24,8 +24,8 @@ export async function startSession(userId: string, method: 'code' | 'passkey' = 
   const expiresAt = new Date(now.getTime() + ABSOLUTE_MS)
   const em = await entityManager()
   const row = { userId, tokenHash: sha256(token), createdAt: now, lastSeenAt: now, expiresAt }
-  // A copy whose passkeys update is waiting has no `method` column, and the entity would insert one: the sign-in that reaches the Updates page must still work, so a native insert leaves it out.
-  if (await columnExists('sessions', 'method')) { em.create(Session, { ...row, method }); await em.flush() } else await em.insert(Session, { id: randomUUID(), ...row })
+  // A copy whose passkeys update is waiting has no `method` column, and the entity would insert one: the sign-in that reaches the Updates page must still work, so a plain insert leaves it out.
+  if (await columnExists('sessions', 'method')) { em.create(Session, { ...row, method }); await em.flush() } else await insertSessionWithoutMethod({ id: randomUUID(), ...row })
   return { token, expiresAt }
 }
 

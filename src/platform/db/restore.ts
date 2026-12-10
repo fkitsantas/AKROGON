@@ -53,6 +53,11 @@ export async function columnExists(table: string, column: string): Promise<boole
   return Number(exists?.n) > 0
 }
 
+// A session on a copy whose passkeys update is waiting: the entity would insert and read back `method`, a column that copy does not have yet, so the row is written by plain statement (#147).
+export async function insertSessionWithoutMethod(row: { id: string; userId: string; tokenHash: string; createdAt: Date; lastSeenAt: Date; expiresAt: Date }): Promise<void> {
+  await (await orm()).em.getConnection().execute('insert into sessions (id, user_id, token_hash, created_at, last_seen_at, expires_at) values (?, ?, ?, ?, ?, ?)', [row.id, row.userId, row.tokenHash, row.createdAt, row.lastSeenAt, row.expiresAt])
+}
+
 // The migrations this database says it has had: a release that does not know all of them is older than the database, and a restore
 // from it would leave the newer release's tables behind.
 export async function applied(): Promise<string[]> {
