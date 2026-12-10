@@ -23,7 +23,9 @@ for (const server of databases) {
       if (rank === null) return s
       const personId = randomUUID()
       await w.d.q(`insert into people (id, first_name, last_name, user_id, created_at) values (?, 'Ann', ?, ?, ${w.d.ago(0)})`, [personId, `Smith${++n}`, s.userId])
-      await w.d.q(`insert into memberships (id, person_id, body, current_status, linked_at, created_at) values (?, ?, ?, 'active', ${w.d.ago(0)}, ${w.d.ago(0)})`, [randomUUID(), personId, body])
+      const membershipId = randomUUID()
+      await w.d.q(`insert into memberships (id, person_id, body, current_status, linked_at, created_at) values (?, ?, ?, 'active', ${w.d.ago(0)}, ${w.d.ago(0)})`, [membershipId, personId, body])
+      await w.d.q(`insert into membership_statuses (id, membership_id, status, starts_on, active_marker, set_by_user_id, set_by_name, created_at) values (?, ?, 'active', '2020-01-01', 1, ?, 'N', ${w.d.ago(0)})`, [randomUUID(), membershipId, randomUUID()]) // a member has a status row, which a change of status reads
       if (rank) await w.d.q(`insert into person_levels (id, person_id, body, degree_rank, source, set_by_user_id, set_by_name, created_at) values (?, ?, ?, ?, 'here', ?, 'N', ${w.d.ago(0)})`, [randomUUID(), personId, body, rank, randomUUID()])
       return { ...s, personId }
     }
@@ -217,13 +219,13 @@ for (const server of databases) {
       S = await person('lodge', 4)
       const id = await confirmed(S, 2), first = (await w.ok(S.session, 'issueMinutesPdf', id)).fileId
       const quota = (await w.d.q('select files_quota_bytes as q from installation_settings where slot = 1'))[0]?.q ?? null
-      await w.d.q('update installation_settings set files_quota_bytes = 1 where slot = 1')
+      await w.d.q(`insert into installation_settings (slot, look, updated_at, version, join_style, files_quota_bytes) values (1, 'full', ${w.d.ago(0)}, 0, 'soft', 1)${w.postgres ? ' on conflict (slot) do update set files_quota_bytes = excluded.files_quota_bytes' : ' on duplicate key update files_quota_bytes = values(files_quota_bytes)'}`)
       try {
         assert.equal(await w.refused(S.session, 'issueMinutesPdf', id), 'QUOTA')
         assert.equal(await w.count('files'), 1, 'no second file')
         assert.equal((await row(id)).pdf_file_id, first)
         assert.equal((await w.d.q('select removed_at from files where id = ?', [first]))[0].removed_at, null)
-      } finally { await w.d.q('update installation_settings set files_quota_bytes = ? where slot = 1', [quota]) }
+      } finally { await w.d.q('update installation_settings set files_quota_bytes = ? where slot = 1', [quota]) } // back to what it was (null: the default)
     })
 
     test('two saves at once both become versions (numbers 1..n with no gap), and two confirmations make one', async () => {
