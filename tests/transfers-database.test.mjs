@@ -1095,6 +1095,15 @@ for (const server of databases) {
       assert.equal(w.smtp.sentTo(N.email), sent)
     })
 
+    test('a completion that fails after ending the last Administrator undoes it: the seat is never left empty at a commit (NOT run here: needs a database)', async () => {
+      const id = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: A, createdBy: M.userId, approvals: [ADMIN_OFFICE] }) // the successor already holds the office, so the second pass refuses
+      assert.equal(await w.refused(M.session, 'completeNow', id), 'ALREADY_HOLDS')
+      assert.equal(await w.status(id), 'accepted', 'nothing was completed')
+      assert.deepEqual(await holder(ADMIN_OFFICE), [A.userId], 'the Administrator still holds the seat: the ending was rolled back with the refusal')
+      assert.equal(await w.count('sessions where user_id = ?', [A.userId]) > 0, true, 'and is still signed in')
+      await w.ok(A.session, 'cancelTransfer', id)
+    })
+
     test('the Administrator office is handed over with its successor in one transaction, so the last Administrator is never lost (this test goes last: it replaces the first Administrator)', async () => {
       const successor = await w.person()
       const id = await w.seed({ office: ADMIN_OFFICE, outgoing: A, incoming: successor, createdBy: M.userId, approvals: [ADMIN_OFFICE] })
