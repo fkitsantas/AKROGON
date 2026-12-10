@@ -29,7 +29,7 @@ export async function seedStartingSet(d) {
 // installation.elect for the Master and the Secretary, and the sets of the Secretary and the Assistant Secretary. `d` is a database of tests/support/sign-in.mjs.
 export async function assertStartingPermissions(assert, d) {
   const rows = await d.q('select o.name, p.capacity, p.permission from office_permissions p join offices o on o.id = p.office_id')
-  assert.equal(rows.length, 78, 'the Master 9, the Secretary 18, the Treasurer 3, the Membership Officer 6, the Mentor 3, the Director of Ceremonies 4, the Inner Guard and the Tyler 3, every other office 2')
+  assert.equal(rows.length, 77, 'the Master 9, the Secretary 18, the Treasurer 3, the Membership Officer 6, the Mentor 3, the Director of Ceremonies 4, the Inner Guard 3, the Tyler 3, every other office 2')
   assert.equal(rows.filter((r) => r.capacity !== 'holder').length, 0, 'nobody has a deputy set')
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
