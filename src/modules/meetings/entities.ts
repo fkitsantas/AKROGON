@@ -92,6 +92,8 @@ const MeetingSummonsSchema = defineEntity({
     diningOffered: p.boolean().default(false),
     diningDetails: p.string().length(300).nullable(),
     diningPrice: p.bigint('number').nullable(), // minor units
+    replyBy: p.datetime().length(3).nullable(), // the end of the last day for replies, in the lodge's zone, as an instant; the summons cannot be sent without it, and members' replies close after it
+    revision: p.integer().default(1), // grows with every change after the first save; the key of the "changed" email carries it, so one change is one email to each member
     sentAt: p.datetime().length(3).nullable(),
     sentBy: p.uuid().nullable(),
     createdBy: p.uuid(),
@@ -114,6 +116,7 @@ const MeetingRecipientSchema = defineEntity({
     tokenHash: p.string().length(64).nullable(), // empty until the job makes the link
     expiresAt: p.datetime().length(3).nullable(),
     mailedAt: p.datetime().length(3).nullable(),
+    sendSeq: p.integer().default(1), // the job's key carries it: pressing Send again after a failed or uncertain send makes the next number, so the job can be made again
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })
@@ -127,7 +130,7 @@ const MeetingReplySchema = defineEntity({
   uniques: [{ name: 'meeting_replies_person', properties: ['meetingId', 'personId'] }],
   checks: [
     { name: 'meeting_replies_attending', expression: "attending is not null and attending in ('yes', 'no')" },
-    { name: 'meeting_replies_via', expression: "via is not null and via in ('link', 'app')" },
+    { name: 'meeting_replies_via', expression: "via is not null and via in ('link', 'app', 'office')" },
     { name: 'meeting_replies_guests', expression: 'guests >= 0 and guests <= 10' },
   ],
   properties: {
@@ -138,7 +141,7 @@ const MeetingReplySchema = defineEntity({
     dining: p.boolean().nullable(),
     guests: p.smallint().default(0),
     guestNote: p.string().length(200).nullable(),
-    via: p.string().length(4),
+    via: p.string().length(6), // link: the email's link; app: the member; office: the Secretary or Director of Ceremonies, who may record a reply after the date
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()).onUpdate(() => new Date()),
   },

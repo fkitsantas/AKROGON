@@ -65,3 +65,33 @@ export function parseVisitor(value: unknown): { name: string; lodge: string | nu
   }
   return { name: one(input.name, 120, true) as string, lodge: one(input.lodge, 150, false) }
 }
+
+// What a person types for a price, in the currency's own units ("32.50", "32", "32,50"), as minor units. The decimals come from the currency (two for pounds, none for yen). Empty is none; more decimals than the currency has is refused.
+export function minorFromMajor(value: unknown, currency: string): number | null {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string') throw refuse('BAD_INPUT')
+  let digits = 2
+  try { digits = new Intl.NumberFormat('en-GB', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2 } catch { /* a bad code: two decimals, as formatMinor does */ }
+  const m = /^(\d{1,7})(?:[.,](\d+))?$/.exec(value.trim())
+  if (!m || (m[2]?.length ?? 0) > digits) throw refuse('BAD_INPUT')
+  return parsePrice(Number(m[1]) * 10 ** digits + Number((m[2] ?? '').padEnd(digits, '0') || 0))
+}
+// The visitors box: one line for each, "Name, Lodge" (the lodge is optional). Blank lines are skipped.
+export function visitorsFromText(value: unknown): { name: string; lodge: string }[] {
+  if (value === undefined || value === null || value === '') return []
+  if (typeof value !== 'string') throw refuse('BAD_INPUT')
+  return value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => { const i = line.indexOf(','); return { name: (i < 0 ? line : line.slice(0, i)).trim(), lodge: i < 0 ? '' : line.slice(i + 1).trim() } })
+}
+
+// The last moment for replies must be set, still to come, and before the meeting starts. 'missing': none; 'past': it has gone; 'late': it is not before the start (a meeting moved earlier than its date).
+export function replyByProblem(replyBy: Date | null | undefined, now: Date, startsAt: Date): 'missing' | 'past' | 'late' | null {
+  if (!replyBy) return 'missing'
+  if (replyBy.getTime() <= now.getTime()) return 'past'
+  return replyBy.getTime() >= startsAt.getTime() ? 'late' : null
+}
+// The other way, for a form that shows a saved price: 3250 pence is "32.50", 2500 yen is "2500".
+export function majorFromMinor(minor: number, currency: string): string {
+  let digits = 2
+  try { digits = new Intl.NumberFormat('en-GB', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2 } catch { /* two decimals */ }
+  return (minor / 10 ** digits).toFixed(digits)
+}

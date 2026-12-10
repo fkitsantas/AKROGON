@@ -27,7 +27,13 @@ The email carries `/reply/<token>`. Only the SHA-256 is stored. Opening the page
 2. Screens: summons page on the meeting, `/reply/<token>`, the member's list, replies and attendance pages; words; screen tests.
 3. Browser pass and pictures; the roadmap and wiki.
 
-## Open questions for the owner
+## Owner decisions (10 December 2026, on #146)
+- Dining counts members and guests together. Visitors' names stay as recorded.
+- Editing a sent summons emails everyone it was sent to again ("The summons has changed"), with a NEW reply link (only a hash is stored, so the old token cannot be sent again; the old link stops) and their reply so far. One job per change, keyed by the summons' revision; an unchanged save sends nothing.
+- Every summons has a mandatory "Reply by" day (set by the Secretary, entered in the lodge's zone, stored as the end of that day in UTC). Sending needs it, today or later and before the meeting starts (a meeting moved earlier needs a new date before any resend). After it, replies by link and in the members' area are refused (REPLIES_CLOSED); the Secretary and the Director of Ceremonies may still record a reply for a member, and the history says so.
+- Pressing Send again retries every member whose email failed or is uncertain (new job number, new link), and includes a member who came back after resigning (ending a membership deletes their recipient row).
+
+## Open questions for the owner (answered ones above)
 1. Guests: does "dining" cover the member and the guests together (as built), or should guests dining be a separate number?
 2. Visitors' names are personal data of non-members and are not reached by the member erasure. Keep for how long?
 3. May a summons be edited after it is sent (as built: yes, until the meeting is held, with no second email)? Should a change email everyone?
@@ -36,6 +42,4 @@ The email carries `/reply/<token>`. Only the SHA-256 is stored. Opening the page
 6. Guest names a member types are personal data of non-members: removed when the member is erased (as built); visitors' names recorded by the Secretary stay (question 2).
 
 ## Known gaps (step 1)
-- A summons email that failed to send leaves the job `uncertain` and the recipient row in place, so pressing Send again does not retry that person. A way to resend one person (new job key) is step 2.
-- Ending a membership (resigned, ceased, excluded, deceased, transferred out) cuts the person's reply links in that body; a member who returns must be given the summons again (step 2).
 - The permission cases for the new functions are in `tests/summons-database.test.mjs`; `tests/bodies-database.test.mjs` only has the new tables and permissions added, not yet one case for each function.

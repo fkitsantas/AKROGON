@@ -52,7 +52,7 @@ import { Migration20261209134717_files_uploads as postgres19 } from './postgres/
 import { Migration20261210020637_memberships_erased_at as mysql20 } from './mysql/Migration20261210020637_memberships_erased_at'
 import { Migration20261210020637_memberships_erased_at as postgres20 } from './postgres/Migration20261210020637_memberships_erased_at'
 // The summons migration adds the summons, recipients, replies and attendance tables of a meeting; the newest.
-import { Migration20261210082907_summons as mysql21 } from './mysql/Migration20261210082907_summons'
-import { Migration20261210082907_summons as postgres21 } from './postgres/Migration20261210082907_summons'
+import { Migration20261210084311_summons as mysql21 } from './mysql/Migration20261210084311_summons'
+import { Migration20261210084311_summons as postgres21 } from './postgres/Migration20261210084311_summons'
 
 export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21] }

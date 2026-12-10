@@ -6,7 +6,7 @@ import { personMay } from '../../../modules/offices/guard'
 import { clockIn, dayKey, longDay } from '../../../platform/zone'
 import { ActionForm } from '../../_ui/ActionForm'
 import { Members } from '../../_ui/Members'
-import { Field, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
+import { Field, LinkButton, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { addItemAction, moveItemAction, removeItemAction, statusAction } from '../actions'
 import { MeetingForm, Warnings } from '../parts'
 import { BODY_WORDS, KIND_WORDS, STATUS_WORDS } from '../words'
@@ -30,6 +30,7 @@ export default async function Meeting({ params }: { params: Promise<{ id: string
   }
   const body = isBody(m.body) ? m.body : 'lodge'
   const canEdit = await personMay('meetings.edit', body).catch(() => false)
+  const canSummon = await personMay('meetings.summon', body).catch(() => false), canAttend = await personMay('meetings.attend', body).catch(() => false)
   const types = canEdit ? await listWorkTypes(body).catch(() => null) : null
   const zone = await lodgeZone()
   const name = m.title ?? KIND_WORDS[m.kind] ?? 'Meeting'
@@ -41,6 +42,11 @@ export default async function Meeting({ params }: { params: Promise<{ id: string
     {m.notes && <Sheet title="Notes" id="notes"><p>{m.notes}</p></Sheet>}
     {canEdit && <Sheet title="State" id="state"><div className="acts">{MOVES[m.status]?.map(([to, label, danger]) =>
       <ActionForm key={to} action={statusAction} label={label} working="Saving…" tone={danger ? 'danger' : 'plain'}>{hidden}<input type="hidden" name="status" value={to} /></ActionForm>)}</div></Sheet>}
+    {(canSummon || canAttend) && <Sheet title="Summons and attendance" id="summons"><div className="acts">
+      {canSummon && <LinkButton href={`/meetings/${m.id}/summons`}>The summons</LinkButton>}
+      {canAttend && <LinkButton plain href={`/meetings/${m.id}/replies`}>Replies and dinner numbers</LinkButton>}
+      {canAttend && <LinkButton plain href={`/meetings/${m.id}/attendance`}>Record who was present</LinkButton>}
+    </div></Sheet>}
     <Sheet title="Work to be done" id="work">
       {!m.items.length && <p className="empty">Nothing is planned for this meeting yet.{canEdit && ' Add the work below, for example a degree ceremony.'}</p>}
       {m.items.length > 0 && <ol className="rows">{m.items.map((it, i) => <li key={it.id}>

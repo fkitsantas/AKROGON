@@ -3510,6 +3510,23 @@
           "enumItems": [],
           "mappedType": "string"
         },
+        "send_seq": {
+          "name": "send_seq",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "token_hash": {
           "name": "token_hash",
           "type": "varchar(64)",
@@ -3724,13 +3741,13 @@
         },
         "via": {
           "name": "via",
-          "type": "varchar(4)",
+          "type": "varchar(6)",
           "unsigned": false,
           "autoincrement": false,
           "primary": false,
           "nullable": false,
           "unique": false,
-          "length": 4,
+          "length": 6,
           "precision": null,
           "scale": null,
           "default": null,
@@ -3776,8 +3793,8 @@
         },
         {
           "name": "meeting_replies_via",
-          "expression": "via is not null and via in ('link', 'app')",
-          "definition": "check (via is not null and via in ('link', 'app'))"
+          "expression": "via is not null and via in ('link', 'app', 'office')",
+          "definition": "check (via is not null and via in ('link', 'app', 'office'))"
         }
       ],
       "triggers": [],
@@ -3939,6 +3956,40 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "string"
+        },
+        "reply_by": {
+          "name": "reply_by",
+          "type": "datetime(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "revision": {
+          "name": "revision",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
         },
         "sent_at": {
           "name": "sent_at",
