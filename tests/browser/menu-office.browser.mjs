@@ -28,6 +28,11 @@ try {
   check((await where()).startsWith('/offices/'), `the Administrator page opened (${await where()})`)
   check(seen.at(-1) === 'Administrator', `the marker ends on Administrator (${seen.at(-1)})`)
   check(!seen.includes('Offices'), `the marker never went back to Offices (${[...new Set(seen)].join(' > ')})`)
+  // The menu stays put (#174): the tab is named after the new page and the focus is on its heading.
+  check((await js('document.title')).startsWith('Administrator'), `the tab names the new page (${await js('document.title')})`)
+  check(await js('document.activeElement?.tagName === "H1" && !!document.activeElement.closest("main")'), `the focus is on the new page's heading (${await B.focus()})`)
+  await send('Runtime.evaluate', { expression: 'history.back()' }); await sleep(2000)
+  check((await where()) === '/home' && (await current()) === 'Home', `Back returns to Home with Home marked (${await where()}, ${await current()})`)
 
   // The list of offices, then another office from it: Offices stays marked, as nothing in the menu is that office.
   await go('/offices'); await sleep(500)
