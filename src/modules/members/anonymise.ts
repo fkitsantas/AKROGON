@@ -31,13 +31,15 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
   const names = await signIns(em, person)
   membership.erasedAt ??= new Date()
   membership.linkedAt = null
+  const last = !(await em.count(Membership, { personId: id, body: { $ne: body }, erasedAt: null }))
   if (names.length) {
-    await renameAdder(em, body, names, FORMER)
-    await em.nativeUpdate(PersonLevel, { body, setByUserId: { $in: names } }, { setByName: FORMER })
-    const here = (await em.find(Membership, { body }, { fields: ['id'] })).map((m) => m.id)
-    await em.nativeUpdate(MembershipStatus, { membershipId: { $in: here }, setByUserId: { $in: names } }, { setByName: FORMER })
+    // While another body still has the person, only this body's copies go. The last erasure renames every copy, whichever body it was written in (they may have acted as an officer in a body they were never a member of).
+    await renameAdder(em, last ? null : body, names, FORMER)
+    await em.nativeUpdate(PersonLevel, { ...(last ? {} : { body }), setByUserId: { $in: names } }, { setByName: FORMER })
+    const here = last ? null : (await em.find(Membership, { body }, { fields: ['id'] })).map((m) => m.id)
+    await em.nativeUpdate(MembershipStatus, { ...(here ? { membershipId: { $in: here } } : {}), setByUserId: { $in: names } }, { setByName: FORMER })
   }
-  if (await em.count(Membership, { personId: id, body: { $ne: body }, erasedAt: null })) { await em.flush(); return }
+  if (!last) { await em.flush(); return }
   const userId = person.userId ?? null
   const user = userId ? await em.findOne(User, { id: userId }, { refresh: true }) : null
   const emails = [person.email, user?.email].filter((e): e is string => !!e)

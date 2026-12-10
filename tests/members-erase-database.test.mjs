@@ -183,6 +183,8 @@ for (const server of databases) {
       assert.deepEqual([q.first_name, q.email, q.user_id], ['Former member', null, null]); assert.ok(q.anonymised_at)
       assert.equal(await w.count('sessions where user_id = ?', [a.P.userId]), 0)
       assert.equal(await copies('Ann Smith', 'chapter'), 0)
+      // The last erasure renames a copy wherever it was written: here a degree and a status in a lodge row the person was never asked about, and a file of the chapter.
+      assert.equal(await w.count("person_levels where set_by_name = 'Ann Smith' and set_by_user_id = ?", [a.P.userId]), 0)
     })
 
     // Security review of #134: a body that erased the person treats them like an anonymised one, in every service that loads the membership.
