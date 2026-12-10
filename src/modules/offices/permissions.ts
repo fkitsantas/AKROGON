@@ -53,6 +53,8 @@ export const BODY_PERMISSIONS = [
   'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
   'meetings.door', // see the door sheet of a meeting (names, no contacts): the Inner Guard and the Tyler
   'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
+  'clearance.manage', // record and withdraw a member's request for a clearance certificate (Rule 175), and see the requests of the body
+  'clearance.state', // state whether a member who asked for a certificate is indebted, to what date, and when a debt was discharged (the Treasurer's)
 ] as const
 /** Every permission a lodge may give, and the only ones offered on the screens. */
 export const PERMISSIONS = [...INSTALLATION_PERMISSIONS, ...BODY_PERMISSIONS] as const
@@ -106,7 +108,7 @@ export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermissio
  * What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
  */
 export const PLANNED_PERMISSIONS = [
-  'members.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
+  'members.edit', 'documents.manage', 'finance.view', 'finance.manage',
   'welfare.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
 ] as const
 
@@ -139,6 +141,8 @@ export const LABELS: Record<Permission, string> = {
   'meetings.attend': 'See the replies and the dining numbers, and record who was present',
   'meetings.door': 'See the door sheet of a meeting: who is expected, the visitors and the dinner numbers',
   'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
+  'clearance.manage': 'Record and withdraw requests for clearance certificates',
+  'clearance.state': 'State whether a member asking for a clearance certificate is indebted',
 }
 
 /** Whether a seat is the holder's or a deputy's. Each has its own permissions. */
@@ -159,7 +163,7 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
 /** Permissions that are not for the Administrator office (members, files, calendar, minutes). The Administrator may seat OTHER people who hold them, never themself (assignPerson). */
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage', 'clearance.manage', 'clearance.state'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
 /** What a seat always grants, whatever the table says: only the Administrator office's holder has any. */
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
@@ -190,8 +194,8 @@ export const DEFAULT_OFFICES: readonly DefaultOffice[] = [
   office('junior-warden', 'Junior Warden', 'Third in the lodge; looks after the lodge’s order and its refreshment.'),
   office('immediate-past-master', 'Immediate Past Master', 'The Master who came just before, there to advise the lodge.'),
   office('chaplain', 'Chaplain', 'Leads the lodge’s prayers.'),
-  office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.'),
-  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'minutes.manage']),
+  office('treasurer', 'Treasurer', 'Keeps the lodge’s accounts and its money.', 1, ['tasks.manage', 'clearance.state']),
+  office('secretary', 'Secretary', 'Keeps the lodge’s records and correspondence.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'minutes.manage', 'clearance.manage']),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the lodge.'),
   office('almoner', 'Almoner', 'Looks after the welfare of members, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the lodge’s giving to charity.'),
@@ -220,9 +224,9 @@ export const CHAPTER_OFFICES: readonly DefaultOffice[] = [
   office('first-principal', 'First Principal', 'Presides over the chapter and its meetings.', 1, ['offices.view', 'settings.view', 'tasks.manage', 'transfers.manage', 'installation.elect', 'members.view', 'levels.set']),
   office('second-principal', 'Second Principal', 'Second in the chapter; helps the First Principal and takes the chair when asked.'),
   office('third-principal', 'Third Principal', 'Third in the chapter; helps the First and Second Principals.'),
-  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'minutes.manage']),
+  office('scribe-e', 'Scribe E.', 'Keeps the chapter’s records and correspondence, and looks after its members.', 1, ['settings.view', 'tasks.manage', 'installation.elect', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'minutes.manage', 'clearance.manage']),
   office('scribe-n', 'Scribe N.', 'Keeps the chapter’s second record and helps the Scribe E.'),
-  office('treasurer', 'Treasurer', 'Keeps the chapter’s accounts and its money.'),
+  office('treasurer', 'Treasurer', 'Keeps the chapter’s accounts and its money.', 1, ['tasks.manage', 'clearance.state']),
   office('director-of-ceremonies', 'Director of Ceremonies', 'Plans and directs the ceremonies and the movements in the chapter.'),
   office('almoner', 'Almoner', 'Looks after the welfare of companions, their families and widows.'),
   office('charity-steward', 'Charity Steward', 'Looks after the chapter’s giving to charity.'),

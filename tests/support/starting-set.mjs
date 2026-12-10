@@ -29,12 +29,13 @@ export async function seedStartingSet(d) {
 // installation.elect for the Master and the Secretary, and the sets of the Secretary and the Assistant Secretary. `d` is a database of tests/support/sign-in.mjs.
 export async function assertStartingPermissions(assert, d) {
   const rows = await d.q('select o.name, p.capacity, p.permission from office_permissions p join offices o on o.id = p.office_id')
-  assert.equal(rows.length, 75, 'the Master 9, the Secretary 17, the Membership Officer 6, the Mentor 3, the Director of Ceremonies 4, the Inner Guard and the Tyler 3, every other office 2')
+  assert.equal(rows.length, 78, 'the Master 9, the Secretary 18, the Treasurer 3, the Membership Officer 6, the Mentor 3, the Director of Ceremonies 4, the Inner Guard and the Tyler 3, every other office 2')
   assert.equal(rows.filter((r) => r.capacity !== 'holder').length, 0, 'nobody has a deputy set')
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
   assert.deepEqual(of('Worshipful Master'), ['installation.elect', 'levels.set', 'meetings.edit', 'meetings.view', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-  assert.deepEqual(of('Secretary'), ['candidates.manage', 'files.manage', 'installation.elect', 'levels.set', 'meetings.attend', 'meetings.edit', 'meetings.summon', 'meetings.view', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Secretary'), ['candidates.manage', 'clearance.manage', 'files.manage', 'installation.elect', 'levels.set', 'meetings.attend', 'meetings.edit', 'meetings.summon', 'meetings.view', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Treasurer'), ['clearance.state', 'meetings.view', 'tasks.manage'])
   assert.deepEqual(of('Membership Officer'), ['levels.set', 'meetings.view', 'members.create', 'members.invite', 'members.view', 'tasks.manage'])
   assert.deepEqual(rows.filter((r) => r.permission.startsWith('members.') || r.permission === 'levels.set').map((r) => `${r.name} ${r.permission}`).sort(), ['Membership Officer levels.set', 'Membership Officer members.create', 'Membership Officer members.invite', 'Membership Officer members.view', 'Secretary levels.set', 'Secretary members.contact.view', 'Secretary members.create', 'Secretary members.delete', 'Secretary members.invite', 'Secretary members.status', 'Secretary members.view', 'Worshipful Master levels.set', 'Worshipful Master members.view'], 'only the Master, the Secretary and the Membership Officer, never the Administrator')
   assert.deepEqual(of('Director of Ceremonies'), ['meetings.attend', 'meetings.edit', 'meetings.view', 'tasks.manage'])
@@ -46,5 +47,5 @@ export async function assertStartingPermissions(assert, d) {
   assert.deepEqual(rows.filter((r) => r.permission === 'meetings.door').map((r) => r.name).sort(), ['Inner Guard', 'Tyler'])
   assert.deepEqual(rows.filter((r) => r.permission === 'installation.elect').map((r) => r.name).sort(), ['Secretary', 'Worshipful Master'])
   assert.equal(rows.filter((r) => r.permission === 'tasks.manage').length, 22, 'every office has tasks.manage')
-  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['candidates.manage', 'files.manage', 'installation.elect', 'levels.set', 'meetings.attend', 'meetings.door', 'meetings.edit', 'meetings.summon', 'meetings.view', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['candidates.manage', 'clearance.manage', 'clearance.state', 'files.manage', 'installation.elect', 'levels.set', 'meetings.attend', 'meetings.door', 'meetings.edit', 'meetings.summon', 'meetings.view', 'members.contact.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
 }

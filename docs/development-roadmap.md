@@ -15,7 +15,7 @@
    - The door sheet for the Tyler and Inner Guard ([#159](https://github.com/fkitsantas/AKROGON/issues/159); plan: [plan-door-sheet.md](research/plan-door-sheet.md)). **Implemented**, not **Tested**: permission `meetings.door`, a read service, a page and a PDF made on request, never stored; the unit tests pass, the database test is written and not run.
    - Minutes of held meetings with versions and confirmation, and a basic PDF ([#145](https://github.com/fkitsantas/AKROGON/issues/145), [plan](research/plan-minutes.md)). **Implemented** (tables, services, the PDF writer), not **Tested**: the database tests have not been run; screens built (meeting page section, `/minutes`) but not seen in a browser.
 2. Phase 5: mailboxes, with the Assistant Secretary's drafts that the Secretary approves.
-3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted.
+3. Clearance certificates and the basic templates they need, brought forward from Phase 6. Until the Treasurer's records exist, the Treasurer states on screen whether the Brother is indebted. Plan: `docs/research/plan-clearance.md` (issue 155). Steps 1 to 3 (requests, two permissions, the Treasurer's statement, the screens and the draft-wording certificate PDF, made on demand and never kept) are built; their database tests are written, not yet run. Delivery record and the envelope sheet are next.
 4. Phase 3: the public website, its CMS and themes.
 5. The rest of Phase 6, then Phases 7 to 9.
 

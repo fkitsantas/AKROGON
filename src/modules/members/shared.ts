@@ -40,7 +40,7 @@ export const day = (value: unknown, today: string): string => {
 // A signed-in person who acts. The pilot secret passes the guard while nobody is Administrator, but it is not a person and may not run members.
 export type Officer = Actor & { id: string }
 // Checks `permission` in `body` (FORBIDDEN otherwise) and returns the acting person. Services call it first, then read the permission again after taking their locks.
-export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'members.contact.view' | 'candidates.manage' | 'levels.set' | 'files.manage' | 'minutes.manage', body: Body): Promise<Officer> {
+export async function officer(permission: 'members.view' | 'members.create' | 'members.status' | 'members.invite' | 'members.delete' | 'members.contact.view' | 'candidates.manage' | 'levels.set' | 'files.manage' | 'minutes.manage' | 'clearance.manage', body: Body): Promise<Officer> {
   if (!isBody(body)) throw forbidden()
   const actor = await requirePermission(permission, body)
   if (actor.kind !== 'person' || !actor.id) throw forbidden()

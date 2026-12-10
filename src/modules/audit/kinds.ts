@@ -4,6 +4,7 @@ export const KINDS = {
   offices: { label: 'Offices and handovers', prefixes: ['office.', 'transfer.', 'handover.', 'installation.'] },
   members: { label: 'Members', prefixes: ['member.'] },
   minutes: { label: 'Minutes', prefixes: ['minutes.'] },
+  clearance: { label: 'Clearance certificates', prefixes: ['clearance.'] },
   files: { label: 'Files', prefixes: ['file.'] },
   tasks: { label: 'Tasks', prefixes: ['task.'] },
   backups: { label: 'Backups and updates', prefixes: ['backup.', 'update.', 'database.'] },
