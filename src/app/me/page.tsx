@@ -1,3 +1,5 @@
+// The signed-in person's own record and the link to download their own data. It shows nobody else's data.
+
 import { currentPerson } from '../../modules/auth/session'
 import { ownRecord } from '../../modules/members/access'
 import { Members } from '../_ui/Members'
@@ -8,6 +10,7 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Your record'
 
 // The signed-in person's own record, in any status (a suspended member sees it too): the name, and the status in each body. Nothing else, and nobody else's.
+/** The 'Your record' page (Server Component). */
 export default async function Me() {
   if (!(await currentPerson().catch(() => null))) return <Members title={TITLE} current="/me"><PageHeading title={TITLE} /><SignedOut /></Members>
   const record = await ownRecord().catch(() => null)
