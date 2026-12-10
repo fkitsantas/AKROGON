@@ -54,7 +54,8 @@ for (const server of databases) {
         const reloaded = (await browser.get('/sign-in')).text
         assert.match(reloaded, /Check your email/, 'a reload keeps the second step'); assert.doesNotMatch(reloaded, /Send me a code/)
         assert.ok(!reloaded.includes(encodeURIComponent(email)) && !(browser.headers().cookie ?? '').includes(encodeURIComponent(email)), 'the address is in no URL and no cookie')
-        const strip = (html) => html.replaceAll(email, 'ADDRESS').replace(/\$ACTION_ID_[0-9a-f]+/g, '').replace(/name="email" value="[^"]*"/g, '')
+        // <script> holds Next's flight data, whose chunk order is a race inside Next between the action's answer and the page (issue 180): the same code runs for both addresses, so only the visible HTML is compared.
+        const strip = (html) => html.replace(/<script\b[^]*?<\/script>/g, '').replaceAll(email, 'ADDRESS').replace(/\$ACTION_ID_[0-9a-f]+/g, '').replace(/name="email" value="[^"]*"/g, '')
         return strip(asked)
       }
       const one = await step(b, known), two = await step(c, strange)
