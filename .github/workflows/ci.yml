@@ -246,6 +246,21 @@ jobs:
       # The welcome and withdrawn emails of the Master Elect's route, the resend of a failed one, what the page of the officers reads, and what the Secretary is told on marking the meeting held.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/installation-mail-database.test.mjs
+      # Passkeys: the list, naming, removal, the recent-code rule, ownership, the audit entries and erasure.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/passkeys-database.test.mjs
+      # Candidates for membership: who may propose, change and move them, and the audit entries.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/members-candidates-database.test.mjs
+      # Members' phone and address: who may see and change them, the lodge and chapter switches, export and erasure.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/members-contacts-database.test.mjs
+      # Import and export of members: the file read, the rows checked, nothing half-imported, and who may.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/members-import-database.test.mjs
+      # Minutes of meetings: draft, versions, confirmation, the degree that may read them, the PDF, and the refusals across bodies.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/minutes-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:
