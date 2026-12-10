@@ -37,6 +37,7 @@ export default async function Meeting({ params, searchParams }: { params: Promis
   const body = isBody(m.body) ? m.body : 'lodge'
   const canEdit = await personMay('meetings.edit', body).catch(() => false)
   const canSummon = await personMay('meetings.summon', body).catch(() => false), canAttend = await personMay('meetings.attend', body).catch(() => false)
+  const canDoor = m.status !== 'cancelled' && (canSummon || canAttend || await personMay('meetings.door', body).catch(() => false))
   const types = canEdit ? await listWorkTypes(body).catch(() => null) : null
   const zone = await lodgeZone()
   const name = m.title ?? KIND_WORDS[m.kind] ?? 'Meeting'
@@ -53,6 +54,7 @@ export default async function Meeting({ params, searchParams }: { params: Promis
       {canAttend && <LinkButton plain href={`/meetings/${m.id}/replies`}>Replies and dinner numbers</LinkButton>}
       {canAttend && <LinkButton plain href={`/meetings/${m.id}/attendance`}>Record who was present</LinkButton>}
     </div></Sheet>}
+    {canDoor && <Sheet title="At the door" id="door"><div className="acts"><LinkButton plain href={`/meetings/${m.id}/door`}>The door sheet</LinkButton></div></Sheet>}
     <Sheet title="Work to be done" id="work">
       {!m.items.length && <p className="empty">Nothing is planned for this meeting yet.{canEdit && ' Add the work below, for example a degree ceremony.'}</p>}
       {m.items.length > 0 && <ol className="rows">{m.items.map((it, i) => <li key={it.id}>

@@ -51,6 +51,7 @@ export const BODY_PERMISSIONS = [
   'meetings.edit', // make, change, cancel and plan the work of the body's meetings
   'meetings.summon', // prepare and send the summons of a meeting
   'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
+  'meetings.door', // see the door sheet of a meeting (names, no contacts): the Inner Guard and the Tyler
   'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
 ] as const
 /** Every permission a lodge may give, and the only ones offered on the screens. */
@@ -136,6 +137,7 @@ export const LABELS: Record<Permission, string> = {
   'meetings.edit': 'Make and change meetings and the work to be done at them',
   'meetings.summon': 'Prepare and send the summons of a meeting',
   'meetings.attend': 'See the replies and the dining numbers, and record who was present',
+  'meetings.door': 'See the door sheet of a meeting: who is expected, the visitors and the dinner numbers',
   'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
 }
 
@@ -157,7 +159,7 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect',
 ]
 /** Permissions that are not for the Administrator office (members, files, calendar, minutes). The Administrator may seat OTHER people who hold them, never themself (assignPerson). */
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'meetings.door', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
 /** What a seat always grants, whatever the table says: only the Administrator office's holder has any. */
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
@@ -170,11 +172,13 @@ export const fixedPermissions = (officeId: string, capacity: Capacity): readonly
  */
 export type DefaultOffice = { role: string; name: string; description: string; seats: number; holder: readonly Permission[]; deputy: readonly Permission[] }
 // Every officer sees the calendar; the Master, the Secretary and the Director of Ceremonies also make it.
-const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(role) ? ['meetings.edit' as const] : []), ...(SUMMONERS.includes(role) ? ['meetings.summon' as const] : []), ...(ATTENDANCE.includes(role) ? ['meetings.attend' as const] : [])], deputy: [] })
+const office = (role: string, name: string, description: string, seats = 1, holder: readonly Permission[] = ['tasks.manage']): DefaultOffice => ({ role, name, description, seats, holder: [...holder, 'meetings.view', ...(CALENDAR_MAKERS.includes(role) ? ['meetings.edit' as const] : []), ...(SUMMONERS.includes(role) ? ['meetings.summon' as const] : []), ...(ATTENDANCE.includes(role) ? ['meetings.attend' as const] : []), ...(DOOR.includes(role) ? ['meetings.door' as const] : [])], deputy: [] })
 const CALENDAR_MAKERS = ['master', 'secretary', 'director-of-ceremonies', 'first-principal', 'scribe-e']
 // The Secretary (Scribe E.) prepares and sends the summons; with the Director of Ceremonies, sees the replies and records who was present (#146).
 const SUMMONERS = ['secretary', 'scribe-e']
 const ATTENDANCE = ['secretary', 'scribe-e', 'director-of-ceremonies']
+// The door officers see the door sheet (#159); they do not record attendance or see the replies page.
+const DOOR = ['inner-guard', 'tyler', 'janitor']
 /**
  * The roles of which a body has one office at a time (offices.head_marker, with a unique key). The Master of a lodge; the First Principal of a chapter.
  */
