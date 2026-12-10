@@ -24,6 +24,7 @@ export const WORDS: Record<Permission, Words> = {
   'members.status': { label: 'Change a member’s status', does: 'Record a resignation, a suspension, an exclusion or a death, and bring a member back.' },
   'installation.elect': { label: 'Set the Master Elect', does: 'Choose who is to be Master next (the Principals in a chapter). The Master or the Secretary may do it. An Administrator may do it only while both their seats are empty.' },
   'meetings.view': { label: 'See the meetings', does: 'Open the calendar and see each meeting and the work to be done at it.' },
+  'minutes.manage': { label: 'Keep the minutes', does: 'Write the minutes of a meeting that was held, confirm them once a later meeting approves them, correct them with a new version, and say which degree may read them.' },
   'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
 export const GROUPS: { title: string; items: Permission[] }[] = [
@@ -33,7 +34,7 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Members', items: ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'levels.set'] },
   { title: 'Files', items: ['files.manage'] },
   { title: 'Tasks', items: ['tasks.manage'] },
-  { title: 'Meetings', items: ['meetings.view', 'meetings.edit'] },
+  { title: 'Meetings', items: ['meetings.view', 'meetings.edit', 'minutes.manage'] },
 ]
 
 // Days are read in the lodge's time zone (platform/zone.ts); a due date is a calendar day and is read as that date.

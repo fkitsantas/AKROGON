@@ -33,7 +33,7 @@ export async function assertStartingPermissions(assert, d) {
   const of = (name) => rows.filter((r) => r.name === name).map((r) => r.permission).sort()
   assert.deepEqual(rows.filter((r) => r.permission === 'transfers.manage').map((r) => r.name), ['Worshipful Master'])
   assert.deepEqual(of('Worshipful Master'), ['installation.elect', 'levels.set', 'meetings.edit', 'meetings.view', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
-  assert.deepEqual(of('Secretary'), ['files.manage', 'installation.elect', 'levels.set', 'meetings.edit', 'meetings.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'settings.view', 'tasks.manage'])
+  assert.deepEqual(of('Secretary'), ['files.manage', 'installation.elect', 'levels.set', 'meetings.edit', 'meetings.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'settings.view', 'tasks.manage'])
   assert.deepEqual(of('Membership Officer'), ['levels.set', 'meetings.view', 'members.create', 'members.invite', 'members.view', 'tasks.manage'])
   assert.deepEqual(rows.filter((r) => r.permission.startsWith('members.') || r.permission === 'levels.set').map((r) => `${r.name} ${r.permission}`).sort(), ['Membership Officer levels.set', 'Membership Officer members.create', 'Membership Officer members.invite', 'Membership Officer members.view', 'Secretary levels.set', 'Secretary members.create', 'Secretary members.delete', 'Secretary members.invite', 'Secretary members.status', 'Secretary members.view', 'Worshipful Master levels.set', 'Worshipful Master members.view'], 'only the Master, the Secretary and the Membership Officer, never the Administrator')
   assert.deepEqual(of('Director of Ceremonies'), ['meetings.edit', 'meetings.view', 'tasks.manage'])
@@ -42,5 +42,5 @@ export async function assertStartingPermissions(assert, d) {
   assert.deepEqual(rows.filter((r) => r.permission === 'meetings.edit').map((r) => r.name).sort(), ['Director of Ceremonies', 'Secretary', 'Worshipful Master'])
   assert.deepEqual(rows.filter((r) => r.permission === 'installation.elect').map((r) => r.name).sort(), ['Secretary', 'Worshipful Master'])
   assert.equal(rows.filter((r) => r.permission === 'tasks.manage').length, 22, 'every office has tasks.manage')
-  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['files.manage', 'installation.elect', 'levels.set', 'meetings.edit', 'meetings.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
+  assert.deepEqual([...new Set(rows.map((r) => r.permission))].sort(), ['files.manage', 'installation.elect', 'levels.set', 'meetings.edit', 'meetings.view', 'members.create', 'members.delete', 'members.invite', 'members.status', 'members.view', 'minutes.manage', 'offices.view', 'settings.view', 'tasks.manage', 'transfers.manage'])
 }
