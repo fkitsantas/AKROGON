@@ -1,6 +1,6 @@
 # Personal data and erasure
 
-**Status: *Implemented* ([#94](https://github.com/fkitsantas/AKROGON/issues/94), step P8, [#134](https://github.com/fkitsantas/AKROGON/issues/134)). Its database tests are written and have not run on any server. Not tried on a real host.**
+**Status: *Implemented* ([#94](https://github.com/fkitsantas/AKROGON/issues/94), step P8, [#134](https://github.com/fkitsantas/AKROGON/issues/134)). Its database tests ran on MariaDB 10.11 and PostgreSQL 17 (10 December 2026). Not tried on a real host.**
 
 This guide is for the Secretary (or whoever holds the permission **Erase a former member's data**, `members.delete`) and for members who want their own data.
 
