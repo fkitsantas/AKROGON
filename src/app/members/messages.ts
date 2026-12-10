@@ -21,6 +21,8 @@ export const MESSAGES: Record<string, string> = {
   TOO_BIG: 'The file is too big. At most 256 KB and 2 000 rows can be imported at once; split it and import the parts one after the other.',
   NOTHING: 'The file has no members in it.',
   HAS_ERRORS: 'Some rows have a fault, so nothing was imported. Correct the file and send it again.',
+  BAD_STATE: 'That is not possible in the candidate’s present state: the outcome is recorded once, only an elected candidate can be made a member, and only once.',
+  EMAIL_ON_FILE: 'This email address is already on file for a person, so a second person cannot be made with it. Remove the address from the candidate or check the person.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',
 }
 export const STATUS_WORDS: Record<string, string> = {

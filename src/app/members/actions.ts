@@ -1,5 +1,6 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
+import { addCandidate, initiate, recordOutcome, removeCandidate } from '../../modules/members/candidates'
 import { importMembers, previewImport, type ImportPreview } from '../../modules/members/import'
 import { addMember } from '../../modules/members/service'
 import { setLevel, setTitle, voidLevel } from '../../modules/levels/service'
@@ -102,4 +103,18 @@ export async function importAction(_: ImportState, form: FormData): Promise<Impo
   const csv = form.get('csv')
   const again = typeof csv === 'string' ? await previewImport(bodyOf(form), csv).catch(() => undefined) : undefined
   return { error: answer.error, ...(again ? { csv: csv as string, preview: again, step: 'map' as const } : {}) }
+}
+
+// Candidates (#144). Each needs candidates.manage in the body, which the service checks. No ballot: the outcome is the one the body reached.
+export async function addCandidateAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => { await addCandidate(bodyOf(form), Object.fromEntries(form)); return { ok: 'The candidate was recorded.' } })
+}
+export async function recordOutcomeAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => { await recordOutcome(bodyOf(form), form.get('candidateId'), form.get('outcome'), Object.fromEntries(form)); return { ok: 'The outcome was recorded. A candidate who was not elected, or withdrew, no longer has a name or an address here.' } })
+}
+export async function initiateAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => { const { id } = await initiate(bodyOf(form), form.get('candidateId'), Object.fromEntries(form)); return { ok: 'The member was made, with the first degree.', id } })
+}
+export async function removeCandidateAction(_: Answer, form: FormData): Promise<Answer> {
+  return answering('Members', MESSAGES, async () => { await removeCandidate(bodyOf(form), form.get('candidateId')); return { ok: 'The candidate was removed.' } })
 }

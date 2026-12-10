@@ -17,10 +17,15 @@
 - **Export**, `members.view` in the body. `exportMembers(body)` returns the CSV text of the body's members: name, known as, number, status, member since. Erased members (this body's `erased_at`) and anonymised people are left out. Email is **not** exported: contact data is its own tier (`members.contact.view`, planned, not built). Every cell that starts with `=`, `+`, `-`, `@`, tab or carriage return is prefixed with an apostrophe (spreadsheet formula injection), and quotes are doubled. One audit entry `member.exported` (count only), because a list of members leaving the system is worth a line in the history. The route handler `GET /members/export?body=` sends it as an attachment, `nosniff`, no-store, UTF-8 with a byte-order mark so that Excel reads names correctly.
 - Permissions: nothing new. Services: `previewImport`, `importMembers`, `exportMembers`, in `src/modules/members/import.ts` and `export.ts`; the CSV reader and writer are pure code in `csv.ts` (no dependency). Actions only pass the form on.
 
-## Step 2: candidates (not built)
+## Step 2: candidates (built, database tests not run)
 
-- Table `candidates` (per body): person's first and last name, email optional, proposer and seconder (person ids of members of the body, different people, both active), `ballot_meeting_id` (a meeting of the body from the calendar), `outcome` (`pending`, `elected`, `not_elected`, `withdrawn`), `person_id` once initiated. Services: `listCandidates`, `addCandidate`, `recordOutcome`, `initiate` (outcome must be elected; one transaction: person, membership, first status, first degree row through the `levels` code with source `here`, candidate marked; the degree rank 1 is "initiated" in the lodge and "exalted" in the chapter). New permission `candidates.manage` (Secretary; Membership Officer), checked in the body.
-- **Blocked by the owner** (question 1 below).
+The owner decided on 10 December 2026 (#144): the body decides inside the lodge, so Akrogon has no ballot, no vote, no count and no ballot screen. It records the **outcome** the body reached.
+
+- Table `candidates` (migration `candidates`, both families): body, name, email (optional), proposer and seconder (members of the body, two different people, active or honorary), the meeting of the calendar at which the body decided (optional), outcome (`pending`, `elected`, `not_elected`, `withdrawn`), the day, and the person made of an elected candidate.
+- Permission `candidates.manage`, per body, by default the Secretary and Scribe E. only; never the Administrator office. Every service checks it itself, and again after the lock on the row.
+- `addCandidate`, `recordOutcome` (once), `initiate` ("initiate" in the lodge, "exalt" in the chapter: person, membership, active status and the first degree, rank 1, in one transaction with the entry), `removeCandidate` (a pending or an elected candidate who will not join), `listCandidates`.
+- Not elected or withdrawn: the name, address, proposer, seconder and meeting are deleted when the outcome is recorded; only the body, the outcome and the day stay. The history entry names nobody. After initiation the candidate row loses its name and address too (the person's record holds them). A proposer or seconder erased by the body shows as "Former member".
+- Screen: `/members/candidates`. Left out: any record of how anybody voted (never), a link from the candidate to a mailbox or notice.
 
 ## Contacts (address, phone)
 
@@ -28,7 +33,6 @@
 
 ## Questions for the owner
 
-1. **Ballot results.** `plan-members-and-files.md` section 10 says ballot results are *never offered*. The task for candidates asks for "elected / not elected / withdrawn". A candidate who was not elected is a named person who was turned down, and a lodge keeping that list is keeping sensitive personal data about someone who is not a member and never agreed. Options: (a) keep the outcome but delete a not-elected or withdrawn candidate's name when the outcome is recorded (recommended); (b) keep only candidates who were elected (no refusal ever recorded); (c) keep everything as asked. The ballot is secret in the lodge: the system records only the result the Secretary announces, never who voted how.
-2. **Contacts.** May Phase 4 add address and phone behind a lodge setting and `members.contact.view`, and may import fill them? Until then import has no such columns and the export has none.
-3. **Real exports.** Can the owner send one anonymised export from Lodgeroom and one from the Hermes-style list, to check the heading names? The guess list is from memory and is marked as such.
-4. **Email on import.** Import stores the email of each person (it is how a person is invited to link their sign-in). Is that wanted, or should import leave it empty and let the Secretary type it when inviting?
+1. **Contacts.** May Phase 4 add address and phone behind a lodge setting and `members.contact.view`, and may import fill them? Until then import has no such columns and the export has none.
+2. **Real exports.** Can the owner send one anonymised export from Lodgeroom and one from the Hermes-style list, to check the heading names? The guess list is from memory and is marked as such.
+3. **Email on import.** Import stores the email of each person (it is how a person is invited to link their sign-in). Is that wanted, or should import leave it empty and let the Secretary type it when inviting?

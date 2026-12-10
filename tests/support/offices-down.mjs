@@ -69,7 +69,9 @@ export async function downgradeBodies(run, postgres) {
 }
 // The presence migration out, and the audit_visible_rank and files_uploads ones that follow it (the newest four): their columns, tables and rows. Call it before downgradeBodies.
 export async function downgradePresence(run) {
-  await run('alter table memberships drop column erased_at') // the memberships_erased_at migration is the newest of all
+  await run('drop table candidates') // the candidates migration is the newest of all: out first
+  await run(`delete from mikro_orm_migrations where name like '%\\_candidates'`)
+  await run('alter table memberships drop column erased_at') // the memberships_erased_at migration is the next newest
   await run(`delete from mikro_orm_migrations where name like '%\\_memberships\\_erased\\_at'`)
   for (const table of ['file_upload_parts', 'file_uploads']) await run(`drop table ${table}`) // the files_uploads migration is the newest of all: out first
   await run('alter table installation_settings drop column files_quota_bytes')
