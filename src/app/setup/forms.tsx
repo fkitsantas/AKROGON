@@ -53,6 +53,7 @@ function useStep(action: Run, working: string, own = false) {
   return { result, run, field, submit, button, status, busy }
 }
 
+/** A wizard form with one button and its answer in place. */
 export function SetupForm({ action, label, working, children }: { action: Run; label: string; working: string; children?: ReactNode }) {
   const { run, submit, button, status } = useStep(action, working)
   return <form action={run} onSubmit={submit}>

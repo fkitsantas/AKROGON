@@ -23,10 +23,12 @@ function Status({ result, message, busy, id }: { result: Result; message: React.
 
 const off = (busy: boolean) => (e: { preventDefault: () => void }) => { if (busy) e.preventDefault() }
 
+/** "I made the file": claims the recovery file; the same words whatever happened to it. */
 export function RecoveryButton({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(pressRecoveryButton, next)
   return <form action={run} onSubmit={off(busy)}><div className="acts"><button aria-disabled={busy || undefined}>I made the file</button></div><Status result={result} message={message} busy={busy} /></form>
 }
+/** The box for the code from the recovery-code file. */
 export function RecoveryCodeForm({ next }: { next?: string } = {}) {
   const { result, run, busy, message } = useForm(enterRecoveryCode, next)
   const state = useId()
@@ -36,6 +38,7 @@ export function RecoveryCodeForm({ next }: { next?: string } = {}) {
     <Status result={result} message={message} busy={busy} id={state} />
   </form>
 }
+/** The Sign out button (`plain` for the quiet look). */
 export function SignOutForm({ plain }: { plain?: boolean } = {}) {
   const { run, busy } = useForm(signOut)
   return <form action={run} onSubmit={off(busy)}><button className={plain ? 'plain' : undefined} aria-disabled={busy || undefined}>Sign out</button></form>

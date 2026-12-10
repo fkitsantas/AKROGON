@@ -22,6 +22,7 @@ const failsSoftly = async (work: () => Promise<Result>): Promise<Result> => {
   }
 }
 
+/** Step 1: asks for a code for the address. The answer is the same for every address; nothing is sent unless the address can be used. */
 export const askForCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const jar = await cookies()
   const result = await requestCode(form.get('email'), jar.get(CHALLENGE_COOKIE)?.value, jar.get(KNOWN_COOKIE)?.value)
@@ -37,6 +38,7 @@ export async function anotherAddress(): Promise<Result> {
   return { done: true }
 }
 
+/** Step 2: checks the code and, if right, sets the session and the known-browser cookies. A wrong code gets one answer. */
 export const enterCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const jar = await cookies()
   const session = await verifyCode(jar.get(CHALLENGE_COOKIE)?.value, form.get('code'))
@@ -50,6 +52,7 @@ export const enterCode = async (_: Result, form: FormData): Promise<Result> => f
 // Passkeys: the page's script asks for options, the browser makes the signature, and the script sends it back. A failed or refused attempt gets one answer, and says the code still works.
 const PASSKEY_FAILED = 'The passkey did not work. Use the emailed code instead.'
 const PASSKEY_KEY = '__Host-akrogon_passkey' // the browser's own token for the per-browser limit; it opens nothing
+/** Passkey sign-in, first half: the options for the browser. The service limits tries for each browser (LIMIT). */
 export async function beginPasskeySignInAction(): Promise<{ options?: Record<string, unknown>; error?: string }> {
   try {
     const jar = await cookies()
@@ -62,6 +65,7 @@ export async function beginPasskeySignInAction(): Promise<{ options?: Record<str
     return { error: PASSKEY_FAILED }
   }
 }
+/** Passkey sign-in, second half: the service verifies the signature; if right, the session cookie is set. */
 export const finishPasskeySignInAction = async (response: Record<string, unknown>): Promise<Result> => failsSoftly(async () => {
   const session = await finishPasskeySignIn((await headers()).get('host'), response)
   if (!session) return { error: PASSKEY_FAILED }
@@ -76,6 +80,7 @@ export async function pressRecoveryButton(): Promise<Result> {
   claimRecoveryFile()
   return { message: 'If the file recover was there, with an address on its first line, Akrogon has used it and made the file recover-code in the same folder. Open that file and enter the code below.' }
 }
+/** Signs in with the code from the recovery file (the file route for a host where email does not work yet). */
 export const enterRecoveryCode = async (_: Result, form: FormData): Promise<Result> => failsSoftly(async () => {
   const session = await redeemRecoveryCode(form.get('code'))
   if (!session) return { error: WRONG }
@@ -84,6 +89,7 @@ export const enterRecoveryCode = async (_: Result, form: FormData): Promise<Resu
   return { done: true }
 })
 
+/** Ends the session in the database and always clears the cookie, whatever the database says. */
 export async function signOut(): Promise<Result> {
   const jar = await cookies()
   const token = jar.get(SESSION_COOKIE)?.value
@@ -93,6 +99,7 @@ export async function signOut(): Promise<Result> {
   return failed ? { error: UNAVAILABLE } : { done: true }
 }
 
+/** Makes the signed-in address the first Administrator. The service checks the pilot secret, that none exists yet and a sign-in from the last 15 minutes. */
 export async function makeAdministrator(_: Result, form: FormData): Promise<Result> {
   try {
     const outcome = await becomeAdministrator(String(form.get('email') ?? ''))

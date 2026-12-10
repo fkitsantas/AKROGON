@@ -1,4 +1,6 @@
 'use server'
+// Server Actions of the Settings page. They stay thin: the services in modules/lodge, files and offices check the permission themselves, and a refusal is put into words here.
+// The forms keep what was typed when a save is refused. No redirect().
 import { refresh } from 'next/cache'
 import { sendSettingsTestEmail } from '../../modules/lodge/mail-test'
 import { answering, type Answer } from '../_ui/answer'
@@ -14,6 +16,7 @@ export type State = { values: Values; version: number; errors?: Errors; message?
 // The body comes from the hidden box of the form; a value that is no body is the lodge, and the service checks who may change that body.
 const bodyOf = (form: FormData) => (isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge')
 // `at` makes every answer a new one, so the form is drawn again even when the answer says the same as the last.
+/** Saves the details of one body (name, number, jurisdiction, financial year). The service checks `settings.edit` for that body and the version; the answer is always new (`at`). */
 export async function save(previous: State, form: FormData): Promise<State> {
   return { ...(await trySave(previous, form)), at: Date.now() }
 }
@@ -48,6 +51,7 @@ async function trySave(previous: State, form: FormData): Promise<State> {
 
 // The choices of the whole installation: their own form, their own version.
 export type SharedState = { values: SharedValues; version: number; errors?: Errors; message?: string; saved?: boolean; current?: SharedValues; at?: number }
+/** Saves what the lodge and the chapter share (currency, date format, language, time zone, and for both bodies the name and how the colours meet). The service checks the permission. */
 export async function saveSharedAction(previous: SharedState, form: FormData): Promise<SharedState> {
   const version = Number(form.get('version'))
   const input = Object.fromEntries(form)
@@ -106,6 +110,7 @@ const BODY_WORDS = {
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. The page now shows what is there.',
 }
 const bodyOfForm = (form: FormData) => (isBody(form.get('body')) ? (form.get('body') as 'lodge' | 'chapter') : 'lodge')
+/** Adds the chapter (or the lodge). Administrator only, with a sign-in from the last 15 minutes: the service checks both. */
 export async function addBodyAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Adding a body', BODY_WORDS, async () => {
     const body = bodyOfForm(form)
@@ -113,6 +118,7 @@ export async function addBodyAction(_: Answer, form: FormData): Promise<Answer> 
     return { ok: `The ${body} was added. It starts with no one in its offices: give them seats from the Offices page.` }
   })
 }
+/** Closes a body: ends its seats and archives its offices, keeping its history. */
 export async function closeBodyAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Closing a body', BODY_WORDS, async () => {
     const body = bodyOfForm(form)
@@ -120,6 +126,7 @@ export async function closeBodyAction(_: Answer, form: FormData): Promise<Answer
     return { ok: `The ${body} was closed.` }
   })
 }
+/** Brings a closed body back with its offices and no one in them. */
 export async function reopenBodyAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Bringing a body back', BODY_WORDS, async () => {
     const body = bodyOfForm(form)

@@ -39,6 +39,7 @@ function Group({ id, title, why, children }: { id: string; title: string; why: s
   </section>
 }
 
+/** The details form of one body. The checks the browser makes are only a convenience; the server checks again with the same words. */
 export function SettingsForm({ initial, body, readOnly }: { initial: State; body: Body; readOnly?: boolean }) {
   const [state, action] = useActionState<State, FormData>(save, initial)
   const labels = labelsOf(body), hints = hintsOf(body), required = requiredOf(body)
