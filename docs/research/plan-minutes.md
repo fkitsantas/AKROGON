@@ -1,6 +1,6 @@
 # Plan: minutes of meetings and a basic PDF (#145)
 
-**Status: *Implemented* only as far as the "Built" list says; database tests written, not run; no screens yet.**
+**Status: *Implemented* for steps 1 to 3 below; database tests written, not run; no screens yet.**
 
 ## Goal
 The Secretary (Scribe E.) drafts the minutes of a held meeting, with every save kept as a version. Once a later meeting approves them they are marked confirmed (that meeting, and the Master or First Principal who signed, are named). Confirmed minutes cannot be edited: they are corrected by a new version that keeps the old. Members of the body read confirmed minutes at or above a degree the Secretary sets. A PDF of the confirmed minutes is stored as a file at that degree.

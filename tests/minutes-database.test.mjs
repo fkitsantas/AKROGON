@@ -78,7 +78,8 @@ for (const server of databases) {
       const suspended = await person('lodge', 4); await w.d.q("update memberships set current_status = 'suspended' where person_id = ?", [suspended.personId])
       const chapter = await person('chapter', 4)
       const admin = await w.administrator()
-      for (const s of [none, member, noMember, nodegree, suspended, chapter, admin]) assert.equal(await w.refused(s.session, 'draftMinutes', m, { text: TEXT, minRank: 1 }), 'FORBIDDEN')
+      for (const s of [none, member, noMember, nodegree, suspended, admin]) assert.equal(await w.refused(s.session, 'draftMinutes', m, { text: TEXT, minRank: 1 }), 'FORBIDDEN')
+      assert.equal(await w.refused(chapter.session, 'draftMinutes', m, { text: TEXT, minRank: 1 }), 'NOT_FOUND', 'the right held in the other body: as for a meeting that does not exist')
       assert.equal(await w.refused(null, 'draftMinutes', m, { text: TEXT, minRank: 1 }), 'FORBIDDEN')
       assert.equal(await w.count('minutes'), 0)
     })
@@ -131,6 +132,33 @@ for (const server of databases) {
       assert.equal((await w.ok(S.session, 'listMinutes', 'lodge')).length, 2)
       assert.equal(await w.refused(stranger.session, 'listMinutes', 'lodge'), 'FORBIDDEN')
       assert.deepEqual(await w.ok(none.session, 'listMinutes', 'lodge'), [])
+    })
+
+    test('managers follow the degree rule too: below the minutes\' degree, or with no degree or membership, they get null and an empty list, drafts included', async () => {
+      await clean()
+      S = await person('lodge', 4)
+      const done = await confirmed(S, 3), pending = await draft(S, await meeting('lodge', 14), 3)
+      const low = await person('lodge', 2), nodegree = await person('lodge', 0), noMember = await person('lodge', null)
+      for (const s of [low, nodegree, noMember]) for (const id of [done, pending]) assert.equal(await w.ok(s.session, 'getMinutes', id), null)
+      assert.deepEqual(await w.ok(low.session, 'listMinutes', 'lodge'), [])
+      assert.deepEqual(await w.ok(nodegree.session, 'listMinutes', 'lodge'), [])
+      assert.equal(await w.refused(noMember.session, 'listMinutes', 'lodge'), 'FORBIDDEN')
+      assert.ok(['NOT_FOUND', 'FORBIDDEN'].includes(await w.refused(low.session, 'saveMinutes', pending, { text: 'x' })))
+      assert.equal(await w.refused(low.session, 'setMinutesDegree', done, 1), 'NOT_FOUND')
+      assert.equal(await w.count('minutes_versions where minutes_id = \'' + pending + '\''), 1)
+    })
+
+    test('erasing the author of a version renames the copy of their name in that body, and the text and number stay', async () => {
+      await clean()
+      S = await person('lodge', 4)
+      const id = await draft(S, await meeting('lodge', 13)), author = await person('lodge', 4)
+      await w.d.q('update minutes_versions set author_user_id = ?, author_name = ? where minutes_id = ?', [author.userId, 'Ann Smith', id])
+      const keeper = await w.holder(await w.office(`Keeper ${++n}`, { permissions: ['members.view', 'members.status', 'members.delete'] }), { minutes: 1 })
+      await w.ok(keeper.session, 'changeStatus', 'lodge', author.personId, 'resigned', {})
+      await w.d.q('delete from office_assignments where user_id = ?', [author.userId])
+      assert.deepEqual(await w.ok(keeper.session, 'eraseMember', 'lodge', author.personId), { erased: true })
+      assert.deepEqual((await versions(id)).map((v) => [v.number, v.text]), [[1, TEXT]])
+      assert.equal((await w.d.q('select author_name from minutes_versions where minutes_id = ?', [id]))[0].author_name, 'Former member')
     })
 
     test('the degree can be changed down or up to the officer\'s own and the PDF in Files follows; above it is refused', async () => {

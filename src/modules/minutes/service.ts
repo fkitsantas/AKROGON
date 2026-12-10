@@ -8,6 +8,8 @@ import { adopt, discard, moveGenerated, retire, write } from '../files/generated
 import { degree } from '../files/shared'
 import { memberAccess } from '../members/access'
 import { Membership, Person } from '../members/entities'
+import { erasedActors } from '../members/erased'
+import { actorShown } from '../members/names'
 import { refuse, uuid, type Officer } from '../members/shared'
 import { Meeting } from '../meetings/entities'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
@@ -202,7 +204,8 @@ async function viewer(em: EntityManager, body: Body) {
   const access = await memberAccess(em, person.id, body)
   return { manage, member: !!access, rank: access?.rank ?? 0 }
 }
-const seen = (v: { manage: boolean; member: boolean; rank: number }, m: Minutes) => v.manage || (m.status === 'confirmed' && v.rank >= m.minRank)
+// The degree rule is the same for everyone, managers included: minutes above a person's own degree are not there for them. Drafts only for managers.
+const seen = (v: { manage: boolean; member: boolean; rank: number }, m: Minutes) => v.rank >= m.minRank && (v.manage || m.status === 'confirmed')
 
 // The minutes, or null for anything the person may not see (an id that does not exist, a draft, a degree that is too low, another body). `version` asks for an earlier version: managers only.
 export async function getMinutes(idValue: unknown, versionNumber?: unknown): Promise<MinutesView | null> {
@@ -215,20 +218,21 @@ export async function getMinutes(idValue: unknown, versionNumber?: unknown): Pro
   if (!seen(v, m)) return null
   const versions = await em.find(MinutesVersion, { minutesId: id }, { orderBy: { number: 'asc' }, refresh: true })
   const last = versions[versions.length - 1]!
+  const erased = await erasedActors(em, m.body) // an author erased in this body is shown as a former member
   const chosen = versionNumber === undefined ? last : versions.find((x) => x.number === versionNumber)
   if (!chosen || (chosen !== last && !v.manage)) return null
   return {
     id, body: m.body, meetingId: m.meetingId, status: m.status, minRank: m.minRank, text: chosen.text, version: chosen.number, confirmedAt: m.confirmedAt?.toISOString() ?? null, pdfFileId: m.pdfFileId ?? null, canManage: v.manage,
-    versions: v.manage ? versions.map((x) => ({ number: x.number, reason: x.reason ?? null, authorName: x.authorName, authorOffice: x.authorOffice, createdAt: x.createdAt.toISOString() })) : [],
+    versions: v.manage ? versions.map((x) => ({ number: x.number, reason: x.reason ?? null, authorName: actorShown(erased, x.authorUserId, x.authorName), authorOffice: x.authorOffice, createdAt: x.createdAt.toISOString() })) : [],
   }
 }
 
 // The minutes of a body this person may see, newest meeting first, with the meeting's day. No text.
 export async function listMinutes(bodyValue: unknown): Promise<{ id: string; meetingId: string; status: string; startsAt: string; title: string | null }[]> {
   const body = asBody(bodyValue), em = await entityManager(), v = await viewer(em, body)
-  if (!v.manage && !v.member) throw forbidden() // as the list of files: a person who is not a member of the body
-  if (!v.manage && v.rank < 1) return []
-  const rows = await em.find(Minutes, { body, ...(v.manage ? {} : { status: 'confirmed', minRank: { $lte: v.rank } }) }, { refresh: true })
+  if (!v.member) throw forbidden() // as the list of files: a person who is not a member of the body, a manager too
+  if (v.rank < 1) return []
+  const rows = await em.find(Minutes, { body, minRank: { $lte: v.rank }, ...(v.manage ? {} : { status: 'confirmed' }) }, { refresh: true })
   const meetings = rows.length ? await em.find(Meeting, { id: { $in: rows.map((r) => r.meetingId) } }, { fields: ['id', 'startsAt', 'title'] }) : []
   return rows.flatMap((r) => { const meeting = meetings.find((x) => x.id === r.meetingId); return meeting ? [{ id: r.id, meetingId: r.meetingId, status: r.status, startsAt: meeting.startsAt.toISOString(), title: meeting.title ?? null }] : [] }).sort((a, b) => b.startsAt.localeCompare(a.startsAt) || a.id.localeCompare(b.id))
 }

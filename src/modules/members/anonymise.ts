@@ -4,6 +4,7 @@ import { AuditEntry } from '../audit/entities'
 import { Session, SignInChallenge, User } from '../auth/entities'
 import { renameAdder } from '../files/service'
 import { PersonLevel } from '../levels/entities'
+import { renameAuthors } from '../minutes/authors'
 import { Invitation, Notice } from '../offices/entities'
 import type { Body } from '../offices/permissions'
 import { Membership, MembershipStatus, Person } from './entities'
@@ -24,7 +25,7 @@ async function signIns(em: EntityManager, person: Person): Promise<string[]> {
 }
 
 // Erases the person's data in ONE body (#134, owner's decision of 10 December 2026: the lodge and the chapter are separate bodies and a member of both acts in each on their own). That body's
-// membership is marked erased and unlinked, and the names this person's sign-ins left in THAT body's files, degrees and statuses become FORMER. The shared person record, the sign-in, its sessions
+// membership is marked erased and unlinked, and the names this person's sign-ins left in THAT body's files, minutes, degrees and statuses become FORMER. The shared person record, the sign-in, its sessions
 // and presence are anonymised only when no other body still holds a membership of them; otherwise they stay for the other body. The history (audit_entries.actor_name) is never rewritten.
 export async function anonymisePerson(em: EntityManager, person: Person, body: Body): Promise<void> {
   const id = person.id
@@ -36,6 +37,7 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
   if (names.length) {
     // While another body still has the person, only this body's copies go. The last erasure renames every copy, whichever body it was written in (they may have acted as an officer in a body they were never a member of).
     await renameAdder(em, last ? null : body, names, FORMER)
+    await renameAuthors(em, last ? null : body, names, FORMER)
     await em.nativeUpdate(PersonLevel, { ...(last ? {} : { body }), setByUserId: { $in: names } }, { setByName: FORMER })
     const here = last ? null : (await em.find(Membership, { body }, { fields: ['id'] })).map((m) => m.id)
     await em.nativeUpdate(MembershipStatus, { ...(here ? { membershipId: { $in: here } } : {}), setByUserId: { $in: names } }, { setByName: FORMER })

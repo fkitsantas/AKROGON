@@ -171,7 +171,7 @@ Sets are starting points that a lodge can edit.
 |---|---|
 | Administrator | Settings, users, offices, permissions, modules, backups, mailbox configuration (not contents) |
 | Worshipful Master | View members and meetings; approve transfers |
-| Secretary | Members, meetings, documents, clearance, own mailbox |
+| Secretary | Members, meetings, minutes (`minutes.manage`: write, confirm and correct them, set the degree that may read them; reading follows the degree rule of files, for everyone), documents, clearance, own mailbox |
 | Treasurer | Finance, financial status of members, own mailbox |
 | Almoner | Welfare, own mailbox |
 | Membership Officer | Candidates, enquiries |
