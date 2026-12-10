@@ -140,15 +140,30 @@ export function writeFirstConfig(value: object): 'written' | 'exists' {
   syncFolder(file)
   return 'written'
 }
-// A later change (the email settings): every other key stays as it is, including keys this release does not know. Atomic: temporary, fsync, rename, fsync of the folder.
-// shortcut: no lock around the read and the rename, because the wizard is the only writer while it is open (two people at once with the code could lose one change). Upgrade when anything else writes config.json.
+// A later change (the email settings, automatic updates): every other key stays as it is, including keys this release does not know. Atomic: temporary,
+// fsync, rename, fsync of the folder. Read, change and rename happen under an exclusive lock file (created with 'wx', which only one process can do),
+// so two writers, even in two processes, both land. A lock older than 30 seconds belongs to a process that died and is taken over.
+const LOCK_STALE_MS = 30_000
+const LOCK_WAIT_MS = 10_000
 export function changeConfig(change: (raw: Record<string, unknown>) => void): void {
   const file = path.join(shared(), 'config.json')
-  const raw = parseSecret(file) as Record<string, unknown>
-  change(raw)
-  const temporary = writeTemporary(file, JSON.stringify(raw, null, 2))
-  try { renameSync(temporary, file) } catch (error) { rmSync(temporary, { force: true }); throw error }
-  syncFolder(file)
+  const lock = `${file}.lock`
+  const give = Date.now() + LOCK_WAIT_MS
+  for (;;) {
+    try { closeSync(openSync(lock, 'wx', 0o600)); break } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+      if (Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_STALE_MS) { rmSync(lock, { force: true }); continue }
+      if (Date.now() > give) throw Object.assign(new Error('CONFIG_BUSY'), { code: 'CONFIG_BUSY' })
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25) // a synchronous wait: this function is synchronous
+    }
+  }
+  try {
+    const raw = parseSecret(file) as Record<string, unknown>
+    change(raw)
+    const temporary = writeTemporary(file, JSON.stringify(raw, null, 2))
+    try { renameSync(temporary, file) } catch (error) { rmSync(temporary, { force: true }); throw error }
+    syncFolder(file)
+  } finally { rmSync(lock, { force: true }) }
 }
 
 // "System checks" (docs/product-requirements.md P1). Nothing here contacts another server. Each failure says what to do.
