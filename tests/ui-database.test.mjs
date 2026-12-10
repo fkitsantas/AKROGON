@@ -119,11 +119,11 @@ for (const server of databases) {
       const home = (await b.get('/home')).text
       assert.match(home, /Administrator and Membership Officer/, 'every office is named, the first is not all')
       assert.equal((home.slice(home.indexOf('id="your-offices"')).match(/<li><span><b>(Administrator|Membership Officer)<\/b>/g) ?? []).length, 2, 'one row for each office in Your offices on Home')
-      assert.deepEqual(menu(home), ['/home', '/settings', '/files', '/offices', '/installation', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions'])
+      assert.deepEqual(menu(home), ['/home', '/settings', '/files', '/minutes', '/offices', '/meetings/mine', '/installation', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions'])
       // The Administrator's assignment ends: its links go, the other office's name stays, the services refuse.
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, ADMIN_OFFICE])
       const after = (await b.get('/home')).text
-      assert.deepEqual(menu(after), ['/home', '/files', '/handovers', '/account/sessions'], 'still holds an office, so Files and Handovers stay')
+      assert.deepEqual(menu(after), ['/home', '/files', '/minutes', '/meetings/mine', '/handovers', '/account/sessions'], 'still holds an office, so Files and Handovers stay')
       assert.match(after, /Membership Officer/)
       assert.doesNotMatch(after, /Administrator/)
       assert.match((await b.get('/settings')).text, /Sign in first/)
@@ -148,13 +148,13 @@ for (const server of databases) {
       const third = await makeOffice('Third Test Office', ['audit.view'])
       await seat(user, first, 'holder', 1, 30); await seat(user, second, 'holder', 1, 20); await seat(user, third, 'holder', 1, 10)
       const b = await signInAs(email)
-      for (const url of ['/home', '/settings', '/audit']) assert.deepEqual(menu((await b.get(url)).text), ['/home', '/settings', '/files', '/handovers', '/audit', `/offices/${first}`, `/offices/${second}`, '/account/sessions'], url)
+      for (const url of ['/home', '/settings', '/audit']) assert.deepEqual(menu((await b.get(url)).text), ['/home', '/settings', '/files', '/minutes', '/meetings/mine', '/handovers', '/audit', `/offices/${first}`, `/offices/${second}`, '/account/sessions'], url)
       const home = (await b.get('/home')).text
       for (const name of ['First Test Office', 'Second Test Office', 'Third Test Office']) assert.match(home, new RegExp(name))
       assert.match((await b.get('/offices')).text, /Sign in first/, 'no office may see the offices: the link is not shown and the page refuses')
       assert.equal((await b.get(`/offices/${first}`)).status, 200)
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, second])
-      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/settings', '/files', '/handovers', '/audit', `/offices/${first}`, '/account/sessions'], 'when one office ends only what it alone gave goes')
+      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/settings', '/files', '/minutes', '/meetings/mine', '/handovers', '/audit', `/offices/${first}`, '/account/sessions'], 'when one office ends only what it alone gave goes')
     })
 
     test('a deputy is shown only what the deputy seat gives, and a person who holds the same office twice has its link once', async () => {
@@ -165,11 +165,11 @@ for (const server of databases) {
       const tasks = await makeOffice('Tasks Test Office', ['audit.view'], ['tasks.manage'])
       await seat(user, wide, 'deputy', 1, 30)
       const b = await signInAs(email)
-      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/files', '/handovers', '/audit', '/account/sessions'], 'the deputy seat gives history and nothing the holder alone has')
+      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/files', '/minutes', '/meetings/mine', '/handovers', '/audit', '/account/sessions'], 'the deputy seat gives history and nothing the holder alone has')
       assert.match((await b.get('/settings')).text, /Sign in first/)
       await seat(user, tasks, 'deputy', 1, 20); await seat(user, tasks, 'deputy', 2, 10)
       const links = menu((await b.get('/home')).text)
-      assert.deepEqual(links, ['/home', '/files', '/handovers', '/audit', `/offices/${tasks}`, '/account/sessions'], 'two seats in one office, one link')
+      assert.deepEqual(links, ['/home', '/files', '/minutes', '/meetings/mine', '/handovers', '/audit', `/offices/${tasks}`, '/account/sessions'], 'two seats in one office, one link')
     })
   })
 }
