@@ -16,8 +16,14 @@ import { ADMIN_OFFICE_ID } from '../offices/permissions'
 //   blocked        anything else, including every error and a database whose tables and migrations table disagree (also a 404)
 // Only `config`, `tables`, `bodies` and `administrator` are open. A failure never means open.
 export type Stage = 'config' | 'tables' | 'bodies' | 'administrator' | 'closed' | 'blocked'
+/**
+ * True for the stages where setup screens may be used.
+ */
 export const isOpen = (stage: Stage) => stage === 'config' || stage === 'tables' || stage === 'bodies' || stage === 'administrator'
 
+/**
+ * Works out the stage from files and database. Needs no permission. Any error gives blocked, never open.
+ */
 export async function stage(): Promise<Stage> {
   if (setupDone()) return 'closed' // the marker decides without the database: an emptied database or an older backup does not reopen setup
   if (setupMode()) return 'config'
