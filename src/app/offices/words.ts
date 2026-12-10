@@ -29,6 +29,10 @@ export const WORDS: Record<Permission, Words> = {
   'meetings.summon': { label: 'Send the summons', does: 'Prepare the summons of a meeting (the business, the dinner and its price) and send it to the members.' },
   'meetings.attend': { label: 'See the replies and record who came', does: 'See who has said they will come and the numbers for dinner, and record who was present afterwards.' },
   'minutes.manage': { label: 'Keep the minutes', does: 'Write the minutes of a meeting that was held, confirm them once a later meeting approves them, correct them with a new version, and say which degree may read them.' },
+  'mailbox.view': { label: 'Read the office’s mail', does: 'See the shared mail of the mailboxes this office owns.' },
+  'mailbox.draft': { label: 'Draft replies', does: 'Also write replies in the office’s mailboxes and submit them for approval. Nothing is sent until someone with the right to send approves it.' },
+  'mailbox.send': { label: 'Approve and send mail', does: 'Also approve a draft and send it from the office’s mailbox.' },
+  'mailbox.manage': { label: 'Share the mailbox', does: 'Also give another office of the same body a level in this office’s mailboxes (read, draft or send), and take it away.' },
   'mailbox.connect': { label: 'Connect a mailbox', does: 'Connect the mailbox of an office, replace its saved password and pause it. This does not let the person read the mail.' },
   'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
@@ -39,7 +43,7 @@ export const GROUPS: { title: string; items: Permission[] }[] = [
   { title: 'Members', items: ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set'] },
   { title: 'Files', items: ['files.manage'] },
   { title: 'Tasks', items: ['tasks.manage'] },
-  { title: 'Mailboxes', items: ['mailbox.connect'] },
+  { title: 'Mailboxes', items: ['mailbox.view', 'mailbox.draft', 'mailbox.send', 'mailbox.manage', 'mailbox.connect'] },
   { title: 'Meetings', items: ['meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage'] },
 ]
 

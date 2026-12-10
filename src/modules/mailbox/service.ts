@@ -9,8 +9,8 @@ import { bodyOfOffice } from '../offices/bodies'
 import { Office } from '../offices/entities'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
-import { Mailbox } from './entities'
-import { addressOf, hostOf, passwordOf, portOf, refuse, usernameOf } from './schemas'
+import { Mailbox, MailboxGrant } from './entities'
+import { addressOf, hostOf, imapPortOf, passwordOf, refuse, smtpPortOf, usernameOf, uuid } from './schemas'
 import type { Officer } from '../members/shared'
 
 // The connection of an office's mailbox (docs/research/plan-mailboxes.md, step 1). Everything needs mailbox.connect in the BODY of the office, checked first and again inside the
@@ -22,8 +22,6 @@ import type { Officer } from '../members/shared'
 export const PER_OFFICE_MAX = 5
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const where = (id: string) => `mailboxes:${id}:credential`
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
 
 export type MailboxView = { id: string; officeId: string; address: string; imapHost: string; imapPort: number; smtpHost: string; smtpPort: number; username: string; status: string; passwordSaved: true; updatedAt: string }
 const view = (m: Mailbox): MailboxView => ({ id: m.id, officeId: m.officeId, address: m.address, imapHost: m.imapHost, imapPort: m.imapPort, smtpHost: m.smtpHost, smtpPort: m.smtpPort, username: m.username, status: m.status, passwordSaved: true, updatedAt: m.updatedAt.toISOString() })
@@ -45,13 +43,14 @@ async function ofMailbox(idValue: unknown): Promise<{ actor: Officer; officeId: 
   return { ...(await ofOffice(found.officeId)), id }
 }
 
-async function mutate<T>(a: { actor: Officer; officeId: string; body: Body }, work: (em: EntityManager, office: Office) => Promise<{ result: T; entry: Entry }>): Promise<T> {
+// `archivedOk`: pausing and removing stay possible for an archived office (a mailbox must be able to be switched off); connecting and changing a password are not.
+async function mutate<T>(a: { actor: Officer; officeId: string; body: Body }, work: (em: EntityManager, office: Office) => Promise<{ result: T; entry: Entry }>, archivedOk = false): Promise<T> {
   try {
     return await retrying(() => audited(a.actor, async (em) => {
       const office = await em.findOne(Office, { id: a.officeId }, lockWrite) // the first statement: changes of one office's mailboxes go one after the other
       if (!office) throw refuse('NOT_FOUND')
       if (!(await heldHere(em, await holdings(em, a.actor.id, LockMode.PESSIMISTIC_READ), a.body)).has('mailbox.connect')) throw forbidden()
-      if (office.archivedAt) throw refuse('ARCHIVED')
+      if (office.archivedAt && !archivedOk) throw refuse('ARCHIVED')
       return work(em, office)
     }))
   } catch (error) {
@@ -68,7 +67,7 @@ export async function listMailboxes(officeIdValue: unknown): Promise<MailboxView
 
 export async function connectMailbox(officeIdValue: unknown, input: Record<string, unknown>): Promise<{ id: string }> {
   const a = await ofOffice(officeIdValue)
-  const fields = { address: addressOf(input.address), imapHost: hostOf(input.imapHost), imapPort: portOf(input.imapPort), smtpHost: hostOf(input.smtpHost), smtpPort: portOf(input.smtpPort), username: usernameOf(input.username) }
+  const fields = { address: addressOf(input.address), imapHost: hostOf(input.imapHost), imapPort: imapPortOf(input.imapPort), smtpHost: hostOf(input.smtpHost), smtpPort: smtpPortOf(input.smtpPort), username: usernameOf(input.username) }
   const password = passwordOf(input.password)
   return mutate(a, async (em) => {
     if ((await em.count(Mailbox, { officeId: a.officeId })) >= PER_OFFICE_MAX) throw refuse('TOO_MANY')
@@ -104,7 +103,7 @@ export async function setMailboxPaused(idValue: unknown, paused: boolean): Promi
     mailbox.status = status
     mailbox.updatedAt = new Date()
     return { result: undefined, entry: { action: paused ? 'mailbox.paused' : 'mailbox.resumed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body, changes: { status: { from: before, to: status } } } }
-  })
+  }, true)
 }
 
 // Removes the connection and its sealed password. Mail already fetched (later steps) is the office's and goes with the mailbox's own removal rules, not here.
@@ -113,18 +112,24 @@ export async function removeMailbox(idValue: unknown): Promise<void> {
   await mutate(a, async (em) => {
     const mailbox = await em.findOne(Mailbox, { id: a.id, officeId: a.officeId }, lockWrite)
     if (!mailbox) throw refuse('NOT_FOUND')
+    await em.nativeDelete(MailboxGrant, { mailboxId: mailbox.id }) // what was shared goes with the connection
     em.remove(mailbox)
     return { result: undefined, entry: { action: 'mailbox.removed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body } }
-  })
+  }, true)
 }
 
 // "Test connection": the sending side's login, nothing sent (the receiving side joins in step 4, with its library). Says only ok, or one fixed code of
 // platform/net-check.ts: CONNECT_FAILED, TLS_FAILED, LOGIN_FAILED, HOST_PRIVATE or FAILED. The password is opened here and goes nowhere else. It changes nothing, so it writes no history.
-// shortcut: no limit on how often it may be asked; it needs mailbox.connect and a person's click. Upgrade with a per-mailbox wait if a lodge sees misuse.
+// At most one test of a mailbox in TEST_WAIT_MS, for everybody: one conditional UPDATE claims the slot (it locks the row, so of two at once exactly one wins), kept in the database, never in memory.
+// WAIT is the answer to the other. shortcut: no wait per person across mailboxes; that needs a table of its own, and the person needs mailbox.connect and a click for each.
+export const TEST_WAIT_MS = 30_000
 export async function testMailbox(idValue: unknown): Promise<{ smtp: 'ok' | string }> {
   const a = await ofMailbox(idValue)
   const mailbox = await (await entityManager()).findOne(Mailbox, { id: a.id, officeId: a.officeId }, { refresh: true })
   if (!mailbox) throw refuse('NOT_FOUND')
+  const now = Date.now()
+  const claimed = await (await entityManager()).nativeUpdate(Mailbox, { id: mailbox.id, $or: [{ lastTestedAt: null }, { lastTestedAt: { $lt: new Date(now - TEST_WAIT_MS) } }] }, { lastTestedAt: new Date(now) })
+  if (!claimed) throw refuse('WAIT')
   let password: string
   try { password = unseal(where(mailbox.id), mailbox.credential) } catch { return { smtp: 'UNREADABLE' } } // the keys changed: the password must be entered again
   try { await verifySmtp({ host: mailbox.smtpHost, port: mailbox.smtpPort, user: mailbox.username, password }); return { smtp: 'ok' } } catch (error) { return { smtp: (error as { code?: string }).code ?? 'FAILED' } }

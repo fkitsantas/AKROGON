@@ -1,6 +1,10 @@
 // What a mailbox form may contain. Everything is checked here, before anything is sealed or stored. Errors are Error objects with a `code`: BAD_INPUT.
 export const refuse = (code: string) => Object.assign(new Error(code), { code })
 
+// An id that is not a uuid is "no such mailbox": the same answer as an id of another body's.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+export const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
+
 const CONTROL = /[\p{Cc}\p{Cf}]/u
 export const PASSWORD_MAX = 512
 
@@ -27,11 +31,16 @@ export function hostOf(value: unknown): string {
   return host
 }
 
-export function portOf(value: unknown): number {
+// Only the ports of mail over TLS from the start (465, 993) or after STARTTLS that must succeed (587). Port 25 and plain 143 are refused: a form must not turn the server into a
+// scanner of other ports, and nothing here sends a password without TLS (platform/mail.ts requires it).
+export const SMTP_PORTS = [465, 587] as const, IMAP_PORTS = [993] as const
+const portIn = (allowed: readonly number[]) => (value: unknown): number => {
   const port = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,5}$/.test(value.trim()) ? Number(value) : NaN
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw refuse('BAD_INPUT')
+  if (!allowed.includes(port)) throw refuse('BAD_INPUT')
   return port
 }
+export const smtpPortOf = portIn(SMTP_PORTS)
+export const imapPortOf = portIn(IMAP_PORTS)
 
 export function usernameOf(value: unknown): string {
   const name = typeof value === 'string' ? value.trim() : ''

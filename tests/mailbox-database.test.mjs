@@ -73,7 +73,7 @@ for (const server of databases) {
     test('the form is checked: a bad address, host, port or password is refused and nothing is written', async () => {
       await clean()
       const office = await w.office(`Secretary ${++n}`)
-      for (const bad of [{ address: 'nobody' }, { imapHost: 'localhost' }, { smtpHost: '10.0.0.5' }, { imapHost: 'imap://mail.example.org' }, { imapPort: '0' }, { smtpPort: '70000' }, { username: '' }, { password: '' }, { password: 'a\nb' }]) {
+      for (const bad of [{ address: 'nobody' }, { imapHost: 'localhost' }, { smtpHost: '10.0.0.5' }, { imapHost: 'imap://mail.example.org' }, { imapPort: '143' }, { smtpPort: '25' }, { smtpPort: '993' }, { username: '' }, { password: '' }, { password: 'a\nb' }]) {
         assert.equal(await w.refused(A.session, 'connectMailbox', office, form(bad)), 'BAD_INPUT', JSON.stringify(bad).replace(PASSWORD, '-'))
       }
       assert.equal(await w.count('mailboxes'), 0)
@@ -144,6 +144,102 @@ for (const server of databases) {
       assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE' })
       await w.d.q("update mailboxes set credential = 'v1.1.x' where id = ?", [id])
       assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'UNREADABLE' })
+    })
+
+    test('Test connection is allowed once in 30 seconds for a mailbox, and of two at once only one is let through', async () => {
+      await clean()
+      const office = await w.office(`Secretary ${++n}`)
+      const { id } = await w.ok(A.session, 'connectMailbox', office, form())
+      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [id]) // answers HOST_PRIVATE at once, with no network
+      const answers = await Promise.all([0, 1].map((i) => w.call(i, A.session, 'testMailbox', id)))
+      assert.deepEqual(answers.map((a) => a.ok ? a.result.smtp : a.error.code).sort(), ['HOST_PRIVATE', 'WAIT'])
+      assert.equal(await w.refused(A.session, 'testMailbox', id), 'WAIT')
+      await w.d.q(`update mailboxes set last_tested_at = ${w.d.ago(31)} where id = ?`, [id])
+      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE' }, 'after the wait it is allowed again')
+    })
+
+    test('an archived office\'s mailbox can still be paused and removed, and nothing else', async () => {
+      await clean()
+      const office = await w.office(`Secretary ${++n}`)
+      const { id } = await w.ok(A.session, 'connectMailbox', office, form())
+      await w.d.q(`update offices set archived_at = ${w.d.ago(0)} where id = ?`, [office])
+      assert.equal(await w.refused(A.session, 'connectMailbox', office, form()), 'ARCHIVED')
+      assert.equal(await w.refused(A.session, 'replaceMailboxPassword', id, { password: 'x' }), 'ARCHIVED')
+      await w.ok(A.session, 'setMailboxPaused', id, true)
+      assert.equal((await row(id)).status, 'paused')
+      await w.ok(A.session, 'removeMailbox', id)
+      assert.equal(await row(id), undefined)
+    })
+
+    // Sharing (step 3). `owner` holds mailbox.manage in the Secretary's office; the Assistant's office is the grantee.
+    async function shared() {
+      await clean()
+      await w.d.q('delete from mailbox_grants')
+      const secretary = await w.office(`Secretary ${++n}`, { permissions: ['mailbox.manage', 'mailbox.connect'] }), assistant = await w.office(`Assistant ${++n}`)
+      const S = await w.holder(secretary), AS = await w.holder(assistant, { minutes: 1 })
+      const { id } = await w.ok(S.session, 'connectMailbox', secretary, form())
+      return { secretary, assistant, S, AS, id }
+    }
+    const grants = (id) => w.d.q('select office_id, level, active_marker from mailbox_grants where mailbox_id = ? order by created_at', [id])
+
+    test('the manager gives, changes and ends a level; the history names ids and levels only; the Assistant sees the mailbox only while the grant lasts, and only as far as its level', async () => {
+      const x = await shared()
+      assert.equal(await w.refused(x.AS.session, 'requireMailbox', x.id, 1), 'NOT_FOUND', 'no level yet: the same words as for no such mailbox')
+      await w.ok(x.S.session, 'grantMailbox', x.id, { office: x.assistant, level: 2 })
+      assert.equal((await w.ok(x.AS.session, 'requireMailbox', x.id, 2)).level, 2)
+      assert.equal(await w.refused(x.AS.session, 'requireMailbox', x.id, 3), 'FORBIDDEN')
+      assert.equal(await w.refused(x.AS.session, 'listGrants', x.id), 'FORBIDDEN', 'the Assistant does not see who else has a level')
+      assert.equal(await w.refused(x.AS.session, 'grantMailbox', x.id, { office: x.assistant, level: 3 }), 'FORBIDDEN', 'a grantee cannot raise its own level')
+      assert.equal(await w.refused(x.S.session, 'grantMailbox', x.id, { office: x.assistant, level: 2 }), 'UNCHANGED')
+      await w.ok(x.S.session, 'grantMailbox', x.id, { office: x.assistant, level: 3 })
+      assert.deepEqual((await grants(x.id)).map((g) => [g.office_id, g.level]), [[x.assistant, 3]], 'one live grant, changed in place')
+      assert.equal((await w.ok(x.S.session, 'listGrants', x.id))[0].level, 3)
+      await w.ok(x.S.session, 'endGrant', x.id, x.assistant)
+      assert.equal(await w.refused(x.AS.session, 'requireMailbox', x.id, 1), 'NOT_FOUND', 'the next call is refused')
+      assert.equal((await grants(x.id))[0].active_marker, null)
+      const history = await entries(x.id)
+      assert.deepEqual(history.map((e) => e.action), ['mailbox.connected', 'mailbox.granted', 'mailbox.granted', 'mailbox.grant.ended'])
+      assert.ok(!JSON.stringify(history).toLowerCase().includes('example.org'))
+      await w.ok(x.S.session, 'grantMailbox', x.id, { office: x.assistant, level: 1 }) // a new grant after an ended one
+      assert.equal(await w.count('mailbox_grants where mailbox_id = ?', [x.id]), 2, 'the ended one stays as history')
+    })
+
+    test('granting needs a sign-in from the last 15 minutes, a level 1 to 3, an office of the same body, one that is not archived, and not the owning office itself', async () => {
+      const x = await shared()
+      const other = await w.office(`Other ${++n}`, { body: 'chapter' }), archived = await w.office(`Archived ${++n}`)
+      await w.d.q(`update offices set archived_at = ${w.d.ago(0)} where id = ?`, [archived])
+      for (const [input, code] of [[{ office: x.assistant, level: 0 }, 'BAD_INPUT'], [{ office: x.assistant, level: 4 }, 'BAD_INPUT'], [{ office: x.assistant, level: 'x' }, 'BAD_INPUT'], [{ office: x.secretary, level: 1 }, 'BAD_INPUT'], [{ office: other, level: 1 }, 'OTHER_BODY'], [{ office: archived, level: 1 }, 'ARCHIVED'], [{ office: 'nope', level: 1 }, 'NOT_FOUND']]) {
+        assert.equal(await w.refused(x.S.session, 'grantMailbox', x.id, input), code, JSON.stringify(input))
+      }
+      const user = await w.user(), stale = { session: await w.session(user, 20) } // a second holder of the same office, signed in 20 minutes ago
+      await w.assign(x.secretary, user, { seat: 2 })
+      assert.equal(await w.refused(stale.session, 'grantMailbox', x.id, { office: x.assistant, level: 1 }), 'SIGN_IN_AGAIN')
+      assert.equal(await w.count('mailbox_grants where mailbox_id = ?', [x.id]), 0)
+    })
+
+    test('a grant to an office that is archived stands still and gives nothing, and comes back with the office; ending the holder\'s right ends the access at once', async () => {
+      const x = await shared()
+      await w.ok(x.S.session, 'grantMailbox', x.id, { office: x.assistant, level: 2 })
+      await w.d.q(`update offices set archived_at = ${w.d.ago(0)} where id = ?`, [x.assistant])
+      assert.equal(await w.refused(x.AS.session, 'requireMailbox', x.id, 1), 'NOT_FOUND')
+      await w.d.q('update offices set archived_at = null where id = ?', [x.assistant])
+      assert.equal((await w.ok(x.AS.session, 'requireMailbox', x.id, 1)).level, 2)
+      await w.d.q('delete from office_permissions where office_id = ?', [x.secretary])
+      assert.equal(await w.refused(x.S.session, 'listGrants', x.id), 'NOT_FOUND', 'the manager lost the right: no level at all now')
+      assert.equal((await w.ok(x.AS.session, 'requireMailbox', x.id, 1)).level, 2, 'the grant is the owner office\'s act and stands')
+    })
+
+    test('the Administrator and the chapter\'s officers have no level in the lodge\'s mailbox, and removing the mailbox removes what was shared', async () => {
+      const x = await shared()
+      await w.ok(x.S.session, 'grantMailbox', x.id, { office: x.assistant, level: 3 })
+      const C = await w.holder(await w.office(`Chapter ${++n}`, { body: 'chapter', permissions: ['mailbox.manage', 'mailbox.view'] }))
+      assert.equal(await w.refused(A.session, 'requireMailbox', x.id, 1), 'NOT_FOUND')
+      assert.equal(await w.refused(C.session, 'requireMailbox', x.id, 1), 'NOT_FOUND')
+      assert.equal(await w.refused(C.session, 'grantMailbox', x.id, { office: x.assistant, level: 1 }), 'NOT_FOUND')
+      assert.equal(await w.ok(x.S.session, 'sharingOf', x.secretary).then((v) => v.mailboxes.length), 1)
+      assert.equal(await w.ok(x.AS.session, 'sharingOf', x.assistant), null)
+      await w.ok(A.session, 'removeMailbox', x.id)
+      assert.equal(await w.count('mailbox_grants where mailbox_id = ?', [x.id]), 0)
     })
   })
 }

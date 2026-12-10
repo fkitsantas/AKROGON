@@ -2,11 +2,14 @@
 export const MAILBOX_MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You may not do this. Only an office that may connect mailboxes can, and you may have been signed out.',
   NOT_FOUND: 'That office or mailbox cannot be found.',
-  BAD_INPUT: 'Please check what you entered. The address must be a full email address; the servers must be names such as mail.example.org (not a web address, not this computer or a private network); the ports are numbers from 1 to 65535; the user name and password are needed.',
-  ARCHIVED: 'This office is archived, so its mailboxes cannot be changed.',
+  BAD_INPUT: 'Please check what you entered. The address must be a full email address; the servers must be names such as mail.example.org (not a web address, not this computer or a private network); the receiving port is 993 and the sending port 465 or 587; the user name and password are needed.',
+  ARCHIVED: 'This office is archived, so this cannot be done for it.',
   EXISTS: 'This office already has a mailbox with that address.',
   TOO_MANY: 'An office may have at most 5 mailboxes.',
   UNCHANGED: 'Nothing was different, so nothing was changed.',
+  OTHER_BODY: 'A mailbox can be shared only with an office of the same body. The lodge and the chapter are separate.',
+  SIGN_IN_AGAIN: 'For safety, sharing a mailbox needs a sign-in from the last 15 minutes, and yours is older. Nothing was changed. Sign in again with a new code, and come back to this page.',
+  WAIT: 'This mailbox was tested a moment ago. Please wait half a minute before testing it again.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',
 }
 // What Test connection says. Fixed sentences: the server's own words are never shown (they can hold names and banners).

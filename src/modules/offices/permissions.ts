@@ -41,6 +41,10 @@ export const BODY_PERMISSIONS = [
   'meetings.edit', // make, change, cancel and plan the work of the body's meetings
   'meetings.summon', // prepare and send the summons of a meeting
   'meetings.attend', // see the replies and the dining numbers of a meeting, and record who was present
+  'mailbox.view', // the office's own level 1 in its mailboxes: see the shared threads (mailbox access is computed in src/modules/mailbox/access.ts)
+  'mailbox.draft', // level 2: also write and submit drafts
+  'mailbox.send', // level 3: also approve and send
+  'mailbox.manage', // level 4: also grant and end other offices' levels in the mailbox
   'mailbox.connect', // connect an office's mailbox, replace its password, pause it; gives no right to read any message (the Administrator holds it and reads nothing)
   'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
 ] as const
@@ -86,7 +90,7 @@ export type ScopeArgs<P extends Permission> = [P] extends [InstallationPermissio
 // What the table "Default offices" in authentication-and-permissions.md names, and no module enforces yet. Not offered by the interface.
 export const PLANNED_PERMISSIONS = [
   'members.edit', 'documents.manage', 'clearance.manage', 'finance.view', 'finance.manage',
-  'welfare.manage', 'mailbox.view', 'mailbox.send', 'transfers.approve',
+  'welfare.manage', 'transfers.approve',
 ] as const
 
 export const LABELS: Record<Permission, string> = {
@@ -115,6 +119,10 @@ export const LABELS: Record<Permission, string> = {
   'meetings.edit': 'Make and change meetings and the work to be done at them',
   'meetings.summon': 'Prepare and send the summons of a meeting',
   'meetings.attend': 'See the replies and the dining numbers, and record who was present',
+  'mailbox.view': 'See the shared mail of the office’s own mailboxes',
+  'mailbox.draft': 'Also write drafts of replies in the office’s mailboxes, for approval',
+  'mailbox.send': 'Also approve and send mail from the office’s mailboxes',
+  'mailbox.manage': 'Also give other offices of the body a level in the office’s mailboxes, and end it',
   'mailbox.connect': 'Connect an office’s mailbox, replace its password and pause it (this gives no right to read its mail)',
   'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
 }
@@ -131,7 +139,7 @@ export const ADMINISTRATOR_PERMISSIONS: readonly Permission[] = [
   'backups.manage', 'backups.restore', 'updates.manage', 'database.apply',
   'settings.view', 'settings.edit', 'audit.view', 'offices.view', 'offices.manage', 'tasks.manage', 'transfers.manage', 'installation.elect', 'mailbox.connect',
 ]
-export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
+export const NOT_FOR_ADMINISTRATOR: readonly Permission[] = ['mailbox.view', 'mailbox.draft', 'mailbox.send', 'mailbox.manage', 'members.view', 'members.create', 'members.status', 'members.invite', 'members.delete', 'members.contact.view', 'candidates.manage', 'levels.set', 'files.manage', 'meetings.view', 'meetings.edit', 'meetings.summon', 'meetings.attend', 'minutes.manage'] // the office is for the website, not for the lodge's people (owner's decision, 8 December 2026) and the calendar is the lodge's own
 export const fixedPermissions = (officeId: string, capacity: Capacity): readonly Permission[] => officeId === ADMIN_OFFICE_ID && capacity === 'holder' ? ADMINISTRATOR_PERMISSIONS : []
 
 // The starting set: the officers of a Craft lodge under the United Grand Lodge of England, in the order of its Rule 104, then two that the rule does not name.

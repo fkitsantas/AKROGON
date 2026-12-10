@@ -1,6 +1,7 @@
 'use server'
 import { answering, type Answer } from '../../_ui/answer'
 import { connectMailbox, removeMailbox, replaceMailboxPassword, setMailboxPaused, testMailbox } from '../../../modules/mailbox/service'
+import { endGrant, grantMailbox } from '../../../modules/mailbox/grants'
 import { MAILBOX_MESSAGES, TEST_WORDS } from './mailbox-words'
 
 // The mailboxes of one office. Each action only passes the form on: the service checks mailbox.connect in the office's body itself. No redirect(), and nothing is closed over:
@@ -24,4 +25,12 @@ export async function testMailboxAction(_: Answer, form: FormData): Promise<Answ
     const { smtp } = await testMailbox(form.get('mailbox'))
     return smtp === 'ok' ? { ok: TEST_WORDS.ok } : { error: TEST_WORDS[smtp] ?? TEST_WORDS.FAILED! }
   })
+}
+
+// Sharing: the service checks that the person manages this mailbox, has signed in within 15 minutes, and that the office is of the same body.
+export async function grantMailboxAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await grantMailbox(form.get('mailbox'), Object.fromEntries(form)); return { ok: 'Saved. The office now has that level in the mailbox.' } })
+}
+export async function endGrantAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await endGrant(form.get('mailbox'), form.get('office')); return { ok: 'The office no longer has a level in the mailbox.' } })
 }

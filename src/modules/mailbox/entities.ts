@@ -25,6 +25,7 @@ const MailboxSchema = defineEntity({
     authType: p.string().length(10).default('password'),
     credential: p.text(),
     status: p.string().length(8).default('active'),
+    lastTestedAt: p.datetime().length(3).nullable(), // Test connection: at most one in TEST_WAIT_MS, set by one conditional update
     createdBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()),
@@ -32,3 +33,26 @@ const MailboxSchema = defineEntity({
 })
 export class Mailbox extends MailboxSchema.class {}
 MailboxSchema.setClass(Mailbox)
+
+// What an office lets another office of the same body do with one mailbox (docs/research/mailbox-approval-design.md, section 1): level 1 read, 2 draft, 3 send. Level 4 (manage)
+// stays with the owner office. `active_marker` is 1 while the grant stands and NULL once it has ended, so one office has one live grant per mailbox and any amount of history.
+const MailboxGrantSchema = defineEntity({
+  name: 'MailboxGrant',
+  tableName: 'mailbox_grants',
+  uniques: [{ name: 'mailbox_grants_live', properties: ['mailboxId', 'officeId', 'activeMarker'] }],
+  indexes: [{ properties: ['officeId'] }],
+  checks: [{ name: 'mailbox_grants_level', expression: 'level between 1 and 3' }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    officeId: p.uuid(),
+    level: p.smallint(),
+    activeMarker: p.smallint().nullable(),
+    grantedBy: p.uuid(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    endedBy: p.uuid().nullable(),
+    endedAt: p.datetime().length(3).nullable(),
+  },
+})
+export class MailboxGrant extends MailboxGrantSchema.class {}
+MailboxGrantSchema.setClass(MailboxGrant)
