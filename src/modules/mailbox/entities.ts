@@ -221,3 +221,22 @@ const MailDraftRevisionSchema = defineEntity({
 })
 export class MailDraftRevision extends MailDraftRevisionSchema.class {}
 MailDraftRevisionSchema.setClass(MailDraftRevision)
+
+// A file attached to a draft. The bytes are on disk in the file store (platform/filestore.ts, under the id of this row), never in the database, and they are in every backup like the
+// files of the files module (platform/backup-files.ts reads this table too). The name and type are only in the sealed draft content, not here. The row goes when the file is
+// taken off the draft or the mailbox is removed; the daily sweep then removes the bytes.
+const MailAttachmentSchema = defineEntity({
+  name: 'MailAttachment',
+  tableName: 'mail_attachments',
+  indexes: [{ properties: ['draftId'] }, { properties: ['mailboxId'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    draftId: p.uuid(),
+    size: p.bigint('number'),
+    sha256: p.string().length(64),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MailAttachment extends MailAttachmentSchema.class {}
+MailAttachmentSchema.setClass(MailAttachment)

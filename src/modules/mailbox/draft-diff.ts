@@ -3,7 +3,7 @@ import type { Content } from './draft-content'
 // What changed between two texts, word by word (docs/research/mailbox-approval-design.md, section 2): the approver sees what the Secretary or anyone else changed after the author
 // submitted, and the author sees the same afterwards. Pure: no database. The words and the spaces between them are compared as they are; parts that stay are `same`.
 export type Part = { op: 'same' | 'add' | 'del'; text: string }
-export type FieldDiff = { field: 'To' | 'Copy to' | 'Subject' | 'Message'; parts: Part[] }
+export type FieldDiff = { field: 'To' | 'Copy to' | 'Subject' | 'Message' | 'Attachments'; parts: Part[] }
 const TOO_BIG = 4_000_000 // words in one text times words in the other: past this the texts are shown as wholly replaced (shortcut: a longest-common-subsequence table is quadratic; upgrade to a linear-space diff if long mails matter)
 
 export function wordDiff(before: string, after: string): Part[] {
@@ -26,6 +26,6 @@ export function wordDiff(before: string, after: string): Part[] {
 
 // Only the fields that differ.
 export function contentDiff(before: Content, after: Content): FieldDiff[] {
-  const fields: [FieldDiff['field'], string, string][] = [['To', before.to.join(', '), after.to.join(', ')], ['Copy to', before.cc.join(', '), after.cc.join(', ')], ['Subject', before.subject, after.subject], ['Message', before.body, after.body]]
+  const fields: [FieldDiff['field'], string, string][] = [['To', before.to.join(', '), after.to.join(', ')], ['Copy to', before.cc.join(', '), after.cc.join(', ')], ['Subject', before.subject, after.subject], ['Message', before.body, after.body], ['Attachments', (before.files ?? []).map((f) => f.name).join(', '), (after.files ?? []).map((f) => f.name).join(', ')]]
   return fields.filter(([, x, y]) => x !== y).map(([field, x, y]) => ({ field, parts: wordDiff(x, y) }))
 }

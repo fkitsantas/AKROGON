@@ -45,7 +45,7 @@ export async function verifySmtp(smtp: { host: string; port: number; user: strin
 // verifySmtp: the resolved public address, the name kept for the certificate, TLS required. The plain text only: what was approved is what goes. Resolves, or throws an error whose
 // `code` is a ConnectionProblem and whose `notSent` is true only when the failure is known to have come BEFORE the message text was handed over (connection, TLS, login, an address
 // refused): then sending again is safe. Any other failure may have delivered it: `notSent` is false and nothing sends it again by itself. Never logs the arguments.
-export type Outgoing = { from: string; to: string[]; cc: string[]; subject: string; text: string; messageId: string; date: Date; inReplyTo: string | null }
+export type Outgoing = { from: string; to: string[]; cc: string[]; subject: string; text: string; messageId: string; date: Date; inReplyTo: string | null; attachments?: { filename: string; content: Buffer; contentType: string }[] }
 const BEFORE_DATA = ['CONN', 'EHLO', 'HELO', 'STARTTLS', 'AUTH PLAIN', 'AUTH LOGIN', 'AUTH XOAUTH2', 'MAIL FROM', 'RCPT TO']
 export async function sendMessage(smtp: { host: string; port: number; user: string; password: string }, m: Outgoing): Promise<void> {
   try {
@@ -53,8 +53,8 @@ export async function sendMessage(smtp: { host: string; port: number; user: stri
     const { createTransport } = await import('nodemailer')
     await createTransport({
       host: address, port: smtp.port, secure: smtp.port === 465, requireTLS: true, tls: { servername: smtp.host },
-      auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 30_000,
-    }).sendMail({ from: m.from, to: m.to, cc: m.cc, subject: m.subject, text: m.text, messageId: m.messageId, date: m.date, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}), envelope: { from: m.from, to: [...m.to, ...m.cc] } })
+      auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 120_000,
+    }).sendMail({ from: m.from, to: m.to, cc: m.cc, subject: m.subject, text: m.text, messageId: m.messageId, date: m.date, attachments: (m.attachments ?? []).map((a) => ({ ...a, contentDisposition: 'attachment' as const })), ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}), envelope: { from: m.from, to: [...m.to, ...m.cc] } })
   } catch (error) {
     const { code, command } = (error ?? {}) as { code?: string; command?: string }
     const notSent = ['HOST_PRIVATE', 'DNS_FAILED', 'EDNS', 'EAUTH', 'ETLS', 'EENVELOPE'].includes(code ?? '') || (!!command && BEFORE_DATA.includes(command)) || (code === 'ECONNECTION' && !command)
@@ -66,5 +66,5 @@ export async function sendMessage(smtp: { host: string; port: number; user: stri
 // The raw text of a message, for the copy in the Sent folder: built the same way as the one sent, with the same Message-ID and Date. Not sent anywhere.
 export async function composeMessage(m: Outgoing): Promise<Buffer> {
   const { default: MailComposer } = await import('nodemailer/lib/mail-composer')
-  return new Promise((resolve, reject) => new MailComposer({ from: m.from, to: m.to, cc: m.cc, subject: m.subject, text: m.text, messageId: m.messageId, date: m.date, ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) }).compile().build((error, buffer) => (error ? reject(error) : resolve(buffer))))
+  return new Promise((resolve, reject) => new MailComposer({ from: m.from, to: m.to, cc: m.cc, subject: m.subject, text: m.text, messageId: m.messageId, date: m.date, attachments: (m.attachments ?? []).map((a) => ({ ...a, contentDisposition: 'attachment' as const })), ...(m.inReplyTo ? { inReplyTo: m.inReplyTo, references: m.inReplyTo } : {}) }).compile().build((error, buffer) => (error ? reject(error) : resolve(buffer))))
 }
