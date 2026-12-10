@@ -1,5 +1,6 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
+import { importMembers, previewImport, type ImportPreview } from '../../modules/members/import'
 import { addMember } from '../../modules/members/service'
 import { setLevel, setTitle, voidLevel } from '../../modules/levels/service'
 import { inviteToLink, unlink } from '../../modules/members/link'
@@ -72,4 +73,33 @@ export async function eraseMemberAction(_: Answer, form: FormData): Promise<Answ
     await eraseMember(bodyOf(form), form.get('personId'))
     return { ok: 'The personal data was erased. The membership and its history stay, with no name. A backup made earlier still holds it.' }
   })
+}
+
+// The import of a list, in steps, with nothing kept on the server: 'read' takes the file, 'preview' checks it with the chosen columns, 'import' does it. The text of the file goes back to the page in
+// a hidden box between the steps (the page is never cached). Both services check members.create themselves.
+export type ImportState = Answer & { csv?: string; preview?: ImportPreview; step?: 'map' | 'check' | 'done' }
+const IMPORT_MESSAGES = { ...MESSAGES, BAD_INPUT: 'Choose a file, and say which columns hold the first name and the last name (each column only once).' }
+export async function importAction(_: ImportState, form: FormData): Promise<ImportState> {
+  let state: ImportState = {}
+  const answer = await answering('Members', IMPORT_MESSAGES, async () => {
+    const body = bodyOf(form), step = form.get('step')
+    const file = form.get('file')
+    if (step === 'read') {
+      if (!(file instanceof File) || file.size === 0) throw refuse('BAD_INPUT')
+      if (file.size > 256 * 1024) throw refuse('TOO_BIG')
+      const csv = await file.text()
+      state = { csv, preview: await previewImport(body, csv), step: 'map' }
+      return {}
+    }
+    const csv = form.get('csv'), get = Object.fromEntries(form)
+    if (step === 'preview') { state = { csv: String(csv), preview: await previewImport(body, csv, get), step: 'check' }; return {} }
+    if (step !== 'import') throw refuse('BAD_INPUT')
+    const { imported } = await importMembers(body, csv, get)
+    return { ok: `${imported} members were added to the list of members.` }
+  })
+  if (!answer.error) return answer.ok ? { ...answer, step: 'done' } : state
+  // A refusal keeps the person where they were: the file comes back with the columns as guessed, when it can still be read.
+  const csv = form.get('csv')
+  const again = typeof csv === 'string' ? await previewImport(bodyOf(form), csv).catch(() => undefined) : undefined
+  return { error: answer.error, ...(again ? { csv: csv as string, preview: again, step: 'map' as const } : {}) }
 }

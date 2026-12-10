@@ -1,0 +1,38 @@
+'use client'
+import { useActionState } from 'react'
+import { ActionButton } from '../../_ui/ActionButton'
+import { importAction, type ImportState } from '../actions'
+
+const FIELDS: [string, string, boolean][] = [['firstName', 'First name', true], ['lastName', 'Last name', true], ['knownAs', 'Known as', false], ['email', 'Email address', false], ['number', 'Membership number', false], ['startsOn', 'Member since', false]]
+
+// Three steps on one page, each a form that posts and comes back (it works without JavaScript): choose the file, say which column is which, look at the check and import. Nothing is kept on the
+// server between the steps: the text of the file rides in a hidden box. "Check" and "Import" send the same boxes; the import checks everything again.
+export function ImportFlow({ body }: { body: string }) {
+  const [state, run] = useActionState(importAction, {} as ImportState)
+  const { preview, csv } = state
+  const message = state.error ? <p role="alert" className="say bad"><b>Problem:</b> {state.error}</p> : state.ok ? <p role="status" className="say ok">{state.ok} <a href={body === 'lodge' ? '/members' : `/members?body=${body}`}>See the members</a></p> : null
+  if (state.step === 'done') return <section className="sheet">{message}</section>
+  if (!preview || !csv) return <form action={run} className="sheet" encType="multipart/form-data">
+    <input type="hidden" name="body" value={body} /><input type="hidden" name="step" value="read" />
+    <div className="field"><label htmlFor="i-file">The file (CSV, up to 256 KB)</label><input id="i-file" name="file" type="file" accept=".csv,.txt,text/csv" required /></div>
+    <p className="quiet">Save your spreadsheet as CSV first. The file is read and forgotten: it is not stored. The first row must hold the headings.</p>
+    <div className="acts"><ActionButton>Read the file</ActionButton></div>
+    {message}
+  </form>
+  return <form action={run} className="sheet">
+    <input type="hidden" name="body" value={body} /><input type="hidden" name="csv" value={csv} />
+    <fieldset><legend>Which column is which</legend>
+      {FIELDS.map(([name, label, required]) => <div className="field" key={name}><label htmlFor={`i-${name}`}>{label}{required ? '' : ' (optional)'}</label>
+        <select id={`i-${name}`} name={`map_${name}`} defaultValue={String(preview.mapping[name as keyof typeof preview.mapping] ?? '')} required={required}>
+          <option value="">{required ? 'Choose a column' : 'Not in the file'}</option>{preview.headers.map((h, i) => <option key={i} value={i}>{h.trim() || `Column ${i + 1}`}</option>)}</select></div>)}
+    </fieldset>
+    <p>{preview.rows} rows in the file.{state.step === 'check' && <> {preview.good} are ready{preview.errors.length + preview.moreErrors ? ` and ${preview.errors.length + preview.moreErrors} have a fault` : ''}.</>}</p>
+    {preview.sample.length > 0 && <table><caption>The first rows, as they are in the file</caption><thead><tr>{preview.headers.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead><tbody>{preview.sample.map((r, n) => <tr key={n}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody></table>}
+    {state.step === 'check' && preview.errors.length > 0 && <div role="status"><p><b>Nothing is imported until every row is right.</b></p><ul>{preview.errors.map((e, i) => <li key={i}>Row {e.row}: {e.message}</li>)}</ul>{preview.moreErrors > 0 && <p className="quiet">And {preview.moreErrors} more faults.</p>}</div>}
+    <div className="acts">
+      <button type="submit" name="step" value="preview" className="plain">Check the file</button>
+      {state.step === 'check' && preview.errors.length === 0 && preview.moreErrors === 0 && preview.good > 0 && <button type="submit" name="step" value="import">Import {preview.good} members</button>}
+    </div>
+    {message}
+  </form>
+}

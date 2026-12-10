@@ -18,7 +18,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   if (!list) return <Members title={TITLE} current="/members"><PageHeading title={TITLE} /><SignedOut>Only someone who holds an office that may see the members can open this.</SignedOut></Members>
   const mayAdd = await personMay('members.create', body) // display only: the service checks again
   return <Members title={TITLE} current="/members">
-    <PageHeading title={TITLE} lead={`The members of the ${body}.`} actions={mayAdd ? <LinkButton href={hrefIn('/members/new', body)}>Add a member</LinkButton> : undefined} />
+    <PageHeading title={TITLE} lead={`The members of the ${body}.`} actions={<>{mayAdd && <LinkButton href={hrefIn('/members/new', body)}>Add a member</LinkButton>}{mayAdd && <LinkButton plain href={hrefIn('/members/import', body)}>Import from a file</LinkButton>}<LinkButton plain href={hrefIn('/members/export', body)}>Download the list</LinkButton></>} />
     <BodyTabs bodies={bodies} body={body} path="/members" label="Which members" />
     <form method="get" className="sheet" role="search">
       <input type="hidden" name="body" value={body} />
