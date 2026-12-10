@@ -1,9 +1,8 @@
-// The Installation follows its meeting (issue 124, step B5 of 90) on a real database, with the real guards and real sessions in worker processes (tests/support/transfers-worker.mjs).
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure
-// (it carries the answer of the service and the worker's log) before judging the code or the test.
-// What it holds to (the owner's decision on Q2): the Installation takes effect by itself at the meeting's planned end; moving the meeting moves the moment of the plan and its group, with a
-// history entry and the right people told; cancelling it clears the moment and changes nothing; marking it held applies the Installation at once; a meeting a plan uses stays an Installation
-// meeting and cannot be moved once the officers have changed; a plan that is an hour late says so once; cancelling a confirmed plan tells the people who were welcomed that it is off.
+// The Installation follows its meeting (issue 124, step B5 of 90) on a real database, with the real guards and real sessions in worker processes
+// (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). What it holds to (the owner's decision on Q2): the Installation takes effect by
+// itself at the meeting's planned end; moving the meeting moves the moment of the plan and its group, with a history entry and the right people told; cancelling it clears the
+// moment and changes nothing; marking it held applies the Installation at once; a meeting a plan uses stays an Installation meeting and cannot be moved once the officers have
+// changed; a plan that is an hour late says so once; cancelling a confirmed plan tells the people who were welcomed that it is off.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { installationMeeting } from './support/installation-meeting.mjs'

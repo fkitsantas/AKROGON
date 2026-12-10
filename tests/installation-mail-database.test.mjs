@@ -1,9 +1,8 @@
-// The emails of the Master Elect's route, what the page of the officers reads and the answer to "marked held" (issue 128, steps B6 and B7 of 90), on a real database, with the real guards and
-// real sessions in worker processes (tests/support/transfers-worker.mjs) and the test mail server. Needs TEST_DATABASES (see tests/database.test.mjs).
-// NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and the worker's
-// log) before judging the code or the test.
-// What it holds to: the welcome says the office, the lodge, the day in the lodge's zone and no secret; a replaced address is never welcomed, and is told it is off; a failed welcome shows beside
-// the name and is sent again by the Elect only (three times at most, a minute apart); the page reads the state of each address; marking the meeting held says whether the officers changed.
+// The emails of the Master Elect's route, what the page of the officers reads and the answer to "marked held" (issue 128, steps B6 and B7 of 90), on a real database, with the
+// real guards and real sessions in worker processes (tests/support/transfers-worker.mjs) and the test mail server. Needs TEST_DATABASES (see tests/database.test.mjs). What it
+// holds to: the welcome says the office, the lodge, the day in the lodge's zone and no secret; a replaced address is never welcomed, and is told it is off; a failed welcome
+// shows beside the name and is sent again by the Elect only (three times at most, a minute apart); the page reads the state of each address; marking the meeting held says
+// whether the officers changed.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { installationMeeting } from './support/installation-meeting.mjs'

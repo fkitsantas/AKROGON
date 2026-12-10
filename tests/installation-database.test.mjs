@@ -1,9 +1,7 @@
-// The tables of the Master Elect (issue 110, step B1 of #90) and the head key of offices (#108) on a real database. Needs TEST_DATABASES (see
-// tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure
-// before judging the code or the test.
-// What it holds to: a body has at most one open plan, and a closed one does not count; a transfer that is arranged has its open marker and a completed one has
-// none; a body has at most one non-archived office with the role master (or first-principal), a role that is not a head is not limited, archiving frees the place;
-// and nobody can change an office's role through editOffice (only the starting set and the database give one).
+// The tables of the Master Elect (issue 110, step B1 of #90) and the head key of offices (#108) on a real database. Needs TEST_DATABASES (see tests/database.test.mjs). What it
+// holds to: a body has at most one open plan, and a closed one does not count; a transfer that is arranged has its open marker and a completed one has none; a body has at most
+// one non-archived office with the role master (or first-principal), a role that is not a head is not limited, archiving frees the place; and nobody can change an office's role
+// through editOffice (only the starting set and the database give one).
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

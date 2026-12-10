@@ -1,6 +1,5 @@
-// Uploads in parts (src/modules/files/uploads.ts) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs); a part is given
-// as base64 to the special call "putPart", which hands receivePart the bytes as the request body would. Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it
-// was written (the one slot for heavy work was taken): if a test fails, read the first failure before judging the code or the test.
+// Uploads in parts (src/modules/files/uploads.ts) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs); a part is
+// given as base64 to the special call "putPart", which hands receivePart the bytes as the request body would. Needs TEST_DATABASES (see tests/database.test.mjs).
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'

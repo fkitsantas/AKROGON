@@ -1,5 +1,5 @@
-// Members' phone and address (#144) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs).
-// NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure before judging the code or the test.
+// Members' phone and address (#144) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see
+// tests/database.test.mjs).
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { world } from './support/transfers.mjs'

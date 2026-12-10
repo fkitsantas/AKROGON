@@ -1,7 +1,5 @@
-// Issue 113 (step P3 of 94): linking a signed-in user to a person, unlinking, and the one door that decides member access (requireMemberOf), on a real database,
-// through the real services and guards in worker processes (tests/support/transfers-worker.mjs), with a real mail sink for the link.
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the
-// first failure before judging the code or the test.
+// Issue 113 (step P3 of 94): linking a signed-in user to a person, unlinking, and the one door that decides member access (requireMemberOf), on a real database, through the real
+// services and guards in worker processes (tests/support/transfers-worker.mjs), with a real mail sink for the link. Needs TEST_DATABASES (see tests/database.test.mjs).
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

@@ -1,6 +1,6 @@
-// Files by degree, moving, describing and removing (issue 94, step P7; issue 126) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs).
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure
-// before judging the code or the test. Adding a file is an upload in parts (tests/files-upload-database.test.mjs); the files here are put in by SQL.
+// Files by degree, moving, describing and removing (issue 94, step P7; issue 126) on a real database, through the real services and guards in worker processes
+// (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). Adding a file is an upload in parts (tests/files-upload-database.test.mjs); the files
+// here are put in by SQL.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

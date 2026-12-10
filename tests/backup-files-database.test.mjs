@@ -1,6 +1,6 @@
-// The files of a backup (src/platform/backup.ts, backup-files.ts), on a real database: every file in every backup, a removed file kept until the backup is replaced, a failed backup that leaves
-// the current one, restore into an empty store, and the files part of the pre-update gate. Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written
-// (the one slot for heavy work was taken): if a test fails, read the first failure before judging the code or the test. No built release is needed: workers run the source.
+// The files of a backup (src/platform/backup.ts, backup-files.ts), on a real database: every file in every backup, a removed file kept until the backup is replaced, a failed
+// backup that leaves the current one, restore into an empty store, and the files part of the pre-update gate. Needs TEST_DATABASES (see tests/database.test.mjs). No built
+// release is needed: workers run the source.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'

@@ -1,3 +1,4 @@
+// Also needs a release in dist/ (npm run release): it starts the built app. Skipped when TEST_DATABASES is not set.
 // The recovery file, restoring a backup, and updating a site that has data (issue 56). Needs TEST_DATABASES (see tests/database.test.mjs).
 // No mail server is configured here: the lodge site has none either.
 import assert from 'node:assert/strict'
