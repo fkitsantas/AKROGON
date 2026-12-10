@@ -1,3 +1,6 @@
+// The minutes of one body that this person may read.
+// Who may see which: the minutes service filters by body, degree and (for drafts) minutes.manage; this page only renders what it returns.
+
 import { currentPerson } from '../../modules/auth/session'
 import { lodgeZone } from '../../modules/lodge/zone'
 import { listMinutes } from '../../modules/minutes/service'
@@ -12,6 +15,7 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Minutes'
 
 // The minutes of one body that this person may read: the confirmed ones at their degree or below, and for the Secretary the drafts as well. A person who is no member, or has no degree, sees the same page as one with nothing to read.
+/** The minutes list page (Server Component). */
 export default async function MinutesPage({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const { body, bodies } = await bodyChoice(searchParams)
   if (!(await currentPerson().catch(() => null))) return <Members title={TITLE} current="/minutes"><PageHeading title={TITLE} /><SignedOut /></Members>
