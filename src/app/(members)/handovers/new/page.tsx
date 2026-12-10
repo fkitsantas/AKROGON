@@ -7,6 +7,10 @@ import { StartForm } from '../StartForm'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Start a handover'
 
+/**
+ * The 'Start a handover' page (`/handovers/new`). Permission: `transfers.manage`, checked by startChoices(); without it the page says it is not for them.
+ * Asks for a sign-in again first when the last one is older than 15 minutes (SignInAgain).
+ */
 export default async function NewHandover({ searchParams }: { searchParams: Promise<{ office?: string }> }) {
   const person = await currentPerson().catch(() => null)
   if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>

@@ -16,7 +16,10 @@ import { ADMIN_OFFICE_ID } from '../offices/permissions'
 // What the scheduled task does for updates. The caller (src/app/api/internal/tick/route.ts) has checked the tick secret, which is this
 // function's only authority: it acts as "Scheduled update" and takes no instruction from a request. Nothing here runs at startup.
 
-/** Checks for, and installs, a new release when the lodge chose automatic updates. Writes `update.started` as the schedule. */
+/**
+ * Called by the tick route only (after its secret check), as "Scheduled update". Checks for a release and installs it when the lodge chose
+ * automatic updates. Writes `update.started` as the schedule's record, and returns the word `scheduledUpdate()` gave.
+ */
 export async function runScheduledUpdate(): Promise<string> {
   const result = await scheduledUpdate()
   if (result === 'installing') {
@@ -27,8 +30,9 @@ export async function runScheduledUpdate(): Promise<string> {
 }
 
 /**
- * While the site is closed: applies the database changes of an update the schedule installed (the same path as the Apply button), once the
- * new release is running. A failed or refused run is never tried again; the Administrators are emailed once and the site stays on /maintenance.
+ * Called by the tick route, and only while the site is closed. Applies the database changes of an update the schedule installed (the same
+ * path as the Apply button) once the new release runs. A failed run is undone (rollBack) and never tried again; the Administrators are emailed
+ * once. Returns 'waiting', 'applied', or the refusal code. Writes `database.applied` on success, as the schedule.
  */
 export async function runScheduledApply(): Promise<string> {
   const marker = settle()
@@ -37,6 +41,7 @@ export async function runScheduledApply(): Promise<string> {
   let failed = 'stopped' // the refusal's code, for the tick's answer and its log: a code, never a message
   if (step === 'apply') {
     try {
+      // A failed migration is rolled back by itself; only when that rollback cannot finish does the site stay closed for a person.
       const names = await applyDatabaseChanges(updateActor) // a failed migration is undone by itself: the backup and the previous release come back
       if (names.length) await record(updateActor, { action: 'database.applied', recordType: 'migration', recordId: names.at(-1)!, changes: { applied: { from: null, to: names } } })
       return 'applied'

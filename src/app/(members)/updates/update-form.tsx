@@ -81,6 +81,6 @@ export function UpdateForm({ version, changesDatabase, running, open }: { versio
       {stage === 'arrived' && changesDatabase && <div className="acts"><LinkButton href="/maintenance">Open the maintenance page</LinkButton></div>}
       <noscript><p>Without script this page does not move on by itself. <a href={changesDatabase ? '/maintenance' : '/updates'}>{changesDatabase ? 'Open the maintenance page' : 'Reload this page'}</a> in a minute.</p></noscript>
     </div>}
-    {result.error && <div className="notice bad" role="alert" tabIndex={-1} ref={problem}><p><b>Not updated.</b> Akrogon is still running {running}, and the records are untouched. {result.error}</p><p className="quiet">You can try again when that is dealt with. If it keeps happening, write to support@akrogon.org.</p></div>}
+    {result.error && <div className="notice bad" tabIndex={-1} ref={problem}><p><b>Not updated.</b> Akrogon is still running {running}, and the records are untouched. {result.error}</p><p className="quiet">You can try again when that is dealt with. If it keeps happening, write to support@akrogon.org.</p></div>}
   </>
 }

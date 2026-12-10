@@ -5,6 +5,7 @@ import { LinkButton, PageHeading } from './_ui/parts'
 
 // Next's own 404 page has styles written into it. This one is in the same look, and says nothing about why the page is not there:
 // a closed setup, a missing address and a refused one all look the same to a stranger. A signed-in person keeps the menu, so they are not lost.
+/** The 404 page. Permission: none; the menu is shown only to a signed-in person (shellView). */
 export default async function NotFound() {
   const view = await shellView()
   const signedIn = !!view.person

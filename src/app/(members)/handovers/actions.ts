@@ -17,6 +17,7 @@ import { explain, known, SIGN_IN_AGAIN, type Ctx } from './messages'
 // `field` names the box that an error belongs to; `signIn` says the answer is "sign in again", which the form offers as a link back to the same page.
 export type Result = Answer
 
+/** Turns a refusal into the words of messages.ts. Shows the sign-in offer when the engine asks for a fresh sign-in; never shows or logs the message text. */
 function failure(error: unknown, ctx: Ctx): Result {
   if (needsSignInAgain(error)) return { error: SIGN_IN_AGAIN, signIn: true }
   const { code, message, detail } = (error ?? {}) as { code?: string; message?: string; detail?: unknown }
@@ -24,6 +25,7 @@ function failure(error: unknown, ctx: Ctx): Result {
   if (!known(named)) console.error('Handovers failed:', code ?? (error as Error)?.name)
   return { error: explain(named, ctx, detail) }
 }
+/** Runs one engine call, refreshes the page either way, and turns a refusal into the answer. */
 async function run(work: () => Promise<Result>, ctx: Ctx = 'general'): Promise<Result> {
   try {
     const result = await work()
@@ -36,6 +38,10 @@ async function run(work: () => Promise<Result>, ctx: Ctx = 'general'): Promise<R
 }
 const field = (form: FormData, name: string) => form.get(name) ?? undefined
 
+/**
+ * Starts a handover and sends it for approval in one press (the form's button). Permission: `transfers.manage`, checked by startTransfer() and
+ * submitTransfer(). If the handover was started but not sent, the answer names it so the person can open and send it.
+ */
 export async function startAction(_: Result, form: FormData): Promise<Result> {
   const email = normaliseEmail(field(form, 'email'))
   if (!email) return { error: 'Write one plain email address, such as name@example.org.', field: 'email' }
@@ -60,30 +66,39 @@ export async function startAction(_: Result, form: FormData): Promise<Result> {
   refresh()
   return { ok: 'The handover is started. The people who must approve have been asked.', id }
 }
+/** Sends a drafted handover for approval (or its invitation). Permission and refusals: submitTransfer(). */
 export async function sendAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => ((await submitTransfer(field(form, 'id'))).status === 'invited' ? { ok: 'Sent. The invitation is on its way to the new holder.' } : { ok: 'Sent. The people who must approve have been asked.' }))
 }
+/** Records the signed-in person's approval for the seat named by `office`. Permission and refusals: approve(). */
 export async function approveAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await approve(field(form, 'id'), field(form, 'office')); return { ok: 'Your approval is recorded. When every approval is given, the invitation goes to the new holder.' } })
 }
+/** Refuses an approval, which ends the handover. Permission and refusals: refuseApproval(). `reason` is kept with the refusal. */
 export async function refuseAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await refuseApproval(field(form, 'id'), field(form, 'office'), field(form, 'reason')); return { ok: 'You refused. The handover has ended and nobody was given access.' } }, 'reason')
 }
+/** An Administrator gives the holder's approval, with a reason. Permission and refusals: replaceHolderApproval(). */
 export async function replaceAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await replaceHolderApproval(field(form, 'id'), field(form, 'reason')); return { ok: 'You gave the holder’s approval. It is recorded with your name and the reason, and the holder has been told.' } }, 'reason')
 }
+/** Sends the invitation again (the old link stops working). Permission and refusals: resendInvitation(). */
 export async function resendAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await resendInvitation(field(form, 'id')); return { ok: 'The invitation is on its way again. The old link no longer works.' } })
 }
+/** Cancels an open handover; the office stays as it was. Permission and refusals: cancelTransfer(). */
 export async function cancelAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await cancelTransfer(field(form, 'id')); return { ok: 'The handover is cancelled. The office stays as it was.' } })
 }
+/** Continues a handover paused by a restore. Permission and refusals: continueHeld(). */
 export async function continueAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await continueHeld(field(form, 'id')); return { ok: 'The handover continues. The people who still have to approve have been asked again.' } })
 }
+/** Completes a handover now, moving access at once. Permission and refusals: completeNow(). */
 export async function completeAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await completeNow(field(form, 'id')); return { ok: 'The handover is complete. The new holder now has the office, and the former holder no longer has access to it.' } })
 }
+/** Marks a checklist item done or open again. Permission and refusals: tickItem(). The item's title is never read back. */
 export async function tickAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => {
     const done = form.get('done') === 'true'
@@ -91,6 +106,7 @@ export async function tickAction(_: Result, form: FormData): Promise<Result> {
     return { ok: done ? 'Marked done.' : 'Opened again.' } // the title is not said back: it came from the browser
   }, 'note')
 }
+/** Accepts the risk of leaving a required item undone, in the signed-in person's name. Permission and refusals: acceptHandoverRisk(). */
 export async function riskAction(_: Result, form: FormData): Promise<Result> {
   return run(async () => { await acceptHandoverRisk(field(form, 'item'), field(form, 'note')); return { ok: 'You accepted the risk of leaving this undone, in your name.' } }, 'note')
 }

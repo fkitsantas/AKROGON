@@ -9,7 +9,7 @@ import { nextDay, startOfDay } from '../../platform/zone'
 import { AuditEntry } from './entities'
 import { KINDS, isKind } from './kinds'
 
-// Made only by the guard (src/modules/offices/guard.ts), from the person and the office they act in, at the moment they act.
+// Made by the guard (src/modules/offices/guard.ts) and its system actors, from the person and the office they act in, at the moment they act.
 export type Actor = { kind: string; id: string | null; name: string; officeId: string | null; officeName: string | null }
 
 // `result` is 'success' unless the entry says what it is instead (an update that has started has not succeeded).
@@ -42,12 +42,14 @@ export async function record(actor: Actor, entry: Entry): Promise<void> {
 
 // How a module opts in to recording values: it lists the fields that are safe to keep (settings, names of things, never codes,
 // passwords, message text or welfare detail). Fields not listed are never read, so a new sensitive field is left out by default.
+/** The fields in `safe` whose values differ between `before` and `after`, as the `changes` of an Entry. Pure: reads and writes nothing. */
 export function changed(before: Record<string, unknown> | null, after: Record<string, unknown>, safe: readonly string[]) {
   const result: Record<string, { from: unknown; to: unknown }> = {}
   for (const field of safe) if (before?.[field] !== after[field]) result[field] = { from: before?.[field] ?? null, to: after[field] }
   return result
 }
 
+/** The newest audit entries (100 by default), for the members' area. Permission: `audit.view`. Read only. */
 export async function recentEntries(limit = 100) {
   await requirePermission('audit.view')
   const rows = await (await entityManager()).find(AuditEntry, {}, { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'actorKind', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] }) // not subject_office_id: a copy whose offices change is still waiting has no such column
@@ -69,6 +71,10 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
     return typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) && !Number.isNaN(at.getTime()) ? { at, id } : null
   } catch { return null }
 }
+/**
+ * One page of the audit history, newest first, with the optional filters. Permission: `audit.view`. Returns the entries, the `next` cursor
+ * (null on the last page) and the lodge's zone, so the dates can be shown in it.
+ */
 export async function historyPage(filter: HistoryFilter, size = 30) {
   await requirePermission('audit.view')
   const and: FilterQuery<AuditEntry>[] = []

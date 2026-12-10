@@ -15,6 +15,10 @@ const TITLE = 'Lodge settings'
 
 const JUMPS = [{ id: 'lodge-h', label: 'The lodge' }, { id: 'money-h', label: 'Money and dates' }, { id: 'time-h', label: 'Language and time' }, { id: 'look-h', label: 'Look' }, { id: 'email', label: 'Email' }, { id: 'cron', label: 'Scheduled work' }, { id: 'checks', label: 'Check that it works', apart: true }]
 
+/**
+ * The Settings page (`/settings`): the lodge's details, its look, email, and the scheduled-work status. Permission: `settings.view` (getSettings);
+ * a person without it sees the sign-in page. Scheduled work and the checks are shown only to `updates.manage`; editing needs `settings.edit`.
+ */
 export default async function Settings() {
   // The service decides who may see this. Nothing is shown to anyone it refuses.
   const settings = await getSettings().catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })

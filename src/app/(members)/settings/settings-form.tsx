@@ -1,4 +1,6 @@
 'use client'
+// The lodge's details form on Settings: every box, with its errors and the stale-version notice. The reducer is save() in actions.ts; it saves
+// nothing itself. Read only (no save button) when `readOnly`, for a person without settings.edit.
 import { useActionState, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActionButton } from '../../_ui/ActionButton'
 import { Field } from '../../_ui/parts'
@@ -45,6 +47,7 @@ function Group({ id, title, why, children }: { id: string; title: string; why: s
   </section>
 }
 
+/** The lodge's details form. Permission: none here; save() and saveSettings() check `settings.edit`. `initial` is the saved version the form was opened with. */
 export function SettingsForm({ initial, lists, readOnly }: { initial: State; lists: Lists; readOnly?: boolean }) {
   const [state, action] = useActionState<State, FormData>(save, initial)
   const { values, errors = {} } = state
@@ -77,7 +80,7 @@ export function SettingsForm({ initial, lists, readOnly }: { initial: State; lis
     <form className="form se-form" id="settings-form" key={key} action={action} noValidate>
       <fieldset className="plain-set" disabled={readOnly}>
       <input type="hidden" name="version" value={state.version} />
-      {failed && <p ref={message} tabIndex={-1} role="alert" className="say bad">{state.message}</p>}
+      {failed && <p ref={message} tabIndex={-1} className="say bad">{state.message}</p>}
       {failed && bad.length > 0 && <ul className="se-fix">{bad.map((n) => <li key={n}><a href={`#${n}`}>{labels[n]}</a></li>)}</ul>}
       {state.signedOut && <p><a href="/sign-in" target="_blank" rel="noopener">Sign in again (opens in a new tab)</a></p>}
       <Group id="lodge" title="The lodge" why="Who the lodge is. Akrogon uses this in the menu, in page titles and in the emails it sends.">

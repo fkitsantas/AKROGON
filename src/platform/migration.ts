@@ -39,8 +39,11 @@ export async function rollBack(actor: HistoryActor, cause?: unknown): Promise<un
 }
 
 /**
- * Callers check permission first. With `rollbackAs`, a migration that fails is undone at once (rollBack) instead of waiting for a person;
- * without it, as for a first installation or a pilot run, the site stays closed as before.
+ * Applies the waiting database changes under the migration lock, after a checked backup (made here when the update did not make one).
+ * Callers check permission first: the Apply button (`database.apply`), the scheduled task (the tick route checks its secret), or setup.
+ * Refuses with a code (BUSY, UNFINISHED, WRONG_VERSION, RESTART_NEEDED, CHANGED_SINCE_BACKUP, UPDATE_NOT_ACCEPTED, LOST, ...) and changes nothing.
+ * With `rollbackAs`, a migration that fails is undone at once (rollBack) instead of waiting for a person; without it, as for a first
+ * installation, the site stays closed as before. Writes only the maintenance marker: the caller records `database.applied`. Returns the names applied.
  */
 export async function applyDatabaseChanges(rollbackAs?: HistoryActor): Promise<string[]> {
   const version = currentVersion()
@@ -104,7 +107,7 @@ export async function applyDatabaseChanges(rollbackAs?: HistoryActor): Promise<s
         }
       },
       step: async (name, apply) => {
-        // Refused if settle() marked this attempt `failed` meanwhile (a frozen process): then no further migration starts.
+        // Refused (LOST) if settle() marked this attempt `failed` meanwhile (a frozen process): then no further migration starts.
         change(id, { migration: name }, ['migrating'])
         await apply()
         change(id, { completed: [...(readMaintenance()?.completed ?? []), name] }, ['migrating'])

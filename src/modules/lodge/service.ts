@@ -19,6 +19,7 @@ const toValues = (row: LodgeSettings): Values => ({ ...row, financialYearStartMo
 // Version 0 means nothing has been saved yet.
 const saved = (row: LodgeSettings | null): Saved => row ? { values: toValues(row), version: row.version, updatedAt: row.updatedAt.toISOString() } : { values: defaults, version: 0, updatedAt: null }
 
+/** The lodge's saved settings, or the defaults at version 0 when nothing is saved yet. Permission: `settings.view`. */
 export async function getSettings(): Promise<Saved> {
   await requirePermission('settings.view')
   return saved(await (await entityManager()).findOne(LodgeSettings, { slot: 1 }))
@@ -30,6 +31,11 @@ export async function lodgeNameForMail(): Promise<string | undefined> {
 }
 
 // The version is the one the person saw when they opened the form. A save made on top of someone else's is refused, never merged.
+/**
+ * Validates and saves the lodge's settings in one audited transaction. Permission: `settings.edit`; refuses with FORBIDDEN otherwise.
+ * `version` is the one the form was opened with. Returns `invalid` (with the errors), `unchanged`, `saved` (the new version), or `stale`
+ * (the current values) when someone saved first. Never merges.
+ */
 export async function saveSettings(input: Record<string, unknown>, version: number): Promise<SaveResult> {
   const actor = await requirePermission('settings.edit')
   const current = await (await entityManager()).findOne(LodgeSettings, { slot: 1 })
@@ -67,9 +73,13 @@ const readLook = sharedLook(async () => {
   const row = await (await entityManager()).findOne(InstallationSettings, { slot: 1 })
   return isLook(row?.look) ? row.look : 'full'
 })
+/** The installation's look for this request, read once per request. Permission: none, and it never fails (the default look is used instead). */
 export const currentLook = cache(readLook)
 
-// One setting for the whole installation. Anything but the two known values is refused. The change and its history entry are written together.
+/**
+ * Saves the look for the whole installation, with its history entry in one transaction. Permission: `settings.edit`. Anything but the two
+ * known values returns `invalid`; the same value again returns `unchanged`; `CHANGED` is thrown when saves keep clashing.
+ */
 export async function saveLook(input: unknown): Promise<'saved' | 'unchanged' | 'invalid'> {
   const actor = await requirePermission('settings.edit')
   if (!isLook(input)) return 'invalid'

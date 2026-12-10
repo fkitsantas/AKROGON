@@ -17,7 +17,8 @@ const ROWS = [
   { id: 'dues', text: 'Collect the dues', group: 'done' }, { id: 'hall', text: 'Book the hall', group: 'done' },
 ]
 
-// One example of each shared part (docs/ui-parts.md), for anyone who can change the lodge settings (settings.edit). It is not in the menu and changes nothing: the action only waits.
+// One example of each shared part (docs/ui-parts.md). It is not in the menu and changes nothing: the action only waits.
+/** The design examples page (`/design`). Shown to a person who holds `settings.edit` (checked with personMay); anyone else sees a plain notice. */
 export default async function Design({ searchParams }: { searchParams: Promise<{ dialog?: string; q?: string; group?: string }> }) {
   if (!(await personMay('settings.edit'))) {
     const signedIn = !!(await shellView()).person
