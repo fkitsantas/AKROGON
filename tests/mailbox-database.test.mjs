@@ -72,12 +72,12 @@ for (const server of databases) {
 
     test('the form is checked: a bad address, host, port or password is refused and nothing is written', async () => {
       await clean()
-      const office = await w.office(`Secretary ${++n}`)
+      const office = await w.office(`Secretary ${++n}`), entries = await w.count('audit_entries where action like ?', ['mailbox.%']) // earlier tests wrote theirs
       for (const bad of [{ address: 'nobody' }, { imapHost: 'localhost' }, { smtpHost: '10.0.0.5' }, { imapHost: 'imap://mail.example.org' }, { imapPort: '143' }, { smtpPort: '25' }, { smtpPort: '993' }, { username: '' }, { password: '' }, { password: 'a\nb' }]) {
         assert.equal(await w.refused(A.session, 'connectMailbox', office, form(bad)), 'BAD_INPUT', JSON.stringify(bad).replace(PASSWORD, '-'))
       }
       assert.equal(await w.count('mailboxes'), 0)
-      assert.equal(await w.count('audit_entries where action like ?', ['mailbox.%']), 0)
+      assert.equal(await w.count('audit_entries where action like ?', ['mailbox.%']), entries)
     })
 
     test('the same address twice is EXISTS, and an office keeps at most five', async () => {
@@ -142,7 +142,7 @@ for (const server of databases) {
       assert.equal(await w.refused(null, 'testMailbox', id), 'FORBIDDEN')
       await w.d.q("update mailboxes set smtp_host = 'localhost', imap_host = 'localhost' where id = ?", [id]) // a form never allows it; a row edited by hand must still be refused at connection time
       assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE', imap: 'HOST_PRIVATE' })
-      await w.d.q("update mailboxes set credential = 'v1.1.x' where id = ?", [id])
+      await w.d.q("update mailboxes set credential = 'v1.1.x', last_tested_at = null where id = ?", [id]) // the wait of 30 seconds is tested below
       assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'UNREADABLE', imap: 'UNREADABLE' })
     })
 

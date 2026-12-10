@@ -209,7 +209,7 @@ for (const server of databases) {
       assert.equal(await w.refused(x.AS.session, 'readDraft', id), 'NOT_FOUND'); assert.deepEqual(await w.ok(x.AS.session, 'listDrafts', x.id), [])
       assert.equal(await w.refused(x.AS.session, 'createDraft', x.id, draft({ thread })), 'NOT_FOUND')
       assert.equal(await w.refused(x.AS.session, 'saveDraft', id, { ...draft(), revision: 1 }), 'NOT_FOUND')
-      assert.equal((await w.ok(x.SEC.session, 'listDrafts', x.id)).length, 1, 'a sender (level 3) still sees the draft in the queue')
+      assert.equal((await w.ok(x.SEC.session, 'listDrafts', x.id)).length, 0, 'a sender (level 3) does not see a draft of a private thread either: that is level 4')
       await w.d.q(`update offices set archived_at = ${w.d.ago(5)} where id = ?`, [x.secretary])
       assert.equal(await w.refused(x.SEC.session, 'createDraft', x.id, draft()), 'ARCHIVED')
     })
@@ -281,7 +281,7 @@ for (const server of databases) {
       assert.ok(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id).includes(x.AS.userId), 'the author too')
       assert.equal(new Set(told.filter((n) => n.kind === 'mail.failed').map((n) => n.user_id)).size, told.filter((n) => n.kind === 'mail.failed').length, 'each person once')
       assert.ok(!JSON.stringify(await w.d.q('select * from notices')).match(/Thursday|brother/))
-      assert.ok((await w.count("jobs where kind = 'notice.email'")) >= 3, 'a given-up mail is also emailed, by the existing notice job')
+      assert.equal(await w.count("jobs where kind = 'notice.email'"), 2, 'a given-up mail is also emailed, once to each of the two people told, by the existing notice job')
       assert.ok(!JSON.stringify(await w.d.q("select payload from jobs where kind = 'notice.email'")).match(/Thursday|brother|@/), 'the job holds the notice id only')
     })
 
@@ -417,7 +417,7 @@ for (const server of databases) {
       await w.ok(x.SEC.session, 'removeMailbox', x.id)
       assert.equal(await w.count('mail_outbox'), 0)
       await w.ok(null, 'sendOutbox', o.id) // no error
-      assert.equal(await w.count('mail_outbox'), 0); assert.equal(await w.count("audit_entries where action in ('mail.sending', 'mail.sent', 'mail.held')"), 0)
+      assert.equal(await w.count('mail_outbox'), 0); assert.equal(await w.count("audit_entries where action in ('mail.sending', 'mail.sent', 'mail.held') and record_id = ?", [id]), 0)
     })
   })
 }

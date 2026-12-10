@@ -135,7 +135,7 @@ for (const server of databases) {
         assert.ok(!JSON.stringify(list).includes('Welfare'), 'no trace of the private one, not even a count')
         assert.equal(await w.refused(reader.session, 'readThread', b.id, hidden), 'NOT_FOUND')
         assert.equal((await w.ok(reader.session, 'readThread', b.id, first.thread_id)).messages[0].preview, 'Preview of 1', 'the preview is opened for the screen')
-        assert.deepEqual(Object.keys(await w.ok(reader.session, 'syncState', b.id)).sort(), ['checkedAt', 'failures', 'paused'])
+        assert.deepEqual(Object.keys(await w.ok(reader.session, 'syncState', b.id)).sort(), ['checkedAt', 'failures', 'level', 'paused'])
       }
       assert.equal((await w.ok(b.S.session, 'readThread', b.id, hidden)).subject, 'Welfare matter')
       // someone with no level, the Administrator, and nobody signed in
