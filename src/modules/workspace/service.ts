@@ -2,6 +2,8 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { AuditEntry } from '../audit/entities'
 import { User } from '../auth/entities'
+import { erasedActors } from '../members/erased'
+import { actorShown } from '../members/names'
 import { currentPerson } from '../auth/session'
 import { HandoverItem, Office, OfficeAssignment, OfficeTransfer } from '../offices/entities'
 import { bodyOfOffice, scopeOf } from '../offices/bodies'
@@ -99,8 +101,9 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
     const where = { subjectOfficeId: officeId, ...hide, ...(after ? { $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] } : {}) }
     const rows = await em.find(AuditEntry, where, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: HISTORY_PAGE + 1 })
     const page = rows.slice(0, HISTORY_PAGE)
+    const erased = await erasedActors(em, scopeOf(office))
     history = {
-      entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName ?? null, action: r.action, recordType: r.recordType, changes: r.changes ?? null })),
+      entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), office: r.officeName ?? null, action: r.action, recordType: r.recordType, changes: r.changes ?? null })),
       next: rows.length > HISTORY_PAGE ? encode(officeId, page[page.length - 1]!) : null,
     }
   }

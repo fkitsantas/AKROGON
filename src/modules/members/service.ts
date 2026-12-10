@@ -9,7 +9,7 @@ import { styleInputs } from '../levels/rank'
 import { styleFor } from '../levels/titles'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
-import { FORMER } from './anonymise'
+import { FORMER, formerLast } from './names'
 import { Membership, MembershipStatus, Person } from './entities'
 import { day, officer, refuse, STATUSES, uuid } from './shared'
 
@@ -30,7 +30,7 @@ const text = (value: unknown, max: number, required: boolean): string | null => 
 export type MemberRow = { id: string; name: string; knownAs: string | null; number: string | null; status: string }
 const nameOf = (p: Pick<Person, 'firstName' | 'lastName'>) => `${p.firstName} ${p.lastName}`
 // A body that erased the person (#134) shows them as the erased record does, though the shared record may still carry the name for the other body.
-const shown = <T extends Pick<Person, 'id' | 'firstName' | 'lastName' | 'knownAs'>>(p: T, m: Membership): T => (m.erasedAt ? { ...p, firstName: FORMER, lastName: `#${p.id.slice(0, 8)}`, knownAs: null } : p)
+const shown = <T extends Pick<Person, 'id' | 'firstName' | 'lastName' | 'knownAs'>>(p: T, m: Membership): T => (m.erasedAt ? { ...p, firstName: FORMER, lastName: formerLast(p.id), knownAs: null } : p)
 const same = (a: string, b: string) => a.toLocaleLowerCase('en').includes(b.toLocaleLowerCase('en'))
 
 // The members of the body, by surname. The search is on the name only and is made here, in text, so a % or an _ in it is a letter and capitals do not matter (the

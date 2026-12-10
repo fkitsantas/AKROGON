@@ -10,6 +10,8 @@ import type { Person } from '../auth/session'
 import { createItems } from '../handover/template'
 import { addNotices } from '../notices/service'
 import type { NoticeKind } from '../notices/words'
+import { erasedActors } from '../members/erased'
+import { actorShown } from '../members/names'
 import { HandoverItem, Invitation, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { officeByHead, officesOfBody, scopeOf, scopeOfOffice } from '../offices/bodies'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession, requirePermission } from '../offices/guard'
@@ -355,7 +357,7 @@ export async function transferView(id: unknown) {
     // The number of sends and the state of the mail are for those who manage handovers; the others are told only that and when it was sent.
     invitation: { sequence: t.invitationSeq, invitedAt: iso(t.invitationRequestedAt), mail: seen.manage && t.invitationSeq ? await jobStateByKey(inviteKey(t.id, t.invitationSeq)) : null, live, resendInSeconds: seen.manage ? resendInSeconds : 0, sendsLeft: seen.manage ? Math.max(0, 6 - t.invitationSeq) : 0 },
     items: items.map((i) => ({ id: i.id, title: i.title, required: i.required, done: !!i.completedAt, doneBy: i.completedBy ? (people.get(i.completedBy) ?? null) : null, doneAt: iso(i.completedAt), riskAcceptedBy: i.acceptedRiskBy ? (people.get(i.acceptedRiskBy) ?? null) : null, note: seen.manage || ofOffice ? i.note : null })),
-    ended: endedRow ? { by: endedRow.actorKind === 'person' ? endedRow.actorName : null, at: endedRow.createdAt.toISOString() } : null,
+    ended: endedRow ? { by: endedRow.actorKind === 'person' ? actorShown(await erasedActors(em, office ? scopeOf(office) : null), endedRow.actorId, endedRow.actorName) : null, at: endedRow.createdAt.toISOString() } : null,
     handoverFinished: openRequired === 0, openRequired,
     waiting: notReady({ status: t.status, heldAt: t.heldAt, incomingUserId: t.incomingUserId, effectiveAt: group ? group.effectiveAt : t.effectiveAt }, approvals.map((a) => a.decision), { ignoreDate: true, now: new Date() }),
   }

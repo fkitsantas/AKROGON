@@ -193,6 +193,26 @@ for (const server of databases) {
       assert.equal(await w.count("person_levels where set_by_name = 'Ann Smith' and set_by_user_id = ?", [a.P.userId]), 0)
     })
 
+    // #134: the pages other than the members list show the erased name too. NOT RUN when written (no database was allowed).
+    test('a person of both bodies whom the lodge erased: the lodge\'s history and its search show Former member, the chapter\'s still show the name, and the stored entries are not rewritten', async () => {
+      const s = await keeper('lodge', [...KEEPER, 'audit.view']), c = await keeper('chapter', ['audit.view', 'members.view', 'members.create', 'members.status']), a = await linked(s)
+      await w.ok(c.session, 'addMember', 'chapter', { personId: a.id })
+      await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = 'chapter'`, [a.id])
+      await end(s, a.id)
+      const entry = randomUUID(), other = randomUUID()
+      for (const [id, body] of [[entry, 'lodge'], [other, 'chapter']]) await w.d.q(`insert into audit_entries (id, actor_kind, actor_id, actor_name, action, record_type, record_id, body, result, created_at) values (?, 'person', ?, 'W.Bro. Ann Smith', 'member.added', 'membership', ?, ?, 'success', ${w.d.ago(0)})`, [id, a.P.userId, id, body])
+      assert.deepEqual(await w.ok(s.session, 'eraseMember', 'lodge', a.id), { erased: true })
+      const actor = async (session, body, id, call = 'recentEntries') => { const r = await w.ok(session, call, body, ...(call === 'historyPage' ? [{}, 200] : [])); return (call === 'historyPage' ? r.entries : r).find((e) => e.id === id)?.actor }
+      const former = `Former member #${a.id.slice(0, 8)}`
+      for (const call of ['recentEntries', 'historyPage']) {
+        assert.equal(await actor(s.session, 'lodge', entry, call), former, `${call}: the lodge no longer sees the name`)
+        assert.equal(await actor(c.session, 'chapter', other, call), 'W.Bro. Ann Smith', `${call}: the chapter still does`)
+      }
+      assert.equal((await w.ok(s.session, 'historyPage', 'lodge', { person: 'Ann Smith' }, 200)).entries.some((e) => e.id === entry), false, 'a search by the erased name finds nothing in the lodge')
+      assert.equal((await w.ok(c.session, 'historyPage', 'chapter', { person: 'Ann Smith' }, 200)).entries.some((e) => e.id === other), true, 'and still finds her in the chapter')
+      assert.equal((await w.d.q('select actor_name as n from audit_entries where id = ?', [entry]))[0].n, 'W.Bro. Ann Smith', 'the stored entry is as written')
+    })
+
     // Security review of #134: a body that erased the person treats them like an anonymised one, in every service that loads the membership.
     test('an erased membership is NOT_FOUND to every service that loads it, though the person stays for the other body', async () => {
       const s = await keeper(), c = await keeper('chapter'), a = await linked(s)

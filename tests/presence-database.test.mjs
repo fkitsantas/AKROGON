@@ -85,6 +85,20 @@ for (const server of databases) {
       assert.deepEqual((await online(l)).people.map((p) => p.initials), ['BB'], 'the initials come from the name, not the style')
     })
 
+    // #134: the lodge erased the person but the chapter still has them, so the shared record keeps the name. NOT RUN when written (no database was allowed).
+    test('a person the lodge erased is listed to the lodge as Former member and to the chapter by name', async () => {
+      const [el, ec, eg] = [unique('lodge'), unique('chapter'), unique('gone')]
+      const l = await signInAs(el, null), c = await signInAs(ec, null), g = await signInAs(eg, null)
+      await member(el, 'Leo', 'Lodge', ['lodge', 'chapter']); await member(ec, 'Chloe', 'Chapter', ['chapter']); await member(eg, 'Gus', 'Gone', ['lodge', 'chapter'])
+      await d.q(`update memberships set erased_at = ${d.ago(0)}, linked_at = null where body = 'lodge' and person_id in (select id from people where last_name = 'Gone')`)
+      await online(l); await online(c); await online(g)
+      const names = async (x) => (await online(x)).people.map((p) => p.name)
+      const lodge = await names(l)
+      assert.ok(lodge.some((x) => /^Bro\. Former member #[0-9a-f]{8}$/.test(x)), 'the lodge shows the erased person as the erased record')
+      assert.ok(!JSON.stringify(await online(l)).includes('Gone'), 'and never the name')
+      assert.ok((await names(c)).some((x) => x.includes('Gus Gone')), 'the chapter still has the name')
+    })
+
     test('a person is listed only in the bodies whose link they accepted: linked in the lodge only, the chapter does not see them and they do not see the chapter', async () => {
       const [el, ec, eu] = [unique('lodge'), unique('chapter'), unique('una')]
       const l = await signInAs(el, null), c = await signInAs(ec, null), u = await signInAs(eu, null)

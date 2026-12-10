@@ -7,7 +7,8 @@ import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME } from '../offices/permissions'
 import { Session, User } from './entities'
 import { memberBodies } from '../members/access'
 import { styleInputs } from '../levels/rank'
-import { styledName } from '../members/names'
+import { erasedActors } from '../members/erased'
+import { FORMER, formerLast, styledName } from '../members/names'
 import type { Body } from '../offices/permissions'
 import { ONLINE_MS, THROTTLE_MS, initialsOf, type Online } from './presence-rules'
 import { IDLE_MS, requirePerson } from './session'
@@ -57,7 +58,10 @@ export async function whoIsOnline(): Promise<Online> {
   // The style is the one the person has in the viewer's body; a member of the other body only is shown by the plain style of this one.
   const inBody = known.flatMap(([userId, k]) => k.member && k.bodies.has(style) ? [{ id: k.member.personId, userId }] : [])
   const looks = await styleInputs(em, inBody, style)
-  const people = known.map(([, k]) => {
+  const erased = await erasedActors(em, style) // a person this body erased is shown as the body's records show them, though the other body still has the name
+  const people = known.map(([userId, k]) => {
+    const gone = erased.get(userId)
+    if (gone) { const m = { firstName: FORMER, lastName: formerLast(gone) }; return { name: styledName(m, style), initials: initialsOf(`${m.firstName} ${m.lastName}`) } }
     const name = k.member ? styledName({ ...k.member, ...looks.get(k.member.personId) }, style) : k.offices.join(', ') || 'Member' // someone not linked to a member record is shown by their offices
     return { name, initials: initialsOf(k.member ? `${k.member.firstName} ${k.member.lastName}` : k.offices[0] ?? '') }
   })
