@@ -12,6 +12,9 @@ export async function makeBackup() {
   await record(actor, { action: 'backup.created', recordType: 'backup', recordId: name })
   return name
 }
+/**
+ * Lists backups. Needs backups.manage.
+ */
 export async function backups() {
   await requirePermission('backups.manage')
   return listBackups()
@@ -34,6 +37,9 @@ export async function downloadBundle(name: string) {
   return bundle
 }
 
+/**
+ * The word a person types to confirm a restore.
+ */
 export const CONFIRM_WORD = 'RESTORE'
 // The person types the word as a second step. The name is looked up among our own files (restoreChosen), never used as a path.
 export async function restoreBackup(name: string, word: string) {
@@ -48,6 +54,9 @@ export async function restoreBackup(name: string, word: string) {
     throw error
   }
 }
+/**
+ * The outcome of the last restore. Needs backups.manage.
+ */
 export async function lastRestoreResult() {
   await requirePermission('backups.manage')
   return lastRestore()
