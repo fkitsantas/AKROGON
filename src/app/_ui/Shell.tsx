@@ -31,7 +31,9 @@ function Who({ view }: { view: ShellView }) {
   </div>
 }
 
-export function Shell({ view, current, title, children }: { view: ShellView; current?: string; title: string; children: ReactNode }) {
+export function Shell({ view, current: asked, title, children }: { view: ShellView; current?: string; title: string; children: ReactNode }) {
+  // A page under an item names itself (/offices/<id>); when the menu has no such item, its parent is current (/offices).
+  const current = view.menu.links.some((l) => l.href === asked) ? asked : asked?.replace(/\/[^/]+$/, '')
   const lodge = view.lodge ?? 'Akrogon'
   const bar = view.menu.links.slice(0, 4) // Home and the first links this person has; the rest are under "More"
   return <>
