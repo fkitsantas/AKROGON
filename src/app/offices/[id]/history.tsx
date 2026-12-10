@@ -18,7 +18,7 @@ export function History({ history, officeId, cursor, now, zone }: { history: His
     {history.entries.length === 0 ? <p className="empty">Nothing has been recorded about this office yet.</p> : days.map((d) => <section key={d.title} className="sheet">
       <h3>{d.title}</h3>
       <ul className="of-log">{d.entries.map((e) => <li key={e.id} data-action={e.action}>
-        <b>{sentence({ actor: e.actor, office: e.office ?? null, action: e.action, changes: e.changes ?? null }).text}</b>
+        <b>{sentence({ actor: e.actor, kind: e.kind, office: e.office ?? null, action: e.action, changes: e.changes ?? null }).text}</b>
         <span className="quiet">{clockIn(e.at, zone)}{e.office ? `, as ${e.office}` : ''}</span>
         {e.changes && Object.keys(e.changes).length > 0 && <ul>{Object.entries(e.changes).map(([name, change]) => <li key={name}>{changeLine(name, change)}</li>)}</ul>}
       </li>)}</ul>

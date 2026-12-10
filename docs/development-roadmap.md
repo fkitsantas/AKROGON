@@ -63,6 +63,8 @@ Each step can reach a test site through the updater.
 
 9. The approved look on every existing page, and the members' shell with its menu and `/home` ([#75](https://github.com/fkitsantas/AKROGON/issues/75), [#67](https://github.com/fkitsantas/AKROGON/issues/67)). **Tested** on all five database versions before the last changes of markup and style, and on MariaDB 11.4 after them. On host 1 since 9 December 2026, where only the sign-in page was seen. Not tried in Safari, Firefox, with a screen reader or on a real phone. The offices, handover and notices pages add one line each to `src/modules/offices/menu.ts` and use the parts in `src/app/_ui/parts.tsx`.
 
+10. Automatic updates, also for a release that changes the database ([#169](https://github.com/fkitsantas/AKROGON/issues/169), owner's decision 10 December 2026): the switch on Updates, the tick installs and then applies through the same path as the Apply button, a failure leaves the site on `/maintenance` and emails the Administrators. **Implemented**, unit-tested; database tests written, not yet run.
+
 The Administrator also chooses one of two looks, *Lodge room* or *Daylight* ([#97](https://github.com/fkitsantas/AKROGON/issues/97)); the Royal Arch red comes with #93. *Tested* on all five database versions and in 64 browser pictures, not on a real host. Code that only served copies of 0.0.6 and older was removed ([#100](https://github.com/fkitsantas/AKROGON/issues/100)).
 
 Steps 5 and 6 are in no published version yet. Until a copy runs a version that has them, a database change on it needs a backup made in the hosting control panel.

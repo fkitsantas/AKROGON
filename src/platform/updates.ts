@@ -114,7 +114,8 @@ export function lock(folder: string) {
 }
 
 // Callers check permission first. `version` is the one the person was shown.
-// `automatic`: the scheduled task never installs a release that changes the database.
+// `automatic`: the scheduled task is installing. A release that changes the database is installed the same way, and the marker says the
+// scheduled task also applies it (src/modules/updates/scheduled.ts).
 export async function installUpdate(version: string, { automatic = false } = {}): Promise<void> {
   if (settings().channel === 'off') throw failure('SWITCHED_OFF')
   if (!process.env.AKROGON_RELEASE) throw failure('SWITCHED_OFF') // started without the launcher, which could not go back
@@ -136,7 +137,6 @@ export async function installUpdate(version: string, { automatic = false } = {})
     if (!manifest || manifest.version !== version) throw failure('CHANGED')
     if (newer(manifest.node, process.versions.node)) throw failure('NODE_TOO_OLD')
     const changesDatabase = describe(manifest).changesDatabase
-    if (changesDatabase && automatic) throw failure('NEEDS_PERSON')
     const { bavail, bsize } = statfsSync(home())
     if (bavail * bsize < manifest.size * 20) throw failure('DISK_FULL')
 
@@ -147,7 +147,7 @@ export async function installUpdate(version: string, { automatic = false } = {})
     if (!existsSync(path.join(unpacked, 'server.js')) || readJson<{ version: string }>(path.join(unpacked, 'package.json'))?.version !== version) throw failure('BAD_DOWNLOAD')
 
     // A release that changes the database is installed in maintenance, after a checked backup made by this release, whose tables match the
-    // database. The new release applies the changes later, when a person says so.
+    // database. The new release applies the changes later, when a person says so (or the scheduled task, if it installed this one).
     if (changesDatabase) {
       const applied = await appliedMigrations() // first: an unreachable database leaves no trace
       attempt = enter(from, version, applied).id
@@ -162,7 +162,7 @@ export async function installUpdate(version: string, { automatic = false } = {})
     for (const name of ['app.js', 'app.cjs']) if (existsSync(path.join(home(), name))) write(path.join(home(), name), readFileSync(path.join(releaseFolder(), 'launcher.js'), 'utf8'))
     const state: State = { state: 'pending', from, to: version, startedAt: new Date().toISOString(), starts: 0 }
     undo = () => { if (pointed ?? from) write(pointer, (pointed ?? from)!); else rmSync(pointer, { force: true }); rmSync(stateFile(), { force: true }) }
-    if (attempt) change(attempt, { state: 'prepared' }, ['preparing']) // before the switch: a prepared file with the pointer still at `from` is cleared by settle()
+    if (attempt) change(attempt, { state: 'prepared', ...(automatic ? { automatic: true } : {}) }, ['preparing']) // before the switch: a prepared file with the pointer still at `from` is cleared by settle()
     write(stateFile(), JSON.stringify(state))
     write(pointer, version)
     mkdirSync(path.join(home(), 'tmp'), { recursive: true })
@@ -201,8 +201,8 @@ export async function cancelUpdate() {
   }
 }
 
-// From the scheduled task: checks once a day and, if the lodge chose it, installs. Never a release that changes
-// the database (a person must back up first), and never again one that failed here.
+// From the scheduled task: checks once a day and, if the lodge chose it, installs, also a release that changes the database (Akrogon makes the
+// checked backup itself). Never again one that failed here.
 export async function scheduledUpdate(): Promise<string> {
   const { channel, automatic } = settings()
   if (channel === 'off') return 'off'
@@ -212,7 +212,7 @@ export async function scheduledUpdate(): Promise<string> {
   if (error) return error
   if (!available) return 'up to date'
   const state = updateState()
-  if (!automatic || available.changesDatabase || readMaintenance() || (state?.state === 'failed' && state.to === available.version)) return 'available'
+  if (!automatic || readMaintenance() || (state?.state === 'failed' && state.to === available.version)) return 'available'
   try {
     await installUpdate(available.version, { automatic: true })
     return 'installing'

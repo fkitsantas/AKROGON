@@ -6,7 +6,7 @@ import { readMaintenance } from '../../platform/maintenance'
 import { ActionButton } from '../_ui/ActionButton'
 import { Members } from '../_ui/Members'
 import { Notice, PageHeading, Row, Rows, SignedOut } from '../_ui/parts'
-import { checkNow } from './actions'
+import { checkNow, switchAutomatic } from './actions'
 import { ApplyForm } from './apply-form'
 import { explain } from './messages'
 import { formatSize, noteLines } from './stages'
@@ -25,7 +25,8 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const { settings: { channel, automatic }, check, state, running, newer } = await updatesView()
   const { dialog, now } = await searchParams
-  const waiting = await allowed('database.apply').then((yes) => yes ? pendingCount() : 0).catch(() => 0)
+  const mayApply = await allowed('database.apply') // switching automatic updates on needs it too: the schedule applies database changes
+  const waiting = await (mayApply ? pendingCount() : Promise.resolve(0)).catch(() => 0)
   const available = check?.available && newer(check.available.version, running) ? check.available : null
   const checked = check && !check.error
   const brought = now === running && check?.available?.version === running ? check.available : null // the check still holds the notes of the version just installed
@@ -59,12 +60,20 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
         <p className="quiet">{check ? `Last checked ${time(check.at)}.` : 'Akrogon has not looked for a newer version yet.'}</p>
         {checkForm}
       </section>}
+    {channel !== 'off' && (automatic || mayApply) && <section className="sheet" aria-labelledby="auto">
+      <h2 id="auto">Install updates automatically</h2>
+      <p className="quiet">{automatic ? 'On.' : 'Off.'} When on, Akrogon installs each new version by itself, checked once a day. A version that changes the database closes the site for a short time: Akrogon makes a checked backup first, then applies the changes. If anything goes wrong the site stays closed, the backup is kept, and the Administrators are emailed.</p>
+      <form action={switchAutomatic}>
+        <input type="hidden" name="automatic" value={automatic ? 'off' : 'on'} />
+        <div className="acts"><ActionButton className={automatic ? 'plain' : undefined} working="Saving…" asleep={false}>{automatic ? 'Switch off' : 'Switch on'}</ActionButton></div>
+      </form>
+    </section>}
     <section className="sheet" aria-labelledby="details">
       <details className="how quiet"><summary id="details">Details</summary>
         <Rows>
           <Row name="Version" detail={`Running ${running}`} />
           <Row name="Last checked" detail={check ? `${time(check.at)}.` : 'Not checked yet.'} />
-          <Row name="Installing" detail={`${automatic ? 'New versions are installed automatically, unless they change the database.' : 'New versions are installed only when you choose.'}${channel === 'preview' ? ' This site receives test versions.' : ''}`} />
+          <Row name="Installing" detail={`${automatic ? 'New versions are installed automatically, including those that change the database.' : 'New versions are installed only when you choose.'}${channel === 'preview' ? ' This site receives test versions.' : ''}`} />
         </Rows>
         {channel !== 'off' && (available || waiting > 0) && checkForm}
       </details>
