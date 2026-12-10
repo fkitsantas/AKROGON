@@ -1,3 +1,7 @@
+// The list of migrations, one per database family (src/migrations/mysql for MariaDB and MySQL, src/migrations/postgres for PostgreSQL), in the order they run.
+// The migration files themselves are generated (npm run migration:create) and are not edited by hand, apart from the ordering noted below. src/platform/db.ts
+// hands this list to the ORM, and only src/platform/migration.ts applies it (under the lock, after a checked backup).
+// Imported statically
 // Imported statically so migrations are bundled into the release. Add each new one to both lists, in order.
 import { Migration20261207155227_pilot as mysql1 } from './mysql/Migration20261207155227_pilot'
 import { Migration20261207155227_pilot as postgres1 } from './postgres/Migration20261207155227_pilot'

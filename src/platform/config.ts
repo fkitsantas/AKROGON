@@ -1,9 +1,13 @@
+// Server only. Reads shared/config.json (secrets, web addresses, database, mail, update settings).
+
 import 'server-only'
 import { chmodSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { hostPattern } from './hosts'
 
+/** Which database family and how to reach it. */
 export type DatabaseConfig = { server: 'mariadb' | 'mysql' | 'postgres'; url: string }
+/** The checked contents of config.json. */
 export type Config = {
   pilotSecret: string
   tickSecret: string
@@ -14,19 +18,24 @@ export type Config = {
   updates?: { channel?: 'stable' | 'preview' | 'off'; automatic?: boolean; url?: string }
 }
 
+/** The release folder (AKROGON_HOME), or the working directory. */
 export const home = () => process.env.AKROGON_HOME ?? process.cwd()
 // Node 22 quotes part of the text in its own message, which would put secrets in the error log.
+/** Reads a JSON file that holds secrets, with an error that never quotes its contents. */
 export function parseSecret(file: string): unknown {
   const text = readFileSync(file, 'utf8')
   try { return JSON.parse(text) } catch { throw new Error(`${file} is not valid JSON`) }
 }
+/** The folder that outlives every release: config, keys, backups, files. */
 export const shared = () => process.env.AKROGON_SHARED ?? path.join(home(), 'shared')
+/** Where backups are written. */
 export const backupsFolder = () => path.join(shared(), 'backups')
 
 // Read again when the file changes (its size, time or inode), so that a setting saved by the wizard is picked up by every process
 // without a restart. A write is always a rename or a link, which changes the inode even when the clock is coarse.
 let cached: { value: Config; stamp: string } | undefined
 let warned = '' // the changed file that was already reported: once per change, not once per request
+/** The checked settings, re-read whenever the file changes. Throws if the file is missing or invalid and no good copy is held. */
 export function config(): Config {
   const file = path.join(shared(), 'config.json')
   let stamp: string

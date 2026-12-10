@@ -6,15 +6,18 @@ import { pipeline } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 
 const failure = (code: string) => Object.assign(new Error(code), { code })
+/** The longest line a backup may hold, in characters. */
 export const MAX_LINE = 16 * 2 ** 20 // characters, also in a row a restore has to send to the server in one piece; a damaged file cannot make the check hold more than this
 
+/** The first line of a backup. */
+export type Header = { format: number; version: string; database: string; migrations: string[]; createdAt: string }
+/** Checks a backup file end to end and returns its header facts, the row count of each table and the sha256 of the body. Throws BAD_BACKUP or TOO_SLOW. */
 // Reads the file as a stream and checks all of it: header, structure, row counts and the hash in the trailer.
 // The hash finds damage, not deliberate changes: whoever can change the file can change the hash too.
 //
 // onLine, if given, is awaited for every line before the trailer, in order, with its number (0 is the header). It runs before the hash is
 // known, so a caller that acts on lines must be able to undo that when this function throws at the end. Whatever it throws comes out
 // unchanged; every other fault is BAD_BACKUP (or TOO_SLOW).
-export type Header = { format: number; version: string; database: string; migrations: string[]; createdAt: string }
 export async function verifyBackup(file: string, { maxLine = MAX_LINE, deadline = Infinity, onLine }: { maxLine?: number; deadline?: number; onLine?: (line: string, index: number) => void | Promise<void> } = {}): Promise<{ version: string; createdAt: string; database: string; migrations: string[]; sha256: string; rows: Record<string, number> }> {
   const hash = createHash('sha256'), rows: Record<string, number> = {}
   let header: Header | undefined, table: string | undefined, own: unknown

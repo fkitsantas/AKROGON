@@ -3,6 +3,7 @@ import type { Run } from '../db'
 // How many live files have a `file.damaged` entry newer than their last good check (or any, if never checked): files.scrub (src/modules/files/jobs.ts) sets verified_at past the
 // entry when it finds the file whole again, which lifts the refusal by itself. Raw SQL stays in src/platform/db. Two reads and a comparison here, not a join: the entry keeps the id
 // as text and the file as a uuid, which PostgreSQL will not compare, and the entries are few (one per failure).
+/** Counts live files with an unresolved `file.damaged` history entry; a backup is refused while any exist. */
 export async function damagedLiveFiles(run: Run): Promise<number> {
   const entries = (await run(`select record_id, max(created_at) as at from audit_entries where action = 'file.damaged' group by record_id`)) as unknown as { record_id: string; at: Date | string }[]
   let count = 0

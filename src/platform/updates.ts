@@ -1,3 +1,5 @@
+// Server only. Self-update: finds a signed release on the update site, downloads and checks it, unpacks it beside the running one, and switches the launcher's
+// pointer (current.txt) to it. The launcher (launcher/app.js) goes back if the new version does not answer. Callers check permission, except scheduledUpdate (the cron tick).
 import 'server-only'
 import { createHash, createPublicKey, randomUUID, verify } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs'
@@ -12,36 +14,46 @@ import { unzip } from './unzip'
 type Manifest = { version: string; channel: 'stable' | 'preview'; sha256: string; size: number; node: string; migrations: string[]; notes: string; released: string }
 // launcher/app.js marks this done once `to` answers a request, or goes back to `from` if it cannot.
 type State = { state: 'pending' | 'done' | 'failed'; from: string | null; to: string; startedAt: string; starts: number; firstStart?: number; reason?: string }
+/** A newer release as shown on the Updates page. `changesDatabase` means it has migrations this release lacks. */
 export type Available = { version: string; notes: string; released: string; changesDatabase: boolean; bytes?: number }
+/** The result of the last look for an update, kept in shared/update-check.json. */
 export type Check = { at: string; available: Available | null; error?: string }
 
 const HOUR = 3600_000
 const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/
+/** The version of the running release. */
 export const currentVersion = () => process.env.AKROGON_VERSION ?? '0.0.0'
 const releaseFolder = () => process.env.AKROGON_RELEASE ?? process.cwd()
 const releases = () => path.join(home(), 'releases')
+/** The folder whose existence means an update or a restore is under way. */
 export const installLock = () => path.join(releases(), '.incoming')
 const stateFile = () => path.join(home(), 'update.json')
 const checkFile = () => path.join(shared(), 'update-check.json')
 
 const failure = (code: string) => Object.assign(new Error(code), { code })
 const readJson = <T>(file: string): T | null => { try { return JSON.parse(readFileSync(file, 'utf8')) as T } catch { return null } }
+/** Writes a file whole or not at all (temporary file, then rename). */
 export function write(file: string, text: string) {
   const temporary = `${file}.${randomUUID()}`
   writeFileSync(temporary, text)
   renameSync(temporary, file)
 }
+/** True if version `a` is later than `b`. Both are three numbers with dots. */
 export const newer = (a: string, b: string) => {
   const [x, y] = [a, b].map((v) => v.split('.').map(Number)) as [number[], number[]]
   const i = x.findIndex((n, index) => n !== y[index])
   return i >= 0 && x[i]! > y[i]!
 }
 
+/** The update settings with their defaults. */
 export const settings = () => ({ channel: 'stable' as const, automatic: false, url: 'https://akrogon.org/releases', ...config().updates })
+/** The last check's result, or null. */
 export const lastCheck = () => readJson<Check>(checkFile())
+/** The state the launcher reads and finishes (update.json), or null. */
 export const updateState = () => readJson<State>(stateFile())
 // After a restore that undid an update: `failed` with its own reason, so that the scheduled task never installs the same version again by
 // itself, and a launcher (which acts only on `pending`) leaves it alone. `from` comes from the maintenance marker.
+/** Marks an update undone by a restore as failed, so it is not installed again by itself. */
 export function markRestored(m: { from: string | null; to: string; startedAt: string }) {
   const state = updateState()
   write(stateFile(), JSON.stringify({ ...(state?.to === m.to ? state : { startedAt: m.startedAt, starts: 0 }), state: 'failed', from: m.from, to: m.to, reason: 'restored' }))
@@ -91,6 +103,7 @@ function describe(manifest: Manifest): Available {
   return { version: manifest.version, notes: manifest.notes, released: manifest.released, changesDatabase: manifest.migrations.some((name) => !own.includes(name)), bytes: manifest.size }
 }
 
+/** Looks for a newer signed release and keeps the answer. Throws SWITCHED_OFF when updates are off; other faults are recorded in the result. */
 export async function checkForUpdate(): Promise<Check> {
   if (settings().channel === 'off') throw failure('SWITCHED_OFF')
   const at = new Date().toISOString()
@@ -103,6 +116,7 @@ export async function checkForUpdate(): Promise<Check> {
   return check
 }
 
+/** Takes a lock by making a folder. Throws IN_PROGRESS unless the old one is over 15 minutes old. */
 export function lock(folder: string) {
   mkdirSync(releases(), { recursive: true })
   try { mkdirSync(folder) } catch {
@@ -115,6 +129,7 @@ export function lock(folder: string) {
 
 // Callers check permission first. `version` is the one the person was shown.
 // `automatic`: the scheduled task never installs a release that changes the database.
+/** Installs the version the person was shown. Refuses with SWITCHED_OFF, IN_MAINTENANCE, RESTART_NEEDED, CHANGED, NODE_TOO_OLD, NEEDS_PERSON, DISK_FULL, BAD_SIGNATURE, BAD_DOWNLOAD and others. Undoes the switch on any failure. */
 export async function installUpdate(version: string, { automatic = false } = {}): Promise<void> {
   if (settings().channel === 'off') throw failure('SWITCHED_OFF')
   if (!process.env.AKROGON_RELEASE) throw failure('SWITCHED_OFF') // started without the launcher, which could not go back
@@ -181,6 +196,7 @@ export async function installUpdate(version: string, { automatic = false } = {})
 // be taken; then it goes on only when nobody has beaten the heartbeat for 90 seconds (a live "Apply" beats every 5), so the site is not
 // kept closed for ever by a broken database, and a frozen "Apply" that wakes up later finds its marker gone and writes nothing.
 // Callers check permission first.
+/** Goes back to the previous release. Throws UNFINISHED, LOST, MIGRATION_IN_PROGRESS or DATABASE_UNREACHABLE. */
 export async function cancelUpdate() {
   const back = () => {
     const m = settle()
@@ -203,6 +219,7 @@ export async function cancelUpdate() {
 
 // From the scheduled task: checks once a day and, if the lodge chose it, installs. Never a release that changes
 // the database (a person must back up first), and never again one that failed here.
+/** The cron tick's part: checks at most daily, installs only if the lodge chose automatic updates. Returns a short word for the log. */
 export async function scheduledUpdate(): Promise<string> {
   const { channel, automatic } = settings()
   if (channel === 'off') return 'off'
@@ -225,6 +242,7 @@ export async function scheduledUpdate(): Promise<string> {
 
 // The same folder that keeps two updates from running at once also keeps an update and a restore of a chosen backup apart (the restore holds it
 // until its maintenance marker exists, and installUpdate() looks at the marker only after taking it). Returns the way to let go.
+/** Takes the install lock for a restore of a chosen backup. */
 export function takeInstallLock(): () => void {
   const folder = installLock()
   lock(folder)

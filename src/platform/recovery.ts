@@ -1,3 +1,5 @@
+// Server only. The restore flow behind the maintenance and Backups pages: the order of steps and the marker updates that keep a killed restore repeatable.
+// The database work itself is in restore.ts; the marker is in maintenance.ts. The callers (maintenance and backups actions) check permission.
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,7 +31,7 @@ import { currentVersion, markRestored, takeInstallLock, updateState, write } fro
 // Two presses cannot both start: the marker is claimed under the database lock, where a live `restore.run` refuses the second.
 const QUIET_MS = 2_000 // requests that began before maintenance get this long to finish before the backup's snapshot is taken
 const fail = (code: string) => Object.assign(new Error(code), { code })
-// Used when the marker names nobody (one written before this field existed): only the maintenance page can have run it.
+// Used when the marker names nobody who started the run: only the maintenance page can have run it.
 const MAINTENANCE_ACTOR: HistoryActor = { kind: 'maintenance-code', id: null, name: 'Maintenance code', officeId: null, officeName: null }
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const codeOf = (error: unknown) => { const c = (error as { code?: unknown })?.code; return c === 'ENOSPC' || c === 'EDQUOT' ? 'DISK_FULL' : typeof c === 'string' && /^[A-Za-z0-9_]{1,32}$/.test(c) ? c : 'FAILED' }
@@ -39,6 +41,7 @@ const resultFile = () => path.join(shared(), 'last-restore.json')
 
 // Offered only to a failed first installation: no backup was pinned and no migration had been applied when the run began.
 // A marker that cannot be read (id '') is never eligible.
+/** True for a failed first installation that may be started over: no backup was pinned and no migration had been applied. */
 export const canStartOver = (m: Maintenance | null) =>
   !!m && m.id !== '' && !m.backup && m.applied.length === 0 && (m.state === 'failed' || (m.state === 'restoring' && m.restore?.kind === 'reset'))
 // Part 2's marker has a chosen file; nothing else does.
@@ -109,6 +112,7 @@ async function finish(id: string) {
   }
   if (!leave(id, ['restoring'])) throw fail('LOST')
 }
+/** What the last chosen-file restore did, for the Backups page, or null. Holds names of our own files only. */
 export const lastRestore = () => { try { return JSON.parse(readFileSync(resultFile(), 'utf8')) as { at: string; restored: string; chosen: string; fresh: string | null; pending: string[] | null } } catch { return null } }
 
 async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore['kind'], actor: HistoryActor | null, useFresh = false) {
@@ -144,12 +148,14 @@ async function execute(m: Maintenance, expect: MaintenanceState[], kind: Restore
   } finally { stop() }
 }
 
+/** Restores the pinned backup after a failed update, or repeats a restore that is no longer being run. Throws UNFINISHED or BUSY, or any code of restoreBackup. */
 export async function resume(actor: HistoryActor) {
   const m = settle()
   if (!m || m.id === '' || (m.state !== 'failed' && m.state !== 'restoring')) throw fail('UNFINISHED')
   if (m.restore?.active && !stale(m)) throw fail('BUSY')
   return execute(m, ['failed', 'restoring'], m.restore?.kind ?? 'backup', actor)
 }
+/** Clears Akrogon's own tables after a failed first installation. Throws NOT_FIRST_INSTALL or BUSY. */
 export async function startOver() {
   const m = settle()
   if (!canStartOver(m)) throw fail('NOT_FIRST_INSTALL')
@@ -167,6 +173,7 @@ export async function restoreFreshBackup(actor: HistoryActor) {
 // A healthy site. Both files are pinned in the marker before anything else is written, so pruning cannot remove either. If the fresh backup
 // fails, nothing has changed: the marker goes and the site opens. A backup of an older release leaves pending migrations, which the
 // existing guarded path (applyDatabaseChanges: its own backup, maintenance, then the changes) applies later, when a person says so.
+/** Restores a backup a person picked, on a healthy site, after a fresh backup of the present state. Returns the fresh backup's name. Throws NOT_FOUND, IN_MAINTENANCE, UPDATE_NOT_ACCEPTED, RESTART_NEEDED, TABLE_EXISTS, or a restore code. */
 export async function restoreChosen(name: string, actor: HistoryActor): Promise<{ fresh: string }> {
   const entry = listBackups().find((file) => file.name === name)
   if (!entry) throw fail('NOT_FOUND')

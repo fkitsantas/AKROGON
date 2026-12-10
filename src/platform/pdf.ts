@@ -5,7 +5,9 @@ import { BOLD, REGULAR } from './pdf-font-data'
 // TrueType font with Identity-H encoding and a ToUnicode map, so every Latin accent, Greek and Cyrillic print and the text can be copied back out. The two faces are subsets of
 // about 100 KB each, made once (scripts/make-pdf-fonts.mjs) and compressed in each file. A letter the fonts do not have prints as "?". No kerning or mark positioning: write accented
 // letters as one character (the usual way). Table rows may continue onto the next page, line by line. Used by the minutes now and by the summons later: keep it generic.
+/** One block of a document: a heading, a paragraph, or a table with an optional header row. */
 export type Block = { heading: string } | { paragraph: string } | { table: { head?: string[]; rows: string[][] } }
+/** A title and its blocks. */
 export type Document = { title: string; blocks: Block[] }
 
 const W = 595, H = 842, MARGIN = 56, BOTTOM = 60, TOP = H - MARGIN
@@ -77,6 +79,7 @@ function wrap(text: string, size: number, face: Face, max: number): Run[] {
 const hex = (n: number, digits = 4) => n.toString(16).padStart(digits, '0')
 const utf16 = (cp: number) => (cp > 0xffff ? hex(0xd800 + ((cp - 0x10000) >> 10)) + hex(0xdc00 + ((cp - 0x10000) & 0x3ff)) : hex(cp))
 
+/** Lays out the document on A4 pages and returns the PDF bytes. Pure: no I/O. */
 export function makePdf(doc: Document): Buffer {
   const pages: string[][] = [[]]
   const used = { regular: new Map<number, number>(), bold: new Map<number, number>() } // glyph -> first character, for the widths and the ToUnicode map
