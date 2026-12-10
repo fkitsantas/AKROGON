@@ -126,11 +126,11 @@ test('the handover guards are known to the scan: an action behind requireHolder 
 })
 
 test('every action of the offices page is scanned, none is an exception, and each reaches the guard through the office services', () => {
-  const file = path.join(root, 'src/app/offices/actions.ts')
+  const file = path.join(root, 'src/app/(members)/offices/actions.ts')
   const names = [...readFileSync(file, 'utf8').matchAll(/^export async function (\w+)/gm)].map((m) => m[1]).sort()
   assert.deepEqual(names, ['archiveOfficeAction', 'assignPersonAction', 'createOfficeAction', 'endAssignmentAction', 'moveOfficeAction', 'saveOfficeAction', 'setPermissionsAction'])
-  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/offices')), 'no exception')
-  assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('src/app/offices')), [])
+  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/(members)/offices')), 'no exception')
+  assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('src/app/(members)/offices')), [])
   // Every service function the actions call checks its own permission, and refuses the pilot secret's actor.
   const service = readFileSync(path.join(root, 'src/modules/offices/service.ts'), 'utf8')
   for (const name of ['createOffice', 'editOffice', 'setSeats', 'moveOffice', 'archiveOffice', 'setPermissions', 'assignPerson', 'endAssignment']) {
@@ -140,10 +140,10 @@ test('every action of the offices page is scanned, none is an exception, and eac
 })
 
 test('every action of an office\'s tasks is scanned, none is an exception, and each task service function checks its right in that office itself', () => {
-  const file = path.join(root, 'src/app/offices/[id]/actions.ts')
+  const file = path.join(root, 'src/app/(members)/offices/[id]/actions.ts')
   const names = [...readFileSync(file, 'utf8').matchAll(/^export async function (\w+)/gm)].map((m) => m[1]).sort()
   assert.deepEqual(names, ['addTaskAction', 'completeTaskAction', 'editTaskAction', 'reopenTaskAction'])
-  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/offices')), 'no exception')
+  assert.ok(![...EXCEPTIONS].some((e) => e.includes('src/app/(members)/offices')), 'no exception')
   assert.deepEqual(unguarded(path.join(root, 'src')).filter((m) => m.includes('offices/[id]')), [])
   // The guard that counts here is the one that looks at THAT office: requirePermission would let an Administrator through to every office's tasks.
   const service = readFileSync(path.join(root, 'src/modules/tasks/service.ts'), 'utf8')

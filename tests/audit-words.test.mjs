@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 const root = new URL('..', import.meta.url).pathname
 const files = (dir) => readdirSync(dir).flatMap((name) => { const p = path.join(dir, name); return statSync(p).isDirectory() ? files(p) : /\.tsx?$/.test(name) ? [p] : [] })
-const words = readFileSync(path.join(root, 'src/app/audit/words.ts'), 'utf8')
+const words = readFileSync(path.join(root, 'src/app/(members)/audit/words.ts'), 'utf8')
 const known = new Set([...words.matchAll(/^\s*'([a-z.]+)': /gm)].map((m) => m[1]))
 
 test('every action that the modules write to the history has a sentence', () => {
@@ -18,7 +18,7 @@ test('every action that the modules write to the history has a sentence', () => 
 })
 
 test('the page puts the code in a fold and the sentence first, and filters on the server with no value of the person in a query', () => {
-  const page = readFileSync(path.join(root, 'src/app/audit/page.tsx'), 'utf8')
+  const page = readFileSync(path.join(root, 'src/app/(members)/audit/page.tsx'), 'utf8')
   assert.match(page, /Technical detail/)
   assert.match(page, /method="get"/)
   const service = readFileSync(path.join(root, 'src/modules/audit/service.ts'), 'utf8')
@@ -29,9 +29,9 @@ test('the page puts the code in a fold and the sentence first, and filters on th
 })
 
 test('Home reads only through services that check, never opens the offices tables to show the Administrator rows', () => {
-  const checks = readFileSync(path.join(root, 'src/app/home/checks.ts'), 'utf8')
+  const checks = readFileSync(path.join(root, 'src/app/(members)/home/checks.ts'), 'utf8')
   assert.doesNotMatch(checks, /officesHeld|entityManager/)
-  const page = readFileSync(path.join(root, 'src/app/home/page.tsx'), 'utf8')
+  const page = readFileSync(path.join(root, 'src/app/(members)/home/page.tsx'), 'utf8')
   assert.doesNotMatch(page, /entityManager|from '\.\.\/\.\.\/platform\/(?!zone|readiness)/, 'no direct reading of the database')
   assert.match(page, /Nothing needs doing/)
 })

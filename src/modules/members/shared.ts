@@ -10,7 +10,7 @@ import { isBody, type Body } from '../offices/permissions'
 export const refuse = (code: string) => Object.assign(new Error(code), { code })
 // The membership statuses, as stored. `honorary` and `active` are in good standing; the rest do not open the members' area.
 export const STATUSES = ['active', 'suspended', 'resigned', 'ceased', 'excluded', 'deceased', 'transferred_out', 'honorary'] as const
-// Why a status was changed: a code, never free text. The words are in src/app/members/messages.ts.
+// Why a status was changed: a code, never free text. The words are in src/app/(members)/members/messages.ts.
 export const REASONS = ['own_request', 'non_payment', 'lodge_decision', 'grand_lodge_decision', 'not_known', 'other'] as const
 // Which status may follow which. A deceased member's membership is closed for good; the others that ended may come back (a new status row on the same membership).
 const ENDED = ['resigned', 'ceased', 'excluded', 'deceased', 'transferred_out']

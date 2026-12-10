@@ -1,3 +1,4 @@
+import { Arrive } from './Arrive'
 import { Children, cloneElement, Fragment, isValidElement, useId, type ReactNode } from 'react'
 
 // The shared parts of every page (ui.css). Server components: no state, no logic, no inline styles. Each is one native element or a few,
@@ -8,12 +9,11 @@ import { Children, cloneElement, Fragment, isValidElement, useId, type ReactNode
 /** The value for `data-body` on a record's wrapper; the installation has none. */
 export const bodyOf = (scope: 'installation' | 'lodge' | 'chapter') => (scope === 'installation' ? undefined : scope)
 export const BodyTag = ({ scope }: { scope: 'installation' | 'lodge' | 'chapter' }) => scope === 'installation' ? null : <p className="tag">{scope === 'chapter' ? 'Chapter' : 'Lodge'}</p>
-/**
- * The title card of a page: the way back (`back`), the one h1, and the short sentence that says what the page is for, in ONE card. `actions` sits at the h1's
- * right, wrapping under it on a phone.
- */
+// The title card of a page, which also names the tab ("Offices - Quoinstone Lodge", by Arrive) and takes the focus after a move: the layout keeps the menu, so the page names itself. The way back (`back`), the one h1, and the short sentence that says what the page is for, in ONE card. `actions` sits at the h1's
+// right, wrapping under it on a phone.
 export function PageHeading({ title, lead, actions, back }: { title: string; lead?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   return <div className="hi">
+    <Arrive title={title} />
     {back && <p className="crumb">{back}</p>}
     <div className="top"><h1>{title}</h1>{actions}</div>
     {lead && <p className="lead">{lead}</p>}

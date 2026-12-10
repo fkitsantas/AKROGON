@@ -24,7 +24,7 @@ test('there is a sentence for every date, and twelve months', () => {
 })
 
 test('no action of the lodge year redirects, and every one is only a call of the service', () => {
-  const actions = strip(read('src/app/lodge-year/actions.ts'))
+  const actions = strip(read('src/app/(members)/lodge-year/actions.ts'))
   assert.ok(!/redirect\(/.test(actions))
   assert.ok(/'use server'/.test(actions))
 })

@@ -13,7 +13,7 @@ const run = (script) => {
 const load = (file) => `await import(${JSON.stringify(new URL(`../${file}`, import.meta.url).href)})`
 
 test('every refusal the Installation services give has a sentence on the screens, and what the service adds is put into the words', () => {
-  const r = run(`const w = ${load('src/app/installation/words.ts')}; const codes = ['FORBIDDEN','NOT_FOUND','BAD_INPUT','CHANGED','RESTART','BUSY','NO_ROLE','HEAD_HOLDS','NO_HOLDER','NO_SUGGESTION','SELF','CHAIR_ITEM','OPEN_TRANSFER','NO_MEETING','NO_ELECT','BAD_MEETING','PAST_DATE','HAS_PLAN','INSTALLATION_DONE','INSTALLATION_PASSED','NOTHING_TO_SEND','LIMIT','NOT_READY','ALREADY_DONE','ALREADY_CANCELLED','HOLDER_CHANGED'];
+  const r = run(`const w = ${load('src/app/(members)/installation/words.ts')}; const codes = ['FORBIDDEN','NOT_FOUND','BAD_INPUT','CHANGED','RESTART','BUSY','NO_ROLE','HEAD_HOLDS','NO_HOLDER','NO_SUGGESTION','SELF','CHAIR_ITEM','OPEN_TRANSFER','NO_MEETING','NO_ELECT','BAD_MEETING','PAST_DATE','HAS_PLAN','INSTALLATION_DONE','INSTALLATION_PASSED','NOTHING_TO_SEND','LIMIT','NOT_READY','ALREADY_DONE','ALREADY_CANCELLED','HOLDER_CHANGED'];
     console.log(JSON.stringify({ known: codes.map(w.known), undecided: w.explain('UNDECIDED', ['Secretary', 'Treasurer']), soon: w.explain('TOO_SOON', { seconds: 12.2 }), none: w.explain('UNDECIDED'), other: w.explain('SOMETHING_NEW') }))`)
   assert.ok(r.known.every(Boolean))
   assert.match(r.undecided, /Secretary, Treasurer/); assert.match(r.undecided, /Keep everyone not yet decided/)
@@ -49,13 +49,13 @@ test('the menu shows the Installation to a person with a part in it, and to nobo
 })
 
 test('the steps of the Installation follow the plan', () => {
-  const r = run(`const w = ${load('src/app/installation/words.ts')}; console.log(JSON.stringify([null, 'elect', 'confirmed'].map(w.stepAt).concat([w.mailWord('failed', true), w.mailWord(null, false), w.mailWord(null, true), w.mailTone('uncertain') ?? 'none'])))`)
+  const r = run(`const w = ${load('src/app/(members)/installation/words.ts')}; console.log(JSON.stringify([null, 'elect', 'confirmed'].map(w.stepAt).concat([w.mailWord('failed', true), w.mailWord(null, false), w.mailWord(null, true), w.mailTone('uncertain') ?? 'none'])))`)
   assert.deepEqual(r.slice(0, 3), [1, 2, 3])
   assert.match(r[3], /not sent/); assert.match(r[4], /when you confirm/); assert.match(r[5], /not queued/); assert.equal(r[6], 'warn')
 })
 
 test('a handover arranged by the Master Elect says what it is and what to expect', () => {
-  const r = run(`const w = ${load('src/app/handovers/words.ts')};
+  const r = run(`const w = ${load('src/app/(members)/handovers/words.ts')};
     const v = { status: 'arranged', displayStatus: 'arranged', held: false, approvals: [], incomingEmail: 'new@example.org', effectiveAt: '2027-10-12T21:00:00.000Z', zone: 'Europe/London' };
     console.log(JSON.stringify({ state: w.stateWord(v), waits: w.waits(v, { email: 'a@b.c', manage: true, holds: new Set(), adminReplace: false }), nodate: w.waits({ ...v, effectiveAt: null }, { email: 'a@b.c', manage: true, holds: new Set(), adminReplace: false }), closed: w.isClosed('arranged') }))`)
   assert.equal(r.state, 'Arranged for the Installation')

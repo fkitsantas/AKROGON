@@ -1,3 +1,4 @@
+import { Arrive } from '../../_ui/Arrive'
 import { currentPerson } from '../../../modules/auth/session'
 import { noticesFor } from '../../../modules/notices/service'
 import { myInvitations } from '../../../modules/transfers/invite'
@@ -63,7 +64,7 @@ export default async function Home() {
   const lodge = (await shellView()).lodge // the heading is the name of this person's body, as the menu's
   const task = (t: (typeof open)[number], late: boolean) => <Row key={t.id} name={t.title} detail={`${t.office}${t.dueAt ? `, due ${calendarDay(t.dueAt)}` : ''}`} state={late ? 'Overdue' : undefined} tone="late"><TaskTick office={t.officeId} task={t.id} title={t.title} /></Row>
   return <>
-    <div className="hi"><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${sentence(joinNames(held.map((h) => h.office)))} ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
+    <div className="hi"><Arrive title={TITLE} /><h1>{lodge ? `Home, ${lodge}` : 'Home'}</h1><p>{held?.length ? `You hold ${sentence(joinNames(held.map((h) => h.office)))} ` : ''}{new Date().toLocaleDateString('en-GB', { dateStyle: 'full', timeZone: zone })}.</p></div>
     {elects.map((p) => <Notice key={p.body} tone="warn" label={`You are ${p.body === 'lodge' ? 'Master Elect' : 'First Principal Elect'}.`} action={<LinkButton href={`/installation/arrange?body=${p.body}`}>{p.state === 'confirmed' ? 'See the officers' : 'Arrange the officers'}</LinkButton>}>{p.state === 'confirmed' ? `The officers are confirmed${p.effectiveAt ? `. They take effect on ${dayIn(p.effectiveAt, zone)}` : ''}. Until then you can change anything.` : 'Speak to each officer, then record who holds each office next year. Nothing changes before the Installation.'}</Notice>)}
     {held?.length === 0 && elects.length === 0 && <Notice label="No office yet.">You are signed in, but you cannot see anything yet. The lodge must give you an office first. Ask the person who looks after Akrogon for the lodge.</Notice>}
     {held === null && <Notice tone="warn" label="Not available now.">Your offices cannot be shown at the moment. Try again later.</Notice>}

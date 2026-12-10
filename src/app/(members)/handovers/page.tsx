@@ -19,7 +19,6 @@ const seatOf = (v: View | null) => (v && v.seat > 1 ? `, seat ${v.seat}` : '')
 // what), and each open one is read again for what it waits for.
 export default async function Handovers({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const body = await bodyFrom(searchParams)
-  const here = hrefIn('/handovers', body)
   const person = await currentPerson().catch(() => null)
   if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
   const me = await whoAmI(person, body)

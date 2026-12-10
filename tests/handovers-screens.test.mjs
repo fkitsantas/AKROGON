@@ -11,7 +11,7 @@ const strip = (text) => text.replace(/\/\*[^]*?\*\//g, '').replace(/(^|[^:'"`])\
 const codes = (dir) => readdirSync(path.join(root, dir)).flatMap((f) => [...strip(read(`${dir}/${f}`)).matchAll(/refuse\('([A-Z_]+)'/g)].map((m) => m[1]))
 
 test('every code the engine refuses with has a sentence on the screens, and the words carry what the engine adds', () => {
-  const words = read('src/app/handovers/messages.ts')
+  const words = read('src/app/(members)/handovers/messages.ts')
   const missing = [...new Set([...codes('src/modules/transfers'), ...codes('src/modules/handover')])].filter((c) => !new RegExp(`^  ${c}[:,]`, 'm').test(words))
   assert.deepEqual(missing, [], 'a refusal without words')
   assert.match(words, /seconds/); assert.match(words, /reasons/); assert.match(words, /SIGN_IN_AGAIN/)
@@ -19,7 +19,7 @@ test('every code the engine refuses with has a sentence on the screens, and the 
 })
 
 test('no action of the handover, invitation or notice screens calls redirect, closes over a secret or logs a token', () => {
-  for (const file of ['src/app/handovers/actions.ts', 'src/app/invite/actions.ts', 'src/app/notices/actions.ts']) {
+  for (const file of ['src/app/(members)/handovers/actions.ts', 'src/app/invite/actions.ts', 'src/app/(members)/notices/actions.ts']) {
     const text = strip(read(file))
     assert.doesNotMatch(text, /\bredirect\s*\(/, file)
     assert.doesNotMatch(text, /console\.\w+\([^)]*token/i, file)
@@ -37,7 +37,7 @@ test('the invitation page sends no referrer, keeps the token out of every other 
 })
 
 test('a handover page asks for a fresh sign-in first and builds its way back from a checked id', () => {
-  const page = read('src/app/handovers/[id]/page.tsx')
+  const page = read('src/app/(members)/handovers/[id]/page.tsx')
   assert.match(page, /UUID\.test\(id\)/); assert.match(page, /<SignInAgain next=\{here\}/)
-  assert.match(read('src/app/handovers/SignInAgain.tsx'), /FRESH_MS/)
+  assert.match(read('src/app/(members)/handovers/SignInAgain.tsx'), /FRESH_MS/)
 })

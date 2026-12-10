@@ -12,7 +12,7 @@ const run = (script) => {
 const load = (file) => `await import(${JSON.stringify(new URL(`../${file}`, import.meta.url).href)})`
 
 test('a month grid starts on Monday, has whole weeks and holds every day once', () => {
-  const [mar, feb, apr] = run(`const c = ${load('src/app/meetings/calendar.ts')}; console.log(JSON.stringify(['2027-03', '2027-02', '2027-05'].map(c.weeksOf)))`)
+  const [mar, feb, apr] = run(`const c = ${load('src/app/(members)/meetings/calendar.ts')}; console.log(JSON.stringify(['2027-03', '2027-02', '2027-05'].map(c.weeksOf)))`)
   assert.equal(mar[0][0], '2027-03-01', '1 March 2027 is a Monday')
   assert.equal(feb.length, 4, 'February 2027 is four whole weeks')
   assert.deepEqual(apr[0].slice(0, 5), [null, null, null, null, null], 'May 2027 starts on a Saturday')
@@ -24,18 +24,18 @@ test('a month grid starts on Monday, has whole weeks and holds every day once', 
 })
 
 test('months are moved and read safely', () => {
-  const r = run(`const c = ${load('src/app/meetings/calendar.ts')}; console.log(JSON.stringify([c.shiftMonth('2026-12', 1), c.shiftMonth('2027-01', -1), c.monthParam('2027-13', '2026-12'), c.monthParam('nonsense', '2026-12'), c.monthParam('2027-03', 'x'), c.monthName('2027-03'), c.nextMonthStart('2026-12')]))`)
+  const r = run(`const c = ${load('src/app/(members)/meetings/calendar.ts')}; console.log(JSON.stringify([c.shiftMonth('2026-12', 1), c.shiftMonth('2027-01', -1), c.monthParam('2027-13', '2026-12'), c.monthParam('nonsense', '2026-12'), c.monthParam('2027-03', 'x'), c.monthName('2027-03'), c.nextMonthStart('2026-12')]))`)
   assert.deepEqual(r, ['2027-01', '2026-12', '2026-12', '2026-12', '2027-03', 'March 2027', '2027-01-01'])
 })
 
 test('every refusal of the meetings service has a sentence, and a time the clocks skip is explained in its own words', () => {
-  const r = run(`const w = ${load('src/app/meetings/words.ts')}; console.log(JSON.stringify({ known: ['FORBIDDEN','NOT_FOUND','BAD_INPUT','CHANGED','BUSY','EXISTS','TOO_MANY','ALREADY_ARCHIVED'].map(w.known), gap: w.explain('BAD_INPUT', 'That time does not exist on that night: the clocks go forward.'), other: w.explain('WHAT'), plain: w.explain('BAD_INPUT') }))`)
+  const r = run(`const w = ${load('src/app/(members)/meetings/words.ts')}; console.log(JSON.stringify({ known: ['FORBIDDEN','NOT_FOUND','BAD_INPUT','CHANGED','BUSY','EXISTS','TOO_MANY','ALREADY_ARCHIVED'].map(w.known), gap: w.explain('BAD_INPUT', 'That time does not exist on that night: the clocks go forward.'), other: w.explain('WHAT'), plain: w.explain('BAD_INPUT') }))`)
   assert.ok(r.known.every(Boolean))
   assert.match(r.gap, /clocks go forward/); assert.match(r.other, /support@akrogon\.org/); assert.match(r.plain, /check what you entered/)
 })
 
 test('the pattern form is read the same from the address and from a posted form', () => {
-  const r = run(`const w = ${load('src/app/meetings/words.ts')}; console.log(JSON.stringify(w.patternOf((n) => ({ nth: 'last' })[n], (n) => n === 'months' ? ['9', '1'] : [])))`)
+  const r = run(`const w = ${load('src/app/(members)/meetings/words.ts')}; console.log(JSON.stringify(w.patternOf((n) => ({ nth: 'last' })[n], (n) => n === 'months' ? ['9', '1'] : [])))`)
   assert.deepEqual(r, { nth: 'last', weekday: '5', months: ['9', '1'], startYear: '', firstMonth: '9', start: '19:00', end: '22:00' })
 })
 

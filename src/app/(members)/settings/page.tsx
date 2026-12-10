@@ -26,7 +26,6 @@ const jumps = (body: string) => [{ id: 'lodge-h', label: `The ${body}` }, { id: 
 export default async function Settings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const body = await bodyFrom(searchParams)
   const TITLE = body === 'lodge' ? 'Lodge settings' : 'Chapter settings'
-  const here = hrefIn('/settings', body)
   // The service decides who may see this. Nothing is shown to anyone it refuses.
   const settings = await getSettings(body).catch((error) => { if (error.message === 'FORBIDDEN') return null; throw error })
   if (!settings) return <><PageHeading title={TITLE} /><SignedOut /></>
