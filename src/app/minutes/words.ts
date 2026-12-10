@@ -6,6 +6,7 @@ export const MESSAGES: Record<string, string> = {
   ABOVE_DEGREE: 'You cannot open minutes to a degree above your own.',
   EXISTS: 'The minutes of this meeting have already been started. Reload the page.',
   NOT_HELD: 'The minutes can be started only after the meeting is marked as held.',
+  NOT_NEXT: 'Minutes are confirmed only at the very next meeting of the body that was held after the one they record.',
   NOT_DRAFT: 'These minutes are already confirmed. A confirmed minute is changed only by a correction, which is a new version with a reason.',
   NOT_CONFIRMED: 'The PDF is made only from confirmed minutes.',
   UNCHANGED: 'Nothing was different, so nothing was changed.',

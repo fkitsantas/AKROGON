@@ -33,7 +33,7 @@ for (const server of databases) {
       await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', ?, ${at(days)}, ${at(days)} + interval ${w.postgres ? "'3 hours'" : '3 hour'}, 'Europe/London', ?, ${w.d.ago(60)}, ${w.d.ago(60)})`, [id, body, status, randomUUID()])
       return id
     }
-    const clean = async () => { dropAll(w.shared); await w.d.q('delete from minutes'); await w.d.q('delete from minutes_versions'); await w.d.q('delete from files'); await w.d.q("delete from audit_entries where record_type in ('minutes', 'file')") }
+    const clean = async () => { await w.d.q('delete from meetings'); dropAll(w.shared); await w.d.q('delete from minutes'); await w.d.q('delete from minutes_versions'); await w.d.q('delete from files'); await w.d.q("delete from audit_entries where record_type in ('minutes', 'file')") }
     const row = async (id) => (await w.d.q('select * from minutes where id = ?', [id]))[0]
     const versions = (id) => w.d.q('select number, reason, text from minutes_versions where minutes_id = ? order by number', [id])
     const TEXT = 'The lodge was opened in due form.\n\nThe minutes were read.'
@@ -98,6 +98,22 @@ for (const server of databases) {
       const r = await row(id)
       assert.deepEqual([r.status, r.confirmed_by_meeting_id, r.chair_person_id], ['confirmed', later, chair.personId])
       assert.equal(await w.refused(S.session, 'confirmMinutes', id, { confirmingMeetingId: later, chairPersonId: chair.personId }), 'NOT_DRAFT')
+    })
+
+    test('minutes are confirmed only at the very next held meeting of the body: a later one, one in between that was not held, and one of the other body are told so', async () => {
+      await clean()
+      S = await person('lodge', 4)
+      const m = await meeting('lodge', 50), skipped = await meeting('lodge', 49, 'cancelled'), next = await meeting('lodge', 48), after = await meeting('lodge', 47), chair = await person('lodge', 4, ['tasks.manage'])
+      const id = await draft(S, m)
+      assert.equal(await w.refused(S.session, 'confirmMinutes', id, { confirmingMeetingId: after, chairPersonId: chair.personId }), 'NOT_NEXT')
+      assert.equal((await row(id)).status, 'draft')
+      assert.deepEqual((await w.ok(S.session, 'confirmChoices', id)).meetings.map((x) => x.id), [next], 'the screen offers only that meeting')
+      await w.ok(S.session, 'confirmMinutes', id, { confirmingMeetingId: next, chairPersonId: chair.personId })
+      assert.equal((await row(id)).confirmed_by_meeting_id, next)
+      // With no held meeting after it, nothing is offered.
+      const lone = await draft(S, after)
+      assert.deepEqual((await w.ok(S.session, 'confirmChoices', lone)).meetings, [])
+      assert.equal(await w.refused(S.session, 'confirmMinutes', lone, { confirmingMeetingId: skipped, chairPersonId: chair.personId }), 'BAD_INPUT')
     })
 
     test('confirmed minutes are corrected only by a new version with a reason, and every earlier version stays', async () => {

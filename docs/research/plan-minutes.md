@@ -15,15 +15,15 @@ The Secretary (Scribe E.) drafts the minutes of a held meeting, with every save 
 - The degree set may not be above the officer's own degree (as files). Audit entries carry `visibleRank` = `min_rank` and no text.
 
 ## Services (`src/modules/minutes/service.ts`)
-`draftMinutes(meetingId, text)` (meeting must be held; creates minutes + version 1), `saveMinutes(minutesId, text, reason?)` (draft: new version; confirmed: reason required, new version, status stays confirmed), `confirmMinutes(minutesId, confirmingMeetingId, chairPersonId)` (draft only; the confirming meeting is of the same body, held, later than the minutes' meeting; the chair is an active or honorary member of the body), `setMinutesDegree(minutesId, rank)` (also moves the PDF file), `getMinutes(minutesId)`, `listMinutes(body)`, `issueMinutesPdf(minutesId)` (confirmed only; stores a PDF through the file store as a `files` row at the minutes' degree, replacing the earlier PDF). Lock order: meeting row, minutes row. Change and audit entry in one transaction; bytes are written before and removed if the transaction fails.
+`draftMinutes(meetingId, text)` (meeting must be held; creates minutes + version 1), `saveMinutes(minutesId, text, reason?)` (draft: new version; confirmed: reason required, new version, status stays confirmed), `confirmMinutes(minutesId, confirmingMeetingId, chairPersonId)` (draft only; the confirming meeting is the very next held meeting of the same body after the minutes' meeting, else NOT_NEXT; the chair is an active or honorary member of the body), `setMinutesDegree(minutesId, rank)` (also moves the PDF file), `getMinutes(minutesId)`, `listMinutes(body)`, `issueMinutesPdf(minutesId)` (confirmed only; stores a PDF through the file store as a `files` row at the minutes' degree, replacing the earlier PDF). Lock order: meeting row, minutes row. Change and audit entry in one transaction; bytes are written before and removed if the transaction fails.
 
 ## PDF
-`src/platform/pdf.ts`: pure JavaScript, no dependency, A4, Helvetica built in, `makePdf({ title, blocks })` with headings, paragraphs and tables. The summons can use it as it is.
+`src/platform/pdf.ts`: pure JavaScript, no dependency, A4, Liberation Sans embedded (Latin with accents, Greek, Cyrillic; `third-party/fonts`), `makePdf({ title, blocks })` with headings, paragraphs and tables. The summons can use it as it is.
 
 ## Steps
 1. This plan. 2. PDF writer and tests (built). 3. Tables, permission, services, database tests (built, not run). 4. Screens (built, not seen in a browser): the Minutes section of the meeting page (start, new version or correction, confirm, degree, make the PDF, versions with `?version=n`), the list `/minutes` with body tabs, the menu entry Minutes (shown, as Files, to every signed-in member of a body; the page shows only what the degree opens), words and actions in `src/app/minutes`.
 
 ## Questions for the owner
-- Text outside Latin-1 (Greek, for a Greek lodge) prints as "?" in the PDF until a font is embedded (needs a font file in the release, about 200 KB per face). Needed for Greek lodges?
+- Decided by the owner (on #145): every alphabet must print (done: Liberation Sans subsets, SIL OFL 1.1, embedded as TrueType with a ToUnicode map), and minutes are confirmed only at the very next held meeting of the body (done: NOT_NEXT).
 - The PDF names the chair and the author. After an erasure of that person the stored PDF still has the name. Regenerate or remove PDFs on erasure?
 - Should the Master and the Secretary both see drafts? Today only `minutes.manage` holders.

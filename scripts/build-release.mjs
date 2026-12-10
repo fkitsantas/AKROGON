@@ -36,7 +36,7 @@ writeFileSync(path.join(release, 'release.json'), JSON.stringify({ version, node
 cpSync(path.join(root, 'release-key.pem'), path.join(release, 'release-key.pem'))
 cpSync(path.join(root, 'third-party'), path.join(release, 'third-party'), { recursive: true }) // the licence of the glass (ui.css points to it)
 const sheets = readdirSync(path.join(release, '.next/static'), { recursive: true }).filter((f) => f.endsWith('.css'))
-if (!sheets.length || !existsSync(path.join(release, 'third-party/glisse-LICENSE.txt'))) throw new Error('The release has no stylesheet, or not the licence it names')
+if (!sheets.length || !existsSync(path.join(release, 'third-party/glisse-LICENSE.txt')) || !existsSync(path.join(release, 'third-party/fonts/OFL-LICENSE.txt'))) throw new Error('The release has no stylesheet, or not the licences it names')
 cpSync(path.join(root, 'launcher/app.js'), path.join(release, 'launcher.js')) // installUpdate() puts it in place
 // LiteSpeed opens log/stderr.log, and without the folder the app stops at start with no message.
 // The .keep files are there because empty folders do not survive every unzip tool.

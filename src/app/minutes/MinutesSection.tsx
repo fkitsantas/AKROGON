@@ -41,10 +41,11 @@ export async function MinutesSection({ meetingId, body, status, zone, version }:
         <Field label={m.status === 'confirmed' ? 'Corrected minutes' : 'Minutes'} id="mn-edit"><textarea id="mn-edit" name="text" rows={14} maxLength={15000} required defaultValue={m.text} /></Field>
         {m.status === 'confirmed' && <Field label="Why is it corrected?" id="mn-why" hint="Shown with the version. The earlier versions stay."><input id="mn-why" name="reason" maxLength={300} required /></Field>}
       </ActionForm>}
-      {choices && (choices.meetings.length === 0 ? <Empty>To confirm these minutes, a later meeting must be marked as held.</Empty> :
+      {choices && (choices.meetings.length === 0 ? <Empty>To confirm these minutes, the next meeting must be held and marked as held.</Empty> :
         <ActionForm action={confirmMinutesAction} label="Confirm the minutes" working="Confirming…">
           <input type="hidden" name="id" value={m.id} />
-          <Field label="The meeting that approved them" id="mn-by"><select id="mn-by" name="confirmingMeetingId" required defaultValue={choices.meetings[0]!.id}>{choices.meetings.map((x) => <option key={x.id} value={x.id}>{stamp(x.startsAt, zone)}{x.title ? `, ${x.title}` : ''}</option>)}</select></Field>
+          <input type="hidden" name="confirmingMeetingId" value={choices.meetings[0]!.id} />
+          <p>The next meeting, on {stamp(choices.meetings[0]!.startsAt, zone)}{choices.meetings[0]!.title ? `, ${choices.meetings[0]!.title}` : ''}, approves them.</p>
           <Field label={`The ${HEAD_WORDS[body]} who presided`} id="mn-chair"><select id="mn-chair" name="chairPersonId" required defaultValue=""><option value="" disabled>Choose a member</option>{choices.people.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
         </ActionForm>)}
       <ActionForm action={degreeMinutesAction} label="Change who may read them" working="Saving…" tone="plain">

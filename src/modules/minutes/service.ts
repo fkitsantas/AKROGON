@@ -23,7 +23,7 @@ import { Minutes, MinutesVersion } from './entities'
 //    A draft, and the earlier versions, are seen only by holders of minutes.manage. Anything a person may not see is "not there" (null).
 //  - A degree is never set above the officer's own. Audit entries carry no text and `visibleRank` = the degree.
 //  - Versions are added and never changed. Confirmed minutes are not edited: a correction is a new version with a reason; the earlier ones stay.
-// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, EXISTS (minutes of that meeting are there), NOT_HELD (the meeting was not held), NOT_DRAFT, NOT_CONFIRMED, QUOTA (no room in the files), CHANGED.
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, EXISTS (minutes of that meeting are there), NOT_HELD (the meeting was not held), NOT_DRAFT, NOT_NEXT (the confirming meeting is not the very next held one), NOT_CONFIRMED, QUOTA (no room in the files), CHANGED.
 // shortcut: the text is kept to 15000 characters so that a `text` column (64 KB of utf8mb4) always holds it; upgrade with a mediumtext column if lodges write longer minutes.
 export const TEXT_MAX = 15000
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
@@ -78,6 +78,8 @@ async function ownRank(em: EntityManager, actor: Officer, body: Body): Promise<n
   if (!access || access.rank < 1) throw forbidden()
   return access.rank
 }
+// The first held meeting of the body that starts after `meeting`: the only one that may confirm its minutes.
+const nextHeld = async (em: EntityManager, body: Body, meeting: Meeting) => (await em.find(Meeting, { body, status: 'held', startsAt: { $gt: meeting.startsAt } }, { orderBy: { startsAt: 'asc', id: 'asc' }, limit: 1, refresh: true }))[0] ?? null
 const nextNumber = async (em: EntityManager, minutesId: string) => ((await em.find(MinutesVersion, { minutesId }, { fields: ['number'], orderBy: { number: 'desc' }, limit: 1 }))[0]?.number ?? 0) + 1
 const addVersion = async (em: EntityManager, minutesId: string, actor: Officer, text: string, reason: string | null) => {
   const number = await nextNumber(em, minutesId)
@@ -120,7 +122,7 @@ export async function saveMinutes(idValue: unknown, input: Record<string, unknow
   })
 }
 
-// Confirm: the next meeting approved them. That meeting is of the same body, held, and after the minutes' own; the Master (First Principal) who presided is a present member of the body.
+// Confirm: the next meeting approved them. That meeting is the very next held meeting of the same body after the minutes' own (NOT_NEXT otherwise); the Master (First Principal) who presided is a present member of the body.
 export async function confirmMinutes(idValue: unknown, input: Record<string, unknown>): Promise<void> {
   const { actor, id, body, meetingId } = await ofMinutes(idValue)
   const confirmingId = uuid(input.confirmingMeetingId), chairId = uuid(input.chairPersonId)
@@ -128,6 +130,7 @@ export async function confirmMinutes(idValue: unknown, input: Record<string, unk
     if (m!.status !== 'draft') throw refuse('NOT_DRAFT')
     const confirming = await em.findOne(Meeting, { id: confirmingId }, { refresh: true })
     if (!confirming || confirming.body !== body || confirming.status !== 'held' || confirming.startsAt.getTime() <= meeting.startsAt.getTime()) throw refuse('BAD_INPUT')
+    if ((await nextHeld(em, body, meeting))?.id !== confirmingId) throw refuse('NOT_NEXT') // only the very next held meeting of the body approves the minutes (owner's decision, #145)
     const person = await em.findOne(Person, { id: chairId, anonymisedAt: null, deletedAt: null })
     if (!person || !(await em.count(Membership, { personId: chairId, body, erasedAt: null, currentStatus: { $in: ['active', 'honorary'] } }))) throw refuse('BAD_INPUT')
     if (m!.minRank > (await ownRank(em, actor, body))) throw refuse('NOT_FOUND')
@@ -248,14 +251,15 @@ export async function minutesOfMeeting(meetingIdValue: unknown): Promise<{ id: s
   return { id: m.id, status: m.status }
 }
 
-// What the form to confirm needs: the held meetings of the body after the minutes' own, and the members who may have presided (active or honorary). Managers who may see these minutes only.
+// What the form to confirm needs: the very next held meeting of the body after the minutes' own (none until there is one), and the members who may have presided (active or honorary). Managers who may see these minutes only.
 export async function confirmChoices(idValue: unknown): Promise<{ meetings: { id: string; startsAt: string; title: string | null }[]; people: { id: string; name: string }[] }> {
   const { actor, body, meetingId, id } = await ofMinutes(idValue)
   const em = await entityManager()
   const m = await em.findOne(Minutes, { id }, { refresh: true })
   if (!m || m.minRank > ((await memberAccess(em, actor.id, body))?.rank ?? 0)) throw refuse('NOT_FOUND')
   const meeting = await em.findOne(Meeting, { id: meetingId })
-  const later = meeting ? await em.find(Meeting, { body, status: 'held', startsAt: { $gt: meeting.startsAt } }, { orderBy: { startsAt: 'asc' }, limit: 50, fields: ['id', 'startsAt', 'title'] }) : []
+  const next = meeting ? await nextHeld(em, body, meeting) : null
+  const later = next ? [next] : []
   const members = await em.find(Membership, { body, erasedAt: null, currentStatus: { $in: ['active', 'honorary'] } }, { fields: ['personId'], limit: 500 })
   const people = members.length ? await em.find(Person, { id: { $in: members.map((x) => x.personId) }, anonymisedAt: null, deletedAt: null }, { fields: ['id', 'firstName', 'lastName'], orderBy: { lastName: 'asc', firstName: 'asc' } }) : []
   return { meetings: later.map((x) => ({ id: x.id, startsAt: x.startsAt.toISOString(), title: x.title ?? null })), people: people.map((x) => ({ id: x.id, name: `${x.firstName} ${x.lastName}` })) }
