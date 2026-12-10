@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { MESSAGES, HELP, MONTH_NAMES } from '../src/app/lodge-year/words.ts'
+import { MESSAGES, HELP, MONTH_NAMES } from '../src/app/(members)/lodge-year/words.ts'
 import { KINDS } from '../src/modules/lodgeyear/dates.ts'
 
 const root = path.resolve(import.meta.dirname, '..')

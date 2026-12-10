@@ -4,9 +4,9 @@ import { isToken } from '../../../modules/auth/session'
 import { replyLinkFor } from '../../../modules/meetings/summons'
 import { Solo } from '../../_ui/Solo'
 import { Notice } from '../../_ui/parts'
-import { replyByLinkAction } from '../../meetings/summons-actions'
-import { Facts, nameOfMeeting, repliedSentence, ReplyBy, ReplyForm } from '../../meetings/reply-form'
-import { BODY_WORDS } from '../../meetings/words'
+import { replyByLinkAction } from '../../(members)/meetings/summons-actions'
+import { Facts, nameOfMeeting, repliedSentence, ReplyBy, ReplyForm } from '../../(members)/meetings/reply-form'
+import { BODY_WORDS } from '../../(members)/meetings/words'
 
 export const dynamic = 'force-dynamic'
 
