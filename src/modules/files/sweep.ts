@@ -7,12 +7,15 @@ import { open, storeRoot, unlink, unlinkIncoming, walk } from '../../platform/fi
 export const GRACE_MS = 24 * 3600_000 // a store entry with no row, or an unfinished upload, is left alone this long: a put and its row are not one step
 const BATCH = 200
 
+// Where a sweep stopped: the phase (store, incoming uploads, removed files) and the last key seen.
 export type SweepCursor = { phase: 'store' | 'incoming' | 'removed'; after: string | null }
+// What the sweep asks of the database, passed in so this file never touches it.
 export type SweepDeps = {
   rowsOf: (ids: string[]) => Promise<Set<string>> // which of these ids have a `files` row
   incomingInUse: (uploadIds: string[]) => Promise<Set<string>> // the upload ids that an open or finishing upload (file_uploads) still names
   removedDue: (after: string | null, limit: number) => Promise<string[]> // ids of rows with removed_at set and delete_after past, in id order, after `after`
 }
+// The result of one slice: where to go on (null when finished) and how many names were unlinked.
 export type Slice = { next: SweepCursor | null; unlinked: number }
 
 // Returns the cursor to go on from, or null when the whole sweep is done.
@@ -35,6 +38,7 @@ export async function sweepSlice(deps: SweepDeps, from: SweepCursor, deadline: n
   return { next: cursor, unlinked }
 }
 
+// What the scrub asks of the database, passed in.
 export type ScrubDeps = {
   next: (failed: string[]) => Promise<{ id: string; sha256: string } | null> // the live file whose check is oldest (never checked first), leaving out those that failed in this round
   verified: (id: string) => Promise<void>
@@ -42,6 +46,7 @@ export type ScrubDeps = {
 }
 export const MAX_FAILED_PER_ROUND = 500 // a round that finds this many stops: something is wrong with the disk, not with single files
 
+// SHA-256 of a stored file, or null when it is missing or cannot be read.
 const hashOf = async (id: string, root: string): Promise<string | null> => {
   const file = open(id, undefined, root)
   if (!file) return null
