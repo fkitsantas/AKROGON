@@ -77,7 +77,7 @@ for (const server of databases) {
     const outcome = async (session, name, ...args) => {
       const answer = await w.call(0, session, name, ...args)
       if (!answer.ok) return answer.error.code ?? answer.error.message
-      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView', 'filesSpaceView', 'openFile', 'filingView', 'getMinutes'].includes(name)) ? 'FORBIDDEN' : 'OK'
+      return answer.result === false || (answer.result === null && ['officeAdmin', 'bodiesAdminView', 'filesSpaceView', 'openFile', 'filingView', 'getMinutes', 'minutesOfMeeting'].includes(name)) ? 'FORBIDDEN' : 'OK'
     }
 
     // One call of every exported service function, as a person of `mine` makes it, about the records of `theirs`.
@@ -101,7 +101,7 @@ for (const server of databases) {
         ['listMeetings', other], ['getMeeting', theirs.meeting], ['createMeeting', other, { day: '2030-01-04', start: '19:00', end: '22:00' }], ['previewPattern', other, PATTERN], ['createFromPattern', other, PATTERN, []],
         ['editMeeting', theirs.meeting, 'x', { day: '2030-01-04', start: '19:00', end: '22:00' }], ['setMeetingStatus', theirs.meeting, 'held', 'x'], ['addItem', theirs.meeting, { title: 'x' }],
         ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
-        ['draftMinutes', theirs.meeting, { text: 'x', minRank: 1 }], ['saveMinutes', theirs.minutes, { text: 'y' }], ['confirmMinutes', theirs.minutes, { confirmingMeetingId: theirs.meeting, chairPersonId: randomUUID() }], ['setMinutesDegree', theirs.minutes, 2], ['issueMinutesPdf', theirs.minutes], ['getMinutes', theirs.minutes], ['listMinutes', other],
+        ['draftMinutes', theirs.meeting, { text: 'x', minRank: 1 }], ['saveMinutes', theirs.minutes, { text: 'y' }], ['confirmMinutes', theirs.minutes, { confirmingMeetingId: theirs.meeting, chairPersonId: randomUUID() }], ['setMinutesDegree', theirs.minutes, 2], ['issueMinutesPdf', theirs.minutes], ['getMinutes', theirs.minutes], ['minutesOfMeeting', theirs.meeting], ['confirmChoices', theirs.minutes], ['listMinutes', other],
         ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
         ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['resendMail', theirs.welcomed], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],

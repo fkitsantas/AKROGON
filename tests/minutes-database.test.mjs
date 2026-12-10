@@ -196,6 +196,20 @@ for (const server of databases) {
       assert.equal(await w.refused((await person('lodge', 4, ['tasks.manage'])).session, 'issueMinutesPdf', id), 'FORBIDDEN')
     })
 
+    test('making the PDF obeys the files quota like an upload: QUOTA when no room is left, nothing stored, and the earlier PDF stays', async () => {
+      await clean()
+      S = await person('lodge', 4)
+      const id = await confirmed(S, 2), first = (await w.ok(S.session, 'issueMinutesPdf', id)).fileId
+      const quota = (await w.d.q('select files_quota_bytes as q from installation_settings where slot = 1'))[0]?.q ?? null
+      await w.d.q('update installation_settings set files_quota_bytes = 1 where slot = 1')
+      try {
+        assert.equal(await w.refused(S.session, 'issueMinutesPdf', id), 'QUOTA')
+        assert.equal(await w.count('files'), 1, 'no second file')
+        assert.equal((await row(id)).pdf_file_id, first)
+        assert.equal((await w.d.q('select removed_at from files where id = ?', [first]))[0].removed_at, null)
+      } finally { await w.d.q('update installation_settings set files_quota_bytes = ? where slot = 1', [quota]) }
+    })
+
     test('two saves at once both become versions (numbers 1..n with no gap), and two confirmations make one', async () => {
       await clean()
       S = await person('lodge', 4)

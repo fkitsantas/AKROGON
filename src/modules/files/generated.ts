@@ -5,11 +5,13 @@ import { put, unlink } from '../../platform/filestore'
 import type { Actor } from '../audit/service'
 import type { Body } from '../offices/permissions'
 import { File } from './entities'
+import { refuse } from '../members/shared'
+import { lockAdmin, usage } from './shared'
 import { deleteBytes } from './storage'
 
 // How another module (the minutes) puts a file it made itself into the file store, so that it shows in Files at a degree and goes into every backup. Not a service for people: the caller has
 // already checked who may do it, and runs `adopt` and `retire` inside its own transaction. The bytes are written first (`write`) and removed with `discard` if the transaction fails.
-// Quota: not counted yet (a few kilobytes each); see docs/research/plan-minutes.md.
+// Quota: `checkQuota` refuses with QUOTA, as adding a file does.
 export async function write(bytes: Uint8Array): Promise<{ id: string; size: number; sha256: string }> {
   const id = randomUUID()
   return { id, size: await put(id, bytes), sha256: createHash('sha256').update(bytes).digest('hex') }
@@ -24,3 +26,9 @@ export async function retire(em: EntityManager, id: string, actor: { id: string 
   await deleteBytes(em, id)
 }
 export const moveGenerated = (em: EntityManager, id: string, minRank: number) => em.nativeUpdate(File, { id, removedAt: null }, { minRank })
+// Inside the caller's transaction, after the earlier file (if any) was retired: locks the Administrator office row, as adding a file does, then refuses QUOTA when `size` no longer fits.
+export async function checkQuota(em: EntityManager, size: number): Promise<void> {
+  await lockAdmin(em)
+  const { used, quota } = await usage(em)
+  if (used + size > quota) throw refuse('QUOTA')
+}

@@ -21,10 +21,9 @@ The Secretary (Scribe E.) drafts the minutes of a held meeting, with every save 
 `src/platform/pdf.ts`: pure JavaScript, no dependency, A4, Helvetica built in, `makePdf({ title, blocks })` with headings, paragraphs and tables. The summons can use it as it is.
 
 ## Steps
-1. This plan. 2. PDF writer and tests (built). 3. Tables, permission, services, database tests (built, not run). 4. Screens (meeting page: Minutes tab; list; version history; PDF button), menu, words (not built).
+1. This plan. 2. PDF writer and tests (built). 3. Tables, permission, services, database tests (built, not run). 4. Screens (built, not seen in a browser): the Minutes section of the meeting page (start, new version or correction, confirm, degree, make the PDF, versions with `?version=n`), the list `/minutes` with body tabs, the menu entry Minutes (shown, as Files, to every signed-in member of a body; the page shows only what the degree opens), words and actions in `src/app/minutes`.
 
 ## Questions for the owner
 - Text outside Latin-1 (Greek, for a Greek lodge) prints as "?" in the PDF until a font is embedded (needs a font file in the release, about 200 KB per face). Needed for Greek lodges?
 - The PDF names the chair and the author. After an erasure of that person the stored PDF still has the name. Regenerate or remove PDFs on erasure?
-- Should the PDF count against the files quota? Not yet: a few KB each.
 - Should the Master and the Secretary both see drafts? Today only `minutes.manage` holders.

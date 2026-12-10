@@ -4,7 +4,7 @@ import { changedByOther, entityManager, retrying } from '../../platform/db'
 import { makePdf, type Block } from '../../platform/pdf'
 import { requirePerson } from '../auth/session'
 import { audited, type Entry } from '../audit/service'
-import { adopt, discard, moveGenerated, retire, write } from '../files/generated'
+import { adopt, checkQuota, discard, moveGenerated, retire, write } from '../files/generated'
 import { degree } from '../files/shared'
 import { memberAccess } from '../members/access'
 import { Membership, Person } from '../members/entities'
@@ -23,7 +23,7 @@ import { Minutes, MinutesVersion } from './entities'
 //    A draft, and the earlier versions, are seen only by holders of minutes.manage. Anything a person may not see is "not there" (null).
 //  - A degree is never set above the officer's own. Audit entries carry no text and `visibleRank` = the degree.
 //  - Versions are added and never changed. Confirmed minutes are not edited: a correction is a new version with a reason; the earlier ones stay.
-// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, EXISTS (minutes of that meeting are there), NOT_HELD (the meeting was not held), NOT_DRAFT, NOT_CONFIRMED, CHANGED.
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, EXISTS (minutes of that meeting are there), NOT_HELD (the meeting was not held), NOT_DRAFT, NOT_CONFIRMED, QUOTA (no room in the files), CHANGED.
 // shortcut: the text is kept to 15000 characters so that a `text` column (64 KB of utf8mb4) always holds it; upgrade with a mediumtext column if lodges write longer minutes.
 export const TEXT_MAX = 15000
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
@@ -172,7 +172,7 @@ export async function issueMinutesPdf(idValue: unknown): Promise<{ fileId: strin
     ...version!.text.split(/\n{2,}/).map((paragraph) => ({ paragraph })),
     { heading: 'Confirmation' },
     { paragraph: `Confirmed at the meeting of ${confirming ? longDay(confirming.startsAt, confirming.zone) : 'a later date'}, the ${HEAD[body]}${chair ? `, ${chair.firstName} ${chair.lastName}` : ''}, presiding.` },
-    { table: { head: ['Version', 'Written by', 'Office', 'Saved'], rows: [[String(version!.number), version!.authorName, version!.authorOffice, longDay(version!.createdAt, meeting.zone)]] } },
+    { table: { head: ['Version', 'Written by', 'Office', 'Saved'], rows: [[String(version!.number), actorShown(await erasedActors(em, body), version!.authorUserId, version!.authorName), version!.authorOffice, longDay(version!.createdAt, meeting.zone)]] } },
   ]
   const label = meeting.title ?? `${body === 'lodge' ? 'Lodge' : 'Chapter'} meeting`
   const bytes = makePdf({ title: `Minutes: ${label}, ${longDay(meeting.startsAt, meeting.zone)}`, blocks })
@@ -185,6 +185,7 @@ export async function issueMinutesPdf(idValue: unknown): Promise<{ fileId: strin
       const latest = await tx.find(MinutesVersion, { minutesId: id }, { orderBy: { number: 'desc' }, limit: 1, refresh: true })
       if (latest[0]?.number !== version!.number) throw refuse('CHANGED') // corrected while the PDF was made
       if (locked!.pdfFileId) await retire(tx, locked!.pdfFileId, actor)
+      await checkQuota(tx, made.size)
       adopt(tx, made, actor, { body, minRank: locked!.minRank, title: `Minutes: ${label}, ${longDay(meeting.startsAt, meeting.zone)}`.slice(0, 150), fileName: `minutes-${meeting.startsAt.toISOString().slice(0, 10)}.pdf` })
       locked!.pdfFileId = made.id
       await tx.flush()
@@ -235,4 +236,27 @@ export async function listMinutes(bodyValue: unknown): Promise<{ id: string; mee
   const rows = await em.find(Minutes, { body, minRank: { $lte: v.rank }, ...(v.manage ? {} : { status: 'confirmed' }) }, { refresh: true })
   const meetings = rows.length ? await em.find(Meeting, { id: { $in: rows.map((r) => r.meetingId) } }, { fields: ['id', 'startsAt', 'title'] }) : []
   return rows.flatMap((r) => { const meeting = meetings.find((x) => x.id === r.meetingId); return meeting ? [{ id: r.id, meetingId: r.meetingId, status: r.status, startsAt: meeting.startsAt.toISOString(), title: meeting.title ?? null }] : [] }).sort((a, b) => b.startsAt.localeCompare(a.startsAt) || a.id.localeCompare(b.id))
+}
+
+// The minutes of one meeting, if this person may see them (the same rule as getMinutes), for the meeting page: the id and the status, or null. Nothing says whether minutes exist that the person may not see.
+export async function minutesOfMeeting(meetingIdValue: unknown): Promise<{ id: string; status: string } | null> {
+  let meetingId: string
+  try { meetingId = uuid(meetingIdValue) } catch { return null }
+  const em = await entityManager()
+  const m = await em.findOne(Minutes, { meetingId }, { refresh: true })
+  if (!m || !isBody(m.body) || !seen(await viewer(em, m.body), m)) return null
+  return { id: m.id, status: m.status }
+}
+
+// What the form to confirm needs: the held meetings of the body after the minutes' own, and the members who may have presided (active or honorary). Managers who may see these minutes only.
+export async function confirmChoices(idValue: unknown): Promise<{ meetings: { id: string; startsAt: string; title: string | null }[]; people: { id: string; name: string }[] }> {
+  const { actor, body, meetingId, id } = await ofMinutes(idValue)
+  const em = await entityManager()
+  const m = await em.findOne(Minutes, { id }, { refresh: true })
+  if (!m || m.minRank > ((await memberAccess(em, actor.id, body))?.rank ?? 0)) throw refuse('NOT_FOUND')
+  const meeting = await em.findOne(Meeting, { id: meetingId })
+  const later = meeting ? await em.find(Meeting, { body, status: 'held', startsAt: { $gt: meeting.startsAt } }, { orderBy: { startsAt: 'asc' }, limit: 50, fields: ['id', 'startsAt', 'title'] }) : []
+  const members = await em.find(Membership, { body, erasedAt: null, currentStatus: { $in: ['active', 'honorary'] } }, { fields: ['personId'], limit: 500 })
+  const people = members.length ? await em.find(Person, { id: { $in: members.map((x) => x.personId) }, anonymisedAt: null, deletedAt: null }, { fields: ['id', 'firstName', 'lastName'], orderBy: { lastName: 'asc', firstName: 'asc' } }) : []
+  return { meetings: later.map((x) => ({ id: x.id, startsAt: x.startsAt.toISOString(), title: x.title ?? null })), people: people.map((x) => ({ id: x.id, name: `${x.firstName} ${x.lastName}` })) }
 }
