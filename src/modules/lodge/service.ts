@@ -1,6 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
-import { changedByOther, entityManager } from '../../platform/db'
+import { LockMode } from '@mikro-orm/core'
+import { changedByOther, entityManager, retrying } from '../../platform/db'
 import { audited, changed } from '../audit/service'
 import { requirePermission } from '../offices/guard'
 import { LodgeSettings } from './entities'
@@ -74,16 +75,20 @@ export async function saveLook(input: unknown): Promise<'saved' | 'unchanged' | 
   if (!isLook(input)) return 'invalid'
   if (((await (await entityManager()).findOne(InstallationSettings, { slot: 1 }))?.look ?? 'full') === input) return 'unchanged'
   try {
-    return await audited(actor, async (em) => {
-      const row = await em.findOne(InstallationSettings, { slot: 1 })
+    // A locking read, so a second saver waits and then sees the first one's look; a clash on the missing row is run again with a new snapshot.
+    return await retrying(() => audited(actor, async (em) => {
+      const row = await em.findOne(InstallationSettings, { slot: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
       const from = row?.look ?? 'full'
+      // Someone saved the same look between the check above and here: no second history entry.
+      if (from === input) throw Object.assign(new Error('UNCHANGED'), { code: 'UNCHANGED' })
       if (row) Object.assign(row, { look: input, updatedAt: new Date() })
       else em.create(InstallationSettings, { slot: 1, look: input, updatedAt: new Date() })
       return { result: 'saved' as const, entry: { action: 'lodge.look.set', recordType: 'installation_settings', recordId: '1', changes: { look: { from, to: input } } } }
-    })
+    }))
   } catch (error) {
-    // Two people saving the first look at once meet on the one row: the second is told, as with the settings, and nothing is half done.
-    if (changedByOther(error)) throw Object.assign(new Error('CHANGED'), { code: 'CHANGED' })
+    // Two people saving at once: the second finds the look already saved, or, after three clashes, is told that someone else changed it.
+    if ((error as { code?: unknown }).code === 'UNCHANGED') return 'unchanged'
+    if ((error as { code?: unknown }).code === 'BUSY') throw Object.assign(new Error('CHANGED'), { code: 'CHANGED' })
     throw error
   }
 }
