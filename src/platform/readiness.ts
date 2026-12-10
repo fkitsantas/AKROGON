@@ -4,6 +4,7 @@ import { config } from './config'
 
 /** The scheduled call is meant every 15 minutes: one within the last hour (four missed ones in a row is the limit) means the scheduled work is running. */
 export const SCHEDULE_RUNNING_MS = 60 * 60_000
+/** True when the last scheduled call (the cPanel cron) is recent enough. A missing time means false. */
 export const scheduledWorkRunning = (lastCallIso: string | null | undefined, now = Date.now()): boolean =>
   !!lastCallIso && now - new Date(lastCallIso).getTime() <= SCHEDULE_RUNNING_MS
 

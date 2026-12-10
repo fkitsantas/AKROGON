@@ -1,10 +1,9 @@
 // Setting the Master Elect and the Principals Elect (issue 90, step B3; see the issue opened for it) on a real database, with the real guards and real sessions in worker
-// processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). Belongs in the CI job that gives each server a runner of its own.
-// NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and
-// the worker's log) before judging the code or the test.
-// What it holds to: the head of the body or the Secretary (any holder of installation.elect), either, sets the elect; the Administrator office alone may only while both seats are empty and with a reason; the acting
-// Senior Warden is a suggestion whose address comes from the office; anyone may be chosen, the present holder may continue, nobody chooses themself; a confirmed plan
-// whose chair changes goes back to a draft; the Elect is welcomed by one email and nothing else is emailed; no one-transfer function touches a handover of the elect route.
+// processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). Belongs in the CI job that gives each server a runner of its own. What it
+// holds to: the head of the body or the Secretary (any holder of installation.elect), either, sets the elect; the Administrator office alone may only while both seats are empty
+// and with a reason; the acting Senior Warden is a suggestion whose address comes from the office; anyone may be chosen, the present holder may continue, nobody chooses
+// themself; a confirmed plan whose chair changes goes back to a draft; the Elect is welcomed by one email and nothing else is emailed; no one-transfer function touches a
+// handover of the elect route.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

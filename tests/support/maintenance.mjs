@@ -3,23 +3,33 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import http from 'node:http'
 import path from 'node:path'
 
+/** A fixed maintenance code (32 hex characters), written to the code file by mark(). */
 export const code = 'ab12'.repeat(8)
+/** The file in which the app records a failed or running update or restore. */
 export const stateFile = (app) => path.join(app.shared, 'maintenance.json')
+/** The file holding the one-time maintenance code. */
 export const codeFile = (app) => path.join(app.shared, 'maintenance-code.txt')
+/** The state file as parsed JSON; null if it is missing or unreadable. */
 export const readState = (app) => { try { return JSON.parse(readFileSync(stateFile(app), 'utf8')) } catch { return null } }
+/** A well-formed backup file name, for tests that need a backup to exist. */
 export const backupName = 'akrogon-20261201T120000000Z-0.0.6.ndjson.gz'
 
+/** Writes a state file (a failed 0.0.6 to 0.0.7 update unless `state` says otherwise) and, by default, the code file with mode 0600. */
 export function mark(app, state = {}, { withCode = true } = {}) {
   const now = new Date().toISOString()
   writeFileSync(stateFile(app), JSON.stringify({ id: 'attempt-1', state: 'failed', from: '0.0.6', to: '0.0.7', backup: null, applied: [], migration: 'Migration1_secretname', completed: [], failure: 'ER_SECRETCODE', startedAt: now, heartbeat: now, ...state }), { mode: 0o600 })
   if (withCode) writeFileSync(codeFile(app), code + '\n', { mode: 0o600 })
 }
+/** Removes the state file and the code file. */
 export const clear = (app) => { rmSync(stateFile(app), { force: true }); rmSync(codeFile(app), { force: true }) }
+/** Puts a file with a valid backup name but no real backup in the backups folder, mode 0700 folder. */
 export const fakeBackup = (app, content = 'not really gzip') => {
   mkdirSync(path.join(app.shared, 'backups'), { recursive: true, mode: 0o700 })
   writeFileSync(path.join(app.shared, 'backups', backupName), content)
 }
+/** The permission bits of a file, e.g. 0o600. */
 export const mode = (file) => statSync(file).mode & 0o777
+/** Whether a path exists. */
 export const exists = existsSync
 
 // A browser: keeps a cookie only for the Path it was given, with the flags it was given, and sends it only to addresses under that Path.

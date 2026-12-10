@@ -1,3 +1,6 @@
+// Server only. Reads every table of the models into a backup, as text, on both database families. Called by backup.ts inside snapshot(); permission is checked by
+// whoever asked for the backup. The restore side is db/restore.ts.
+
 import 'server-only'
 import { config } from '../config'
 import type { EntityMetadata } from '@mikro-orm/core'
@@ -20,6 +23,7 @@ export { BINARY } from './dump-rules'
 const failure = (code: string) => Object.assign(new Error(code), { code })
 type Column = { name: string; type: string }
 
+/** Writes the tables, header first, through `write`, and returns the row count per table. Refuses UNKNOWN_TABLE, NOT_INSTALLED, UNSUPPORTED_KEY, NULL_BYTES, TOO_SLOW. Call it inside snapshot(). */
 export async function dumpTables(run: Run, write: (text: string) => Promise<void>, deadline: number): Promise<Record<string, number>> {
   const db = await orm()
   const postgres = config().database.server === 'postgres'

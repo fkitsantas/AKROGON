@@ -16,6 +16,8 @@
 //
 // Grace set: the newest KEEP_RELEASES earlier releases (default 2) no older than KEEP_DAYS (default 7),
 // at most KEEP_MB (default 150) in total, newest first. The newest one is always kept.
+//
+// Called by local.sh; it runs on the maintainer's computer and needs only Node. The cache holds public build files only, no configuration or secrets.
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";

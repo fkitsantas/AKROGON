@@ -5,6 +5,7 @@ import { officesHeld } from '../../modules/offices/shell'
 import type { Me } from './words'
 
 // What THIS person holds, to decide what is shown first. Display only: every service checks its own permission again.
+/** What the page needs to know about the person: whether they manage handovers in the body, which offices they hold, and whether they may stand in for a holder. */
 export async function whoAmI(person: { id: string; email: string }, body: Body = 'lodge'): Promise<Me> {
   const held = await officesHeld(person.id).catch(() => [])
   return {

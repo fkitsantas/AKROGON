@@ -1,3 +1,5 @@
+// Server only. Writes the single history entry a restore leaves. Called by recovery.ts, whose callers check permission.
+
 import 'server-only'
 import { createHash } from 'node:crypto'
 // oxlint-disable-next-line no-restricted-imports -- the restore must write its own entry, and the platform may not reach up into modules otherwise (as in orm-options.ts)
@@ -6,6 +8,7 @@ import { orm } from '../db'
 import { tableExists } from './restore'
 
 // The person who did it, copied by name (never looked up again: after a restore they may not exist in the data that came back).
+/** Who started a restore or system action, copied by name. */
 export type HistoryActor = { kind: string; id: string | null; name: string; officeId: string | null; officeName: string | null }
 
 // The one entry a restore writes, after the data is back and before the site opens (src/platform/recovery.ts, finish()). The id is the
@@ -17,6 +20,7 @@ export type HistoryActor = { kind: string; id: string | null; name: string; offi
 // The same attempt always gives the same id, and it is always a UUID, whatever the attempt's own id looks like (PostgreSQL refuses anything else).
 const entryId = (attempt: string) => { const h = createHash('sha256').update(`restore:${attempt}`).digest('hex'); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}` }
 
+/** Writes the `backup.restored` entry once per restore attempt. Returns 'exists' on a repeat and 'no-table' for a backup that predates the history. */
 export async function writeRestoreEntry(entry: { id: string; actor: HistoryActor; file: string; fresh: string | null }): Promise<'written' | 'exists' | 'no-table'> {
   if (!(await tableExists('audit_entries'))) return 'no-table'
   const em = (await orm()).em.fork()

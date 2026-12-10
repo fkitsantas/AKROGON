@@ -14,6 +14,10 @@ import { Membership, Person } from './entities'
 // `rank` is the person's degree in this body, 1 to 4 (levels/rank.ts: the highest row not voided, and never one the person's own sign-in set); 0 is none, and opens nothing.
 export type MemberAccess = { personId: string; membershipId: string; body: Body; status: 'active' | 'honorary'; rank: 0 | 1 | 2 | 3 | 4 }
 
+/**
+ * Whether this sign-in is an active or honorary, linked member of an open body, read fresh from the database.
+ * Returns the access (with the degree rank) or null; it throws nothing and checks no permission, because membership is the thing asked.
+ */
 export async function memberAccess(em: EntityManager, userId: string, body: Body): Promise<MemberAccess | null> {
   if (!userId || !(await openBodies(em)).includes(body)) return null
   const person = await em.findOne(Person, { userId, anonymisedAt: null, deletedAt: null })
@@ -34,6 +38,9 @@ export async function requireMemberOf(body: Body): Promise<{ person: Signed; acc
 
 // A person's own record and nothing else, in any status, for the bodies whose link they accepted: the one place that answers for a suspended or ended member. It is for the person's own page only, and gives no access.
 export type OwnRecord = { name: string; memberships: { body: Body; status: string; number: string | null }[] }
+/**
+ * The signed-in person's own record for the personal page, or null when no person is linked. Any signed-in user may call it; it reads nobody else.
+ */
 export async function ownRecord(): Promise<OwnRecord | null> {
   const { id: userId } = await requirePerson()
   const em = await entityManager()

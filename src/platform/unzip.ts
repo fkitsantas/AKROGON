@@ -1,9 +1,12 @@
+// Unpacks a downloaded release zip (updates.ts) once its hash has been checked. Refuses anything that could write outside the target.
+
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { inflateRawSync } from 'node:zlib'
 
 // Enough of the zip format for our own releases, whose hash is checked first. Node has no unzip, and shared hosts may
 // not have the command. No zip64, encryption or links.
+/** Extracts the entries under `prefix` into `target`. Throws BAD_DOWNLOAD for a damaged zip, a link, or a name with `..`, a backslash or an empty part. */
 export function unzip(zip: Buffer, prefix: string, target: string) {
   const bad = (why: string) => Object.assign(new Error('Bad zip: ' + why), { code: 'BAD_DOWNLOAD' })
   const end = zip.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]))

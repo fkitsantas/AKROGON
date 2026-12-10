@@ -1,4 +1,7 @@
 // npm run release: builds dist/akrogon-<version>.zip, ready to extract on the host.
+// Run it before npm test and before a deploy or a publish. Needs Node, the dependencies from npm ci and the zip program; it needs no database and no network.
+// It stops, naming the files, if the release holds a native binary, a symbolic link, a source map, the build folder's path, or a configuration or secrets file (config.json, keys.json, .env).
+// It also writes dist/slot, the same release as one flat folder for scripts/deploy.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'

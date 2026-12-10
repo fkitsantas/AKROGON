@@ -1,8 +1,10 @@
 // What each refusal of the handover engine means, as a sentence that says what to do. No imports: the words are tested against the engine's codes
 // (tests/handovers-screens.test.mjs), so a code added to the engine without a sentence here fails a test. Anything not here is a real failure and gets
 // the generic answer. `detail` is what the engine adds to a refusal (the seconds to wait, the reasons a completion is not ready, its own words).
+/** Which form an answer belongs to; only BAD_INPUT reads differently by context. */
 export type Ctx = 'general' | 'start' | 'reason' | 'note'
 
+/** The answer for an act that needs a sign-in from the last 15 minutes. */
 export const SIGN_IN_AGAIN = 'For safety, this needs a sign-in from the last 15 minutes, and yours is older. Nothing was changed. Sign in again with a new code, and you will come back to this same page.'
 const CHANGED = 'Someone else changed this handover a moment ago, so nothing was changed. Reload the page to see where it stands now, then try again.'
 const MESSAGES: Record<string, string> = {
@@ -44,9 +46,11 @@ const BAD: Record<Ctx, string> = {
   reason: 'Please write the reason in a few words (at most 200 characters).',
   note: 'Please check the note. It can be at most 500 characters, and a note is needed here.',
 }
+/** True for an engine code that has words here; others are logged as real failures. */
 export const known = (code: string) => code in MESSAGES
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
+/** The plain-words answer for an engine code, using `detail` where the engine supplies it. */
 export function explain(code: string, ctx: Ctx = 'general', detail?: unknown): string {
   if (code === 'BAD_INPUT') return BAD[ctx]
   if (code === 'TOO_SOON') {

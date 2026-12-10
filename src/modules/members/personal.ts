@@ -23,6 +23,9 @@ import { ENDS_ACCESS, officer, refuse, uuid } from './shared'
 export { FORMER }
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null)
 
+/**
+ * Everything held about one person, as the file they download. Contains no key material and no other person's data.
+ */
 export type OwnData = {
   exportedAt: string
   person: { firstName: string; lastName: string; knownAs: string | null; email: string | null; phone: string | null; address: string | null }

@@ -22,10 +22,12 @@ const SHOWN = 5
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const unreadable = (name: string, detail: string) => <Row key={name} name={name} detail={detail} state="Could not be read" tone="warn" />
 
-// What needs doing for THIS person, joined over every office they hold, and what they may do next. Every figure comes from a service that checks the
-// permission itself. A part that cannot be read (a table that a waiting database change has not made yet) says so; it is never left out as if all were well.
 // An office such as Scribe E. already ends in its full stop
 const sentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
+/**
+ * /home: what needs doing for THIS person, joined over every office they hold, and what they may do next. Any signed-in person may see it. Every figure comes from a service
+ * that checks the permission itself. A part that cannot be read (a table that a waiting database change has not made yet) says so; it is never left out as if all were well.
+ */
 export default async function Home() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/home"><PageHeading title={TITLE} /><SignedOut /></Members>

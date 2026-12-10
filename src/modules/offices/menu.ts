@@ -7,18 +7,29 @@ import { BODIES, type Body, type Permission, type Scope } from './permissions'
 // To add a page: one line here. A section is listed in SECTIONS (its place in the menu); a section none of whose links the person may see is not
 // shown at all, heading included. Later phases add their sections (Secretary's work, Members, Money, Almoner) in the same way. Do not add a line
 // for a page that does not exist.
+
+/** What a link needs before it is shown: a permission, or one of the three kinds of person explained after the type. */
 export type Need = Permission | 'signed-in' | 'holds-office' | 'elect' // 'elect': a person with a part in the Installation (installation.elect, or the Master Elect, who holds no office right: the caller reads the chairs); 'signed-in': any signed-in person, whatever offices they hold; 'holds-office': a signed-in person who holds at least one seat (somebody invited who holds none comes in through the link in the email)
-// `scope`: 'body' links are made once for each body the person belongs to, in that body's section (the chapter's with ?body=chapter); 'installation' and 'person' links once.
+/**
+ * `scope`: 'body' links are made once for each body the person belongs to, in that body's section (the chapter's with ?body=chapter); 'installation' and 'person' links once.
+ */
 export type Item = { section: string | null; scope: 'body' | 'installation' | 'person'; label: string; href: string; need: Need; icon: string }
+/** A link as the shell draws it. */
 export type Link = { label: string; href: string; icon: string }
+/** A section of the menu: its heading (null for the top) and its links. */
 export type Group = { name: string | null; links: Link[] }
+/** The menu: its sections, and the same links in one flat list. */
 export type Menu = { groups: Group[]; links: Link[] }
 
-// The order of the sections. `null` (no heading) is the top.
+/**
+ * The order of the sections. `null` (no heading) is the top.
+ */
 export const SECTIONS: readonly (string | null)[] = [null, 'Lodge', 'Chapter', 'Your offices', 'Akrogon', 'You']
 const BODY_SECTION: Record<Body, string> = { lodge: 'Lodge', chapter: 'Chapter' }
 
-// Icons are the path of a 24 x 24 outline drawing (stroke, no fill); the shell draws them.
+/**
+ * Icons are the path of a 24 x 24 outline drawing (stroke, no fill); the shell draws them.
+ */
 export const ITEMS: readonly Item[] = [
   { section: null, scope: 'person', label: 'Home', href: '/home', need: 'signed-in', icon: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z' },
   { section: 'Lodge', scope: 'body', label: 'Settings', href: '/settings', need: 'settings.view', icon: 'M4 8h9M19 8h1M4 16h1M11 16h9M16 6a2 2 0 1 0 .01 0M8 14a2 2 0 1 0 .01 0' },
@@ -36,18 +47,23 @@ export const ITEMS: readonly Item[] = [
   { section: 'You', scope: 'person', label: 'Your sessions', href: '/account/sessions', need: 'signed-in', icon: 'M8.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M5 20a7 7 0 0 1 14 0' },
 ]
 
-// What each of the person's offices allows (one list per active assignment, as holder or deputy) is added together. A link allowed by two
-// offices is there once. The order is the table's, so the menu does not jump between people or pages.
-// "Your offices": one link for each office the person holds whose seat gives tasks.manage (its page lists its tasks), once per office however many
-// seats the person has in it. The label is the office's own name from the data, never a name in this file. A deputy gets such a link only if the
-// deputy seat grants it. Whether the page opens is the service's decision, not this link's.
+/** An office the person holds and what its seat grants, for the "Your offices" links. */
 export type HeldOffice = { id: string; office: string; permissions: readonly Permission[] }
 const TASKS_ICON = 'M5 6h2M5 12h2M5 18h2M10 6h9M10 12h9M10 18h9'
-// `where.scopes` says which body each list of `allowed` belongs to ('installation': the Administrator's, which grants in every open body; default 'lodge', as before bodies), and
-// `where.open` the bodies to make a section for (default the lodge). A person in both bodies gets both sections, each with the links that body's seats allow.
-// `belongs`: the bodies the person is in (an office there, or a linked membership); Members, Files, Meetings and Installation are shown only for those (default: every open body).
+/**
+ * `where.scopes` says which body each list of `allowed` belongs to ('installation': the Administrator's, which grants in every open body; default 'lodge', as before bodies), and
+ * `where.open` the bodies to make a section for (default the lodge). A person in both bodies gets both sections, each with the links that body's seats allow.
+ * `belongs`: the bodies the person is in (an office there, or a linked membership); Members, Files, Meetings and Installation are shown only for those (default: every open body).
+ */
 export type Where = { scopes?: readonly Scope[]; open?: readonly Body[]; belongs?: readonly Body[] }
 const OF_BELONGING = ['/members', '/files', '/minutes', '/meetings', '/meetings/mine', '/installation']
+/**
+ * What each of the person's offices allows (one list per active assignment, as holder or deputy) is added together. A link allowed by two
+ * offices is there once. The order is the table's, so the menu does not jump between people or pages.
+ * "Your offices": one link for each office the person holds whose seat gives tasks.manage (its page lists its tasks), once per office however many
+ * seats the person has in it. The label is the office's own name from the data, never a name in this file. A deputy gets such a link only if the
+ * deputy seat grants it. Whether the page opens is the service's decision, not this link's.
+ */
 export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: boolean, items: readonly Item[] = ITEMS, held: readonly HeldOffice[] = [], where: Where = {}, elect: boolean | readonly Body[] = false): Menu {
   const scopeOf = (i: number): Scope => where.scopes?.[i] ?? 'lodge'
   const permissionsIn = (body: Body | null) => allowed.filter((_, i) => body === null || scopeOf(i) === body || scopeOf(i) === 'installation')
@@ -67,5 +83,7 @@ export function menuFor(allowed: readonly (readonly Permission[])[], signedIn: b
   const groups = SECTIONS.map((name) => ({ name, links: shown.filter((i) => i.section === name).map(({ label, href, icon }) => ({ label, href, icon })) })).filter((g) => g.links.length)
   return { groups, links: groups.flatMap((g) => g.links) }
 }
-// "Secretary", "Secretary and Treasurer", "Secretary, Treasurer and Almoner".
+/**
+ * "Secretary", "Secretary and Treasurer", "Secretary, Treasurer and Almoner".
+ */
 export const joinNames = (names: readonly string[]) => names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`

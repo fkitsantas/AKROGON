@@ -24,14 +24,20 @@ import { afterMeetingCommitted, onMeetingChanged, type MeetingState } from './ho
 // the season starts in and its first month (September when unsure); the months listed before the first month fall in the next calendar year (expandSeason).
 // Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, CHANGED, EXISTS (that meeting, or that work, is already there), TOO_MANY, ALREADY_ARCHIVED, BUSY.
 
+// Kinds of meeting and their states, as stored.
 export const KINDS = ['regular', 'installation', 'emergency', 'rehearsal', 'other'] as const
 export const STATUSES = ['planned', 'held', 'cancelled'] as const
 const ITEMS_MAX = 50, LIST_MAX = 500, SEASON_MAX_MONTHS = 12
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const iso = (d: Date) => d.toISOString()
 
+// A signed-in person who acts: the guard has accepted them and they have an id.
 export type Officer = Actor & { id: string }
+// Reads a body from input; BAD_INPUT when it is not one.
 export const asBody = (value: unknown): Body => { if (!isBody(value)) throw refuse('BAD_INPUT'); return value }
+/**
+ * Checks `permission` in `body` and returns the acting person. FORBIDDEN otherwise (the pilot secret has no id and never passes).
+ */
 export async function member(permission: BodyPermission, body: Body): Promise<Officer> {
   const actor = await requirePermission(permission, body)
   if (!actor.id) throw forbidden()
@@ -49,9 +55,11 @@ async function memberOfRecord<T extends { body: string }>(permission: BodyPermis
   if (!body) throw refuse('NOT_FOUND')
   return { actor: actor as Officer, id, body }
 }
+// Like member(), for a meeting named by id: the permission is asked in the meeting's own body, and an unknown or other-body id is NOT_FOUND.
 export const ofMeeting = (permission: BodyPermission, value: unknown) => memberOfRecord(permission, value, (id, em) => em.findOne(Meeting, { id }, { fields: ['id', 'body'] }))
 const ofWorkType = (permission: BodyPermission, value: unknown) => memberOfRecord(permission, value, (id, em) => em.findOne(MeetingWorkType, { id }, { fields: ['id', 'body'] }))
 
+// A lock wait that timed out (MariaDB/MySQL 1205, PostgreSQL 55P03) means someone else holds the row: reported as CHANGED.
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 // The one door: a new transaction per attempt (three at most). `meetingId` is locked first; the person's right is looked at again after it.
 export async function mutate<T>(actor: Officer, permission: BodyPermission, body: Body, meetingId: string | null, work: (em: EntityManager, meeting: Meeting | null) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
@@ -68,6 +76,7 @@ export async function mutate<T>(actor: Officer, permission: BodyPermission, body
     throw error
   }
 }
+// Builds an audit entry. `changes` carries field names, never notes or details.
 export const entry = (action: string, recordType: string, recordId: string, body: Body, changes?: Entry['changes']): Entry => ({ action, recordType, recordId, body, ...(changes ? { changes } : {}) })
 const stateOf = (m: Meeting): MeetingState => ({ id: m.id, body: m.body, kind: m.kind, status: m.status, startsAt: m.startsAt, endsAt: m.endsAt })
 
@@ -118,6 +127,9 @@ export async function listMeetings(bodyValue: unknown, range: { from?: unknown; 
   return rows.map((m) => view(m, warned(m, rows)))
 }
 
+/**
+ * One meeting with its items and warnings. Needs meetings.view in its body; NOT_FOUND for another body's meeting.
+ */
 export async function getMeeting(idValue: unknown): Promise<MeetingView & { items: ItemView[] }> {
   const { id, body } = await ofMeeting('meetings.view', idValue)
   const em = await entityManager()
@@ -127,6 +139,9 @@ export async function getMeeting(idValue: unknown): Promise<MeetingView & { item
   return { ...view(m, warned(m, near)), items: (await inOrder(em, id)).map(itemView) }
 }
 
+/**
+ * Needs meetings.edit in the body. Refuses EXISTS for the same start and kind. The Installation hook can add entries in the same transaction.
+ */
 export async function createMeeting(bodyValue: unknown, value: unknown): Promise<{ id: string }> {
   const body = asBody(bodyValue), input = record(value)
   const actor = await member('meetings.edit', body)
@@ -140,6 +155,9 @@ export async function createMeeting(bodyValue: unknown, value: unknown): Promise
   })
 }
 
+/**
+ * Needs meetings.edit. `expectedVersion` is the `version` the person saw: CHANGED when the meeting moved on. Returns 'unchanged' when nothing differs.
+ */
 export async function editMeeting(idValue: unknown, expectedVersion: unknown, value: unknown): Promise<'saved' | 'unchanged'> {
   const { actor, id, body } = await ofMeeting('meetings.edit', idValue)
   const input = record(value)
@@ -206,6 +224,9 @@ function patternOf(value: unknown, zone: string) {
 }
 const existing = (em: EntityManager, body: Body, list: Occurrence[]) => list.length ? em.find(Meeting, { body, kind: 'regular', startsAt: { $in: list.map((o) => o.startsAt) } }, { fields: ['startsAt'] }) : Promise.resolve([])
 
+/**
+ * The meetings a pattern would make, with warnings and which already exist. Needs meetings.edit in the body. Writes nothing.
+ */
 export async function previewPattern(bodyValue: unknown, value: unknown) {
   const body = asBody(bodyValue)
   await member('meetings.edit', body)
@@ -269,6 +290,7 @@ export async function addItem(meetingIdValue: unknown, value: unknown): Promise<
   })
 }
 
+// Changes an item's title, detail or office. Needs meetings.edit; 'unchanged' when nothing differs.
 export async function editItem(meetingIdValue: unknown, itemIdValue: unknown, value: unknown): Promise<'saved' | 'unchanged'> {
   const { actor, id, body } = await ofMeeting('meetings.edit', meetingIdValue)
   const itemId = uuid(itemIdValue), input = record(value), title = text(input.title, 150, true), detail = text(input.detail, 2000, false)
@@ -289,6 +311,7 @@ export async function editItem(meetingIdValue: unknown, itemIdValue: unknown, va
   }
 }
 
+// Removes one item and closes the gap in the numbering. Needs meetings.edit.
 export async function removeItem(meetingIdValue: unknown, itemIdValue: unknown): Promise<'saved'> {
   const { actor, id, body } = await ofMeeting('meetings.edit', meetingIdValue)
   const itemId = uuid(itemIdValue)
@@ -301,6 +324,7 @@ export async function removeItem(meetingIdValue: unknown, itemIdValue: unknown):
   })
 }
 
+// Moves an item one place 'up' or 'down'; 'unchanged' when it is already first or last. Needs meetings.edit.
 export async function moveItem(meetingIdValue: unknown, itemIdValue: unknown, direction: unknown): Promise<'saved' | 'unchanged'> {
   const { actor, id, body } = await ofMeeting('meetings.edit', meetingIdValue)
   const itemId = uuid(itemIdValue)
@@ -321,6 +345,7 @@ export async function moveItem(meetingIdValue: unknown, itemIdValue: unknown, di
 }
 
 // ---------- what the lodge adds to the list of work (the standard list is in code) ----------
+// The standard work for the body and the lodge's own additions. Needs meetings.view.
 export async function listWorkTypes(bodyValue: unknown): Promise<{ standard: string[]; own: { id: string; name: string }[] }> {
   const body = asBody(bodyValue)
   await member('meetings.view', body)
@@ -328,6 +353,7 @@ export async function listWorkTypes(bodyValue: unknown): Promise<{ standard: str
   return { standard: STANDARD_WORK[body], own: own.map((t) => ({ id: t.id, name: t.name })) }
 }
 
+// Adds a kind of work to the body's list. Needs meetings.edit; EXISTS when it matches a standard or live own name.
 export async function addWorkType(bodyValue: unknown, nameValue: unknown): Promise<{ id: string }> {
   const body = asBody(bodyValue)
   const actor = await member('meetings.edit', body)
@@ -344,6 +370,7 @@ export async function addWorkType(bodyValue: unknown, nameValue: unknown): Promi
   })
 }
 
+// Hides an own work type from new use; items already using it keep their title. Needs meetings.edit; ALREADY_ARCHIVED when done.
 export async function archiveWorkType(idValue: unknown): Promise<'saved'> {
   const { actor, id, body } = await ofWorkType('meetings.edit', idValue)
   return mutate(actor, 'meetings.edit', body, null, async (em) => {

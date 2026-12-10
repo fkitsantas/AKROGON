@@ -1,6 +1,6 @@
-// Passkeys (#147): the list, naming, removal, the recent-code rule, ownership, the audit entries, and erasure, on a built release and a real database.
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT RUN yet: the heavy slot was taken when this was written. The browser's own steps (navigator.credentials) and the two script-called
-// actions (begin, finish) cannot be posted by this harness; the checks of the signature, the challenge, the origin and the flags are in tests/webauthn.test.mjs, and the counter rule too.
+// Passkeys (#147): the list, naming, removal, the recent-code rule, ownership, the audit entries, and erasure, on a built release and a real database. Needs TEST_DATABASES (see
+// tests/database.test.mjs). The browser's own steps (navigator.credentials) and the two script-called actions (begin, finish) cannot be posted by this harness; the checks of the
+// signature, the challenge, the origin and the flags are in tests/webauthn.test.mjs, and the counter rule too.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

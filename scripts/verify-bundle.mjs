@@ -1,6 +1,7 @@
 // node scripts/verify-bundle.mjs <backup.tar>: checks a whole-backup download (Backups page, "Download everything") with Node alone.
 // Every entry present and in order, sizes, header checksums, the closing blocks, and the sha256 of each file against the rows of the `files` table inside the dump.
 // Not part of the release (scripts are not shipped): it is for the person who keeps the copy, from this repository.
+// Needs only Node and the tar file. It makes no network call, changes nothing, and prints only a one-line verdict or the list of problems found.
 import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, fstatSync, openSync, readSync } from 'node:fs'
 import { createInterface } from 'node:readline'

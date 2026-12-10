@@ -44,16 +44,22 @@ async function scopeOfValue(value: unknown, find: (id: string) => Promise<Record
   try { id = uuid(value) } catch { return 'any' }
   return find(id)
 }
+/** The scope for the guard from an office id the caller gave: the office's body, or 'any' when the id is bad or unknown. Needs a signed-in person. */
 export const scopeOfOfficeValue = (value: unknown) => scopeOfValue(value, (id) => scopeOfOffice(id))
+/** As scopeOfOfficeValue, from the id of a handover. */
 export const scopeOfTransfer = (value: unknown) => scopeOfValue(value, async (id) => {
   const t = await (await entityManager()).findOne(OfficeTransfer, { id }, { fields: ['officeId'] })
   return t ? scopeOfOffice(t.officeId) : 'any'
 })
+/** As scopeOfOfficeValue, from the id of an Installation. */
 export const scopeOfGroup = (value: unknown) => scopeOfValue(value, async (id) => (await (await entityManager()).findOne(TransferGroup, { id }, { fields: ['body'] }))?.body as Body | undefined ?? 'any')
 
+/** A person who passed the guard for transfers.manage and signed in recently. */
 export type Manager = { actor: Actor & { id: string }; person: Person }
-// Who may start, send, resend, cancel and complete, in the scope of the record. The pilot secret passes the guard while nobody is Administrator and is never a person here.
-// byRecord: the scope was read from a record the caller named (all but the making of an Installation).
+/**
+ * Who may start, send, resend, cancel and complete, in the scope of the record. The pilot secret passes the guard while nobody is Administrator and is never a person here.
+ * byRecord: the scope was read from a record the caller named (all but the making of an Installation).
+ */
 export async function manager(scope: RecordScope, byRecord = true): Promise<Manager> {
   const actor = byRecord ? await requireForRecord('transfers.manage', scope) : await requirePermission('transfers.manage', scope)
   if (actor.kind !== 'person' || !actor.id) throw forbidden()
@@ -61,16 +67,22 @@ export async function manager(scope: RecordScope, byRecord = true): Promise<Mana
   if (person.id !== actor.id) throw forbidden()
   return { actor: actor as Actor & { id: string }, person }
 }
-// The same, for a record the person was not told is another body's: refused for the want of the right in its body, it is answered as a record that does not exist.
+/**
+ * The same, for a record the person was not told is another body's: refused for the want of the right in its body, it is answered as a record that does not exist.
+ */
 export async function mayOrNotFound(em: EntityManager, userId: string, permission: BodyPermission, scope: RecordScope): Promise<void> {
   try { await mayNow(em, userId, permission, scope) } catch (error) { throw (error as Error).message === 'FORBIDDEN' ? refuse('NOT_FOUND') : error }
 }
-// After the locks: does the person still hold an office that grants it in this scope? (A shared locking read: it sees the latest committed rows.)
+/**
+ * After the locks: does the person still hold an office that grants it in this scope? (A shared locking read: it sees the latest committed rows.)
+ */
 export async function mayNow(em: EntityManager, userId: string, permission: BodyPermission, scope: RecordScope): Promise<void> {
   if (!(await heldHere(em, await holdings(em, userId, LockMode.PESSIMISTIC_READ), scope)).has(permission)) throw forbidden()
 }
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
-// The one door: a new transaction per attempt (three at most), and "someone else is changing this" is CHANGED, never a failure.
+/**
+ * The one door: a new transaction per attempt (three at most), and "someone else is changing this" is CHANGED, never a failure.
+ */
 export async function change<T>(actor: Actor, work: (em: EntityManager) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
   try { return await retrying(() => audited(actor, work)) } catch (error) {
     if (lockTimeout(error)) throw refuse('CHANGED')
@@ -79,25 +91,31 @@ export async function change<T>(actor: Actor, work: (em: EntityManager) => Promi
 }
 
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
+/** Locks an office row for writing (NOT_FOUND if missing). Offices come first in the lock order above. */
 export async function lockOffice(em: EntityManager, id: string): Promise<Office> {
   const office = await em.findOne(Office, { id }, lockWrite)
   if (!office) throw refuse('NOT_FOUND')
   return office
 }
+/** Locks an Installation row for writing (NOT_FOUND if missing). */
 export async function lockGroup(em: EntityManager, id: string): Promise<TransferGroup> {
   const group = await em.findOne(TransferGroup, { id }, lockWrite)
   if (!group) throw refuse('NOT_FOUND')
   return group
 }
-// A handover of the Master Elect's route (route 'installation') belongs to its plan: no one-transfer function may touch it (cancel, resend, approve,
-// complete now, edit, send, accept, decline), only the plan's own path, which locks the plan and reads its state and passes `viaPlan`.
+/**
+ * A handover of the Master Elect's route (route 'installation') belongs to its plan: no one-transfer function may touch it (cancel, resend, approve,
+ * complete now, edit, send, accept, decline), only the plan's own path, which locks the plan and reads its state and passes `viaPlan`.
+ */
 export async function lockTransfer(em: EntityManager, id: string, opts: { viaPlan?: boolean } = {}): Promise<OfficeTransfer> {
   const transfer = await em.findOne(OfficeTransfer, { id }, lockWrite)
   if (!transfer) throw refuse('NOT_FOUND')
   if (transfer.route === 'installation' && !opts.viaPlan) throw refuse('IN_INSTALLATION')
   return transfer
 }
-// The office of a transfer, looked up before the transaction (with a manager of its own) only to know what to lock: it is checked again after the lock.
+/**
+ * The office of a transfer, looked up before the transaction (with a manager of its own) only to know what to lock: it is checked again after the lock.
+ */
 export async function officeOfTransfer(id: string): Promise<string> {
   const found = await (await entityManager()).findOne(OfficeTransfer, { id }, { fields: ['officeId'] })
   if (!found) throw refuse('NOT_FOUND')
@@ -106,9 +124,13 @@ export async function officeOfTransfer(id: string): Promise<string> {
 
 const entry = (action: string, t: { id: string; officeId: string }, changes?: Entry['changes']): Entry => ({ action, recordType: 'office_transfer', recordId: t.id, officeId: t.officeId, ...(changes ? { changes } : {}) })
 export { entry as transferEntry }
+/** The name of an office, or null. */
 export const nameOf = async (em: EntityManager, officeId: string) => (await em.findOne(Office, { id: officeId }, { fields: ['name'] }))?.name ?? null
+/** The ids of the people who hold an office now (holders, not deputies). */
 export const holdersOf = async (em: EntityManager, officeId: string): Promise<string[]> => (await em.find(OfficeAssignment, { officeId, capacity: 'holder', activeMarker: 1 })).map((a) => a.userId)
-// Everybody who manages handovers of this scope now: holders of the Administrator office and of any office and capacity of that body that has been given transfers.manage.
+/**
+ * Everybody who manages handovers of this scope now: holders of the Administrator office and of any office and capacity of that body that has been given transfers.manage.
+ */
 export async function managersOf(em: EntityManager, scope: RecordScope): Promise<string[]> {
   const seats = (await em.find(OfficePermission, { permission: 'transfers.manage' })).map((r) => ({ officeId: r.officeId, capacity: r.capacity }))
   const rows = await em.find(OfficeAssignment, { activeMarker: 1, $or: [{ officeId: ADMIN_OFFICE_ID, capacity: 'holder' }, ...seats] })
@@ -117,18 +139,25 @@ export async function managersOf(em: EntityManager, scope: RecordScope): Promise
   for (const userId of new Set(rows.map((a) => a.userId))) if ((await heldHere(em, await holdings(em, userId), scope)).has('transfers.manage')) managers.push(userId)
   return managers
 }
+/** The person who holds the seat a handover replaces, or null for a vacant seat. */
 export const outgoingUser = async (em: EntityManager, t: OfficeTransfer): Promise<string | null> => (t.outgoingAssignmentId ? ((await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId }, { fields: ['userId'] }))?.userId ?? null) : null)
+/** The person a handover is for: the account that accepted, else the account with the address, else null. */
 export const incomingUser = async (em: EntityManager, t: OfficeTransfer): Promise<string | null> => t.incomingUserId ?? (await em.findOne(User, { email: t.incomingEmail }, { fields: ['id'] }))?.id ?? null
 
-// Tells people, inside the transaction. `to` may hold nulls and repeats.
+/**
+ * Tells people, inside the transaction. `to` may hold nulls and repeats.
+ */
 export async function notify(em: EntityManager, kind: NoticeKind, to: Iterable<string | null | undefined>, t: { id: string; officeId: string }, officeName: string | null, options: { email?: boolean } = {}) {
   await addNotices(em, to, { kind, officeId: t.officeId, officeName, recordType: 'office_transfer', recordId: t.id }, options)
 }
-// Every link not yet used stops working now: a resend, a cancel, a refusal.
+/**
+ * Every link not yet used stops working now: a resend, a cancel, a refusal.
+ */
 export const expireInvitations = (em: EntityManager, transferId: string) => {
   const now = new Date()
   return em.nativeUpdate(Invitation, { purpose: 'office_transfer', subjectId: transferId, usedAt: null, expiresAt: { $gt: now } }, { expiresAt: now })
 }
+/** Queues the job that makes the link and sends the invitation (key transfer.invite:<transfer>:<send>), in the caller's transaction. */
 export const queueInvite = (em: EntityManager, t: { id: string }, seq: number) => enqueue(em, { kind: 'transfer.invite', key: inviteKey(t.id, seq), payload: { transferId: t.id, seq } })
 
 const seatOf = (value: unknown): number => {
@@ -143,11 +172,16 @@ const emailOf = (value: unknown): string => {
 }
 
 // ---- Start (row 1) ----
+/** The input of startTransfer, as typed: nothing in it is trusted yet. */
 export type StartInput = { officeId: unknown; email: unknown; effectiveAt?: unknown; seat?: unknown; groupId?: unknown }
+/** StartInput after validateStart: ids, normalised address, date and seat. */
 export type Validated = { officeId: string; email: string; effectiveAt: Date | null; seat: number; groupId: string | null }
+/** Checks the input of startTransfer (BAD_INPUT or NOT_FOUND). A plain date begins at midnight in the lodge's zone. */
 export const validateStart = (input: StartInput, zone: string): Validated => ({ officeId: uuid(input.officeId), email: emailOf(input.email), effectiveAt: when(input.effectiveAt, zone), seat: seatOf(input.seat), groupId: input.groupId ? uuid(input.groupId) : null })
 
-// Inside the transaction. The office is locked first, then the group (when it is for an Installation); nothing is read before.
+/**
+ * Inside the transaction. The office is locked first, then the group (when it is for an Installation); nothing is read before.
+ */
 export async function insertTransfer(em: EntityManager, who: Manager, v: Validated): Promise<{ result: { id: string }; entry: Entry[] }> {
   const office = await lockOffice(em, v.officeId)
   const scope = scopeOf(office)
@@ -165,8 +199,10 @@ export async function insertTransfer(em: EntityManager, who: Manager, v: Validat
   if (await em.count(OfficeTransfer, { officeId: v.officeId, capacity: 'holder', seat: v.seat, openMarker: 1 })) throw refuse('OPEN_TRANSFER')
   return createTransfer(em, v, office, { userId: who.actor.id!, officeId: who.actor.officeId }, { status: 'draft' })
 }
-// The insert itself, in the caller's transaction, with the office already locked and every check made: one place for every way a transfer is made.
-// `route` 'installation' is the Master Elect's: arranged, with no approvals (nobody approves, the Installation's record is the authority), in a group of the same route only.
+/**
+ * The insert itself, in the caller's transaction, with the office already locked and every check made: one place for every way a transfer is made.
+ * `route` 'installation' is the Master Elect's: arranged, with no approvals (nobody approves, the Installation's record is the authority), in a group of the same route only.
+ */
 export async function createTransfer(em: EntityManager, v: Validated, office: Office, by: { userId: string; officeId: string | null }, opts: { status: Status; route?: 'invitation' | 'installation' }): Promise<{ result: { id: string }; entry: Entry[] }> {
   const route = opts.route ?? 'invitation'
   if ((route === 'installation') !== (opts.status === 'arranged')) throw refuse('BAD_INPUT')
@@ -190,6 +226,10 @@ export async function createTransfer(em: EntityManager, v: Validated, office: Of
   if (v.groupId) entries.push({ action: 'transfer.group.added', recordType: 'transfer_group', recordId: v.groupId, officeId: v.officeId })
   return { result: { id: t.id }, entry: entries }
 }
+/**
+ * Starts a handover as a draft. Needs transfers.manage in the office's body and a sign-in within 15 minutes; asked again after the locks. Refuses OPEN_TRANSFER, ARCHIVED, PAST_DATE.
+ * Audit entry in the same transaction. Returns the new id.
+ */
 export async function startTransfer(input: StartInput): Promise<{ id: string }> {
   const who = await manager(await scopeOfOfficeValue(input.officeId))
   const v = validateStart(input, await lodgeZone())
@@ -202,6 +242,10 @@ async function notInThePast(effectiveAt: Date | null | undefined): Promise<void>
   const zone = await lodgeZone()
   if (effectiveAt && dayKey(effectiveAt, zone) < dayKey(new Date(), zone)) throw refuse('PAST_DATE')
 }
+/**
+ * Changes the address or the date of a draft. Only the person who started it (NOT_YOUR_DRAFT), and only while it is an unheld draft (CHANGED). The date of one in an Installation is the Installation's (IN_INSTALLATION).
+ * Returns 'saved' or 'unchanged'.
+ */
 export async function editDraft(id: unknown, input: { email?: unknown; effectiveAt?: unknown }): Promise<'saved' | 'unchanged'> {
   const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
@@ -255,6 +299,7 @@ export async function applySubmit(em: EntityManager, t: OfficeTransfer, officeNa
   }
   return { entries, next }
 }
+/** Sends a draft, to approval or straight to its invitation (applySubmit). Needs transfers.manage. Returns the new status. */
 export async function submitTransfer(id: unknown): Promise<{ status: string }> {
   const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
@@ -278,6 +323,7 @@ export async function cancelLocked(em: EntityManager, t: OfficeTransfer, officeN
   await notify(em, 'transfer.cancelled', t.status === 'draft' ? [t.createdBy] : [t.createdBy, await outgoingUser(em, t), await incomingUser(em, t)], t, officeName)
   return entry('transfer.cancelled', t, { status: { from: t.status, to: 'cancelled' } })
 }
+/** Cancels an open handover in any state. Needs transfers.manage. The links die and the people concerned are told. */
 export async function cancelTransfer(id: unknown): Promise<'cancelled'> {
   const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
@@ -290,6 +336,8 @@ export async function cancelTransfer(id: unknown): Promise<'cancelled'> {
 
 // ---- Continue after a restore (row 12) ----
 // Nothing moved while it was held. The people who still have to approve are asked again: what they approved after the backup was lost.
+
+/** After a restore: lets a held handover go on, and asks those who still have to approve again. Needs transfers.manage. */
 export async function continueHeld(id: unknown): Promise<'continued'> {
   const who = await manager(await scopeOfTransfer(id))
   const transferId = uuid(id)
@@ -316,6 +364,7 @@ async function looking() {
 }
 const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null)
 
+/** One handover, for its page. Seen by those who manage handovers, the holder of its office and the holders of offices that approve it. To anyone else it does not exist (NOT_FOUND, or FORBIDDEN when they could see no handover at all). */
 export async function transferView(id: unknown) {
   const transferId = uuid(id)
   const looked = await looking()
@@ -363,8 +412,10 @@ export async function transferView(id: unknown) {
   }
 }
 
-// The open handovers of one body, and the last 20 that ended. A person who only holds offices sees those of their own offices. The Administrator office's handovers are in
-// the list of every body.
+/**
+ * The open handovers of one body, and the last 20 that ended. A person who only holds offices sees those of their own offices. The Administrator office's handovers are in
+ * the list of every body.
+ */
 export async function listTransfers(body: Body) {
   const { held, holder: holding } = await looking()
   const em = await entityManager()

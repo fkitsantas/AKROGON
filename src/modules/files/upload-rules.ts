@@ -5,6 +5,7 @@ export const DISK_MARGIN = 256 * 2 ** 20 // free disk that must remain after the
 export const EXPIRES_MS = 24 * 3600_000 // an upload that gets no part for this long is aborted by the sweep
 export const FINISH_TAKEOVER_MS = 5 * 60_000 // a finish that has made no progress for this long may be taken over by another call
 
+// The number of parts a file of `size` bytes needs.
 export const partsFor = (size: number): number => Math.ceil(size / PART_SIZE)
 // The length part `n` must have, or null if there is no such part: PART_SIZE, except the last, which is what is left.
 export function expectedPartSize(declared: number, n: number, partSize = PART_SIZE): number | null {
@@ -12,10 +13,14 @@ export function expectedPartSize(declared: number, n: number, partSize = PART_SI
   if (!Number.isInteger(n) || n < 0 || n >= parts) return null
   return n === parts - 1 ? declared - partSize * (parts - 1) : partSize
 }
+// A part number as it appears in the route: no sign, no leading zero, at most six digits.
 export const PART_NUMBER = /^(0|[1-9]\d{0,5})$/
 
+// The file kinds that can be stored; the same list as the `files_kind` check.
 export type Kind = 'pdf' | 'epub' | 'mobi' | 'jpeg' | 'png' | 'webp' | 'heic'
+// True when `text` is at `offset` in the bytes.
 const at = (b: Uint8Array, offset: number, text: string): boolean => b.length >= offset + text.length && [...text].every((c, i) => b[offset + i] === c.charCodeAt(0))
+// True when the byte values are at `offset`.
 const has = (b: Uint8Array, offset: number, bytes: number[]): boolean => b.length >= offset + bytes.length && bytes.every((v, i) => b[offset + i] === v)
 
 // The kind of a file from its bytes only, never from a name or a type the client sent. `head` is the first bytes (1 KB is enough) and `tail` the last 1 KB (or the whole file if smaller).

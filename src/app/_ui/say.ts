@@ -12,6 +12,7 @@ const next = () => {
   setTimeout(() => { region.textContent = text }, 60) // set a moment after, so it is read even when the node has just been drawn
   setTimeout(next, GAP)
 }
+/** Says `text` once in the page's polite live region (queued), or with `urgent` at once in the alert region. Client only. */
 export const say = (text: string, urgent = false): void => {
   if (urgent) {
     const region = document.getElementById('alerted')

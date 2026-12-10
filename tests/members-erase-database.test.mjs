@@ -1,6 +1,6 @@
 // Issue 94, step P8 (see the issue opened for it): a person's own data and the erasure of a former member, on a real database, through the real services and guards in worker
-// processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was
-// taken): if a test fails, read the first failure before judging the code or the test. The permission cases for eraseMember and exportOwnData in both bodies are in tests/bodies-database.test.mjs.
+// processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). The permission cases for eraseMember and exportOwnData in both bodies are
+// in tests/bodies-database.test.mjs.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
@@ -105,7 +105,7 @@ for (const server of databases) {
       }
     })
 
-    // #146 (security review). NOT RUN when written (no database was allowed).
+    // #146 (security review).
     test('erasing a member cuts their reply links and removes the guest names they typed, and keeps their reply and where they sat', async () => {
       const s = await keeper(), a = await linked(s), b = await linked(await keeper('chapter'), 'chapter')
       const m = [randomUUID(), randomUUID()], hash = () => randomUUID().replaceAll('-', '').padEnd(64, '0')
@@ -221,7 +221,7 @@ for (const server of databases) {
       assert.equal(await w.count("person_levels where set_by_name = 'Ann Smith' and set_by_user_id = ?", [a.P.userId]), 0)
     })
 
-    // #134: the pages other than the members list show the erased name too. NOT RUN when written (no database was allowed).
+    // #134: the pages other than the members list show the erased name too.
     test('a person of both bodies whom the lodge erased: the lodge\'s history and its search show Former member, the chapter\'s still show the name, and the stored entries are not rewritten', async () => {
       const s = await keeper('lodge', [...KEEPER, 'audit.view']), c = await keeper('chapter', ['audit.view', 'members.view', 'members.create', 'members.status']), a = await linked(s)
       await w.ok(c.session, 'addMember', 'chapter', { personId: a.id })

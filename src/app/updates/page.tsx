@@ -20,6 +20,10 @@ function Notes({ notes }: { notes: string }) {
   return lines.length > 1 ? <ul className="ca-notes">{lines.map((line, i) => <li key={i}>{line}</li>)}</ul> : <p className="ca-notes">{lines[0] ?? 'No notes were published for this version.'}</p>
 }
 
+/**
+ * /updates: the running version, a newer one if there is one, and the waiting database changes. Needs `updates.manage` (`allowed` decides what to draw; the services check again);
+ * anybody else gets SignedOut.
+ */
 export default async function Updates({ searchParams }: { searchParams: Promise<{ dialog?: string; now?: string }> }) {
   if (!(await allowed('updates.manage'))) return <Members title={TITLE} current="/updates"><PageHeading title={TITLE} /><SignedOut /></Members>
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)

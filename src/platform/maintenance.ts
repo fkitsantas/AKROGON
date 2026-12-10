@@ -15,7 +15,9 @@ import { stylesheetLinks } from './stylesheet'
 //   restoring  src/platform/recovery.ts is putting a backup back (or clearing a first installation). `restore` says how far it got.
 //              Stale means a person may press "Run it again"; nothing else (no visitor, tick, restart or launcher) ever runs it.
 // A process may be killed at any point. Each write is whole or absent (temporary file, fsync, rename, fsync of the folder).
+/** The stages of one maintenance attempt; described above. */
 export type MaintenanceState = 'preparing' | 'prepared' | 'migrating' | 'failed' | 'restoring'
+/** The contents of shared/maintenance.json. Holds codes and names only, never messages. */
 export type Maintenance = {
   id: string // one attempt; every later write must name it
   state: MaintenanceState
@@ -31,6 +33,7 @@ export type Maintenance = {
   // Only while restoring (and after a failed restore returns to `failed`). Never a message, only codes and names of our own files.
   restore?: Restore
 }
+/** How far a restore has got. Only the press whose `run` is named here may write it. */
 export type Restore = {
   kind: 'backup' | 'reset' // `reset`: a first installation has no backup, so Akrogon's own tables are removed
   run: string // one press; only the press that owns it may write
@@ -47,7 +50,9 @@ export type Restore = {
 // Every backup file the marker names: none of them is ever pruned while the marker exists.
 export const pinned = (m: Maintenance | null = readMaintenance()) => [m?.backup, m?.restore?.chosen, m?.restore?.fresh].filter((name): name is string => !!name)
 
+/** A heartbeat older than this means the process that made it has stopped. */
 export const STALE_MS = 90_000
+/** How often a live process refreshes the heartbeat. */
 export const BEAT_MS = 5_000
 const fail = (code: string) => Object.assign(new Error(code), { code })
 const stateFile = () => path.join(shared(), 'maintenance.json')
@@ -69,6 +74,7 @@ function put(file: string, text: string, create = false) {
 
 // A file that exists but cannot be read still means maintenance (closed, not open), and nothing may be changed from it.
 const UNREADABLE: Maintenance = { id: '', state: 'failed', from: null, to: '', backup: null, applied: [], migration: null, completed: [], failure: 'UNREADABLE', startedAt: '', heartbeat: '' }
+/** The marker, null when the site is open, or an `UNREADABLE` failed marker if the file cannot be read (the site then stays closed). */
 export function readMaintenance(): Maintenance | null {
   let text: string
   try { text = readFileSync(stateFile(), 'utf8') } catch (error) { return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : UNREADABLE }
@@ -81,6 +87,7 @@ export function readMaintenance(): Maintenance | null {
 export const inMaintenance = () => existsSync(stateFile())
 
 const stamp = () => new Date().toISOString()
+/** Closes the site: writes the maintenance code and then the marker. Throws BUSY if another attempt already holds them. */
 export function enter(from: string | null, to: string, applied: string[]): Maintenance {
   const state: Maintenance = { id: randomUUID(), state: 'preparing', from, to, backup: null, applied, migration: null, completed: [], failure: null, startedAt: stamp(), heartbeat: stamp() }
   if (inMaintenance()) throw fail('BUSY') // before the code is written: a refused attempt must not replace the running one's code
@@ -122,8 +129,10 @@ export function beat(id: string, { states = ['preparing', 'prepared', 'migrating
   timer.unref()
   return () => clearInterval(timer)
 }
+/** The code that opens /maintenance, or null. Never log it. */
 export const maintenanceCode = () => { try { return readFileSync(codeFile(), 'utf8').trim() } catch { return null } }
 
+/** True when the heartbeat is old or unreadable. */
 export const stale = (m: Maintenance) => !(Date.now() - Date.parse(m.heartbeat) < STALE_MS) // also true for an unreadable time
 // What a stopped process leaves behind (no database needed):
 //  - preparing, stale: nothing was changed, so the files go and the update can be tried again.
@@ -144,6 +153,7 @@ export function settle(): Maintenance | null {
 }
 
 // The visitors' page. Plain HTML, no scripts and no assets, and nothing about the state: strangers learn only that the site is closed for a while.
+/** The 503 page for strangers while the site is closed. */
 export const visitorPage = () => {
   // A stranger learns one thing in every state, and gets one retry-after: that the site is closed for now and when to come back. The state, and the words for an update
   // that stopped, are only behind the maintenance code on /maintenance.
@@ -157,5 +167,6 @@ export const visitorPage = () => {
 
 // The addresses that still work while the site is closed. Each does its own checking. Health asks nothing of the database, so the
 // launcher is never misled; the tick returns before it touches anything; /maintenance needs the code; the rest is static.
+/** True for the addresses that answer while the site is closed. */
 export const stillOpen = (pathname: string) =>
   pathname === '/api/health' || pathname === '/api/internal/tick' || pathname === '/maintenance' || pathname.startsWith('/maintenance/') || pathname.startsWith('/_next/static/')

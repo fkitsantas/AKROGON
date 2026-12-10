@@ -1,6 +1,6 @@
-// Files by degree, the read path (issue 94, step P6; issue 125) on a real database, through the real services and guards in worker processes (tests/support/transfers-worker.mjs).
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure
-// before judging the code or the test. The headers of the download are tests/files-download.test.mjs; the route and the proxy need a release (tests/files-http.test.mjs, not written yet).
+// Files by degree, the read path (issue 94, step P6; issue 125) on a real database, through the real services and guards in worker processes
+// (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). The headers of the download are tests/files-download.test.mjs; the route and the
+// proxy need a release (tests/files-http.test.mjs, not written yet).
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

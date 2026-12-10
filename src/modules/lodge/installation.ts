@@ -1,8 +1,8 @@
 import { defineEntity, p } from '@mikro-orm/core'
 
 // What belongs to the whole installation, not to one lodge (docs/research/plan-lodge-and-chapter.md, section 1). One row, made by the first change.
-// The look, and the choices that are one for the lodge and the chapter so that a shared page never shows two (modules/lodge/shared.ts reads them). Every column but the look
-// may be empty: the reader then falls back to the lodge's own row, and then to the defaults. No row, or an older backup without the table, means the default look.
+// The look, and the choices that are one for the lodge and the chapter so that a shared page never shows two (modules/lodge/shared.ts reads them). Every column but the look,
+// the join style and the switches may be empty: the reader then falls back to the lodge's own row, and then to the defaults. No row, or an older backup without the table, means the default look.
 const InstallationSettingsSchema = defineEntity({
   name: 'InstallationSettings',
   tableName: 'installation_settings',

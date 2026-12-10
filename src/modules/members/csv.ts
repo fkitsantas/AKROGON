@@ -1,4 +1,6 @@
+// Reading and writing member lists as CSV (#144). Used by import.ts and export.ts only; it holds no permission check and touches no database.
 // A small CSV reader and writer (RFC 4180 with the habits of spreadsheets): no dependency, pure code. The reader takes the text of a file, never a path.
+// Limits for one imported file; checked in import.ts before the file is read.
 export const MAX_BYTES = 256 * 1024
 export const MAX_ROWS = 2000
 
@@ -39,4 +41,5 @@ export function cell(value: string | number | null | undefined): string {
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
   return /[",\r\n;\t]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s
 }
+// Rows to a whole file: CRLF line ends, every cell made safe by `cell`.
 export const toCsv = (rows: (string | number | null | undefined)[][]): string => rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n'

@@ -8,8 +8,14 @@ import { IDLE_MS, requirePerson } from './session'
 // A person's own sessions (docs/authentication-and-permissions.md, Sessions). Every function takes the person from the session cookie itself and
 // touches only rows of that person: the id on the page is the row's id, never the token or its hash, and another person's id changes nothing.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+/**
+ * One of the person's own sessions, as the Sessions page shows it. `id` is the row id, never the token.
+ */
 export type OwnSession = { id: string; startedAt: Date; lastUsedAt: Date; current: boolean }
 
+/**
+ * The person's own live sessions, newest first (at most 100). Needs a session.
+ */
 export async function listOwnSessions(): Promise<OwnSession[]> {
   const person = await requirePerson()
   const now = Date.now()
@@ -48,6 +54,9 @@ export async function appearsOffline(): Promise<boolean> {
   const person = await requirePerson()
   return (await (await entityManager()).findOne(User, { id: person.id }, { fields: ['id', 'appearOffline'] }))?.appearOffline === true
 }
+/**
+ * Sets the person's own "appear offline" choice (INVALID unless a boolean). Audit entry auth.presence.changed, only on a real change.
+ */
 export async function setAppearOffline(value: unknown): Promise<void> {
   const person = await requirePerson()
   if (typeof value !== 'boolean') throw Object.assign(new Error('INVALID'), { code: 'INVALID' })

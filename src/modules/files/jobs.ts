@@ -24,12 +24,16 @@ const day = () => new Date().toISOString().slice(0, 10)
 const fileCheckActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled file check', officeId: null, officeName: null }
 const text = (value: unknown, fallback: string) => (typeof value === 'string' ? value : fallback)
 
+// The two kinds the tick enqueues once a day.
 export const DAILY = ['files.sweep', 'files.scrub']
+// Queues each kind once for today (the key holds the day, so a second call adds nothing).
 export async function enqueueDaily(em: EntityManager, kinds: readonly string[] = DAILY): Promise<void> {
   for (const kind of kinds) await enqueue(em, { kind, key: `${kind}:${day()}` })
 }
+// Queues the next slice of a run that did not finish, with its place in the payload.
 const next = (em: EntityManager, kind: string, payload: Record<string, unknown>) => em.transactional((tx) => enqueue(tx, { kind, key: `${kind}:${payload.day}:${payload.seq}`, payload }))
 
+// One slice of files.sweep: aborts lapsed uploads, then unlinks orphaned and removed bytes (sweep.ts).
 async function sweep(payload: Record<string, unknown>) {
   const em = await entityManager()
   const seq = Number(payload.seq) || 0, started = text(payload.day, day())
@@ -49,6 +53,7 @@ async function sweep(payload: Record<string, unknown>) {
   if (more) await next(em, 'files.sweep', { day: started, seq: seq + 1, ...more })
 }
 
+// Records a file that failed its check: one history entry and a notice to the Administrators, once until the file is next verified.
 async function damaged(em: EntityManager, id: string) {
   const file = await em.findOne(File, { id, removedAt: null }, { disableIdentityMap: true })
   if (!file) return
@@ -61,6 +66,7 @@ async function damaged(em: EntityManager, id: string) {
   })
 }
 
+// One slice of files.scrub: hashes files, oldest check first (sweep.ts).
 async function scrub(payload: Record<string, unknown>) {
   const em = await entityManager()
   const seq = Number(payload.seq) || 0, started = text(payload.day, day()), since = new Date(text(payload.since, new Date().toISOString()))
@@ -78,6 +84,7 @@ async function scrub(payload: Record<string, unknown>) {
   if (result.more) await next(em, 'files.scrub', { day: started, seq: seq + 1, since: since.toISOString(), failed: result.failed })
 }
 
+// The two daily jobs. Both are repeatable: a slice that was lost is simply run again.
 export const fileHandlers: Handlers = {
   'files.sweep': { repeatable: true, run: ({ payload }) => sweep(payload) },
   'files.scrub': { repeatable: true, run: ({ payload }) => scrub(payload) },

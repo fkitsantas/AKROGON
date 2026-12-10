@@ -1,3 +1,5 @@
+// The one list of entities and ORM settings, used by the running app (db.ts), the setup wizard's database probe and the migration generator.
+// Adding an entity means adding it here, generating migrations for both database families, and checking the backup covers its table.
 import { types } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
 // oxlint-disable-next-line no-restricted-imports -- pilot only: the ORM must register the pilot entity; Phase 1 should pass entities in from outside
@@ -30,6 +32,7 @@ import { Job } from './db/job.ts'
 Object.defineProperty(types.bigint, 'name', { value: 'BigIntType' })
 
 // Shared by the app and the migration generator, so both always see the same models.
+/** MikroORM options for either family. MariaDB and MySQL use utf8mb4_bin so comparisons are exact; times are always UTC. */
 export const ormOptions = (postgres: boolean) => ({
   entities: [PilotEvent, AuditEntry, LodgeSettings, InstallationSettings, Job, User, SignInChallenge, Session, SignInGate, Passkey, PasskeyChallenge, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup, HandoverItem, OfficeTask, Notice, Invitation, InstallationPlan, InstallationChair, InstallationItem, InstallationMail, Meeting, MeetingItem, MeetingWorkType, Minutes, MinutesVersion, MeetingSummons, MeetingRecipient, MeetingReply, MeetingAttendance, File, FileUpload, FileUploadPart, Person, Membership, MembershipStatus, Candidate, PersonLevel, PersonTitle],
   extensions: [Migrator],

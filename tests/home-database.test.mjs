@@ -1,5 +1,5 @@
-// Home, the history and the start page on a built release with real databases (issue 75). Needs TEST_DATABASES (see tests/database.test.mjs) and a release in dist/.
-// Every request is made as a browser without JavaScript does. NOT RUN when this file was written: the Mac that wrote it has no database.
+// Home, the history and the start page on a built release with real databases (issue 75). Needs TEST_DATABASES (see tests/database.test.mjs) and a release in dist/. Every
+// request is made as a browser without JavaScript does.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

@@ -10,9 +10,11 @@ import { HEAD } from './right'
 import { Office } from '../offices/entities'
 import { InstallationChair, InstallationItem, InstallationPlan } from './entities'
 
-// What completion of the Master Elect's plan does besides the handovers, in the same transaction (the `after` of complete.ts; the plan is already `done`): a seat that is
-// kept is renewed (a history entry, and the assignment is remembered to count the years), a seat that is left empty is ended, the chairs are told. Offices are changed only through
-// endAssignmentRow, the engine's own way. Passed by the tick, by "Complete all now" and by the Elect's button; for anything that is not an elect completion it does nothing.
+/**
+ * What completion of the Master Elect's plan does besides the handovers, in the same transaction (the `after` of complete.ts; the plan is already `done`): a seat that is
+ * kept is renewed (a history entry, and the assignment is remembered to count the years), a seat that is left empty is ended, the chairs are told. Offices are changed only through
+ * endAssignmentRow, the engine's own way. Passed by the tick, by "Complete all now" and by the Elect's button; for anything that is not an elect completion it does nothing.
+ */
 export const afterInstallation: After = async (em, ctx) => {
   if (!ctx.planId) return []
   const plan = await em.findOneOrFail(InstallationPlan, { id: ctx.planId }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })

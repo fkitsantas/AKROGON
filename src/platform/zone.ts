@@ -2,7 +2,9 @@
 // An instant is stored in UTC. A day, for the person reading, is the day in the lodge's zone: "Today", the day a history entry is grouped under, and the days of
 // the from / to filter all use it. A due date of a task is a calendar day (kept as midnight UTC): it is read as that date, whatever the zone.
 
+/** Used when the lodge has not set a valid zone. */
 export const FALLBACK_ZONE = 'Europe/London'
+/** The zone if the runtime knows it, else the fallback. */
 export const validZone = (zone: string | undefined | null): string => {
   if (!zone) return FALLBACK_ZONE
   try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return zone } catch { return FALLBACK_ZONE }

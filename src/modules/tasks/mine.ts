@@ -5,6 +5,9 @@ import { listTasks, type TaskView } from './service'
 // itself: an office the person may not read gives nothing. One that cannot be read at all (its table is not there yet) is counted in `failed`, so the page
 // never says "nothing to do" about something it could not look at.
 export type OfficeTasks = { id: string; name: string; open: TaskView[]; done: TaskView[] }
+/**
+ * Tasks of several offices for Home. Each office is checked by listTasks(); one the person may not read is left out.
+ */
 export async function tasksOf(offices: { id: string; name: string }[]): Promise<{ offices: OfficeTasks[]; failed: boolean }> {
   const result: OfficeTasks[] = []
   let failed = false

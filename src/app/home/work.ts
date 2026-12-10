@@ -8,6 +8,7 @@ import { isClosed, mayDecide, mayReplace } from '../handovers/words'
 export type Work = { decisions: { id: string; office: string }[]; checklists: { id: string; office: string; open: number }[]; reach: Map<string, string>; failed: boolean }
 const MAX = 12 // each handover is read once; a lodge has a few open at a time
 
+/** Reads the handovers the person may open. A person with no handover rights gets nothing to do; a part that cannot be read sets `failed`. */
 export async function handoverWork(person: { id: string; email: string }): Promise<Work> {
   const none: Work = { decisions: [], checklists: [], reach: new Map(), failed: false }
   let rows: Awaited<ReturnType<typeof listTransfers>>

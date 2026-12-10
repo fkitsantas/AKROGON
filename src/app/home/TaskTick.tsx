@@ -10,6 +10,7 @@ import { completeAction, reopenAction } from './actions'
 // Undo (a task) that stays until it is used or dismissed. The way back is also on the page ("Done recently" has Reopen), so the message is never the only one.
 const data = (office: string, task: string) => { const f = new FormData(); f.set('office', office); f.set('task', task); return f }
 
+/** The tick of one task (`done`: its Reopen button instead). `office` and `task` are ids sent to the action, which checks the permission. */
 export function TaskTick({ office, task, title, done }: { office: string; task: string; title: string; done?: boolean }) {
   const [busy, setBusy] = useState(false)
   const act = done ? reopenAction : completeAction

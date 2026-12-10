@@ -18,6 +18,7 @@ import { day, officer, refuse, STATUSES, uuid } from './shared'
 // for each body; the first status ('active') and the audit entry are written with it in one transaction. A person who is already a member of the body is refused
 // (ALREADY_MEMBER), after the person's row is locked, so two officers adding the same person at once get one winner. Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT,
 // ALREADY_MEMBER and CHANGED (someone else got there first). The audit entry names the fields that were filled in and keeps no value (no name, no number).
+// Most rows a list or suggestion screen returns.
 export const LIST_LIMIT = 200
 
 const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
@@ -27,6 +28,7 @@ const text = (value: unknown, max: number, required: boolean): string | null => 
   if (!clean || clean.length > max || !TEXT.test(clean)) throw refuse('BAD_INPUT')
   return clean
 }
+// One line of the member list.
 export type MemberRow = { id: string; name: string; knownAs: string | null; number: string | null; status: string }
 const nameOf = (p: Pick<Person, 'firstName' | 'lastName'>) => `${p.firstName} ${p.lastName}`
 // A body that erased the person (#134) shows them as the erased record does, though the shared record may still carry the name for the other body.
@@ -49,6 +51,9 @@ export async function listMembers(body: Body, filter: { query?: string; status?:
   return { rows: rows.slice(0, LIST_LIMIT).map(({ last: _l, first: _f, ...row }) => row), more: rows.length > LIST_LIMIT }
 }
 
+/**
+ * One member's page: the row plus link state, start day and status history.
+ */
 export type MemberPage = MemberRow & { linked: boolean; firstName: string; lastName: string; joinedOn: string | null; own: boolean; inChapter: boolean; history: { status: string; startsOn: string; endsOn: string | null }[] }
 // One member of the body. A person with no membership of this body is NOT_FOUND, as is an id that does not exist.
 export async function memberPage(body: Body, personId: unknown): Promise<MemberPage> {
@@ -84,6 +89,10 @@ export async function suggestMembers(body: Body): Promise<Suggestion[]> {
 }
 
 // Add a person to the body as an active member: a new person from the names, or one the caller names by `personId` (never found by name or address).
+/**
+ * Needs members.create in the body. Refuses ALREADY_MEMBER (an erased membership counts) and NOT_FOUND for an anonymised or deleted person.
+ * Writes the person (if new), membership, first status and audit entry in one transaction, under a lock on the person.
+ */
 export async function addMember(body: Body, input: Record<string, unknown>): Promise<{ id: string }> {
   const actor = await officer('members.create', body)
   const today = dayKey(new Date(), await lodgeZone())

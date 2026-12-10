@@ -14,6 +14,10 @@ import { transferHandlers, transfersDue } from '../../../../modules/transfers/jo
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
 const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers } // a fixed map: nothing is registered at run time
 
+/**
+ * The scheduled call (cPanel cron, every 15 minutes). Needs the tick secret in `x-akrogon-tick`. Queues the daily jobs and runs due jobs within BUDGET_MS, then checks for an update;
+ * each part fails alone. In maintenance it does nothing and touches no database.
+ */
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()
   // In maintenance a tick does nothing: no job, no update, and no database access at all (the database may be what is being repaired).

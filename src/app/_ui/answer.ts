@@ -6,8 +6,13 @@ import { refresh } from 'next/cache'
 // and gets the generic answer. The page is drawn again from what is there now; after CHANGED too, so the person sees what the other person did.
 // Server only: import it from a server action, never from a client component.
 export type Answer = { ok?: string; error?: string; id?: string; field?: string; signIn?: boolean } // `field`: the box an error belongs to; `signIn`: the answer is "sign in again"
+/** What an answer says for a code that the screen has no words for. It is true for every failure: nothing was changed. */
 export const GENERIC = 'That could not be done. Nothing was changed. Please try again.'
 
+/**
+ * Runs `work` and returns its answer, then redraws the page. The service inside `work` checks the permission; a thrown error becomes words from `messages`
+ * (or GENERIC), `after` may add a sentence for a code, and only the code is logged. A refusal never carries a code or message content to the person.
+ */
 export async function answering(area: string, messages: Record<string, string>, work: () => Promise<Answer>, after?: (code: string) => string): Promise<Answer> {
   try {
     const answer = await work()

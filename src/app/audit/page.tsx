@@ -1,3 +1,6 @@
+// The History page: every recorded change of one body, newest first, narrowed by person, office, kind and days on the server.
+// Who may see it: audit.view in the body, checked by historyPage; anyone refused sees the signed-out page. Entries are only read here, never changed.
+
 import { KINDS } from '../../modules/audit/kinds'
 import { historyPage, type HistoryFilter } from '../../modules/audit/service'
 import { Fold } from '../_ui/Fold'
@@ -19,6 +22,7 @@ function dayName(day: string, zone: string): string {
 
 // The history, newest first, narrowed on the server (the history is long). It is one list for every width. Each entry is a sentence; the code, the record and the
 // result are in a fold for whoever helps with a problem.
+/** The history page (Server Component). Filters and the cursor are in the address. */
 export default async function Audit({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = await searchParams
   const body = await bodyFrom(searchParams)

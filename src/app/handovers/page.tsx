@@ -1,3 +1,6 @@
+// The list of handovers of one body, the ones waiting for this person first.
+// Who may see which: listTransfers returns only the handovers the person manages, holds the office of, or must approve; this page only renders them.
+
 import { currentPerson } from '../../modules/auth/session'
 import { listTransfers, transferView } from '../../modules/transfers/service'
 import { bodyFrom, hrefIn } from '../_ui/body'

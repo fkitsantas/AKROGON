@@ -132,7 +132,7 @@ for (const server of databases) {
     test('an enqueue that meets a key committed meanwhile returns that job or fails whole, and one job exists', async (t) => {
       const key = randomUUID()
       const slow = enqueue(apps[0], [{ kind: 'pilot.note', key }], false, 600) // reads first, then waits
-      await sleep(250)
+      await sleep(250) // the slow call has read by now and is waiting; the fast one then commits the same key
       const fast = JSON.parse((await enqueue(apps[1], [{ kind: 'pilot.note', key }])).text).added[0]
       const r = await slow
       t.diagnostic(`the slow enqueue gave ${r.status}`)

@@ -1,6 +1,5 @@
 // Minutes of meetings (issue 145) on a real database: the real services and guards in worker processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see
-// tests/database.test.mjs). NOT YET RUN on any server when it was written (the heavy slot was taken): if a test fails, read the first failure before judging the code or the test.
-// The cross-body refusals of every function are in tests/bodies-database.test.mjs.
+// tests/database.test.mjs). The cross-body refusals of every function are in tests/bodies-database.test.mjs.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

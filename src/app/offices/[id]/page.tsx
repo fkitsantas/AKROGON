@@ -1,3 +1,6 @@
+// One office with tabs for people, tasks, permissions and history.
+// Who may see it: a holder of this office or someone with offices.view, decided by workspace(); each tab appears only for what the service returned. Editing is shown with offices.manage and checked again by each action.
+
 import { BodyTag, Confirm, Field, Notice, PageHeading, SignedOut, bodyOf } from '../../_ui/parts'
 import { MoreMenu } from '../../_ui/MoreMenu'
 import { Dialog } from '../../_ui/Dialog'
@@ -17,6 +20,7 @@ export const dynamic = 'force-dynamic'
 const refusal = (error: { code?: string; message?: string }) => error.code === 'NOT_FOUND' ? 'notfound' : error.message === 'FORBIDDEN' ? 'forbidden' : null
 type Params = { history?: string; tab?: string; dialog?: string }
 
+/** The office page (Server Component). `?tab=` chooses the tab, `?history=` is the history cursor, `?dialog=` opens a dialog without script. */
 export default async function OfficePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Params> }) {
   const { id } = await params
   const zone = await lodgeZone()

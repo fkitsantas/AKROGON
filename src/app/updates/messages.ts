@@ -1,3 +1,4 @@
+// The words for the codes an update, or the applying of database changes, can fail with. The code itself is never shown.
 const messages: Record<string, string> = {
   SWITCHED_OFF: 'Updates are switched off in the configuration.',
   IN_PROGRESS: 'An update is already running. Please wait a few minutes.',
@@ -15,6 +16,7 @@ const messages: Record<string, string> = {
   BAD_DOWNLOAD: 'The download was damaged or altered, so it was refused.',
   TOO_LARGE: 'The download was damaged or altered, so it was refused.',
 }
+/** The words for an update failure code; unknown codes get a general answer. */
 export const explain = (code: string) => messages[code] ?? 'The update could not be installed. The current version is still running.'
 
 const applying: Record<string, string> = {
@@ -28,5 +30,5 @@ const applying: Record<string, string> = {
   FILE_DAMAGED: 'A file kept by the lodge is damaged, so a backup of it would be no copy. Nothing was changed. Look at the history, put the file right or remove it, and try again.',
   NO_BACKUP: 'The backup made for this update does not hold every file or cannot be checked. Nothing was changed.',
 }
-// A failure after the first change leaves the site closed, with a way back on the maintenance page.
+/** The words for a failure while applying database changes. A failure after the first change leaves the site closed, with a way back on the maintenance page. */
 export const explainApply = (code: string) => applying[code] ?? 'The database changes did not finish. The site may be closed for a short time. Open the maintenance page: it shows where things stand and how to go back.'

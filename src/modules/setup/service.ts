@@ -38,6 +38,9 @@ async function stillAtConfig(): Promise<boolean> {
     return false
   }
 }
+/**
+ * Setup step: tests the database, then writes the first config.json once. Needs the setup cookie at stage config. Returns MOVED text when someone else saved first.
+ */
 export async function saveDatabase(form: FormData, host: string | null, forwarded: string | null, proxied: boolean): Promise<Answer> {
   if (!(await stillAtConfig())) return MOVED
   const text = (name: string) => String(form.get(name) ?? '')
@@ -72,6 +75,9 @@ export async function createTables(): Promise<Answer> {
 // blue and the red meet. One transaction with its entry (the setup code is the actor). Every answer writes a row for the lodge, so a copy is never asked twice: for a chapter
 // alone it is a closed one, with no name (modules/offices/bodies.ts, openFrom). Of two people at once the primary key lets one in; the other is told.
 const ASKED: Answer = { error: 'Somebody else answered this a moment ago.', link: { href: '/setup', text: 'Reload this page to see where setup stands' } }
+/**
+ * Setup step: saves which bodies the installation runs. Needs the setup cookie at stage bodies. Audit entry setup.bodies.saved, actor the setup code.
+ */
 export async function saveBodies(form: FormData): Promise<Answer> {
   try { await requireSetup(['bodies']) } catch (error) {
     // Somebody with the code who arrives just after another person answered is told so; anyone else, or any other stage, is refused.
@@ -131,6 +137,9 @@ function mailReason(error: unknown): string {
   return code
 }
 const MAIL_FIELD: Record<string, string> = { EAUTH: 'password', ECONNECTION: 'host', ESOCKET: 'host', ETIMEDOUT: 'host', EDNS: 'host', EENVELOPE: 'to', EMESSAGE: 'from' }
+/**
+ * Setup step: sends a real test message, then keeps the mail settings in config.json. Needs the setup cookie at stage administrator. Nothing is saved when the test fails.
+ */
 export async function saveEmail(form: FormData): Promise<Answer> {
   await requireSetup(['administrator'])
   const text = (name: string) => String(form.get(name) ?? '').trim()

@@ -31,6 +31,7 @@ const MinutesSchema = defineEntity({
 export class Minutes extends MinutesSchema.class {}
 MinutesSchema.setClass(Minutes)
 
+// One version of the text of some minutes: added, never changed. `authorName` is a copy that erasure may rename to 'Former member' (authors.ts); the user id stays.
 const MinutesVersionSchema = defineEntity({
   name: 'MinutesVersion',
   tableName: 'minutes_versions',

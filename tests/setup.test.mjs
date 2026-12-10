@@ -1,3 +1,4 @@
+// Needs a release in dist/ (npm run release). It starts the built app with no config.json; no database server is used.
 // Step 8, part A: a copy with no settings at all starts in setup mode (docs/deployment-strategy.md, "Installation"). No database is needed here.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'

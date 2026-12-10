@@ -1,4 +1,5 @@
 // What a row of an imported member list may hold, and the guess of which column is which (#144). Pure code: the service decides who may import and writes; nothing here touches a database.
+// The boxes a member list may fill, in the order the mapping form shows them.
 export const FIELDS = ['firstName', 'lastName', 'knownAs', 'email', 'phone', 'address', 'number', 'startsOn'] as const
 export type Field = (typeof FIELDS)[number]
 export const LABELS: Record<Field, string> = { firstName: 'First name', lastName: 'Last name', knownAs: 'Known as', email: 'Email address', phone: 'Phone', address: 'Address', number: 'Membership number', startsOn: 'Member since' }
@@ -15,6 +16,7 @@ const GUESS: Record<Field, RegExp> = {
   number: /^(membership ?(no\.?|number|#)|member ?(no\.?|number|id)|number|no\.?)$/i,
   startsOn: /^(member ?since|joined( ?(on|date))?|join ?date|date ?joined|initiated|initiation ?date)$/i,
 }
+// Matches each box to the first unused heading that looks like it. Boxes with no match are left out for the person to choose.
 export function guessMapping(headers: string[]): Mapping {
   const out: Mapping = {}, used = new Set<number>()
   for (const f of FIELDS) {
@@ -36,6 +38,7 @@ export function readMapping(get: (name: string) => unknown, columns: number): Ma
   return out.firstName !== undefined && out.lastName !== undefined ? out : null
 }
 
+// A row that cannot be imported. `row` is the line number in the file (heading is 1).
 export type RowError = { row: number; message: string }
 export type GoodRow = { row: number; firstName: string; lastName: string; knownAs: string | null; email: string | null; phone: string | null; address: string | null; number: string | null; startsOn: string }
 const TEXT = /^[^\p{Cc}\p{Cf}]+$/u

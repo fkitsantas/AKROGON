@@ -1,6 +1,8 @@
 // What each recorded action says in plain words. No database and no React: tests/audit-words.test.mjs reads this file and checks that every action code
 // the modules write has a sentence here. An action that has none is shown as its code, quietly, never hidden.
+/** One field of a change, as the audit entry recorded it. */
 export type Change = { from: unknown; to: unknown }
+/** What `sentence` needs to say an entry: who, in which office, which action code and what changed. */
 export type Said = { actor: string; office: string | null; action: string; recordId?: string; changes: Record<string, Change> | null }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
@@ -11,6 +13,7 @@ const officeOf = (c: Said['changes']) => text(c?.office?.to) ?? text(c?.office?.
 const the = (name: string | null) => (name ? `the office of ${name}` : 'an office')
 
 // Who did it, in words. The hosting account is not a person.
+/** Who did it, in words. The hosting account, the maintenance code and the schedule are not people. */
 export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting account' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' ? 'The schedule' : name)
 
 type Say = (e: Said) => string
@@ -121,9 +124,11 @@ const SAYINGS: Record<string, Say> = {
   'auth.passkey.removed': () => 'removed a passkey',
   'auth.passkey.refused': () => 'was refused a sign-in with a passkey that may have been copied',
 }
+/** Every action code that has a sentence. A test checks the modules write no code outside it. */
 export const KNOWN = Object.keys(SAYINGS)
 
 // "Maria Hill gave the office of Secretary to maria@example.org". An unknown action is the code itself, so nothing is ever hidden.
+/** One entry as a sentence. `known` is false for a code with no words, which is then shown as the code. */
 export function sentence(e: Said): { text: string; known: boolean } {
   const say = SAYINGS[e.action]
   return say ? { text: `${actorName(e.actor)} ${say(e)}`, known: true } : { text: `${actorName(e.actor)}: ${e.action}`, known: false }
@@ -141,6 +146,7 @@ const CHAPTER: Record<string, string> = { lodgeName: 'Name of the chapter', lodg
 const VALUES: Record<string, string> = { awaiting_approval: 'waiting for approval', invited: 'waiting for the new holder' }
 // Never raw JSON: a list reads as its items, a set of fields as "Name: value" pairs.
 const shown = (value: unknown): string => Array.isArray(value) ? value.map(shown).join(', ') : typeof value === 'object' && value !== null ? Object.entries(value).map(([key, item]) => `${FIELDS[key] ?? key}: ${shown(item)}`).join('; ') : typeof value === 'string' ? VALUES[value] ?? value : String(value)
+/** One changed field as 'Label: old to new'. The chapter has its own names for two fields. */
 export function changeLine(name: string, { from, to }: Change, body: 'lodge' | 'chapter' = 'lodge'): string {
   const label = body === 'chapter' && name in CHAPTER ? CHAPTER[name]! : (FIELDS[name] ?? name)
   if (from === null || from === undefined || from === '') return `${label}: was empty, now ${shown(to)}`

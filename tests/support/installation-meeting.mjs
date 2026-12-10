@@ -1,3 +1,5 @@
+// A helper for the Installation tests: puts an Installation meeting in the calendar's table directly.
+// Used by the installation-*-database tests, which need TEST_DATABASES and a database of their own from tests/support/transfers.mjs.
 import { randomUUID } from 'node:crypto'
 
 // An Installation meeting that ends `hours` from now (negative: it ended), three hours long, made in the calendar's own table as the calendar's services leave it. Each call is a

@@ -1,3 +1,5 @@
+// The `jobs` table (see jobs.ts for the runner in the platform folder, and the enqueue helper beside this file).
+
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 

@@ -97,12 +97,19 @@ async function decide(verb: 'approved' | 'refused', id: unknown, requiredOffice:
     return { result: verb, entry: entries }
   })
 }
+/**
+ * Approves a handover for `requiredOfficeId`. The signed-in holder of that office (signed in within 15 minutes) decides; the checks are repeated after the lock.
+ * Refuses SELF_APPROVAL, SAME_PERSON, CHANGED, NOT_FOUND, FORBIDDEN. The last approval sends the invitation, in the same transaction.
+ */
 export const approve = (transferId: unknown, requiredOfficeId: unknown) => decide('approved', transferId, requiredOfficeId, null) as Promise<'approved'>
+/** Refuses a handover with a reason. The handover is rejected, its links die and the starter and the outgoing holder are told. */
 export const refuseApproval = (transferId: unknown, requiredOfficeId: unknown, reason: unknown) => decide('refused', transferId, requiredOfficeId, reason) as Promise<'refused'>
 
-// When the holder cannot act (docs: "Holder has died or cannot act"): ONLY an active holder of the Administrator office who has offices.manage (they could end the
-// seat in the offices service anyway) gives the holder's approval, with a reason, and the history says so under the office they acted in. The outgoing holder is
-// told at once. The starter, the new person and anybody who already gave another approval of this handover cannot do it, and no sole-holder exception applies.
+/**
+ * When the holder cannot act (docs: "Holder has died or cannot act"): ONLY an active holder of the Administrator office who has offices.manage (they could end the
+ * seat in the offices service anyway) gives the holder's approval, with a reason, and the history says so under the office they acted in. The outgoing holder is
+ * told at once. The starter, the new person and anybody who already gave another approval of this handover cannot do it, and no sole-holder exception applies.
+ */
 export async function replaceHolderApproval(id: unknown, reasonValue: unknown): Promise<'approved'> {
   const transferId = uuid(id)
   const reason = text(reasonValue, REASON_MAX, true)

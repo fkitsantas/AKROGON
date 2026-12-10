@@ -9,5 +9,11 @@ export const KINDS = {
   backups: { label: 'Backups and updates', prefixes: ['backup.', 'update.', 'database.'] },
   signin: { label: 'Sign-in and sessions', prefixes: ['auth.'] },
 } as const
+/**
+ * One of the keys of KINDS.
+ */
 export type Kind = keyof typeof KINDS
+/**
+ * True for a key of KINDS; the only way a filter value from the page reaches a query.
+ */
 export const isKind = (value: unknown): value is Kind => typeof value === 'string' && Object.hasOwn(KINDS, value)

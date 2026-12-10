@@ -1,3 +1,5 @@
+// Server only. The SQL half of a restore: schema lookups, dropping Akrogon's own tables, and loading rows in one transaction. The rules and order are in ../restore.ts.
+
 import 'server-only'
 import { config } from '../config'
 import { migrations } from '../../migrations'
@@ -7,19 +9,24 @@ import { BINARY } from './dump'
 // The database side of a restore (src/platform/restore.ts has the rules). Raw SQL lives here.
 // Every table and column name that reaches SQL comes from this release (the ORM's models) or from the database's own catalogue
 // after the schema was rebuilt, never from the backup file. Values from the file go in as parameters.
+/** A column as the database reports it. */
 export type Column = { name: string; type: string }
+/** Table name to its column names. */
 export type Schema = Map<string, string[]>
 const failure = (code: string) => Object.assign(new Error(code), { code })
 const postgres = () => config().database.server === 'postgres'
+/** MariaDB and MySQL count as one family; backups do not cross families. */
 export const family = () => (postgres() ? 'postgres' : 'mysql')
 
 // shortcut: a table that a migration dropped or renamed is not in the models any more, so a restore would leave it behind in a
 // database where it was made, and a backup that still has it (or a column a migration dropped) is refused as UNKNOWN_SCHEMA, because
 // names are checked against the models. Change both in the same migration: add the old table name here and teach restore.ts the
 // retired names. tests/restore.test.mjs fails if a migration creates a table that is neither a model nor listed.
+/** Tables an earlier release created and a later one dropped; see the note above. */
 export const RETIRED_TABLES: string[] = []
 // The same for a column a migration dropped: a backup made by the release before it still has the column, and is restored into the schema of its own migrations, which has
 // it too, then the migration that drops it is applied. Add the names in the same migration (the shared settings of lodge_settings moved to installation_settings).
+/** Columns a later migration dropped, by table; see the note above. */
 export const RETIRED_COLUMNS: Record<string, string[]> = { lodge_settings: ['currency', 'timezone', 'date_format', 'language'] }
 
 // The tables and columns of this release, from its models. A test compares them with a database made by the migrations.
@@ -138,6 +145,7 @@ export async function liveSchema(): Promise<Map<string, Column[]>> {
   return live
 }
 
+/** Inserts one batch of rows (as text) into a table, in the order of the given column names. */
 export type Insert = (table: string, names: string[], rows: (string | null)[][]) => Promise<void>
 
 // Loads all the data in ONE transaction: either all of it is there afterwards or none, also if the process is killed.

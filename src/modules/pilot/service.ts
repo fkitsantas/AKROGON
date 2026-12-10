@@ -1,3 +1,5 @@
+// Host checks from the pilot phase: events, restart, test email and the report behind /pilot. The routes that call them check the pilot secret (pilot/access.ts) or the guard.
+
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { accessSync, constants, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs'
@@ -12,25 +14,40 @@ import { PilotEvent } from './entities'
 // Distinguishes processes, so idle stops, restarts and extra processes show up in the event list.
 const store = globalThis as { akrogonProcessId?: string }
 const processId = (store.akrogonProcessId ??= `${process.pid}-${randomUUID().slice(0, 8)}`)
+/**
+ * The id and uptime of this process, so restarts and extra processes show in the events.
+ */
 export const currentProcess = () => ({ processId, uptimeSeconds: Math.round(process.uptime()) })
 
+/**
+ * Writes a host event. No permission check: only server code calls it.
+ */
 export async function record(kind: string, detail: Record<string, unknown> = {}) {
   const em = await entityManager()
   em.create(PilotEvent, { kind, detail, processId })
   await em.flush()
 }
 
+/**
+ * The latest 30 host events.
+ */
 export async function recentEvents() {
   const em = await entityManager()
   return (await em.find(PilotEvent, {}, { orderBy: { createdAt: 'desc' }, limit: 30 }))
     .map(({ kind, detail, processId, createdAt }) => ({ kind, detail, processId, at: createdAt.toISOString() }))
 }
 
+/**
+ * Asks Passenger to restart the app by touching tmp/restart.txt.
+ */
 export function restart() {
   mkdirSync(path.join(home(), 'tmp'), { recursive: true })
   writeFileSync(path.join(home(), 'tmp', 'restart.txt'), new Date().toISOString())
 }
 
+/**
+ * Sends a test message to the configured test address. Throws SMTP_NOT_CONFIGURED without settings.
+ */
 export async function sendTestEmail() {
   if (!config().smtp) throw new Error('SMTP_NOT_CONFIGURED')
   return sendMail(config().smtp!.testRecipient, 'Akrogon pilot', 'This host can send email from Akrogon.')
@@ -47,6 +64,9 @@ const attempt = async (work: () => unknown) => {
   try { return await work() } catch (error) { return { failed: (error as NodeJS.ErrnoException).code ?? (error as Error).name } }
 }
 
+/**
+ * The host report for /pilot: process, limits, disk, database, mail ports and events. Each part fails on its own, as an error code.
+ */
 export async function report(requestHeaders: Headers) {
   const { database, smtp, imapHost } = config()
   const shown = /^(host|x-forwarded-.*|x-real-ip|forwarded|via|cf-.*|x-request-.*|x-https|front-end-https)$/i

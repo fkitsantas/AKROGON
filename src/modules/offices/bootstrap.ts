@@ -20,7 +20,13 @@ import { writeStartingSet } from './starting-set'
 // The person, the offices and their history entries are made in ONE transaction: if any of it fails, none of it exists and setup can be done again.
 const refuse = (code: string) => Object.assign(new Error(code), { code })
 
+/** The result of becomeAdministrator: 'done', or 'taken' when somebody else became the Administrator first. */
 export type Become = 'done' | 'taken'
+/**
+ * Makes the signed-in person, whose address is `email`, the first Administrator and writes the starting set of every open body. Passes only with the pilot secret or the setup cookie,
+ * and a code entered in the last 15 minutes (FORBIDDEN or SIGN_IN_AGAIN otherwise). The first statement locks the Administrator office row.
+ * Person, offices and history entries are one transaction. Returns 'taken' when the seat is already held or two setups collide; after the commit it closes setup (marker, then code).
+ */
 export async function becomeAdministrator(email: string): Promise<Become> {
   const person = await currentPerson()
   // The button names the address: a page left open under another person's session promotes nobody by accident.

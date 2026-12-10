@@ -5,6 +5,9 @@ import { record } from './service'
 
 // Pilot job kinds, used by the tests of the jobs table. Replaced with the real kinds as modules need them.
 const ms = (payload: Record<string, unknown>) => Math.min(Number(payload.ms) || 0, 5000) // a job must not outlast a tick's budget by much
+/**
+ * Handlers of the pilot job kinds. For tests of the jobs table only.
+ */
 export const pilotHandlers: Handlers = {
   // Leaves one event per run, so a job that ran twice shows twice.
   'pilot.note': { repeatable: true, run: async ({ id, attempt }) => { await record('job-note', { id, attempt }) } },

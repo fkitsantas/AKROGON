@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside the test container. Builds fake artifacts per version and drives deploy.sh.
+# Started only by deploy.test.sh, with the repository mounted at /repo; do not run it on your own computer. The FTP account is the test server's throwaway one, over plain FTP.
 set -euo pipefail
 export FTP_SERVER="$FTP_HOST" FTP_USERNAME=deploy FTP_PASSWORD=deploypass DEPLOY_FTP_INSECURE=1
 export DEPLOY_STATE=/tmp/deploy-state

@@ -17,6 +17,7 @@ export function schedule(last: string | null | undefined): Schedule {
   if (last === null) return 'never'
   return scheduledWorkRunning(last) ? 'running' : 'late'
 }
+/** How long ago `last` was, in words. */
 export function ago(last: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(last).getTime()) / 60_000))
   if (minutes < 2) return 'less than 2 minutes ago'

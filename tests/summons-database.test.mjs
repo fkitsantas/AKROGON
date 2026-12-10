@@ -1,6 +1,6 @@
-// The summons, the replies, the dining numbers and attendance (issue 146) on a real database: real guards and sessions in worker processes (tests/support/transfers-worker.mjs), no screens.
-// Needs TEST_DATABASES (see tests/database.test.mjs). NOT RUN when it was written (no database was allowed): if a test fails, read the first failure (it carries the answer of the service and the
-// worker's log) before judging the code or the test. Not here: a failure between a change and its history entry (audited() has its own tests); the backup comparing every table (tests/database.test.mjs).
+// The summons, the replies, the dining numbers and attendance (issue 146) on a real database: real guards and sessions in worker processes (tests/support/transfers-worker.mjs),
+// no screens. Needs TEST_DATABASES (see tests/database.test.mjs). Not here: a failure between a change and its history entry (audited() has its own tests); the backup comparing
+// every table (tests/database.test.mjs).
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, describe, test } from 'node:test'

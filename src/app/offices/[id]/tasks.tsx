@@ -1,3 +1,6 @@
+// The Tasks tab of an office: add, tick, reopen and change tasks, split into overdue, to do and done.
+// Display only: the actions check tasks.manage in this office. Tasks belong to the office and stay when the holder changes.
+
 import { Dialog } from '../../_ui/Dialog'
 import { Field, Notice } from '../../_ui/parts'
 import type { TaskView } from '../../../modules/tasks/service'

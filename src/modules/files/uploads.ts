@@ -18,16 +18,21 @@ import { DISK_MARGIN, EXPIRES_MS, FINISH_TAKEOVER_MS, PART_SIZE, expectedPartSiz
 // `file.added` entry. The upload's id becomes the file's id. Every call checks files.manage in the body, the officer's own degree and that the upload is the officer's own, again.
 // The quota and the lock: startUpload and the last step of finishUpload lock the Administrator office row (a row that always exists), then read what the files and the open reservations add up to.
 // Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ABOVE_DEGREE, QUOTA, NO_SPACE, BAD_PART, BAD_TYPE, INCOMPLETE, CLOSED, CHANGED, MAINTENANCE.
+// Upload states in which space is still reserved.
 const OPEN = ['open', 'finishing']
+// True for a full disk or an exceeded disk quota (ENOSPC, EDQUOT).
 const full = (error: unknown) => ['ENOSPC', 'EDQUOT'].includes((error as { code?: string })?.code ?? '')
 
+// The size the client declares: a whole number of bytes, 1 to MAX_FILE_BYTES. BAD_INPUT otherwise.
 function declared(value: unknown): number {
   const n = typeof value === 'string' && /^\d{1,12}$/.test(value) ? Number(value) : value
   if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 1 || n > MAX_FILE_BYTES) throw refuse('BAD_INPUT')
   return n
 }
+// The name kept with the file: control characters removed, 100 characters at most. Never used in a path or a header as it is (download.ts).
 const fileNameOf = (value: unknown): string => String(typeof value === 'string' ? value : 'file').replace(/\p{Cc}/gu, '').slice(0, 100) || 'file'
 
+// What a client needs to send the parts: the upload id, the part size and the number of parts.
 export type Started = { id: string; partSize: number; parts: number }
 // Start an upload: the same checks as adding a file (files.manage, the officer's own degree, a degree at or below it), then the quota (live files + open reservations + this size) and the free disk.
 export async function startUpload(body: Body, input: Record<string, unknown>): Promise<Started> {
@@ -57,6 +62,7 @@ async function mineNow(idValue: unknown): Promise<{ em: EntityManager; up: FileU
   if (up.actorUserId !== actor.id) throw refuse('NOT_FOUND')
   return { em, up, actor }
 }
+// Refuses FORBIDDEN when the officer no longer has a degree that reaches the upload's degree.
 const rankNow = async (em: EntityManager, actor: Officer, up: FileUpload) => { const access = await memberAccess(em, actor.id, up.body as Body); if (!access || access.rank < 1 || up.minRank > access.rank) throw forbidden() }
 
 // Ends an upload that will not finish: its bytes go, its reservation is released, its parts are forgotten.
@@ -74,6 +80,7 @@ export async function uploadParts(idValue: unknown): Promise<{ state: string; pa
   return { state: up.state, partSize: up.partSize, parts: up.partsTotal, done: rows.map((r) => r.n) }
 }
 
+// What the client declared for a part: its length and SHA-256.
 export type PartMeta = { length: number | null; sha256: string | null }
 // One part. `body` is the request's bytes, read once and never held whole. The length the client declared must be exactly the part's, and the sha256 it declared must be what arrived.
 // No database connection is held while the bytes arrive (a slow phone takes half a minute a part, and shared hosts allow few connections): the part is written to a temporary file, hashed

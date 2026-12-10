@@ -1,9 +1,7 @@
-// The calendar's services (issue 114, step A3 of issue 89) on a real database: the real guards and real sessions, in worker processes (tests/support/transfers-worker.mjs),
-// no screens. Needs TEST_DATABASES (see tests/database.test.mjs). NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails,
-// read the first failure (it carries the answer of the service and the worker's log) before judging the code or the test. The worker's computer is in Asia/Kolkata, so
-// nothing here can depend on the computer's zone; the installation's zone is the default, Europe/London.
-// Not here: a failure placed between the change and its history entry (the one transaction is audited(), which has its own tests); the backup comparing every table
-// (tests/database.test.mjs reads the tables the models create, and the calendar's are among them).
+// The calendar's services (issue 114, step A3 of issue 89) on a real database: the real guards and real sessions, in worker processes (tests/support/transfers-worker.mjs), no
+// screens. Needs TEST_DATABASES (see tests/database.test.mjs). The worker's computer is in Asia/Kolkata, so nothing here can depend on the computer's zone; the installation's
+// zone is the default, Europe/London. Not here: a failure placed between the change and its history entry (the one transaction is audited(), which has its own tests); the backup
+// comparing every table (tests/database.test.mjs reads the tables the models create, and the calendar's are among them).
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { world } from './support/transfers.mjs'

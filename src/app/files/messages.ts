@@ -16,4 +16,5 @@ export const MESSAGES: Record<string, string> = {
   MAINTENANCE: 'The website is closed for an update. Please try again later.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the list as it is now and try again.',
 }
+/** The generic answer, re-exported for the files screens. */
 export { GENERIC }

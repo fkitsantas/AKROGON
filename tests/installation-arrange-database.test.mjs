@@ -1,10 +1,8 @@
-// Arranging the officers, confirming, correcting, cancelling and completing the Master Elect's Installation (issue 121, step B4 of 90) on a real database, with the real guards and
-// real sessions in worker processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). Belongs in the CI job that gives each server a runner of its own.
-// NOT YET RUN on any server when it was written (the one slot for heavy work was taken): if a test fails, read the first failure (it carries the answer of the service and the worker's
-// log) before judging the code or the test.
-// What it holds to: only the head chair's Elect arranges (an Administrator only while no Elect is recorded and the Master's seat is empty, with a reason), the right gives nothing else and
-// ends with the plan; confirm makes one group and one arranged handover per changed seat, once; a confirmed plan follows an edit; cancelling leaves the officers as they are; on the day the
-// tick moves every office together, renews a kept seat, ends an empty one, and the Elect's button works only once the day has come.
+// Arranging the officers, confirming, correcting, cancelling and completing the Master Elect's Installation (issue 121, step B4 of 90) on a real database, with the real guards
+// and real sessions in worker processes (tests/support/transfers-worker.mjs). Needs TEST_DATABASES (see tests/database.test.mjs). Belongs in the CI job that gives each server a
+// runner of its own. What it holds to: only the head chair's Elect arranges (an Administrator only while no Elect is recorded and the Master's seat is empty, with a reason), the
+// right gives nothing else and ends with the plan; confirm makes one group and one arranged handover per changed seat, once; a confirmed plan follows an edit; cancelling leaves
+// the officers as they are; on the day the tick moves every office together, renews a kept seat, ends an empty one, and the Elect's button works only once the day has come.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { installationMeeting } from './support/installation-meeting.mjs'

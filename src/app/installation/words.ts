@@ -1,7 +1,9 @@
 // The words of the Installation screens. No imports: they load anywhere and a test calls them. A code of the installation module that is not here is a real failure and gets the
 // generic answer. `detail` is what the service adds to a refusal (the offices still undecided, the seconds to wait).
+/** The answer for an act that needs a sign-in from the last 15 minutes. */
 export const SIGN_IN_AGAIN = 'For safety, this needs a sign-in from the last 15 minutes, and yours is older. Nothing was changed. Sign in again with a new code, and you will come back to this same page.'
 const CHANGED = 'Someone else changed this a moment ago, so nothing was changed. The page has been drawn again from what is there now. Look at it, then try again.'
+/** Plain words for each code of the installation module. */
 export const MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You may not do this. Your office may have changed, or the Elect may be someone else now. Reload the page to see who may arrange the officers.',
   NOT_FOUND: 'This Installation, office or meeting cannot be found, or you may not see it.',
@@ -30,8 +32,10 @@ export const MESSAGES: Record<string, string> = {
   ALREADY_CANCELLED: 'The Installation was already cancelled.',
   HOLDER_CHANGED: 'The person who holds an office changed after the list was made, so the change was not made. Look at the list again.',
 }
+/** True for a code that has words here. */
 export const known = (code: string) => code in MESSAGES
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
+/** The plain-words answer for a code, using `detail` for UNDECIDED, TOO_SOON and NOT_READY. */
 export function explain(code: string, detail?: unknown): string {
   if (code === 'UNDECIDED') {
     const names = (Array.isArray(detail) ? detail : []).map(text).filter((n): n is string => !!n)
@@ -53,10 +57,14 @@ export const MAIL_WORDS: Record<string, string> = {
   queued: 'Welcome email waiting to go out', running: 'Welcome email being sent now', done: 'Welcome email sent',
   failed: 'Welcome email not sent', uncertain: 'Welcome email: not known whether it was sent',
 }
+/** The state of a welcome email in words. */
 export const mailWord = (state: string | null, confirmed: boolean): string => state ? (MAIL_WORDS[state] ?? 'Welcome email') : confirmed ? 'Welcome email not queued' : 'Welcome email goes out when you confirm'
+/** The tone for that state; undefined when nothing needs attention. */
 export const mailTone = (state: string | null): 'ok' | 'warn' | undefined => state === 'done' ? 'ok' : state === 'failed' || state === 'uncertain' ? 'warn' : undefined
 
+/** The outcome of a seat in words. */
 export const OUTCOME_WORDS: Record<string, string> = { kept: 'Stays', person: 'A new holder', vacant: 'Left empty' }
+/** The steps of the stepper. */
 export const STEPS = ['Master Elect', 'Officers', 'Confirmed', 'Installed'] as const
 // The step the Installation is at (1 based): no plan 1; a draft 2; confirmed 3.
 export const stepAt = (state: string | null): number => (state === 'confirmed' ? 3 : state === 'elect' ? 2 : 1)

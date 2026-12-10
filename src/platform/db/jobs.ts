@@ -12,6 +12,7 @@ import { entityManager } from '../db'
 // It does not retry here. On MariaDB with innodb_snapshot_isolation=ON (the default from 11.8), a transaction that has already
 // read something and then meets a row another session committed with the same key fails with error 1020, because its snapshot
 // is stale. Only a new transaction has a fresh one. Where that setting is off, the existing job is returned instead.
+/** Adds a job in the caller's transaction, or returns the one that has the same key (`created` is then false). */
 export async function enqueue(em: EntityManager, job: { kind: string; key: string; payload?: Record<string, unknown>; runAt?: Date }): Promise<{ id: string; created: boolean }> {
   const run = (sql: string, params: unknown[]) => em.getConnection().execute(sql, params, 'all', em.getTransactionContext()) as Promise<Record<string, unknown>[]>
   const id = randomUUID(), now = new Date()
@@ -26,6 +27,7 @@ export async function enqueue(em: EntityManager, job: { kind: string; key: strin
 }
 
 // What the page may say about a job: its state and nothing else (no payload, no error text). null when there is no such job.
+/** The state of the job with this key, for a page to show. */
 export async function jobStateByKey(key: string): Promise<'queued' | 'running' | 'done' | 'failed' | 'uncertain' | null> {
   const [row] = await (await entityManager()).getConnection().execute('select status from jobs where idempotency_key = ?', [key]) as { status: string }[]
   return (row?.status as 'queued' | 'running' | 'done' | 'failed' | 'uncertain' | undefined) ?? null

@@ -1,3 +1,7 @@
+// The list of members of one body (`?body=`), with a name search and a status filter, and the switch for keeping phone and address.
+// Who may see it: members.view in that body, checked by listMembers; this page only renders, and shows the same refusal page to anyone the service refuses.
+// The buttons shown follow personMay and are display only: each action's service checks again.
+
 import { BodyTabs } from '../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../_ui/body'
 import { Members } from '../_ui/Members'
@@ -13,6 +17,7 @@ import { STATUS_WORDS } from './messages'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Members'
 
+/** The members page (Server Component). Search and status come from the address, so the list can be bookmarked and works without script. */
 export default async function MembersPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; body?: string }> }) {
   const { body, bodies } = await bodyChoice(searchParams)
   const { q = '', status = '' } = await searchParams

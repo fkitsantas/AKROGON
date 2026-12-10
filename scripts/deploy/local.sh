@@ -12,6 +12,7 @@
 # The FTP account is never in the repository. It comes from ~/.config/<name>/deploy.env (mode 600) with lines
 # FTP_SERVER=, FTP_USERNAME= and FTP_PASSWORD=, read as plain text and never run as a script.
 # Needs lftp (brew install lftp).
+# Run it from the maintainer's computer to deploy to the owner's own cPanel sites. The release it uploads holds no config.json (the build refuses one); only --config sends a configuration file, and only that file. The FTP password is not printed.
 # -E: the ERR traps below also catch a failure inside a function (run_deploy), not only at top level.
 set -Eeuo pipefail
 

@@ -1,3 +1,5 @@
+// Pure month-grid helpers for the calendar page. No I/O (it only uses weekdayOf from platform/zone), so a test can call them.
+
 import { weekdayOf } from '../../platform/zone'
 
 // The month grid, pure. A month is "2027-03"; a day is "2027-03-28" in the installation's zone. Weeks start on Monday.

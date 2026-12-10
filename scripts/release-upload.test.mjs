@@ -1,5 +1,6 @@
 // The order of an upload to akrogon.org, run against a folder served as plain files, with an upload that fails half way.
 // Needs no release, database or network. The FTP transport (scripts/deploy/deploy.sh release-*) is not covered here.
+// Run with: node --test scripts/release-upload.test.mjs. Its test keys and FTP file are made in a temporary folder and removed afterwards.
 import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'

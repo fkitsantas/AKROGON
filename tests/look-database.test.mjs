@@ -1,5 +1,5 @@
-// The look of the whole installation (issue 97) on a built release with real databases. Needs TEST_DATABASES (see tests/database.test.mjs) and a release in dist/.
-// Every request is made as a browser without JavaScript does. NOT RUN when this file was written: the Mac that wrote it had no build and no database.
+// The look of the whole installation (issue 97) on a built release with real databases. Needs TEST_DATABASES (see tests/database.test.mjs) and a release in dist/. Every request
+// is made as a browser without JavaScript does.
 import assert from 'node:assert/strict'
 import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'

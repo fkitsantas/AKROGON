@@ -14,7 +14,9 @@ import { readBytes } from './storage'
 // body. Offices, titles, the Administrator office and a verified email add nothing. Every number, date and name returned is computed over the files the person may open and no other,
 // so nothing here can say that a hidden file exists. Nothing here logs, and no message carries a title or a name. The degree is read from the database on every call.
 // openFile reads only the row; the route then streams the bytes from disk (step F2), so a big file never sits in memory.
+// One file as the list shows it: no name of who added it, no hash.
 export type FileItem = { id: string; title: string; description: string | null; size: number; minRank: number; createdAt: string }
+// One page of files. `next` is an opaque cursor, or null on the last page; `count` is all the files this person may open.
 export type FileList = { items: FileItem[]; next: string | null; count: number }
 const PAGE = 30
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -28,14 +30,15 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
   } catch { return null }
 }
 
-// The files of the body this person may open, newest first, with how many there are in all (the same where, without the page). A person with no degree recorded gets the empty list a
-// member with no files gets. A person who is not a member of the body is FORBIDDEN (the page answers both in the same words).
 // The bodies whose files this person is shown a tab for: the ones they belong to, as a member or by an office. Display only: listFiles decides what they may open.
 export async function filesBodies(userId: string): Promise<Body[]> {
   const open = await openBodies()
   const mine = new Set<Body>([...(await visibleBodies(userId)), ...((await memberBodies(await entityManager(), [userId], open)).get(userId)?.bodies ?? [])])
   return open.filter((b) => mine.has(b))
 }
+
+// The files of the body this person may open, newest first, with how many there are in all (the same where, without the page). A person with no degree recorded gets the empty list a
+// member with no files gets. A person who is not a member of the body is FORBIDDEN (the page answers both in the same words).
 export async function listFiles(body: Body, filter: { query?: string; cursor?: string } = {}): Promise<FileList> {
   if (!isBody(body)) throw forbidden()
   const { access } = await requireMemberOf(body)
@@ -68,6 +71,7 @@ export async function listFiles(body: Body, filter: { query?: string; cursor?: s
 // The file, or null: for a bad id, a removed or unknown file, no session, a person who is not a member of the file's own body (the body comes from the record, so the address needs none),
 // a lowered or missing degree, a suspended or ended membership. One answer for every failure. The check is made on every call: nothing is remembered between requests. A request already
 // past its check is not recalled if the degree changes meanwhile.
+// What the download route needs to stream a file: the row only, never the bytes.
 export type OpenedFile = { id: string; name: string; size: number; sha256: string; kind: string }
 export async function openFile(id: unknown): Promise<OpenedFile | null> {
   if (typeof id !== 'string' || !UUID.test(id)) return null

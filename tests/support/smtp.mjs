@@ -7,12 +7,17 @@ import path from 'node:path'
 import tls from 'node:tls'
 import { tmpFolder } from './tmp.mjs'
 
+/** Makes a self-signed certificate for localhost with openssl, valid for two days, in a temporary folder. Needs openssl on the PATH. */
 export function certificate() {
   const dir = tmpFolder('akrogon-cert-')
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', path.join(dir, 'k.pem'), '-out', path.join(dir, 'c.pem'), '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], { stdio: 'ignore' })
   return { dir, file: path.join(dir, 'c.pem'), key: readFileSync(path.join(dir, 'k.pem')), cert: readFileSync(path.join(dir, 'c.pem')) }
 }
 
+/**
+ * Starts the test mail server on a local port. Returns { host, port, user, password, certificate, messages, codeFor(email), hold(), release(), close() };
+ * messages is everything it received, in order. Needs openssl for the certificate.
+ */
 export async function smtpServer({ user = 'mailer', password = 'secret-word' } = {}) {
   const pem = certificate()
   const messages = []

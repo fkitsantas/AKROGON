@@ -3,10 +3,19 @@ import { createHash, createPublicKey, timingSafeEqual, verify } from 'node:crypt
 // WebAuthn checks (https://www.w3.org/TR/webauthn-3/) with node:crypto only: no attestation (we ask for "none" and ignore the statement), ES256 and RS256 keys.
 // Pure: no database, no cookies, so a phone app's API can call the same functions (#132). Nothing here logs or returns key material beyond what the caller stores.
 export type Check = { expectedChallenge: Buffer; rpId: string; origins: readonly string[] }
+/**
+ * What a good registration yields, ready to store: the credential id and SPKI public key (base64url), `alg` (-7 ES256, -257 RS256), counter and BE flag.
+ */
 export type Registered = { credentialId: string; publicKey: string; alg: -7 | -257; signCount: number; backupEligible: boolean }
+/**
+ * What a good sign-in yields: the credential id, the user handle (the user id) and the new counter.
+ */
 export type Asserted = { credentialId: string; userHandle: string; signCount: number }
 
 const FLAG_UP = 0x01, FLAG_UV = 0x04, FLAG_BE = 0x08, FLAG_BS = 0x10, FLAG_AT = 0x40, FLAG_ED = 0x80, RESERVED = 0x02 | 0x20
+/**
+ * Largest credential id we keep, in bytes (255 base64url characters).
+ */
 export const MAX_CREDENTIAL_ID = 191 // 255 characters of base64url
 const b64 = (buffer: Buffer) => buffer.toString('base64url')
 const sha256 = (data: Buffer | string) => createHash('sha256').update(data).digest()
@@ -127,4 +136,7 @@ export function bytes(value: unknown, max = 8192): Buffer {
   const out = Buffer.from(value, 'base64url')
   return out.toString('base64url') === value ? out : bad() // one spelling only
 }
+/**
+ * Hex SHA-256 of a challenge, the form in which challenges are stored.
+ */
 export const hashOf = (challenge: Buffer) => sha256(challenge).toString('hex')

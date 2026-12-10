@@ -1,3 +1,6 @@
+// Client form that starts a handover. It previews what will happen from the same rules the engine uses (modules/transfers/choices), but holds no authority:
+// startAction and the transfers service check transfers.manage and decide again when the button is pressed.
+
 'use client'
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Choice } from '../../modules/transfers/choices'
@@ -11,6 +14,7 @@ const long = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString(
 // The form that starts a handover, with what will happen written under it and changing as the choices change. The preview only repeats what the engine
 // will do (choices.ts reads the same rules); the engine decides again when the button is pressed. Without JavaScript the preview shows the first
 // office, the date box is always there, and the page after the button shows exactly who was asked.
+/** The start form. `choices` are the seats that may be handed over, `smtp` says whether email is set up, `office` preselects one. */
 export function StartForm({ choices, smtp, office: wanted }: { choices: Choice[]; smtp: boolean; office?: string }) {
   const [state, run] = useActionState<Result, FormData>(startAction, {})
   const [officeId, setOfficeId] = useState(choices.find((c) => c.officeId === wanted)?.officeId ?? '') // nothing is chosen in advance, and never the Administrator

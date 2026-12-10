@@ -33,9 +33,12 @@ import { MAX_LINE, verifyBackup } from './verify-backup'
 //      transaction, so after FAILED the tables are empty, never half full. Unfinished jobs come back `uncertain`.
 //   4. A backup of an older release restores that release's schema. The caller then runs the remaining migrations (`pending`).
 // The lock is held from step 2 to the end, which is as long as the drop, the migrations and the load take. Others get BUSY meanwhile.
+/** The stages a restore reports, in order. */
 export type Progress = { phase: 'checked' | 'dropping' | 'dropped' | 'rebuilt' | 'loading' | 'loaded'; table?: string; rows?: number }
+/** What a restore did: the backup's version and time, its migrations, those still to run (`pending`), and rows per table. */
 export type Restored = { version: string; createdAt: string; migrations: string[]; pending: string[]; rows: Record<string, number> }
 
+/** The error codes that restoreBackup and clearOwn pass on; anything else becomes FAILED. */
 export const CODES = new Set(['BAD_BACKUP', 'TOO_SLOW', 'CROSS_FAMILY', 'NEWER_BACKUP', 'UNKNOWN_SCHEMA', 'ROW_TOO_LARGE', 'BUSY', 'NEWER_DATABASE', 'LOCKED', 'SCHEMA_MISMATCH', 'FILES_MISSING', 'NO_LINKS', 'FAILED'])
 const failure = (code: string) => Object.assign(new Error(code), { code })
 // The file is read line by line, so MAX_LINE and the batch size bound the memory used.
@@ -96,6 +99,7 @@ function inspect(known: Schema, release: string[], handle: { onTable: (table: st
 // The way out of a failed first installation, which has no backup to restore: removes Akrogon's own tables and the rows of the migrations
 // table (never another program's table), so that setup can start again. Only the caller can know that no migration was applied before the
 // failed run (src/platform/recovery.ts checks the marker). The same lock, codes and `changed` as restoreBackup; running it again is always safe.
+/** Empties Akrogon's own tables after a failed first installation, so setup can start again. Takes the migration lock (BUSY); refuses NEWER_DATABASE. The caller has checked permission. */
 export async function clearOwn({ lockWaitSeconds = 30, onProgress }: { lockWaitSeconds?: number; onProgress?: (progress: Progress) => void | Promise<void> } = {}): Promise<void> {
   let changed = false
   try {
@@ -118,6 +122,7 @@ export async function clearOwn({ lockWaitSeconds = 30, onProgress }: { lockWaitS
   }
 }
 
+/** Replaces the database with a backup file. The caller has checked permission, closed the site and pinned the file. Each error has a code and `changed`, as described above. */
 export async function restoreBackup(file: string, { deadline = Infinity, lockWaitSeconds = 30, onProgress }: { deadline?: number; lockWaitSeconds?: number; onProgress?: (progress: Progress) => void | Promise<void> } = {}): Promise<Restored> {
   let changed = false
   try {
@@ -147,7 +152,7 @@ export async function restoreBackup(file: string, { deadline = Infinity, lockWai
       // Step 2.
       changed = true
       await progress({ phase: 'dropping' })
-      await alive() // the lock is proved right before the drop (a process frozen since the note above may wake after another run finished)
+      await alive() // the lock is proved right before the drop (a process frozen earlier may wake after another run has finished)
       // MySQL and MariaDB: the drop and the truncate run on the connection that holds the lock, so a lost lock means they cannot run.
       const on = family() === 'mysql' ? run : undefined
       try { await dropOwn(lockWaitSeconds, on) } catch (error) { if ((error as { code?: string }).code === 'LOCKED') changed = false; throw error }

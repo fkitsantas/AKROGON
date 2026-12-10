@@ -1,3 +1,5 @@
+// Server only. Holds the lodge's two keys: one for sign-in codes and one for saved credentials. Never log them or return them to a page.
+
 import 'server-only'
 import { randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, fsyncSync, linkSync, openSync, unlinkSync, writeSync } from 'node:fs'
@@ -7,7 +9,9 @@ import { parseSecret, shared } from './config'
 // The lodge's two keys (docs/security-model.md, Keys), in shared/keys.json beside config.json but never inside it:
 // `deploy.sh config` replaces that file wholesale. Each purpose is a list of { id, key }; the first entry is the one to
 // encrypt or sign with, later entries are old keys that are still accepted until they are retired.
+/** One key as 64 hex characters, with the id that stored values name so old keys keep working after a change. */
 export type Key = { id: number; key: string }
+/** loginCodes protects sign-in codes; credentials protects saved passwords (SMTP, mailboxes). They must differ. */
 export type Keys = { loginCodes: Key[]; credentials: Key[] }
 
 const valid = (list: unknown): list is Key[] =>
@@ -22,7 +26,9 @@ function read(file: string): Keys {
   return keys
 }
 
+// Keys never change while a process runs (a file that exists is never replaced), so this cache cannot go stale.
 let cached: Keys | undefined
+/** Reads the keys, making them on first use. Throws if the file is damaged: it is never replaced, because saved credentials would become unreadable. */
 export function keys(): Keys {
   if (cached) return cached
   const file = path.join(shared(), 'keys.json')

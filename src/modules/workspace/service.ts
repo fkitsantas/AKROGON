@@ -49,8 +49,14 @@ async function neverSent(em: Awaited<ReturnType<typeof entityManager>>, officeId
   return [...never.map((t) => t.id), ...items.map((i) => i.id), ...never.map((t) => t.groupId).filter((g): g is string => !!g)]
 }
 
+/**
+ * The page data of an office workspace.
+ */
 export type Workspace = Awaited<ReturnType<typeof workspace>>
 
+/**
+ * Everything the office page shows, trimmed to what the viewer may see (see the rules above). Errors: FORBIDDEN, NOT_FOUND, BAD_INPUT.
+ */
 export async function workspace(officeIdValue: unknown, cursor?: unknown) {
   const person = await currentPerson()
   if (!person) throw forbidden()

@@ -1,3 +1,6 @@
+// One meeting: its details and warnings, state, work to be done, minutes, and links to the summons, replies and attendance.
+// Who may see it: meetings.view in the meeting's body, checked by getMeeting. The edit, summons and attendance parts follow personMay and are display only; each action's service checks again.
+
 import { currentPerson } from '../../../modules/auth/session'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { getMeeting, listWorkTypes } from '../../../modules/meetings/service'
@@ -16,6 +19,7 @@ export const dynamic = 'force-dynamic'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MOVES: Record<string, [string, string, boolean?][]> = { planned: [['held', 'Mark as held'], ['cancelled', 'Cancel the meeting', true]], held: [['planned', 'Mark as planned again']], cancelled: [['planned', 'Plan it again']] }
 
+/** The meeting page (Server Component). `?version=` asks for an older version of the minutes. */
 export default async function Meeting({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ version?: string }> }) {
   const { id } = await params
   const asked = Number((await searchParams).version)

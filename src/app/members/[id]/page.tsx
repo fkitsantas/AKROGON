@@ -1,3 +1,7 @@
+// One member's page: status history, degree and title, sign-in link, contact details and erasure, each in its own sheet.
+// Who may see it: members.view in the body, checked by memberPage. A person who may not, and a member who does not exist, get the same page.
+// Every form posts to a thin action in ../actions.ts, whose service checks the permission again; the sheets shown here are display only.
+
 import { ActionForm } from '../../_ui/ActionForm'
 import { BodyTabs } from '../../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../../_ui/body'
@@ -16,6 +20,7 @@ import { REASON_WORDS, REASON_WORDS_CHAPTER, STATUS_WORDS } from '../messages'
 
 export const dynamic = 'force-dynamic'
 
+/** The member page (Server Component). `?body=` chooses the body whose membership is shown. */
 export default async function MemberPageView({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ body?: string }> }) {
   const { id } = await params
   const { body, bodies } = await bodyChoice(searchParams)

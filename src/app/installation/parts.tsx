@@ -1,3 +1,5 @@
+// Pieces of the Installation screens: the Elect form, one row for each seat, the meeting link and the cancel and complete buttons. They only draw and post to ./actions.ts; the services decide.
+
 import type { ReactNode } from 'react'
 import type { electView } from '../../modules/installation/service'
 import type { planView } from '../../modules/installation/arrange'
@@ -8,12 +10,15 @@ import { cancelPlanAction, completeNowAction, linkAction, resendAction, setElect
 import { ChoiceFields, HowFields } from './ChoiceFields'
 import { mailTone, mailWord, OUTCOME_WORDS } from './words'
 
+/** Shapes taken from the service's own return types. */
 export type Plan = Awaited<ReturnType<typeof planView>>
 export type Seat = Plan['seats'][number]
 export type Chair = Awaited<ReturnType<typeof electView>>['chairs'][number]
 export type Meeting = Plan['meetings'][number]
 
+/** The office whose holder is usually chosen next, for each head of a body. */
 const NEXT_DOWN: Record<string, string> = { master: 'Senior Warden', 'first-principal': 'Second Principal', 'second-principal': 'Third Principal' }
+/** A meeting's start and end in its own zone. */
 export const meetingWhen = (m: { startsAt: string; endsAt: string; zone: string }) => `${dateTimeIn(m.startsAt, m.zone)} to ${new Date(m.endsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: m.zone })}`
 
 // A bar of how far the officers are decided: a real <progress>, so a screen reader reads it, drawn by ui.css.
@@ -83,6 +88,7 @@ export function SeatRow({ planId, seat, edit, confirmed }: { planId: string; sea
   </li>
 }
 
+/** Choose a planned Installation meeting to follow. */
 export function LinkMeeting({ planId, meetings, linked, label }: { planId: string; meetings: Meeting[]; linked: string | null; label: string }) {
   return <ActionForm action={linkAction} label={label} working="Linking…" toastText="Linked.">
     <input type="hidden" name="plan" value={planId} />
@@ -93,9 +99,11 @@ export function LinkMeeting({ planId, meetings, linked, label }: { planId: strin
   </ActionForm>
 }
 
+/** The cancel form. Needs a reason from the Administrator. */
 export const CancelPlan = ({ planId, children }: { planId: string; children?: ReactNode }) => <ActionForm action={cancelPlanAction} label="Cancel the Installation" working="Cancelling…" tone="danger">
   <input type="hidden" name="plan" value={planId} />{children}
   <Field label="Reason" hint="Optional, at most 200 characters. Needed if you are the Administrator."><input name="reason" maxLength={200} /></Field>
 </ActionForm>
 
+/** The button that makes the Installation take effect now. */
 export const CompleteNow = ({ planId }: { planId: string }) => <ActionForm action={completeNowAction} label="Make it take effect now" working="Completing…" tone="danger"><input type="hidden" name="plan" value={planId} /></ActionForm>

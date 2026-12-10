@@ -156,6 +156,10 @@ async function Finished() {
   </Solo>
 }
 
+/**
+ * /setup: the wizard. It exists only while setup is open: when it is closed for good, or in doubt, it is a plain 404 that says nothing. Without the setup code's cookie only the code screen
+ * shows. The page only renders; the services in modules/setup check the cookie and the stage again.
+ */
 export default async function Setup({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const now = await stage()
   if (!isOpen(now)) {

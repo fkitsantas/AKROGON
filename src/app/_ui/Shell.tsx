@@ -39,6 +39,10 @@ function Scope({ scope, current }: { scope: 'lodge' | 'both' | 'chapter'; curren
   </form>
 }
 
+/**
+ * The frame of every members' page. `view` is what shellView() allowed for this person (the menu is display only); `scope` is the Lodge/Both/Chapter
+ * display choice; `current` is the page's address, for the menu; `title` is the tab title. Draws the two live regions, the toasts and, when signed in, who is online.
+ */
 export function Shell({ view, scope, current, title, children }: { view: ShellView; scope: 'lodge' | 'both' | 'chapter'; current?: string; title: string; children: ReactNode }) {
   const lodge = view.lodge ?? 'Akrogon'
   // Home and the first links this person has, those of the body of this page first when it has links of its own; the rest are under "More"

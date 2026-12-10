@@ -57,7 +57,9 @@ async function deliver(recipientId: string, changed: number | null, seq = 0) {
   await sendMail(to, words.subject, words.text, brand)
   if (changed === null) await em.nativeUpdate(MeetingRecipient, { id: recipient.id }, { mailedAt: new Date() })
 }
+// Describes a reply for the "changed" email, so the member can check it still suits.
 const replyWords = (r: MeetingReply, dining: boolean) => r.attending === 'no' ? 'you will not come' : `you will come${dining ? (r.dining ? ' and dine' : ' and not dine') : ''}${r.guests ? `, with ${r.guests} ${r.guests === 1 ? 'guest' : 'guests'}` : ''}`
+// The two mail jobs: the first summons, and a changed one. Neither is repeatable.
 export const summonsHandlers: Handlers = {
   'summons.mail': { repeatable: false, run: ({ payload }) => deliver(typeof payload.recipientId === 'string' ? payload.recipientId : '', null, Number(payload.seq)) },
   'summons.changed': { repeatable: false, run: ({ payload }) => deliver(typeof payload.recipientId === 'string' ? payload.recipientId : '', Number.isInteger(payload.revision) ? Number(payload.revision) : -1) },
