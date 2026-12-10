@@ -51,6 +51,9 @@ export async function bodiesAdminView(): Promise<{ open: Body[]; closed: Body[];
   return { open, closed: BODIES.filter((b) => !open.includes(b) && row(b)?.lodgeName), addable: BODIES.filter((b) => !open.includes(b) && !row(b)?.lodgeName) }
 }
 
+/**
+ * Adds a body (or brings the lodge into a chapter-only installation). Administrator only, with a recent code. Audit entries body.added and office.defaults.added in one transaction.
+ */
 export async function addBody(body: Body, input: Record<string, unknown>): Promise<'added'> {
   if (!isBody(body)) throw refuse('BAD_INPUT')
   const actor = await administrator()
@@ -80,6 +83,9 @@ export async function addBody(body: Body, input: Record<string, unknown>): Promi
   })
 }
 
+/**
+ * Takes a body away: ends its seats, archives its offices and closes it. Administrator only. Refused for the last open body or an open handover. One entry per seat, then body.closed.
+ */
 export async function closeBody(body: Body): Promise<'closed'> {
   if (!isBody(body)) throw refuse('BAD_INPUT')
   const actor = await administrator()
@@ -98,7 +104,7 @@ export async function closeBody(body: Body): Promise<'closed'> {
     const groups = await em.find(TransferGroup, { body, status: 'open' }, { lockMode: LockMode.PESSIMISTIC_READ, fields: ['id'] })
     if (transfers.length || groups.length) throw refuse('OPEN_HANDOVER')
     const seats = ids.length ? await em.find(OfficeAssignment, { officeId: { $in: ids }, activeMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true, orderBy: { id: 'asc' } }) : []
-    const now = new Date() // (an archived head office gives up its place: offices_head_marker) the seats end, the offices are archived and the body is closed at the same moment: bringing it back finds its offices by it
+    const now = new Date() // one moment for the seats, the offices and the body: reopenBody finds the offices to bring back by this archive time (an archived head office also gives up its head marker)
     if (seats.length && (await em.nativeUpdate(OfficeAssignment, { id: { $in: seats.map((s) => s.id) }, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== seats.length) throw refuse('CHANGED')
     if (ids.length && (await em.nativeUpdate(Office, { id: { $in: ids }, archivedAt: null }, { archivedAt: now, headMarker: null })) !== ids.length) throw refuse('CHANGED')
     if ((await em.nativeUpdate(LodgeSettings, { slot, version: row.version, closedAt: null }, { closedAt: now, version: row.version + 1, updatedAt: now })) !== 1) throw refuse('CHANGED')

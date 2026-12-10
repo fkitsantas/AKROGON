@@ -6,6 +6,9 @@ import { requirePermission } from '../offices/guard'
 import { PilotEvent } from '../pilot/entities'
 import { brandForMail } from './service'
 
+/**
+ * The outcome of the settings test email. Never holds the mail server's own text.
+ */
 export type MailTest =
   | { status: 'sent'; to: string; seconds: number }
   | { status: 'none' }
