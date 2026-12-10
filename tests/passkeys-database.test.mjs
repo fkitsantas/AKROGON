@@ -83,6 +83,8 @@ for (const server of databases) {
       await d.q("update sessions set method = 'passkey' where user_id in (select id from users where email = ?)", [ea])
       await a.submit('/account/sessions', 'Remove Epsilon', { id: mine }, { refusal: true })
       assert.deepEqual(await names(ea), ['Epsilon'], 'a passkey sign-in is not a recent code')
+      const page = (await a.get('/account/sessions')).text
+      assert.match(page, /This browser/); assert.doesNotMatch(page, /1970/, 'a passkey session is listed with its real start')
       await d.q("update sessions set method = 'code' where user_id in (select id from users where email = ?)", [ea])
       await a.submit('/account/sessions', 'Remove Epsilon', { id: mine })
       assert.deepEqual(await names(ea), [])

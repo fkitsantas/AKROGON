@@ -14,7 +14,7 @@ const TOUCH_MS = 60_000
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
 export const isToken = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 
-export type Person = { id: string; email: string; sessionId: string; signedInAt: Date }
+export type Person = { id: string; email: string; sessionId: string; signedInAt: Date; codeAt: Date | null }
 
 // A new token at every sign-in. Only its hash is stored.
 export async function startSession(userId: string, method: 'code' | 'passkey' = 'code'): Promise<{ token: string; expiresAt: Date }> {
@@ -38,8 +38,8 @@ export async function personFromToken(token: string | undefined, touch = true): 
   if (!user) return null
   // Moved at most once a minute, and only forward: a request that raced another leaves it as it is.
   if (touch && session.lastSeenAt.getTime() < now - TOUCH_MS) await em.nativeUpdate(Session, { id: session.id, lastSeenAt: { $lt: new Date(now - TOUCH_MS) } }, { lastSeenAt: new Date(now) })
-  return { id: user.id, email: user.email, sessionId: session.id, // signedInAt is the time of the last emailed (or recovery) code. A session that a passkey started has none, so every freshness rule (requireRecentCode, the pages' stale()) refuses it until a code is entered.
-    signedInAt: session.method === 'passkey' ? new Date(0) : session.createdAt }
+  return { id: user.id, email: user.email, sessionId: session.id, // signedInAt is when the session started, whatever started it. codeAt is when an emailed (or recovery) code was entered: null for a session a passkey started. Every freshness rule uses codeAt only.
+    signedInAt: session.createdAt, codeAt: session.method === 'passkey' ? null : session.createdAt }
 }
 
 export async function currentPerson(touch = true): Promise<Person | null> {
@@ -61,7 +61,7 @@ export async function requireRecentCode(person?: Person | null): Promise<Person>
   const who = person === undefined ? await currentPerson() : person
   if (!who) throw new Error('FORBIDDEN')
   // abs: after the host's clock is set back, a sign-in "in the future" must not count as recent for hours.
-  if (Math.abs(Date.now() - who.signedInAt.getTime()) > FRESH_MS) throw Object.assign(new Error(SIGN_IN_AGAIN), { code: SIGN_IN_AGAIN })
+  if (!who.codeAt || Math.abs(Date.now() - who.codeAt.getTime()) > FRESH_MS) throw Object.assign(new Error(SIGN_IN_AGAIN), { code: SIGN_IN_AGAIN })
   return who
 }
 

@@ -6,7 +6,7 @@ import { SignInSteps } from '../sign-in/steps'
 // Sensitive acts need a sign-in from the last 15 minutes (the engine says SIGN_IN_AGAIN). The page checks it first, so the person is asked before
 // pressing a button and not after a refusal; a page left open for a while is covered by the answer of the form, which links back here.
 // `next` is built by the page from an address it has validated: never from a parameter of the request.
-export const stale = (person: { signedInAt: Date }) => Math.abs(Date.now() - person.signedInAt.getTime()) > FRESH_MS
+export const stale = (person: { codeAt: Date | null }) => !person.codeAt || Math.abs(Date.now() - person.codeAt.getTime()) > FRESH_MS
 
 export async function SignInAgain({ next, why }: { next: string; why?: string }) {
   return <Sheet title="Sign in again first" id="again">
