@@ -9,6 +9,15 @@ export const OVERRIDES: Record<Body, readonly string[]> = {
   lodge: ['Bro.', 'W.Bro.', 'V.W.Bro.', 'R.W.Bro.', 'M.W.Bro.'],
   chapter: ['Comp.', 'E.Comp.', 'V.E.Comp.', 'R.E.Comp.', 'M.E.Comp.'],
 }
+/**
+ * True when the value is one of the body's override styles.
+ */
 export const isOverride = (body: Body, value: unknown): value is string => typeof value === 'string' && OVERRIDES[body].includes(value)
+/**
+ * The style suggested by the degree alone.
+ */
 export const suggestedStyle = (body: Body, rank: number): string => (body === 'chapter' ? (rank >= 2 ? 'E.Comp.' : 'Comp.') : rank >= 4 ? 'W.Bro.' : 'Bro.')
+/**
+ * The style to show: the chosen override if it is valid, else the suggestion.
+ */
 export const styleFor = (body: Body, rank: number, override?: string | null): string => (override && isOverride(body, override) ? override : suggestedStyle(body, rank))
