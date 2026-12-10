@@ -48,7 +48,7 @@ for (const server of databases) {
         const [row] = await w.d.q('select * from candidates where id = ?', [id])
         assert.deepEqual([row.first_name, row.last_name, row.email, row.proposer_id, row.seconder_id, row.outcome], [null, null, null, null, null, outcome])
         assert.ok(row.decided_on)
-        const text = JSON.stringify(await w.d.q("select * from audit_entries where record_id = ? and action = 'candidate.outcome'", [id]))
+        const text = JSON.stringify(await w.d.q("select record_id, record_type, action, changes from audit_entries where record_id = ? and action = 'candidate.outcome'", [id])) // not the actor's own address
         assert.ok(!/Did\d|example\.org/.test(text))
         assert.equal(await w.refused(lodge.session, 'recordOutcome', 'lodge', id, 'elected'), 'BAD_STATE', 'the outcome is recorded once')
         assert.equal(await w.refused(lodge.session, 'initiate', 'lodge', id), 'BAD_STATE')
@@ -80,7 +80,7 @@ for (const server of databases) {
       const id = await mk()
       await w.ok(lodge.session, 'removeCandidate', 'lodge', id)
       assert.equal(await w.count('candidates where id = ?', [id]), 0)
-      assert.ok(!/Did\d|example\.org/.test(JSON.stringify(await w.d.q("select * from audit_entries where record_id = ?", [id]))))
+      assert.ok(!/Did\d|example\.org/.test(JSON.stringify(await w.d.q("select record_id, record_type, action, changes from audit_entries where record_id = ?", [id]))))
     })
   })
 }

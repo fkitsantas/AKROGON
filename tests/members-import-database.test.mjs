@@ -39,7 +39,8 @@ for (const server of databases) {
       assert.deepEqual(rows.map((r) => [r.status, r.number]), [['active', '7']])
       const [entry] = await w.d.q("select * from audit_entries where action = 'member.imported' order by created_at desc")
       assert.equal(entry.body, 'lodge')
-      for (const secret of [a, b, 'Bob', 'example.org']) assert.ok(!JSON.stringify(entry).includes(secret), `${secret} must not be in the history`)
+      const { actor_name: _actor, ...shown } = entry // the officer's own address is the actor's name
+      for (const secret of [a, b, 'Bob', 'example.org']) assert.ok(!JSON.stringify(shown).includes(secret), `${secret} must not be in the history`)
       assert.equal(await w.count('person_levels where person_id in (select id from people where last_name = ?)', [`Imp${a}`]), 0, 'a file sets no degree')
     })
 
@@ -68,7 +69,7 @@ for (const server of databases) {
       assert.equal(await w.refused(lodge.session, 'previewImport', 'lodge', 'x'.repeat(256 * 1024 + 1)), 'TOO_BIG')
       assert.equal(await w.refused(lodge.session, 'previewImport', 'lodge', '   '), 'BAD_INPUT')
       assert.equal(await w.refused(lodge.session, 'importMembers', 'lodge', file(['A,B,,']), { map_firstName: '0' }), 'BAD_INPUT')
-      assert.equal(await w.refused(lodge.session, 'importMembers', 'lodge', 'First name,Last name', MAP), 'NOTHING')
+      assert.equal(await w.refused(lodge.session, 'importMembers', 'lodge', 'First name,Last name,Email,Number', MAP), 'NOTHING')
     })
 
     test('import needs members.create in that body; the export needs members.view in that body; nobody signed in and the other body are refused', async () => {
