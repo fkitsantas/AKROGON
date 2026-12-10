@@ -17,11 +17,11 @@ import { ofMeeting } from './service'
 const RIGHTS: readonly BodyPermission[] = ['meetings.door', 'meetings.attend', 'meetings.summon']
 const refused = (e: unknown) => ['FORBIDDEN', 'NOT_FOUND'].includes((e as Error).message) || ['FORBIDDEN', 'NOT_FOUND'].includes((e as { code?: string }).code ?? '')
 async function ofDoor(idValue: unknown) {
-  let last: unknown
+  let first: unknown // the answer to the door right: NOT_FOUND for someone who holds it only in the other body, as every other meeting service says
   for (const right of RIGHTS) {
-    try { return await ofMeeting(right, idValue) } catch (e) { if (!refused(e)) throw e; last = e }
+    try { return await ofMeeting(right, idValue) } catch (e) { if (!refused(e)) throw e; first ??= e }
   }
-  throw last
+  throw first
 }
 
 export async function doorSheetOf(idValue: unknown): Promise<DoorSheet> {
