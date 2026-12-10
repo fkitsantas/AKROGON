@@ -6,7 +6,7 @@ import { ActionForm } from '../../../../_ui/ActionForm'
 import { Members } from '../../../../_ui/Members'
 import { ActionButton } from '../../../../_ui/ActionButton'
 import { Confirm, Empty, Field, Notice, PageHeading, Sheet, SignedOut } from '../../../../_ui/parts'
-import { approveDraftAction, recallDraftAction, removeAttachmentAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, startEditingAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
+import { approveDraftAction, recallDraftAction, removeAttachmentAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, startEditingAction, finishEditingAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
 import { EVENT_WORDS, HELD_WORDS, MAIL_MESSAGES, NOT_HERE, STATE_WORDS } from '../../../words'
 
 export const dynamic = 'force-dynamic'
@@ -48,6 +48,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
 
     {d.mayEdit && d.lease && !d.lease.mine && <Notice tone="warn" label="Someone else is editing.">The {d.lease.office} is editing this draft. You can edit it after {dateTimeIn(new Date(d.lease.until), zone)}, or when they have saved and finished.</Notice>}
     {canEdit && d.lease?.mine && <Notice label="You are editing.">Others cannot edit until {dateTimeIn(new Date(d.lease.until), zone)}. Every save adds five minutes.</Notice>}
+    {canEdit && d.lease?.mine && <ActionForm action={finishEditingAction} label="Finish editing" tone="plain"><input type="hidden" name="draft" value={d.id} /></ActionForm>}
     {canEdit && !d.lease && <ActionForm action={startEditingAction} label="Start editing, so nobody else edits at the same time" tone="plain"><input type="hidden" name="draft" value={d.id} /></ActionForm>}
     {canEdit ? <Sheet title="The message" id="edit">
       <ActionForm action={saveDraftAction} label="Save changes">

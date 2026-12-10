@@ -102,6 +102,7 @@ const SAYINGS: Record<string, Say> = {
   'mail.draft.submitted': () => 'sent a draft of an email for approval, or queued it',
   'mail.draft.recalled': () => 'took a draft of an email back for editing',
   'mail.draft.returned': () => 'sent a draft of an email back with a note',
+  'mail.draft.finished': () => 'finished editing a draft of an email',
   'mail.draft.editing': () => 'started editing a draft of an email',
   'mail.draft.approved': () => 'approved an email to be sent',
   'mail.draft.withdrawn': () => 'withdrew a draft of an email, or stopped it before it was sent',

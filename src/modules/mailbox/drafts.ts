@@ -67,7 +67,6 @@ async function load(em: EntityManager, c: Ctx, id: string): Promise<MailDraft> {
 }
 // The editing lease: one editor at a time. `held` is true while another person's lease has not run out (EDITING then); `take` gives the lease to the caller for LEASE_MS, and every save
 // renews it, so a person who stops leaves it to run out in at most five minutes. Read under the mailbox lock, like the rest, so of two at once one wins.
-// shortcut: no "release" button; the lease runs out by itself. Add one if five minutes of waiting is too long in practice.
 const held = (draft: MailDraft, c: Ctx) => !!draft.editorUserId && draft.editorUserId !== c.a.actor.id && !!draft.leaseUntil && draft.leaseUntil.getTime() > Date.now()
 function take(draft: MailDraft, c: Ctx) {
   if (held(draft, c)) throw refuse('EDITING')
@@ -129,6 +128,16 @@ export async function startEditing(idValue: unknown): Promise<void> {
     if (!(EDITABLE as readonly string[]).includes(draft.state) && !(draft.state === 'submitted' && c.level >= SEND)) throw refuse('CHANGED')
     take(draft, c)
     return { result: undefined, entry: entry(c, draft, 'mail.draft.editing') }
+  })
+}
+
+// "Finish editing": ends the caller's own lease at once, so the next person need not wait. Nothing to do (not an error) if the lease is not theirs or has run out.
+export async function finishEditing(idValue: unknown): Promise<void> {
+  const { a, id } = await ofDraft(idValue, DRAFT)
+  await mutate(a, DRAFT, async (em, c) => {
+    const draft = await load(em, c, id)
+    if (draft.editorUserId === c.a.actor.id) { draft.editorUserId = null; draft.editorOfficeId = null; draft.leaseUntil = null }
+    return { result: undefined, entry: entry(c, draft, 'mail.draft.finished') }
   })
 }
 

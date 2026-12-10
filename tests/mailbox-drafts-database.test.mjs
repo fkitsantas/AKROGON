@@ -396,5 +396,28 @@ for (const server of databases) {
       assert.ok(line.title.includes('@lodge.example.org') && !line.title.includes('Correct-Horse'), 'the address, never the password')
       assert.equal(items.filter((i) => i.title.startsWith('Mailbox ')).length, 1)
     })
+
+    test('"Finish editing" ends only one\'s own lease at once', async () => {
+      const x = await setup()
+      const id = await create(x)
+      await w.ok(x.AS.session, 'startEditing', id)
+      await w.ok(x.SEC.session, 'finishEditing', id) // not theirs: nothing changes
+      assert.equal((await w.ok(x.AS.session, 'readDraft', id)).lease.mine, true)
+      await w.ok(x.AS.session, 'finishEditing', id)
+      assert.equal((await row(id)).editor_user_id, null)
+      await w.ok(x.SEC.session, 'startEditing', id)
+    })
+
+    test('a queued sending job whose mailbox was removed returns without error and sends nothing', async () => {
+      const x = await setup()
+      const id = await create(x)
+      await w.ok(x.AS.session, 'submitDraft', id, 1); await w.ok(x.SEC.session, 'approveDraft', id, 1)
+      const o = await outboxOf(id)
+      assert.equal(await w.count("jobs where kind = 'mailbox.send'"), 1)
+      await w.ok(x.SEC.session, 'removeMailbox', x.id)
+      assert.equal(await w.count('mail_outbox'), 0)
+      await w.ok(null, 'sendOutbox', o.id) // no error
+      assert.equal(await w.count('mail_outbox'), 0); assert.equal(await w.count("audit_entries where action in ('mail.sending', 'mail.sent', 'mail.held')"), 0)
+    })
   })
 }
