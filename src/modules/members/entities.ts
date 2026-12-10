@@ -14,12 +14,12 @@ const PersonSchema = defineEntity({
     lastName: p.string().length(100),
     knownAs: p.string().length(100).nullable(),
     email: p.string().length(254).nullable(),
-    phone: p.string().length(40).nullable(), // contact data: only with the body's setting on, seen only with members.contact.view, erased with the person
-    address: p.string().length(400).nullable(),
     userId: p.uuid().nullable().unique(), // the signed-in user linked to this record, once linking exists; many people may have none
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     deletedAt: p.datetime().length(3).nullable(),
     anonymisedAt: p.datetime().length(3).nullable(),
+    phone: p.string().length(40).nullable(), // contact data: only with the body's setting on, seen only with members.contact.view, erased with the person
+    address: p.string().length(400).nullable(),
   },
 })
 export class Person extends PersonSchema.class {}

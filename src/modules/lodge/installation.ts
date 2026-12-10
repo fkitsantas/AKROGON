@@ -22,9 +22,9 @@ const InstallationSettingsSchema = defineEntity({
     currency: p.string().length(3).nullable(),
     dateFormat: p.string().length(16).nullable(),
     language: p.string().length(8).nullable(),
+    filesQuotaBytes: p.bigint('number').nullable(), // the most the files may take (live files plus open uploads); empty means the default, 10 GiB (modules/files/upload-rules.ts)
     contactsLodge: p.boolean().default(false), // the lodge keeps members' phone and address (off until the lodge switches it on; members/contacts.ts)
     contactsChapter: p.boolean().default(false),
-    filesQuotaBytes: p.bigint('number').nullable(), // the most the files may take (live files plus open uploads); empty means the default, 10 GiB (modules/files/upload-rules.ts)
   },
 })
 export class InstallationSettings extends InstallationSettingsSchema.class {}
