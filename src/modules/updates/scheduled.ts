@@ -1,0 +1,63 @@
+import 'server-only'
+import { entityManager } from '../../platform/db'
+import { config } from '../../platform/config'
+import { sendMail } from '../../platform/mail'
+import { change, readMaintenance, settle } from '../../platform/maintenance'
+import { applyDatabaseChanges } from '../../platform/migration'
+import { currentVersion, lastCheck, scheduledUpdate, settings } from '../../platform/updates'
+import { nextStep, worthWaiting } from '../../platform/updates-plan'
+import { record } from '../audit/service'
+import { User } from '../auth/entities'
+import { lodgeNameForMail } from '../lodge/service'
+import { OfficeAssignment } from '../offices/entities'
+import { updateActor } from '../offices/guard'
+import { ADMIN_OFFICE_ID } from '../offices/permissions'
+
+// What the scheduled task does for updates. The caller (src/app/api/internal/tick/route.ts) has checked the tick secret, which is this
+// function's only authority: it acts as "Scheduled update" and takes no instruction from a request. Nothing here runs at startup.
+
+/** Checks for, and installs, a new release when the lodge chose automatic updates. Writes `update.started` as the schedule. */
+export async function runScheduledUpdate(): Promise<string> {
+  const result = await scheduledUpdate()
+  if (result === 'installing') {
+    const version = lastCheck()?.available?.version
+    if (version) await record(updateActor, { action: 'update.started', recordType: 'release', recordId: version, result: 'started' }).catch(() => {})
+  }
+  return result
+}
+
+/**
+ * While the site is closed: applies the database changes of an update the schedule installed (the same path as the Apply button), once the
+ * new release is running. A failed or refused run is never tried again; the Administrators are emailed once and the site stays on /maintenance.
+ */
+export async function runScheduledApply(): Promise<string> {
+  const marker = settle()
+  const step = nextStep({ automatic: !!settings().automatic, marker, version: currentVersion() })
+  if (step === 'none' || !marker) return 'waiting'
+  if (step === 'apply') {
+    try {
+      const names = await applyDatabaseChanges()
+      if (names.length) await record(updateActor, { action: 'database.applied', recordType: 'migration', recordId: names.at(-1)!, changes: { applied: { from: null, to: names } } })
+      return 'applied'
+    } catch (error) {
+      const code = String((error as { code?: unknown }).code ?? 'FAILED').slice(0, 32)
+      if (worthWaiting(code)) return code
+    }
+  }
+  // A failure, or a run the schedule gave up: told once, and never run again by the schedule.
+  const now = readMaintenance()
+  if (now?.id !== marker.id) return 'stopped'
+  try { change(marker.id, { notified: true }, ['prepared', 'failed']) } catch { return 'stopped' }
+  await tellAdministrators(marker.to).catch(() => {}) // mail may be unset or the database down; the Updates page and /maintenance say it too
+  return 'stopped'
+}
+
+// The version and where to look: never a code, a token or a message.
+async function tellAdministrators(version: string) {
+  const em = await entityManager()
+  const seats = await em.find(OfficeAssignment, { activeMarker: 1, officeId: ADMIN_OFFICE_ID, capacity: 'holder' }, { fields: ['userId'] })
+  const users = seats.length ? await em.find(User, { id: { $in: seats.map((s) => s.userId) } }, { fields: ['email'] }) : []
+  const name = await lodgeNameForMail()
+  const text = `The automatic update to Akrogon ${version} stopped before it finished, and the site is closed to visitors until it is put right.\n\nA checked backup made before the update is kept. Nothing was tried again. Open https://${config().hosts[0]}/maintenance: it needs the code in the file maintenance-code.txt in the shared folder, and it offers the way back.\n`
+  for (const user of users) await sendMail(user.email, `Akrogon ${version}: the automatic update stopped`, text, name).catch(() => {})
+}

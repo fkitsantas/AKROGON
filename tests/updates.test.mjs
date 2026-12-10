@@ -278,7 +278,7 @@ test('a deploy slot installs automatically, and goes back to the slot after repe
 })
 
 // The whole update of a release that changes the database, with a backup and maintenance, is in tests/maintenance-database.test.mjs.
-test('a release that changes the database is not installed by the scheduled task, nor when the database cannot be backed up', async () => {
+test('an automatic update of a release that changes the database makes no maintenance behind it when the database cannot be backed up', async () => {
   publish(good, { migrations: ['Migration20990101000000_new'] })
   const app = await start({ updates: { automatic: true } })
   assert.equal((await app.act(1)).status, 200) // tables exist, so a backup is needed (an empty database needs none)

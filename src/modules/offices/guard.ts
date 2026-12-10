@@ -122,6 +122,7 @@ export async function requirePermissionIn(permission: Permission, officeId: stri
 
 // The system actor for what the tick does by date (docs/office-and-handover-model.md, "Scheduled transfer"). It holds nothing: the authority was the
 // approvals and the acceptance, which the service checks again inside its transaction.
+export const updateActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled update', officeId: null, officeName: null }
 export const scheduleActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled handover', officeId: null, officeName: null }
 
 // The signed-in person, and nothing else: no office needed. `fresh` also needs a sign-in within the last 15 minutes (SIGN_IN_AGAIN, as for the first Administrator).

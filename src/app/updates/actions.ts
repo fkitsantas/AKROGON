@@ -1,7 +1,15 @@
 'use server'
 import { refresh } from 'next/cache'
-import { applyNow, checkNow as check, installNow } from '../../modules/updates/service'
+import { applyNow, checkNow as check, installNow, setAutomatic } from '../../modules/updates/service'
 import { explain, explainApply } from './messages'
+
+// A form with a button that says what to do next: no script needed, and no redirect.
+export async function switchAutomatic(form: FormData): Promise<void> {
+  const value = form.get('automatic')
+  if (value !== 'on' && value !== 'off') throw new Error('BAD_INPUT')
+  await setAutomatic(value === 'on')
+  refresh()
+}
 
 export type Result = { installing?: string; error?: string }
 export async function checkNow(): Promise<void> {

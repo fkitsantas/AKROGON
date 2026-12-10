@@ -11,7 +11,7 @@ const officeOf = (c: Said['changes']) => text(c?.office?.to) ?? text(c?.office?.
 const the = (name: string | null) => (name ? `the office of ${name}` : 'an office')
 
 // Who did it, in words. The hosting account is not a person.
-export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting account' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' ? 'The schedule' : name)
+export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting account' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' || name === 'Scheduled update' ? 'The schedule' : name)
 
 type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
@@ -22,6 +22,7 @@ const SAYINGS: Record<string, Say> = {
   'backup.downloaded': () => 'downloaded a backup',
   'backup.restored': () => 'restored the lodge from a backup',
   'update.started': (e) => `started the update to Akrogon ${e.recordId}`,
+  'update.automatic': (e) => (e.changes?.automatic?.to ? 'switched on automatic updates' : 'switched off automatic updates'),
   'database.applied': () => 'brought the lodge’s records up to date',
   'office.administrator.first': () => 'became the first Administrator',
   'office.created': (e) => `added ${the(text(e.changes?.name?.to))}`,

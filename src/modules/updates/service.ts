@@ -2,6 +2,7 @@ import 'server-only'
 import { pendingMigrations } from '../../platform/db'
 import { applyDatabaseChanges } from '../../platform/migration'
 import { checkForUpdate, currentVersion, installUpdate, lastCheck, newer, settings, updateState } from '../../platform/updates'
+import { changeConfig } from '../../platform/setup'
 import { record } from '../audit/service'
 import { requirePermission } from '../offices/guard'
 
@@ -30,4 +31,12 @@ export async function applyNow(): Promise<string[]> {
 export async function pendingCount(): Promise<number> {
   await requirePermission('database.apply')
   return (await pendingMigrations()).length
+}
+
+// The switch on the Updates page. Written to config.json with every other key kept, then recorded. Checked here, not only by the page.
+export async function setAutomatic(on: boolean) {
+  const actor = await requirePermission('updates.manage')
+  const before = !!settings().automatic
+  changeConfig((raw) => { raw.updates = { ...(raw.updates as object | undefined), automatic: on } })
+  if (before !== on) await record(actor, { action: 'update.automatic', recordType: 'settings', recordId: 'updates.automatic', changes: { automatic: { from: before, to: on } } })
 }

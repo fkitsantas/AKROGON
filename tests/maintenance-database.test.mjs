@@ -440,14 +440,57 @@ describe('maintenance mode', { concurrency: 1 }, () => { for (const server of da
     } finally { await app.stop() }
   })
 
-  test('an automatic update never installs a release that changes the database', async () => {
-    let { app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
+  // The schedule installs a release that changes the database, then applies it from the tick of the new release (docs/deployment-strategy.md, "Automatic updates").
+  const scheduledInstall = async (app) => {
+    rmSync(path.join(app.shared, 'update-check.json')) // the check made just now would answer 'checked recently'
+    assert.equal(JSON.parse((await tick(app)).text).update, 'installing')
+    return readState(app)
+  }
+  const audited = async (d) => (await d.db.query("select action, actor_name from audit_entries where action in ('update.started', 'database.applied') order by created_at")).map((r) => `${r.action}:${r.actor_name}`)
+
+  test('an automatic update installs a release that changes the database and the tick applies it, as the schedule', async () => {
+    let { d, app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
     try {
-      rmSync(path.join(app.shared, 'update-check.json')) // the check made just now would answer 'checked recently'
-      assert.equal(JSON.parse((await tick(app)).text).update, 'available')
-      assert.equal(updateJson(app), null)
-      assert.ok(!existsSync(stateFile(app)))
-      assert.deepEqual(readdirSync(path.join(app.home, 'releases')).filter((name) => name !== '.incoming'), [current])
+      const marker = await scheduledInstall(app)
+      assert.deepEqual([marker.state, marker.automatic, marker.to], ['prepared', true, next])
+      assert.ok(marker.backup, 'a checked backup was made first')
+      app = await restart(d, app)
+      await accepted(app)
+      const tickApplied = async () => { const r = JSON.parse((await tick(app)).text); return r.apply === 'applied' ? r : null }
+      await wait(tickApplied, 'the tick to apply the changes')
+      assert.ok((await tables(d)).includes('jobs'))
+      assert.ok(!existsSync(stateFile(app)) && !existsSync(codeFile(app)), 'maintenance ended')
+      assert.equal((await app.request('GET', '/')).status, 200)
+      assert.deepEqual(await audited(d), ['update.started:Scheduled update', 'database.applied:Scheduled update'])
+    } finally { await app.stop() }
+  })
+
+  test('with the switch off the tick never applies a release that is waiting, and one a person started is left to the person', async () => {
+    let { d, app } = await oldCopy({ options: { settings: { updates: { automatic: true } } } })
+    try {
+      await scheduledInstall(app)
+      app = await restart(d, app, { settings: { updates: { automatic: false } } })
+      await accepted(app)
+      assert.equal(JSON.parse((await tick(app)).text).apply, undefined) // nothing for the schedule to do
+      assert.equal(readState(app).state, 'prepared')
+      assert.ok(!(await tables(d)).includes('jobs'), 'nothing ran')
+    } finally { await app.stop() }
+  })
+
+  test('an automatic update whose migration fails is never tried again, the site stays on /maintenance, and the Administrators are told once', async () => {
+    let { d, app } = await oldCopy({ zip: failing(), options: { settings: { updates: { automatic: true } } } })
+    try {
+      await scheduledInstall(app)
+      app = await restart(d, app)
+      await accepted(app)
+      await wait(async () => readState(app)?.state === 'failed' || (await tick(app), readState(app)?.state === 'failed'), 'the tick to run the migration')
+      const failed = readState(app)
+      assert.deepEqual([failed.state, failed.notified, failed.migration], ['failed', true, jobs])
+      await noSuchTable(d) // everything a re-run would need: only a re-run could succeed now
+      for (let i = 0; i < 3; i++) assert.equal(JSON.parse((await tick(app)).text).apply, undefined) // nothing for the schedule to do
+      assert.equal(readState(app).state, 'failed')
+      assert.equal((await app.request('GET', '/')).status, 503)
+      assert.deepEqual(await audited(d), ['update.started:Scheduled update'])
     } finally { await app.stop() }
   })
 
