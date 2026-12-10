@@ -90,6 +90,15 @@ A lodge and a chapter are two bodies in one installation ([#93](https://github.c
 
 New columns are last in each entity, in the order the migration adds them, because a test compares the live column order with the model's. Until the migration is applied the permission checks and the history work without the new columns, so that the update screens can be reached.
 
+### Tables of the Master Elect step
+
+One migration per database family, `elect_tables` ([#90](https://github.com/fkitsantas/AKROGON/issues/90), *Implemented*, not *Tested*):
+
+- `installation_plans` (one per Installation; `open_marker` is 1 while the plan is open, so a body has one open plan and any number of old ones), `installation_chairs` (the elected chairs), `installation_items` (one row per office seat) and `installation_mails` (one row per email to an address: its kind, address, revision and send number). Plain uuid columns, no foreign keys, as above. All four are in the backup, and the restore test lists them.
+- `offices.head_marker`, with a unique key over `body`, `role` and the marker: a body has one head office (`master` or `first-principal`).
+- `office_transfers.route` (`invitation` or `installation`) and the new status `arranged`. The check on the open marker is replaced, and the old check is dropped last: MariaDB and MySQL do not undo a failed migration, so a stop leaves the old rule in force, and no row has the new status yet.
+- The lock order is written in `src/modules/transfers/service.ts` and summarised in [office-and-handover-model.md](office-and-handover-model.md#the-master-elect-and-the-installation).
+
 ## Portability rules
 
 1. Ids are UUIDs generated in the app.
