@@ -13,5 +13,7 @@ export const MESSAGES: Record<string, string> = {
   QUOTA: 'The files would take more space than this website is allowed to use for them. Remove a file you no longer need, or ask the Administrator.',
   CHANGED: 'Someone else changed these minutes a moment ago, so nothing was changed. Reload the page to see them as they are now, then try again.',
 }
+/** Status of minutes as the screens say it. */
 export const STATUS_WORDS: Record<string, string> = { draft: 'Draft', confirmed: 'Confirmed' }
+/** Who presides, by body. */
 export const HEAD_WORDS: Record<string, string> = { lodge: 'Worshipful Master', chapter: 'First Principal' }

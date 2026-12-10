@@ -1,3 +1,6 @@
+// The Minutes section drawn inside a meeting's page: start the minutes, read a version, save, correct, confirm, set who may read them, make the PDF.
+// Display only: everything is read through the minutes service, which returns nothing the person may not read, and every action checks minutes.manage and the degree again.
+
 import { getMinutes, minutesOfMeeting, confirmChoices } from '../../modules/minutes/service'
 import { rankName } from '../../modules/levels/ladder'
 import { personMay } from '../../modules/offices/guard'
@@ -11,8 +14,10 @@ import { HEAD_WORDS, STATUS_WORDS } from './words'
 // The Minutes section of a meeting's page. Display only: everything shown is read through the service, which gives nothing a person may not see, and every action checks again.
 // Without JavaScript the forms post and the page comes back with the answer. `version` is the older version a Secretary asked to read (?version=2).
 const stamp = (iso: string, zone: string) => longDay(dayKey(new Date(iso), zone))
+/** The degree choice for who may read the minutes, worded for the body. */
 const Degrees = ({ body, id, value }: { body: Body; id: string; value?: number }) => <select id={id} name="minRank" defaultValue={value ?? 3}>{[1, 2, 3, 4].map((r) => <option key={r} value={r}>{rankName(body, r)} and above</option>)}</select>
 
+/** Server Component. Draws nothing when there are no minutes and the person may not manage them. */
 export async function MinutesSection({ meetingId, body, status, zone, version }: { meetingId: string; body: Body; status: string; zone: string; version?: number }) {
   const manage = await personMay('minutes.manage', body).catch(() => false)
   const found = await minutesOfMeeting(meetingId).catch(() => null)

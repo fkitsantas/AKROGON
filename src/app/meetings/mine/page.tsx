@@ -1,3 +1,6 @@
+// A member's own page of summonses and replies for one body.
+// Who may see it: a signed-in member linked to a record in the body; myMeetings refuses anyone else and the page says so. The reply goes through replyInAppAction.
+
 import { currentPerson } from '../../../modules/auth/session'
 import { myMeetings, type MyMeeting } from '../../../modules/meetings/summons'
 import { Members } from '../../_ui/Members'
@@ -12,6 +15,7 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'My meetings'
 
 // A member's own page: the summonses of the meetings of the body (the lodge's, or the chapter's with ?body=chapter), and the member's reply to each. The service refuses a person who is not a linked member of the body.
+/** The page of the member's own meetings (Server Component). */
 export default async function MyMeetings({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/meetings/mine"><PageHeading title={TITLE} /><SignedOut /></Members>

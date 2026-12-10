@@ -1,3 +1,6 @@
+// The Permissions tab of an office: what the holder and a deputy may do, by group.
+// Display only: a person who may change them gets boxes, but setPermissions checks again and refuses permissions the person does not hold.
+
 import { SaveBar } from '../../_ui/SaveBar'
 import type { Permission } from '../../../modules/offices/permissions'
 import type { officeAdmin } from '../../../modules/workspace/service'
@@ -42,6 +45,7 @@ export function Permissions({ admin, manage, officeId }: { admin: Admin; manage:
   </section>
 }
 
+/** One permission checkbox. One the person does not hold is disabled and sent as it was, so saving does not take it away. */
 function Box({ p, on, held }: { p: Permission; on: boolean; held: boolean }) {
   const words = WORDS[p]
   return <div className="of-perm">

@@ -1,3 +1,6 @@
+// The People tab of an office: one card for each seat, former holders and past handovers.
+// Display only: the assign and end dialogs appear with offices.manage and post to actions that check it again. Email addresses are shown only to those the service gave them to.
+
 import { Dialog } from '../../_ui/Dialog'
 import { Field, Notice } from '../../_ui/parts'
 import type { officeAdmin, Workspace } from '../../../modules/workspace/service'
@@ -58,6 +61,7 @@ export function People({ view, admin, manage, dialog, here, zone }: { view: Work
   </section>
 }
 
+/** One holder or deputy and the dialog to end their assignment. */
 function Seat({ a, seats, office, manage, dialog, here, zone }: { a: Admin['active'][number]; seats: number; office: string; manage: boolean; dialog?: string; here: (dialog: string) => string; zone: string }) {
   const id = `end-${a.id}`
   return <li className="of-seat">

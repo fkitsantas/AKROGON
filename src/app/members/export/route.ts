@@ -1,3 +1,6 @@
+// Route handler: GET /members/export?body= downloads the body's member list as CSV.
+// The permission (members.view) is checked inside exportMembers, which also writes the audit entry. Every refusal is one plain 404 and the file is never cached.
+
 import { exportMembers } from '../../../modules/members/export'
 import { isBody } from '../../../modules/offices/permissions'
 

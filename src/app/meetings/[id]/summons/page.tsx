@@ -1,3 +1,6 @@
+// The Secretary's page to prepare and send a meeting's summons: date to reply by, business, dinner and price.
+// Who may use it: meetings.summon in the meeting's body, checked again by getSummons, saveSummons and sendSummons. Prices are shown from minor units in the lodge's currency.
+
 import { currentPerson } from '../../../../modules/auth/session'
 import { sharedSettings } from '../../../../modules/lodge/shared'
 import { lodgeZone } from '../../../../modules/lodge/zone'
@@ -16,6 +19,7 @@ const TITLE = 'Summons'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // The Secretary's page: the business, the dinner, the date to reply by, and the button that sends the summons. Display only: the services check meetings.summon again, in the body of the meeting.
+/** The summons page (Server Component). */
 export default async function SummonsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const person = await currentPerson().catch(() => null)

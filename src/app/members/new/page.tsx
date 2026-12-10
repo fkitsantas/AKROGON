@@ -1,3 +1,7 @@
+// Form to add one member to a body, with a list of members of the other body who can be added without typing them again.
+// Who may use it: members.create in the body. The page checks only to decide what to show; addMember checks again.
+// The action (addMemberAction) is thin.
+
 import { ActionForm } from '../../_ui/ActionForm'
 import { BodyTabs } from '../../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../../_ui/body'
@@ -9,6 +13,7 @@ import { addMemberAction } from '../actions'
 
 export const dynamic = 'force-dynamic'
 
+/** The add-member page (Server Component). */
 export default async function NewMember({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const { body, bodies } = await bodyChoice(searchParams)
   const other = body === 'lodge' ? 'chapter' : 'lodge'

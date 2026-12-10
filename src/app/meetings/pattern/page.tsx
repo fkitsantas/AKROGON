@@ -1,3 +1,6 @@
+// Page that makes a season of meetings from a pattern (for example the third Friday of four named months), and shows the list before anything is saved.
+// Who may use it: meetings.edit in the body; previewPattern and createFromPattern check it again. Nothing is saved until the ticked list is posted.
+
 import { currentPerson } from '../../../modules/auth/session'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { previewPattern } from '../../../modules/meetings/service'
@@ -18,6 +21,7 @@ const many = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [
 
 // The pattern of a season, with what it makes shown BEFORE anything is saved. Show is a GET (the pattern is in the address, so it can be corrected and shown
 // again); Save is a POST that carries the pattern and the days ticked, and the server works the list out again.
+/** The season page (Server Component). */
 export default async function Pattern({ searchParams }: { searchParams: Promise<Search> }) {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/meetings"><PageHeading title={TITLE} /><SignedOut /></Members>

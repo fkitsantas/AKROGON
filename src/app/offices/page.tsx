@@ -1,3 +1,6 @@
+// The list of offices of one body and who holds them, with a filter, ordering and the add and assign dialogs.
+// Who may see it: offices.view in the body (checked here to decide what to draw, and by listOffices). Changes need offices.manage, checked again by each action's service.
+
 import { Dialog } from '../_ui/Dialog'
 import { FilterBar } from '../_ui/FilterBar'
 import { bodyFrom } from '../_ui/body'
@@ -22,6 +25,7 @@ const hereIn = (body: string, p: Params, more: Record<string, string> = {}) => {
 const detail = (o: Office) => o.holders.length ? holderLine(o.holders) : 'Nobody holds it yet.'
 const seats = (o: Office) => [o.seats > 1 && `${o.seats} seats`, o.deputies > 0 && plural(o.deputies, 'deputy', 'deputies')].filter(Boolean).join(', ')
 
+/** The offices page (Server Component). */
 export default async function Offices({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams
   const body = await bodyFrom(searchParams as Promise<Record<string, string | undefined>>)

@@ -1,3 +1,6 @@
+// Page to start a handover of an office.
+// Who may use it: transfers.manage, checked by startChoices; this page only renders what it returns, and asks for a fresh sign-in first.
+
 import { currentPerson } from '../../../modules/auth/session'
 import { startChoices } from '../../../modules/transfers/choices'
 import { bodyFrom, hrefIn } from '../../_ui/body'
@@ -9,6 +12,7 @@ import { StartForm } from '../StartForm'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Start a handover'
 
+/** The start-handover page (Server Component). `?office=` preselects an office. */
 export default async function NewHandover({ searchParams }: { searchParams: Promise<{ office?: string; body?: string }> }) {
   const body = await bodyFrom(searchParams)
   const person = await currentPerson().catch(() => null)

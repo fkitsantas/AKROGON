@@ -1,3 +1,6 @@
+// Shared 'sign in again first' sheet for pages whose acts need a sign-in from the last 15 minutes (handovers and the Installation).
+// It only draws and asks; the services enforce the freshness themselves.
+
 import { cookies } from 'next/headers'
 import { CHALLENGE_COOKIE, FRESH_MS } from '../../modules/auth/session'
 import { Sheet } from '../_ui/parts'
@@ -8,6 +11,7 @@ import { SignInSteps } from '../sign-in/steps'
 // `next` is built by the page from an address it has validated: never from a parameter of the request.
 export const stale = (person: { codeAt: Date | null }) => !person.codeAt || Math.abs(Date.now() - person.codeAt.getTime()) > FRESH_MS
 
+/** Server Component. Shows the sign-in steps and returns the person to `next` afterwards. */
 export async function SignInAgain({ next, why }: { next: string; why?: string }) {
   return <Sheet title="Sign in again first" id="again">
     <p>{why ?? 'For safety, changes to a handover need a sign-in from the last 15 minutes, and yours is older.'} Sign in again with a new code below. You will come back to this same page.</p>

@@ -1,3 +1,7 @@
+// The calendar of one body: coming up, month by month, or earlier meetings.
+// Who may see it: meetings.view in the body. calendarsOf decides which calendars are offered and listMeetings checks the permission again; this page only renders.
+// Adding is offered only with meetings.edit, and the actions check it again.
+
 import { currentPerson } from '../../modules/auth/session'
 import { lodgeZone } from '../../modules/lodge/zone'
 import { listMeetings, type MeetingView } from '../../modules/meetings/service'
@@ -16,6 +20,7 @@ type Search = { body?: string; view?: string; m?: string }
 const nameOf = (m: MeetingView) => m.title ?? KIND_WORDS[m.kind] ?? 'Meeting'
 const when = (m: MeetingView) => `${clockIn(m.startsAt, m.zone)} to ${clockIn(m.endsAt, m.zone)}`
 
+/** The calendar page (Server Component). `?view=` is list, month or earlier; `?m=` is the month shown. */
 export default async function Meetings({ searchParams }: { searchParams: Promise<Search> }) {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/meetings"><PageHeading title={TITLE} /><SignedOut /></Members>

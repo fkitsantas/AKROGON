@@ -1,3 +1,7 @@
+// Page for importing members from a CSV file into one body.
+// Who may use it: members.create in the body; this page only decides what to show, and the import services check again at every step.
+// The steps themselves are in ImportFlow and importAction.
+
 import { BodyTabs } from '../../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../../_ui/body'
 import { Members } from '../../_ui/Members'
@@ -8,6 +12,7 @@ import { ImportFlow } from './ImportFlow'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Import members'
 
+/** The import page (Server Component). */
 export default async function ImportMembers({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const { body, bodies } = await bodyChoice(searchParams)
   // Display only: the services check the permission again at every step.

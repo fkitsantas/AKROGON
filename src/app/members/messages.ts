@@ -26,12 +26,15 @@ export const MESSAGES: Record<string, string> = {
   OFF: 'This body does not keep contact details. Switch them on in the list of members first.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',
 }
+/** A member's status code as the screens say it. */
 export const STATUS_WORDS: Record<string, string> = {
   active: 'Active', suspended: 'Suspended', resigned: 'Resigned', ceased: 'Ceased', excluded: 'Excluded', deceased: 'Deceased', transferred_out: 'Transferred out', honorary: 'Honorary',
 }
+/** Reasons for a status change, in the Craft's words. */
 export const REASON_WORDS: Record<string, string> = {
   own_request: 'At their own request', non_payment: 'Dues not paid', lodge_decision: 'Decision of the lodge', grand_lodge_decision: 'Decision of the Grand Lodge', not_known: 'Whereabouts not known', other: 'Other reason',
 }
 // The words of the Craft and of the Royal Arch for the two decisions that differ.
 export const REASON_WORDS_CHAPTER: Record<string, string> = { ...REASON_WORDS, lodge_decision: 'Decision of the chapter', grand_lodge_decision: 'Decision of Supreme Grand Chapter' }
+/** The body's name in the middle of a sentence. */
 export const BODY_NAME = { lodge: 'lodge', chapter: 'chapter' } as const

@@ -1,12 +1,18 @@
+// Client form for the member import: read the file, choose the columns, check, import.
+// It holds no authority: every step goes through importAction, and the services check members.create and the whole file again.
+// It is a plain form, so it also works without script.
+
 'use client'
 import { useActionState } from 'react'
 import { ActionButton } from '../../_ui/ActionButton'
 import { importAction, type ImportState } from '../actions'
 
+/** The columns a file can map to: [form name, label, required]. Phone and address are offered only when the body keeps contact details. */
 const FIELDS: [string, string, boolean][] = [['firstName', 'First name', true], ['lastName', 'Last name', true], ['knownAs', 'Known as', false], ['email', 'Email address', false], ['phone', 'Phone', false], ['address', 'Address', false], ['number', 'Membership number', false], ['startsOn', 'Member since', false]]
 
 // Three steps on one page, each a form that posts and comes back (it works without JavaScript): choose the file, say which column is which, look at the check and import. Nothing is kept on the
 // server between the steps: the text of the file rides in a hidden box. "Check" and "Import" send the same boxes; the import checks everything again.
+/** The import form for one body; shows the step the last answer asks for. */
 export function ImportFlow({ body }: { body: string }) {
   const [state, run] = useActionState(importAction, {} as ImportState)
   const { preview, csv } = state
