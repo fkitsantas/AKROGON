@@ -27,11 +27,13 @@ import { parsePrice, parseReply, parseVisitor, replyByProblem, tally } from './s
 //    meeting. It never signs anybody in, is not an authorisation for anything else, and is not in the history or any log. Opening the page changes nothing: only a form sent from it does. Every unusable
 //    link has the one answer REPLY_LINK.
 //  - No money is taken: the price is a number in minor units for the email and the page.
-// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, CHANGED, NO_SUMMONS, CLOSED (the meeting is cancelled, held or over), PAST (it has begun), NOT_STARTED (attendance before the meeting), TOO_MANY, REPLY_LINK.
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, CHANGED, NO_SUMMONS, CLOSED (the meeting is cancelled, held or over), PAST (it has begun), NO_REPLY_BY (no usable date for replies; sending only), NOT_STARTED (attendance before the meeting), TOO_MANY, REPLY_LINK.
+// Most recipients one Send queues; most people and visitors one attendance list holds.
 export const SEND_MAX = 1000, PRESENT_MAX = 1000, VISITORS_MAX = 100
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const GOOD = ['active', 'honorary']
 const iso = (d: Date) => d.toISOString()
+// Job keys: one job per recipient and revision (changed) or per send number (mail), so a repeat press cannot send twice.
 export const changedKey = (recipientId: string, revision: number) => `summons.changed:${recipientId}:${revision}`
 export const mailKey = (recipientId: string, seq: number) => `summons.mail:${recipientId}:${seq}`
 
@@ -52,9 +54,11 @@ const shown = (person: Person, erased: boolean, style: { rank: number; override:
 const open = (m: Meeting) => m.status === 'planned' && m.endsAt.getTime() > Date.now()
 
 // ---------- what the Secretary prepares ----------
+// The summons as the Secretary edits it. `version` is what a save sends back.
 export type SummonsView = { replyBy: string | null; business: string | null; diningOffered: boolean; diningDetails: string | null; diningPrice: number | null; sentAt: string | null; currency: string; version: string }
 const viewOf = (s: MeetingSummons, currency: string): SummonsView => ({ replyBy: s.replyBy ? iso(s.replyBy) : null, business: s.business ?? null, diningOffered: s.diningOffered, diningDetails: s.diningDetails ?? null, diningPrice: s.diningPrice ?? null, sentAt: s.sentAt ? iso(s.sentAt) : null, currency, version: iso(s.updatedAt) })
 
+// The meeting's summons or null when none is prepared. Needs meetings.summon in the meeting's body.
 export async function getSummons(idValue: unknown): Promise<SummonsView | null> {
   const { id } = await ofMeeting('meetings.summon', idValue)
   const em = await entityManager()
@@ -137,7 +141,9 @@ export async function sendSummons(idValue: unknown): Promise<{ queued: number; n
 }
 
 // ---------- what a member sees and answers ----------
+// A member's own answer, or null when they have not replied.
 export type ReplyView = { attending: 'yes' | 'no'; dining: boolean | null; guests: number; guestNote: string | null } | null
+// A meeting as a member sees it: the summons and their own reply. Nothing about other members.
 export type MyMeeting = { replyBy: string | null; closed: boolean; id: string; kind: string; title: string | null; startsAt: string; endsAt: string; zone: string; place: string | null; business: string | null; diningOffered: boolean; diningDetails: string | null; diningPrice: number | null; currency: string; reply: ReplyView }
 const replyView = (r: MeetingReply | null): ReplyView => (r ? { attending: r.attending as 'yes' | 'no', dining: r.dining ?? null, guests: r.guests, guestNote: r.guestNote ?? null } : null)
 
@@ -154,6 +160,7 @@ export async function myMeetings(bodyValue: unknown): Promise<MyMeeting[]> {
   return meetings.map((m) => { const s = summons.find((x) => x.meetingId === m.id)!; return { replyBy: s.replyBy ? iso(s.replyBy) : null, closed: !!s.replyBy && s.replyBy.getTime() < Date.now(), id: m.id, kind: m.kind, title: m.title ?? null, startsAt: iso(m.startsAt), endsAt: iso(m.endsAt), zone: m.zone, place: m.place ?? null, business: s.business ?? null, diningOffered: s.diningOffered, diningDetails: s.diningDetails ?? null, diningPrice: s.diningPrice ?? null, currency, reply: replyView(replies.find((r) => r.meetingId === m.id) ?? null) } })
 }
 
+// The actor recorded in history for a reply made through an emailed link: it is not a signed-in person.
 const linkActor: Actor = { kind: 'reply-link', id: null, name: 'Reply link', officeId: null, officeName: null }
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 // Writes one person's reply to one meeting, under the meeting's lock. The caller has proved who the person is; this checks that the meeting still takes replies and the person is still a member.
@@ -224,7 +231,9 @@ export async function replyByLink(tokenValue: unknown, value: unknown): Promise<
 }
 
 // ---------- what the Secretary and the Director of Ceremonies see ----------
+// One reply as the Secretary and the Director of Ceremonies see it.
 export type ReplyRow = { personId: string; name: string; attending: string; dining: boolean | null; guests: number; guestNote: string | null; via: string; repliedAt: string }
+// The replies, who has not replied, and the totals (tally). Needs meetings.attend in the meeting's body.
 export async function repliesOf(idValue: unknown) {
   const { id, body } = await ofMeeting('meetings.attend', idValue)
   const em = await entityManager()
@@ -249,6 +258,7 @@ export async function repliesOf(idValue: unknown) {
 }
 
 // ---------- attendance ----------
+// A visitor on the attendance roll: a name and, if given, the lodge.
 export type Visitor = { name: string; lodge: string | null }
 // The roll of the meeting: the members of the body to tick (with what they replied), who was recorded, and the visitors. `recorded` is false until somebody has saved a list.
 export async function attendanceOf(idValue: unknown) {

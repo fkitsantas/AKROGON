@@ -1,3 +1,4 @@
+// Entities of the meetings module: Meeting, MeetingItem, MeetingWorkType, MeetingSummons, MeetingRecipient, MeetingReply and MeetingAttendance.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p } from '@mikro-orm/core'
 
