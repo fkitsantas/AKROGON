@@ -3,6 +3,7 @@ import type { transferView } from '../../modules/transfers/service'
 
 // What a handover says about itself, in plain words, and who has to act: worked out from what transferView gives and from what THIS person holds.
 // Nothing here is authority: it only decides what is shown first. Every service checks its own permission again.
+/** What transferView returns. */
 export type View = Awaited<ReturnType<typeof transferView>>
 export type Approval = View['approvals'][number]
 export type Me = { email: string; manage: boolean; holds: ReadonlySet<string>; adminReplace: boolean }
@@ -11,6 +12,7 @@ export type Me = { email: string; manage: boolean; holds: ReadonlySet<string>; a
 export const day = (iso: string, zone: string) => new Date(iso).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: zone })
 export const dayTime = (iso: string, zone: string) => dateTimeIn(iso, zone)
 
+/** The four steps shown in the stepper. */
 export const STEPS = ['Approval', 'Invitation', 'Acceptance', 'Handed over'] as const
 // The step a handover is at (1 based); `all` when it is complete. A handover that ended without finishing has no step.
 export const stepOf = (status: string): number | 'all' | null =>
@@ -20,18 +22,26 @@ const STATE: Record<string, string> = {
   draft: 'Not sent yet', arranged: 'Arranged for the Installation', awaiting_approval: 'Waiting for approval', invited: 'Waiting for the new holder', expired: 'Invitation expired', accepted: 'Accepted',
   completed: 'Complete', rejected: 'Refused', declined: 'Declined by the new holder', cancelled: 'Cancelled',
 }
+/** A handover's state in words; a paused one says so. */
 export const stateWord = (v: Pick<View, 'displayStatus' | 'held'>) => (v.held ? 'Paused' : (STATE[v.displayStatus] ?? v.displayStatus))
+/** True once a handover has ended, completed or not. */
 export const isClosed = (status: string) => ['completed', 'rejected', 'declined', 'cancelled'].includes(status)
 
 const DECIDING = ['awaiting_approval', 'invited', 'expired', 'accepted']
+/** True while approvals can still be given. */
 export const deciding = (v: View) => DECIDING.includes(v.status) && !v.held
 // The holder's row belongs to the person who holds the seat now. The engine refuses the starter and the new holder in some cases: it says why when it does.
+/** True when this person may give this approval row (they hold the office; the new holder never may). Display only. */
 export const mayDecide = (v: View, me: Me, a: Approval) => deciding(v) && !a.decision && me.holds.has(a.requiredOfficeId) && (!a.holder || v.outgoingEmail === me.email) && me.email !== v.incomingEmail
+/** True when an Administrator may give the holder's approval on their behalf. Display only; the service refuses the starter and the new holder. */
 export const mayReplace = (v: View, me: Me, a: Approval) => deciding(v) && !a.decision && a.holder && me.adminReplace && me.email !== v.createdBy && me.email !== v.incomingEmail
 
+/** Who an approval row is waiting for, in words. */
 export const whoApproves = (v: View, a: Approval) => (a.holder ? `The present ${v.office.name}${v.outgoingEmail ? `, ${v.outgoingEmail}` : ''}` : /^an?\s/i.test(a.office) ? a.office : `${/^[aeiou]/i.test(a.office) ? 'An' : 'A'} ${a.office}`)
 
+/** What a handover is waiting for, who must act, and whether that is this person. */
 export type Waits = { line: string; who: string; mine: boolean }
+/** Works out what the handover waits for and whether it is this person's move. */
 export function waits(v: View, me: Me): Waits {
   const pending = v.approvals.filter((a) => !a.decision)
   const acts = pending.some((a) => mayDecide(v, me, a) || mayReplace(v, me, a))
@@ -68,4 +78,5 @@ export function outcome(v: View): string {
 }
 
 // The hosting account calls Akrogon every 15 minutes: the next call is at the next quarter of the hour, and the work follows a minute later. An estimate, said as one.
+/** The approximate time of the next scheduled run, for the person to read. Scheduled work runs every 15 minutes. */
 export const nextRun = (zone: string) => clockIn(new Date(Math.ceil(Date.now() / 900_000) * 900_000 + 60_000).toISOString(), zone)

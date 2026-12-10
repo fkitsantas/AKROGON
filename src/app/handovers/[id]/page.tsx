@@ -1,3 +1,7 @@
+// One handover: where it stands, what this person must do, approvals, invitation, checklist and the buttons to finish or stop it.
+// Who may see it: whoever transferView allows (managers, the outgoing holder, approvers). The buttons follow what this person holds and are display only: each action's service checks again.
+// Acts that need a fresh sign-in show the sign-in sheet instead of the button.
+
 import { currentPerson } from '../../../modules/auth/session'
 import { lodgeZone } from '../../../modules/lodge/zone'
 import { dateTimeIn } from '../../../platform/zone'
@@ -24,6 +28,7 @@ const MAIL: Record<string, string> = {
   failed: 'Akrogon cannot tell whether the invitation was sent. Send it again: the old link stops working when you do.',
 }
 
+/** The handover page (Server Component). `?dialog=` opens a dialog without script. */
 export default async function HandoverPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ dialog?: string }> }) {
   const { id } = await params
   const { dialog } = await searchParams
