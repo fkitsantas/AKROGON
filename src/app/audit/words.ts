@@ -1,7 +1,7 @@
 // What each recorded action says in plain words. No database and no React: tests/audit-words.test.mjs reads this file and checks that every action code
 // the modules write has a sentence here. An action that has none is shown as its code, quietly, never hidden.
 export type Change = { from: unknown; to: unknown }
-export type Said = { actor: string; office: string | null; action: string; recordId?: string; changes: Record<string, Change> | null }
+export type Said = { actor: string; kind?: string; office: string | null; action: string; recordId?: string; changes: Record<string, Change> | null }
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -11,7 +11,9 @@ const officeOf = (c: Said['changes']) => text(c?.office?.to) ?? text(c?.office?.
 const the = (name: string | null) => (name ? `the office of ${name}` : 'an office')
 
 // Who did it, in words. The hosting account is not a person.
-export const actorName = (name: string) => (name === 'Pilot administrator' ? 'The hosting account' : name === 'Maintenance code' ? 'The maintenance code' : name === 'Scheduled handover' || name === 'Scheduled update' ? 'The schedule' : name)
+// Decided by the kind of actor the entry stores (set by the code, in src/modules/offices/guard.ts), never by the name: a person's name is their own.
+const SYSTEM: Record<string, string> = { 'pilot-administrator': 'The hosting account', 'maintenance-code': 'The maintenance code', schedule: 'The schedule' }
+export const actorName = (name: string, kind?: string) => (kind && Object.hasOwn(SYSTEM, kind) ? SYSTEM[kind]! : name)
 
 type Say = (e: Said) => string
 const SAYINGS: Record<string, Say> = {
@@ -74,7 +76,7 @@ export const KNOWN = Object.keys(SAYINGS)
 // "Maria Hill gave the office of Secretary to maria@example.org". An unknown action is the code itself, so nothing is ever hidden.
 export function sentence(e: Said): { text: string; known: boolean } {
   const say = SAYINGS[e.action]
-  return say ? { text: `${actorName(e.actor)} ${say(e)}`, known: true } : { text: `${actorName(e.actor)}: ${e.action}`, known: false }
+  return say ? { text: `${actorName(e.actor, e.kind)} ${say(e)}`, known: true } : { text: `${actorName(e.actor, e.kind)}: ${e.action}`, known: false }
 }
 
 // The names of the fields in a change of the lodge's details; other fields show as they are named.

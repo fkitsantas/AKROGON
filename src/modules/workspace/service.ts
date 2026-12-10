@@ -94,7 +94,7 @@ export async function workspace(officeIdValue: unknown, cursor?: unknown) {
     const rows = await em.find(AuditEntry, where, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: HISTORY_PAGE + 1 })
     const page = rows.slice(0, HISTORY_PAGE)
     history = {
-      entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName ?? null, action: r.action, recordType: r.recordType, changes: r.changes ?? null })),
+      entries: page.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, kind: r.actorKind, office: r.officeName ?? null, action: r.action, recordType: r.recordType, changes: r.changes ?? null })),
       next: rows.length > HISTORY_PAGE ? encode(officeId, page[page.length - 1]!) : null,
     }
   }
