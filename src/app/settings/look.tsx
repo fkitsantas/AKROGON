@@ -4,8 +4,8 @@ import { Sheet } from '../_ui/parts'
 import { lookAction } from './actions'
 
 const CHOICES: { id: Look; name: string; about: string }[] = [
-  { id: 'full', name: 'Full colour', about: 'The page in deep blue, cards off-white, a floor of black and white tiles.' },
-  { id: 'original', name: 'Original', about: 'A pale blue page, clear pale glass, a floor of blue and white tiles.' },
+  { id: 'full', name: 'Lodge room', about: 'The page in deep blue, cards off-white, a floor of black and white tiles.' },
+  { id: 'original', name: 'Daylight', about: 'A pale blue page, clear pale glass, a floor of blue and white tiles.' },
 ]
 
 // One choice for the whole lodge. Each picture is drawn in CSS from the look's own colours (data-look), in light or dark as this person's device is.

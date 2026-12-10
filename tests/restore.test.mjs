@@ -364,7 +364,7 @@ for (const server of databases) {
       assert.equal((await query('select count(*) as n from pilot_events'))[0].n.toString(), '3')
       assert.deepEqual(await must(context, { action: 'migrate' }), migrationNames.slice(-3))
       assert.ok((await tablesNow()).includes('users'))
-      assert.equal((await query('select count(*) as n from installation_settings'))[0].n.toString(), '0', 'an older backup has no look: no row, and the pages use Full colour')
+      assert.equal((await query('select count(*) as n from installation_settings'))[0].n.toString(), '0', 'an older backup has no look: no row, and the pages use Lodge room')
       assert.equal((await restore(first)).code, 0) // and the newest backup puts it all back
       assert.equal(JSON.stringify(await fingerprint()), JSON.stringify(afterFirst))
     })
