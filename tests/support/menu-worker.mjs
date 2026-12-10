@@ -66,5 +66,6 @@ out.installationLinksNeedAnySeat = hrefs(menuFor([['backups.manage']], true, ITE
 const wide = PERMISSIONS, lodgeMember = menuFor([wide, wide], true, ITEMS, [], { scopes: ['lodge', 'chapter'], open: both2, belongs: ['lodge'] })
 out.onlyMyBodiesItems = !hrefs(lodgeMember).some((h) => /^\/(members|files|meetings|installation)\?body=chapter/.test(h)) && hrefs(lodgeMember).includes('/members') && hrefs(lodgeMember).includes('/settings?body=chapter')
 out.memberWithoutSeatSeesFiles = JSON.stringify(hrefs(menuFor([], true, ITEMS, [], { open: ['chapter'], belongs: ['chapter'] }))) === JSON.stringify(['/home', '/files?body=chapter', '/minutes?body=chapter', '/meetings/mine?body=chapter', '/account/sessions'])
+out.mailForGrantAndOwnRight = hrefs(menuFor([['tasks.manage']], true, ITEMS, [], { mail: ['lodge'] })).includes('/mail') && hrefs(menuFor([['mailbox.draft']], true)).includes('/mail') && !hrefs(menuFor([['tasks.manage']], true)).includes('/mail') && !hrefs(menuFor([['tasks.manage']], true, ITEMS, [], { mail: ['chapter'], open: ['lodge'] })).includes('/mail') && !hrefs(menuFor([['mailbox.view']], false)).includes('/mail')
 console.log('RESULT ' + JSON.stringify(out))
 process.exit(0)
