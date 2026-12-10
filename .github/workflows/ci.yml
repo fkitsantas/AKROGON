@@ -228,7 +228,7 @@ jobs:
       # Arranging the officers: the Elect's narrow right, confirm, a confirmed plan following an edit, cancelling, completion on the day by the tick, Complete all now and the Elect's button.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/installation-arrange-database.test.mjs
-      # The whole handover of an office over HTTP, as the people do it, and one with a planned date completed by the scheduled call.
+      # The whole handover of an office over HTTP, as the people do it, one with a planned date completed by the scheduled call, and the Installation rehearsal (Master Elect, nine officers, a moved meeting, a late tick, a restore).
       - if: ${{ !cancelled() }}
         run: timeout 600 node tests/rehearsal-database.test.mjs
       # The calendar's tables: what the database itself refuses (checks, the slot key), and the migration taken out and applied again.
