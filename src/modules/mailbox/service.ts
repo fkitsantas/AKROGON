@@ -1,0 +1,118 @@
+import 'server-only'
+import { LockMode, type EntityManager } from '@mikro-orm/core'
+import { randomUUID } from 'node:crypto'
+import { changedByOther, entityManager, retrying } from '../../platform/db'
+import { seal } from '../../platform/credentials'
+import { audited, type Entry } from '../audit/service'
+import { bodyOfOffice } from '../offices/bodies'
+import { Office } from '../offices/entities'
+import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
+import { isBody, type Body } from '../offices/permissions'
+import { Mailbox } from './entities'
+import { addressOf, hostOf, passwordOf, portOf, refuse, usernameOf } from './schemas'
+import type { Officer } from '../members/shared'
+
+// The connection of an office's mailbox (docs/research/plan-mailboxes.md, step 1). Everything needs mailbox.connect in the BODY of the office, checked first and again inside the
+// transaction after the office's row is locked (a person replaced a moment ago is refused). The right gives no way to read mail: nothing here fetches, shows or returns a password.
+//  - The password is sealed (platform/seal.ts) to "mailboxes:<id>:credential" before it is stored. Views say only that one is saved.
+//  - The history entry has the mailbox's id and the names of what changed. Never the address, the user name, the host or the password.
+//  - A mailbox of another body, or of an office that does not exist, is NOT_FOUND to a person who holds the right somewhere.
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ARCHIVED, EXISTS (the office already has that address), TOO_MANY, CHANGED.
+export const PER_OFFICE_MAX = 5
+const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
+const where = (id: string) => `mailboxes:${id}:credential`
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
+
+export type MailboxView = { id: string; officeId: string; address: string; imapHost: string; imapPort: number; smtpHost: string; smtpPort: number; username: string; status: string; passwordSaved: true; updatedAt: string }
+const view = (m: Mailbox): MailboxView => ({ id: m.id, officeId: m.officeId, address: m.address, imapHost: m.imapHost, imapPort: m.imapPort, smtpHost: m.smtpHost, smtpPort: m.smtpPort, username: m.username, status: m.status, passwordSaved: true, updatedAt: m.updatedAt.toISOString() })
+
+async function ofOffice(officeIdValue: unknown): Promise<{ actor: Officer; officeId: string; body: Body }> {
+  await requireSession()
+  const officeId = uuid(officeIdValue)
+  const scope = await bodyOfOffice(await entityManager(), officeId)
+  const actor = await requireForRecord('mailbox.connect', scope && isBody(scope) ? scope : 'any')
+  if (!actor.id) throw forbidden()
+  if (!scope || !isBody(scope)) throw refuse('NOT_FOUND') // the Administrator's own office keeps no mailbox here
+  return { actor: actor as Officer, officeId, body: scope }
+}
+async function ofMailbox(idValue: unknown): Promise<{ actor: Officer; officeId: string; body: Body; id: string }> {
+  await requireSession()
+  const id = uuid(idValue)
+  const found = await (await entityManager()).findOne(Mailbox, { id }, { fields: ['id', 'officeId'] })
+  if (!found) { await requireForRecord('mailbox.connect', 'any'); throw refuse('NOT_FOUND') }
+  return { ...(await ofOffice(found.officeId)), id }
+}
+
+async function mutate<T>(a: { actor: Officer; officeId: string; body: Body }, work: (em: EntityManager, office: Office) => Promise<{ result: T; entry: Entry }>): Promise<T> {
+  try {
+    return await retrying(() => audited(a.actor, async (em) => {
+      const office = await em.findOne(Office, { id: a.officeId }, lockWrite) // the first statement: changes of one office's mailboxes go one after the other
+      if (!office) throw refuse('NOT_FOUND')
+      if (!(await heldHere(em, await holdings(em, a.actor.id, LockMode.PESSIMISTIC_READ), a.body)).has('mailbox.connect')) throw forbidden()
+      if (office.archivedAt) throw refuse('ARCHIVED')
+      return work(em, office)
+    }))
+  } catch (error) {
+    const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
+    if (changedByOther(error) || errno === 1213 || errno === 1205 || code === '40P01' || code === '55P03') throw refuse('CHANGED')
+    throw error
+  }
+}
+
+export async function listMailboxes(officeIdValue: unknown): Promise<MailboxView[]> {
+  const { officeId } = await ofOffice(officeIdValue)
+  return (await (await entityManager()).find(Mailbox, { officeId }, { orderBy: { address: 'asc' } })).map(view)
+}
+
+export async function connectMailbox(officeIdValue: unknown, input: Record<string, unknown>): Promise<{ id: string }> {
+  const a = await ofOffice(officeIdValue)
+  const fields = { address: addressOf(input.address), imapHost: hostOf(input.imapHost), imapPort: portOf(input.imapPort), smtpHost: hostOf(input.smtpHost), smtpPort: portOf(input.smtpPort), username: usernameOf(input.username) }
+  const password = passwordOf(input.password)
+  return mutate(a, async (em) => {
+    if ((await em.count(Mailbox, { officeId: a.officeId })) >= PER_OFFICE_MAX) throw refuse('TOO_MANY')
+    if (await em.count(Mailbox, { officeId: a.officeId, address: fields.address })) throw refuse('EXISTS')
+    const id = randomUUID()
+    em.create(Mailbox, { id, officeId: a.officeId, ...fields, authType: 'password', credential: seal(where(id), password), status: 'active', createdBy: a.actor.id })
+    return { result: { id }, entry: { action: 'mailbox.connected', recordType: 'mailbox', recordId: id, officeId: a.officeId, body: a.body } }
+  })
+}
+
+// The only way a saved password changes. The old one is never shown, so the form always asks for the new one.
+export async function replaceMailboxPassword(idValue: unknown, input: Record<string, unknown>): Promise<void> {
+  const a = await ofMailbox(idValue)
+  const password = passwordOf(input.password)
+  await mutate(a, async (em) => {
+    const mailbox = await em.findOne(Mailbox, { id: a.id, officeId: a.officeId }, lockWrite)
+    if (!mailbox) throw refuse('NOT_FOUND')
+    mailbox.credential = seal(where(mailbox.id), password)
+    mailbox.updatedAt = new Date()
+    return { result: undefined, entry: { action: 'mailbox.password.replaced', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body } }
+  })
+}
+
+// Paused: nothing fetches or sends for it (the jobs of later steps look at the status after the lock). Starting again is the same call.
+export async function setMailboxPaused(idValue: unknown, paused: boolean): Promise<void> {
+  const a = await ofMailbox(idValue)
+  await mutate(a, async (em) => {
+    const mailbox = await em.findOne(Mailbox, { id: a.id, officeId: a.officeId }, lockWrite)
+    if (!mailbox) throw refuse('NOT_FOUND')
+    const status = paused ? 'paused' : 'active'
+    if (mailbox.status === status) throw refuse('UNCHANGED')
+    const before = mailbox.status
+    mailbox.status = status
+    mailbox.updatedAt = new Date()
+    return { result: undefined, entry: { action: paused ? 'mailbox.paused' : 'mailbox.resumed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body, changes: { status: { from: before, to: status } } } }
+  })
+}
+
+// Removes the connection and its sealed password. Mail already fetched (later steps) is the office's and goes with the mailbox's own removal rules, not here.
+export async function removeMailbox(idValue: unknown): Promise<void> {
+  const a = await ofMailbox(idValue)
+  await mutate(a, async (em) => {
+    const mailbox = await em.findOne(Mailbox, { id: a.id, officeId: a.officeId }, lockWrite)
+    if (!mailbox) throw refuse('NOT_FOUND')
+    em.remove(mailbox)
+    return { result: undefined, entry: { action: 'mailbox.removed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body } }
+  })
+}

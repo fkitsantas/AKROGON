@@ -261,6 +261,9 @@ jobs:
       # Minutes of meetings: draft, versions, confirmation, the degree that may read them, the PDF, and the refusals across bodies.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/minutes-database.test.mjs
+      # The connection of an office's mailbox: who may connect it in which body, the password sealed to its row and never shown or written to the history, limits, one winner of two at once.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/mailbox-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:
