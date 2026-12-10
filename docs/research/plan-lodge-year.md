@@ -1,6 +1,6 @@
 # Plan: the lodge-year calendar (#160)
 
-**Status: planned.** Written on 10 December 2026. Step 1 is built with it; see "Steps". It is the shared block "Lodge-year calendar" of [office-sections-plan.md](office-sections-plan.md) (section 2 table, section 4 "Yearly moments shared by offices"). What is marked [CHECK] needs somebody with current UGLE knowledge.
+**Status: step 1 *Implemented* (services, job, tables); database tests written, not run; no screens yet.** Written on 10 December 2026. It is the shared block "Lodge-year calendar" of [office-sections-plan.md](office-sections-plan.md) (section 2 table, section 4 "Yearly moments shared by offices"). What is marked [CHECK] needs somebody with current UGLE knowledge.
 
 ## Goal
 Each body (lodge, chapter) records the yearly dates its by-laws fix, and the right offices are reminded in time, with no one remembering them. The dates are not meetings: where one is held at a meeting (election, installation) the page links to the meeting in the calendar of meetings (`src/modules/meetings`, read only) and never copies it.
@@ -32,7 +32,7 @@ Per body, from active office assignments only. No new permission in step 1: `mee
 A "Lodge year" page in the Lodge section after Meetings: a table of the dates with the next one highlighted, links to the meeting, a form per date (month, day, lead), and the list of reminders sent. No JavaScript needed, one backend design, WCAG 2.2 AA.
 
 ## Steps
-1. Built: dates (pure), tables, migrations, services, job, notice kind, tick line, tests (database tests written, NOT run).
+1. Built: dates (pure, 8 unit tests passing), tables, migrations (both families), services, the daily job, a notice kind, the tick line, database tests (written, NOT run). Step 1 reuses meetings.view and meetings.edit; the return is one month after the year end (a constant).
 2. Screens and menu entry; a Home "needs doing" row from the open tasks.
 3. Audit committee and third-meeting check (153(c), (d)), dues year start (145), Provincial return (149); a reminder when a date is missing; one email digest if the owner wants it.
 4. Feed the returns pack (S7) from `year_end`.
