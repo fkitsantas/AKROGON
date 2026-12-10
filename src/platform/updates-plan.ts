@@ -17,6 +17,7 @@ export function nextStep({ automatic, marker, version }: { automatic: boolean; m
 // Refusals that mean "not yet" (the launcher has not accepted the release, another process is working): the next tick may try again.
 // Any other refusal leaves the site closed for a person, who is emailed once.
 const LATER = new Set(['BUSY', 'UNFINISHED', 'UPDATE_NOT_ACCEPTED', 'LOST', 'MIGRATION_IN_PROGRESS', 'RESTART_NEEDED'])
+/** True when a refusal means 'not yet': the schedule tries again on its next run and tells nobody. */
 export const worthWaiting = (code: string) => LATER.has(code)
 
 /**

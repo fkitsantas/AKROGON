@@ -10,8 +10,9 @@ import { readAction, readAllAction } from './actions'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Notices'
 
-// The address that the emails about a notice link to, so a notice can always be found again. The person who is told is the one who reads it:
-// the new holder cannot yet open the handover itself, so those notices have no link.
+// A notice links to its handover only when linkable() says the person can open it and it is not over. The new holder cannot yet open a handover
+// before it is accepted, so those notices have no link.
+/** The Notices page (`/notices`): the signed-in person's own notices, newest first, with links where they may be followed. Permission: signed in. */
 export default async function Notices() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>

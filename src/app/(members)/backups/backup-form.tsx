@@ -4,6 +4,7 @@ import { ActionButton } from '../../_ui/ActionButton'
 import { Field } from '../../_ui/parts'
 import { backupNow, restoreNow, type Result, type RestoreResult } from './actions'
 
+/** The 'Make a backup now' button and its answer. Posts to backupNow(). */
 export function BackupForm() {
   const [result, action, busy] = useActionState<Result, FormData>(backupNow, {})
   return <form action={action}>
@@ -20,6 +21,7 @@ export function BackupForm() {
 
 // The word is typed in a window that names what is lost. The button waits (aria-disabled, so it keeps its place) until the word matches, and the server
 // compares again; without JavaScript it is a plain form and the server alone decides.
+/** The restore window for one backup: lists what is lost and needs the word RESTORE before the button works. Posts to restoreNow(). */
 export function RestoreForm({ file, made }: { file: string; made: string }) {
   const [result, action, busy] = useActionState<RestoreResult, FormData>(restoreNow, {})
   const [typed, setTyped] = useState('')

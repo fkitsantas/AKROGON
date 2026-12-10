@@ -19,6 +19,7 @@ const absent = (file: string) => { try { lstatSync(file); return false } catch (
 // Settings that are damaged or unreadable, or keys without settings, are not a new copy either.
 // A folder the launcher made empty (it makes one when shared/ is missing) has no config.example.json, so it is not new. A deployed slot never starts in setup mode: the deploy script uploads the settings first.
 const FRESH = /^(config\.example\.json|(setup-code\.txt|config\.json)(\.\d+\.[0-9a-f]{8})?|\..*)$/
+/** True only for a fresh copy: no settings, no keys, no done marker, and a shared folder with nothing but what a release ships. */
 export function setupMode(): boolean {
   if (!absent(configFile()) || !absent(keysFile()) || existsSync(doneFile())) return false
   let names: string[]
@@ -31,7 +32,9 @@ export function setupMode(): boolean {
 // setup is closed without asking the database, so an emptied database or an older backup does not reopen it. Deleting it by hand, in the
 // hosting account, is the deliberate way to start again. No secret is in it.
 const doneFile = () => path.join(shared(), 'setup-done')
+/** True once the first Administrator exists: setup is closed for good (see the note above). */
 export const setupDone = () => existsSync(doneFile())
+/** Writes shared/setup-done, after the first Administrator's transaction has committed. Linked into place, so a second call changes nothing. */
 export function markSetupDone(): void {
   const file = doneFile()
   const temporary = writeTemporary(file, `${new Date().toISOString()}\n`)
@@ -43,6 +46,7 @@ export function markSetupDone(): void {
 // (private temporary file, then a link), so many first requests make one code and nobody ever sees half a file. It is never shown,
 // logged or sent. No counter: 128 bits cannot be guessed, and a counter would let a stranger lock the owner out.
 const CODE = /^[0-9a-f]{32}$/
+/** The setup code, or null when there is none or it cannot be read as a code. Read on every request; never logged or sent. */
 export function readSetupCode(): string | null {
   let fd: number
   try { fd = openSync(codeFile(), constants.O_RDONLY | constants.O_NOFOLLOW) } catch { return null }
@@ -53,6 +57,7 @@ export function readSetupCode(): string | null {
     return CODE.test(text) ? text : null
   } finally { closeSync(fd) }
 }
+/** Returns the setup code, making it once if none exists. Never replaces a code that is already there. */
 export function ensureSetupCode(): string {
   const existing = readSetupCode()
   if (existing) return existing
@@ -67,6 +72,7 @@ export function ensureSetupCode(): string {
   if (!made) throw new Error(`${file} is damaged. Delete it and open the setup page again`) // never replaced silently
   return made
 }
+/** Deletes the setup code, once setup no longer needs it. Already gone is not an error. */
 export function removeSetupCode(): void {
   try { unlinkSync(codeFile()) } catch { /* already gone */ }
 }
@@ -88,12 +94,17 @@ export const withTwin = (address: string) => /^(localhost|\d+(\.\d+){3})?(:\d+)?
   : [address, address.startsWith('www.') ? address.slice(4) : `www.${address}`]
 // True when the visitor is not on this computer: a proxy or tunnel in front names them (a visitor on the same computer names a loopback address or nothing).
 const loopback = (value: string) => /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/.test(value.trim().replace(/^\[|\]$/g, ''))
+/** True when a proxy or tunnel stands in front of this request: a forwarded header names a visitor who is not on this computer. */
 export const behindProxy = (h: Headers) => h.has('forwarded') || ['x-forwarded-for', 'x-real-ip', 'cf-connecting-ip'].some((name) => { const first = h.get(name)?.split(',')[0]; return first !== undefined && !loopback(first) })
 
 // The database form (docs/deployment-strategy.md: entered once over HTTPS, written with mode 0600, never sent back).
 export type DatabaseFields = { server: string; host: string; port: string; name: string; user: string; password: string }
 const HOST = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/
 const PLAIN = /^[^\p{Cc}]+$/u
+/**
+ * Checks the database form and builds the connection URL. Returns the values to save (never the password) or the first field's error, in words,
+ * with the field's name for the form. Nothing is connected to here; the caller tests the connection.
+ */
 export function databaseUrl(f: DatabaseFields): { server: 'mysql' | 'postgres'; url: string; values: Omit<DatabaseFields, 'password'> } | { error: string; field: string } {
   const server = f.server === 'postgres' ? 'postgres' : f.server === 'mysql' ? 'mysql' : null
   const host = f.host.trim().toLowerCase()
@@ -171,6 +182,7 @@ function takeLock(lock: string): string {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25) // a synchronous wait: this function is synchronous
   }
 }
+/** Applies `change` to config.json under the lock, keeping every other key. Throws CONFIG_BUSY if the lock is not free within 10 seconds. */
 export function changeConfig(change: (raw: Record<string, unknown>) => void): void {
   const file = path.join(shared(), 'config.json')
   const lock = `${file}.lock`
@@ -186,6 +198,7 @@ export function changeConfig(change: (raw: Record<string, unknown>) => void): vo
 
 // "System checks" (docs/product-requirements.md P1). Nothing here contacts another server. Each failure says what to do.
 export type Check = { name: string; ok: boolean; text: string; fix: string }
+/** The checks of setup step 1: Node version, writable folders, HTTPS and free disk space. Each says what to fix; nothing is contacted. */
 export function systemChecks(forwardedProto: string | null, host: string | null): Check[] {
   const [major = 0, minor = 0] = process.versions.node.split('.').map(Number)
   const writable = (dir: string) => {

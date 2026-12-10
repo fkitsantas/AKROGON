@@ -7,10 +7,12 @@ import { MOVED } from './focus'
 // page's heading takes the focus, so a keyboard or screen reader user starts at the top of the new page, not on a link of the menu that is still there.
 // A page drawn again after an action is not a move: the mark is not set, and this is not drawn again.
 const Lodge = createContext('Akrogon')
+/** Gives `Arrive` the lodge's name for the tab title. Drawn by the members' layout; no permission involved. */
 export function WithLodge({ name, children }: { name: string; children: ReactNode }) {
   return <Lodge value={name}>{children}</Lodge>
 }
 
+/** Moves the focus to the page heading after an in-area move, and sets the tab title to "<title> - <lodge>". Client only. */
 export function Arrive({ title }: { title: string }) {
   const lodge = useContext(Lodge)
   useEffect(() => {

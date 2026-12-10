@@ -10,6 +10,10 @@ import { SESSION_COOKIE, requirePerson } from '../../../modules/auth/session'
 export type Result = Answer
 const MESSAGES = { FORBIDDEN: 'This did not work. If you are signed out, sign in again and try again.' }
 
+/**
+ * Ends every other session, or one of the signed-in person's own (`what` is 'others' or 'one'). Permission: any signed-in person (requirePerson);
+ * the service limits the change to their own sessions. Clears this browser's cookie when it ends this browser. Refusals show the FORBIDDEN text.
+ */
 export async function endAction(_: Result, form: FormData): Promise<Result> {
   return answering('Ending sessions', MESSAGES, async () => {
   await requirePerson()

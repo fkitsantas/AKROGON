@@ -14,6 +14,10 @@ export const when = (value: string, zone: string) => dateTimeIn(value, zone)
 const days = (n: number) => (n === 1 ? '1 day' : `${n} days`)
 const may = (permission: Parameters<typeof allowed>[0]) => allowed(permission).catch(() => false)
 
+/**
+ * The checks an Administrator sees on Home (database, last backup, update, email, scheduled work). Each one is included only when the person may
+ * see it (`allowed`), and each is read through a service that checks its own permission. Read only; nothing is changed. `now` is for tests.
+ */
 export async function adminChecks(zone: string, now = Date.now()): Promise<Check[]> {
   const [apply, backup, update, settings] = await Promise.all((['database.apply', 'backups.manage', 'updates.manage', 'settings.view'] as const).map(may))
   const out: Check[] = []
@@ -46,4 +50,5 @@ export async function adminChecks(zone: string, now = Date.now()): Promise<Check
 }
 
 // The day a task is due is a calendar day; it is overdue from the next day on, not during its own day, and "today" is today in the lodge's zone.
+/** True when a task due on `dueAt` is overdue: from the day after its due day, in the lodge's zone. Display only. */
 export const overdue = (dueAt: string | null, zone: string, now = Date.now()) => !!dueAt && daysUntilCalendarDay(dueAt, new Date(now), zone) < 0

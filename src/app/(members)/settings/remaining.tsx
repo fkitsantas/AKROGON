@@ -4,8 +4,10 @@ import { schedule } from './cron'
 
 // What is left to do after the setup wizard. `lastCall` is the time of the last scheduled call (null: none yet, undefined: it could not be read).
 export type Todo = { details: boolean; email: boolean; scheduled: boolean }
+/** The three steps after setup, each read now: lodge details saved, email set up, scheduled call seen. Read only. */
 export const todoFrom = (saved: boolean, lastCall: string | null | undefined): Todo =>
   ({ details: saved, email: emailIsSetUp(), scheduled: schedule(lastCall) === 'running' })
+/** True when all three steps are done. */
 export const finished = (t: Todo) => t.details && t.email && t.scheduled
 const count = (t: Todo) => [t.details, t.email, t.scheduled].filter(Boolean).length
 

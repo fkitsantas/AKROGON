@@ -43,6 +43,7 @@ export async function pilotMayAdminister(): Promise<boolean> {
 // that the Administrator can still reach the page that applies it. `em` may be a transaction's, but only after the migration (a failed query
 // ends a PostgreSQL transaction).
 export type Holding = { officeId: string; capacity: Capacity; permissions: Permission[] }
+/** What a person holds right now: each active seat and what it grants. Read on every call; `lockMode` locks the rows for a write. No check of its own. */
 export async function holdings(em: EntityManager, userId: string, lockMode?: LockMode.PESSIMISTIC_READ): Promise<Holding[]> {
   const options = lockMode ? { lockMode, refresh: true } : {}
   let seats: { officeId: string; capacity: Capacity }[], rows: OfficePermission[] = []
@@ -73,6 +74,7 @@ const attempt = async <T>(work: () => Promise<T>): Promise<T | null> => {
   try { return await work() } catch (error) { console.error('Permission check failed:', (error as { code?: string }).code ?? (error as Error).name); return null }
 }
 
+/** The check every service calls. Passes for a signed-in person who holds the permission in an active office, or for the pilot secret while no Administrator exists. Otherwise throws FORBIDDEN. */
 export async function requirePermission(permission: Permission): Promise<Actor> {
   const person = await attempt(() => viaSession(permission))
   if (person) return person
@@ -85,6 +87,7 @@ export async function requirePermission(permission: Permission): Promise<Actor> 
 export async function requirePilot(): Promise<void> {
   if (!(await pilotSecretValid())) throw forbidden()
 }
+/** True when the pilot secret is valid. Host checks only: never a person and never an office. */
 export const pilotPermitted = () => pilotSecretValid()
 
 // Whether the signed-in person themself holds an office that grants it (never the pilot secret): for the sign-in page.
@@ -118,11 +121,12 @@ export async function requirePermissionIn(permission: Permission, officeId: stri
   throw forbidden()
 }
 
-// ---- Added by the handover engine (src/modules/transfers) ----
-
-// The system actor for what the tick does by date (docs/office-and-handover-model.md, "Scheduled transfer"). It holds nothing: the authority was the
-// approvals and the acceptance, which the service checks again inside its transaction.
+// System actors: no person and no office, and they hold no permission. They are used only by the tick route, after its secret check.
+// The updates actor is the scheduled update (src/modules/updates/scheduled.ts), and the handover actor is the handovers done by date
+// (docs/office-and-handover-model.md, "Scheduled transfer"). The authority of a handover was the approvals and the acceptance, which the service
+// checks again inside its transaction.
 export const updateActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled update', officeId: null, officeName: null }
+/** The system actor of the handovers that are done by date. */
 export const scheduleActor: Actor = { kind: 'schedule', id: null, name: 'Scheduled handover', officeId: null, officeName: null }
 
 // The signed-in person, and nothing else: no office needed. `fresh` also needs a sign-in within the last 15 minutes (SIGN_IN_AGAIN, as for the first Administrator).

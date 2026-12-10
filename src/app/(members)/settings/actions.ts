@@ -7,6 +7,7 @@ import { validate, type Errors, type Values } from '../../../modules/lodge/schem
 
 export type State = { values: Values; version: number; errors?: Errors; message?: string; saved?: boolean; current?: Values; signedOut?: boolean; at?: number }
 
+/** The settings form's save action (a useActionState reducer). Permission and refusals: saveSettings(); refuses FORBIDDEN as a sign-out notice. */
 // `at` makes every answer a new one, so the form is drawn again even when the answer says the same as the last.
 export async function save(previous: State, form: FormData): Promise<State> {
   return { ...(await trySave(previous, form)), at: Date.now() }
@@ -47,6 +48,7 @@ const WHY = {
   other: 'The mail server did not accept the message. Nothing was sent.',
 }
 // Sends the test message and says in plain words what happened. The answer never holds the mail server's own text.
+/** Sends the one test email from Settings or the checks page. Permission: checked by sendSettingsTestEmail(); a refusal says the person may be signed out. */
 export async function testEmail(): Promise<MailAnswer> {
   try {
     const result = await sendSettingsTestEmail() // checks the permission itself
@@ -61,6 +63,7 @@ export async function testEmail(): Promise<MailAnswer> {
 }
 
 // The look of the whole installation. The service checks the permission itself; a plain form post works without script.
+/** Saves the installation's look. Permission and refusals: saveLook() (`settings.edit`). */
 export async function lookAction(_: Answer, form: FormData): Promise<Answer> {
   return answering('Look', { FORBIDDEN: 'Nothing was changed. You may have been signed out, or you may not be allowed to change this.', CHANGED: 'Someone else saved the look at the same moment, so nothing was saved here. The page now shows what is saved. Choose again if you still want to change it.' }, async () => {
     const done = await saveLook(form.get('look'))

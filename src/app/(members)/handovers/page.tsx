@@ -13,6 +13,9 @@ const seatOf = (v: View | null) => (v && v.seat > 1 ? `, seat ${v.seat}` : '')
 
 // What waits comes first: the handovers that need THIS person, then the others, then the last that ended. The list is the engine's own (who may see
 // what), and each open one is read again for what it waits for.
+/**
+ * The list of handovers (`/handovers`). Permission: listTransfers() decides which rows are shown; a person who sees none gets the 'Nothing to show' notice.
+ */
 export default async function Handovers() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>

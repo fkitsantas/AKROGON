@@ -15,6 +15,10 @@ export const dynamic = 'force-dynamic'
 // The page of the link in the invitation email. The token is in this address and nowhere else: it is not put in any link or in the sign-in's way back
 // except this same address, the page tells the browser to send no referrer, it is never logged, and every way a link can be unusable has one answer.
 // Opening the page changes nothing. Signed out, the page says nothing about the lodge, the office or the address, whatever the token.
+/**
+ * The invitation page (`/invite/[token]`): the link in the invitation email. Permission: the signed-in person, checked by invitationFor(); signed out,
+ * the page only asks them to sign in with the invited address. Every unusable link gets the same answer. Opening it changes nothing.
+ */
 export default async function Invite({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
   const person = await currentPerson().catch(() => null)
