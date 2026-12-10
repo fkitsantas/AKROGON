@@ -237,8 +237,8 @@ for (const server of databases) {
 
       // ---- the late tick, at the end of summer time: the meeting is made to have ended at 01:30 on 25 October 2026 in London, the first 01:30 (00:30 UTC), and the tick comes
       // long after (nothing in the engine takes a clock, so the moments are written as the services leave them) ----
-      for (const [table, column, id] of [['meetings', 'ends_at', meeting], ['installation_plans', 'effective_at', plan], ['transfer_groups', 'effective_at', group]]) await w.d.q(`update ${table} set ${column} = ${utc('2026-10-25T00:30:00.000Z')} where id = ?`, [id])
       await w.d.q(`update meetings set starts_at = ${utc('2026-10-24T21:30:00.000Z')} where id = ?`, [meeting])
+      for (const [table, column, id] of [['meetings', 'ends_at', meeting], ['installation_plans', 'effective_at', plan], ['transfer_groups', 'effective_at', group]]) await w.d.q(`update ${table} set ${column} = ${utc('2026-10-25T00:30:00.000Z')} where id = ?`, [id])
       assert.deepEqual(localTime('2026-10-25T00:30:00.000Z', 'Europe/London'), { day: '2026-10-25', time: '01:30' }, 'the first 01:30 of the night the clocks go back')
       await w.enqueueDue(); await w.run()
 
