@@ -9,10 +9,10 @@ import { tmpFolder } from './support/tmp.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const oxlint = join(root, 'node_modules', '.bin', 'oxlint')
-const run = (cwd, ...args) => spawnSync(oxlint, ['--deny-warnings', '--format=default', '--ignore-pattern', '.claude', ...args], { cwd, encoding: 'utf8' })
+const run = (cwd, ...args) => spawnSync(oxlint, ['--deny-warnings', '--format=default', ...args], { cwd, encoding: 'utf8' })
 
 test('the real source passes the linter', () => {
-  const r = run(root)
+  const r = run(root, 'src', 'tests', 'scripts', 'launcher')
   assert.equal(r.status, 0, r.stdout + r.stderr)
 })
 
