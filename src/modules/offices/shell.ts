@@ -21,28 +21,29 @@ export type ShellView = {
 const nobody: ShellView = { lodge: null, person: null, pilot: false, menu: { groups: [], links: [] } }
 
 // Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
-// guard makes). Several are allowed: the menu is the sum of them.
-export async function officesHeld(userId: string): Promise<Held[]> {
+// guard makes). Several are allowed: the menu is the sum of them. Once per request (the menu and the page both ask), which is safe because it only
+// decides what is shown.
+export const officesHeld = cache(async (userId: string): Promise<Held[]> => {
   const em = await entityManager()
   const assignments = (await em.find(OfficeAssignment, { userId, activeMarker: 1 })).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
   if (!assignments.length) return []
-  const names = new Map((await em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } })).map((o) => [o.id, o.name]))
-  const grants = await holdings(em, userId)
+  const [offices, grants] = await Promise.all([em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } }), holdings(em.fork(), userId)]) // two reads at once: the wait is one round trip, not two
+  const names = new Map(offices.map((o) => [o.id, o.name]))
   return assignments.map((a) => ({
     id: a.officeId,
     office: names.get(a.officeId) ?? (a.officeId === ADMIN_OFFICE_ID ? ADMIN_OFFICE_NAME : 'Office'),
     capacity: a.capacity as Capacity,
     permissions: grants.find((g) => g.officeId === a.officeId && g.capacity === a.capacity)?.permissions ?? [],
   }))
-}
+})
 
 // Once per request. Anything that fails (a table that is not there yet, a database that is down, a restore) shows nobody, never a crash.
 export const shellView = cache(async (): Promise<ShellView> => {
   try {
     const person = await currentPerson().catch(() => null)
     if (person) {
-      const held = await officesHeld(person.id)
-      return { lodge: await lodgeName(), person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
+      const [held, lodge] = await Promise.all([officesHeld(person.id), lodgeName()])
+      return { lodge, person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }
   } catch (error) { console.error('The menu could not be built:', (error as { code?: string }).code ?? (error as Error).name) }

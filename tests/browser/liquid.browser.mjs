@@ -30,6 +30,8 @@ try {
   await settled(2200)
   check((await where()) === '/offices' && navigations.length - before === 1, `a click gives one navigation (${navigations.length - before}) and lands on /offices (${await where()})`)
   check((await current()) === 'Offices', 'the new page starts with the marker on Offices')
+  // the drop of the new page, after it has settled, sits exactly on the current item (it continued from where the old one was, then came to rest)
+  check(await js('(() => { const l = document.querySelector(".side .wide > .lens").getBoundingClientRect(), a = document.querySelector(".side .wide [aria-current]").getBoundingClientRect(); return Math.abs(l.left - a.left) < 2 && Math.abs(l.top - a.top) < 2 })()'), 'after a move the drop rests on the current item')
 
   // drag and drop from the current item to Settings: one navigation
   before = navigations.length
