@@ -19,6 +19,7 @@ export const NOTICE_KINDS = {
   'mail.failed': { email: true, text: (office: string) => `An approved email from the ${office} mailbox could not be sent and was given up. Open Mail, then Drafts, to see it.` },
   'mail.uncertain': { email: true, text: (office: string) => `An email from the ${office} mailbox was being sent when the connection failed, and it is not known whether it arrived. Open Mail, then Drafts, and say what happened.` },
   'mail.held': { email: false, text: (office: string) => `An approved email from the ${office} mailbox was held back before sending. Open Mail, then Drafts, to release or withdraw it.` },
+  'mail.deletefailed': { email: false, text: (office: string) => `A message deleted in Akrogon could not be removed from the ${office} mailbox on the mail server. It stays hidden here. Open Mail to try again.` },
   'file.damaged': { email: false, text: (office: string) => `A file kept by the lodge is missing or no longer matches what was stored. The ${office} should restore it from a backup.` }, // no name: the Administrator may not open the degree
   'restore.held': { email: false, text: (office: string) => `A handover of ${office} was paused because the installation was restored from a backup.` },
   'installation.elect.set': { email: true, text: (office: string) => `You have been chosen as the next ${office}. Nothing changes until the Installation; you will be asked to arrange the officers.` }, // the welcome: the one email of the Master Elect's route
@@ -52,6 +53,7 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'mail.failed': (o) => `An email from the ${o} mailbox could not be sent`,
   'mail.uncertain': (o) => `Not known whether an email from the ${o} mailbox arrived`,
   'mail.held': (o) => `An email from the ${o} mailbox was held back`,
+  'mail.deletefailed': (o) => `A deleted message could not be removed from the ${o} mailbox on the server`,
   'file.damaged': (o) => `A file kept by the lodge needs attention from the ${o}`,
   'restore.held': (o) => `The handover of ${o} was paused`,
   'installation.elect.set': (o) => `You have been chosen as the next ${o}`,

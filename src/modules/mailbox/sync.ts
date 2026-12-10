@@ -13,7 +13,9 @@ import { cutoff, incoming, MAX_MESSAGES, previewOf, type Fetched, type Incoming 
 // Receiving (docs/research/plan-mailboxes.md, step 4). Fetching happens only in the job `mailbox.sync`, which the tick runs: no permanent worker, nothing kept in memory, and one
 // run is short (a deadline of 15 seconds, at most 3 batches of 100 headers), then it writes its cursor and queues the next run. The job has no person: it is queued by the
 // schedule below or by `requestSync` (store.ts), which checks the permission. It reads only the INBOX, only headers, flags and a 160-character preview (sealed), never a body.
-// shortcut: INBOX only (no folders list), no search, and a message deleted on the server stays here until retention removes it; add folders and a sweep with the screens that need them.
+// Reading is read-only: nothing is ever changed or deleted on the server by a sync, and retention (pruneMailbox) removes only Akrogon's own copies. Deleting on the server happens
+// only when a person asks in Akrogon (delete.ts), and a message deleted that way is never brought back here: its row stays, hidden, and its Message-ID hash is known.
+// shortcut: INBOX only (no folders list), no search, and a message deleted on the server by someone else stays here until retention removes it; add folders and a sweep with the screens that need them.
 export const BATCH = 100, BATCHES = 3, DEADLINE_MS = 15_000, PREVIEW_BYTES = 4096, PRUNE_AT_ONCE = 500
 const FOLDER = 'INBOX'
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
@@ -52,7 +54,8 @@ export async function dropUnmatched(mailboxId: string, folderId: string): Promis
 async function recount(tx: Tx, threadIds: string[]) {
   for (const id of threadIds) {
     const left = await tx.count(MailboxMessage, { threadId: id })
-    if (left) await tx.nativeUpdate(MailboxThread, { id }, { messageCount: left })
+    // A message a person deleted keeps its row (it stops the server's copy coming back, see delete.ts) but is not counted; a thread of nothing else is hidden, not removed.
+    if (left) await tx.nativeUpdate(MailboxThread, { id }, { messageCount: await tx.count(MailboxMessage, { threadId: id, deletedAt: null }) })
     else await tx.nativeDelete(MailboxThread, { id })
   }
 }

@@ -100,7 +100,7 @@ export async function createDraft(mailboxId: unknown, input: Record<string, unkn
     if (threadId) {
       const thread = await em.findOne(MailboxThread, { id: threadId, mailboxId: c.mailbox.id, ...(c.level >= MANAGE ? {} : { visibility: 'shared' }) }, { fields: ['id'] })
       if (!thread) throw refuse('NOT_FOUND')
-      inReplyTo = (await em.find(MailboxMessage, { threadId, messageId: { $ne: null } }, { orderBy: { sentAt: 'desc', id: 'desc' }, limit: 1, fields: ['messageId'] }))[0]?.messageId ?? null
+      inReplyTo = (await em.find(MailboxMessage, { threadId, deletedAt: null, messageId: { $ne: null } }, { orderBy: { sentAt: 'desc', id: 'desc' }, limit: 1, fields: ['messageId'] }))[0]?.messageId ?? null
     }
     const content = contentOf(input, inReplyTo)
     const id = randomUUID()
@@ -264,7 +264,7 @@ export async function readDraft(idValue: unknown): Promise<DraftView> {
   let newer: DraftView['newer'] = null
   if (d.threadId && ['editing', 'returned', 'submitted', 'held'].includes(d.state)) {
     const since = d.state === 'held' && outbox?.lastError === 'NEW_MESSAGE' ? (outbox.ackSeq ?? 0) : (d.baseSeq ?? 0)
-    const rows = await em.find(MailboxMessage, { mailboxId: a.mailbox.id, threadId: d.threadId, automatic: false, seq: { $gt: since } }, { orderBy: { seq: 'asc' }, limit: 20, refresh: true })
+    const rows = await em.find(MailboxMessage, { mailboxId: a.mailbox.id, threadId: d.threadId, automatic: false, deletedAt: null, seq: { $gt: since } }, { orderBy: { seq: 'asc' }, limit: 20, refresh: true })
     if (rows.length) newer = { newest: await newestSeq(em, a.mailbox.id, d.threadId), messages: rows.map((m) => { let preview: string | null = null; try { preview = m.preview ? unseal(`mailbox_messages:${m.id}:preview`, m.preview) : null } catch { preview = null } return { fromName: m.fromName, fromAddress: m.fromAddress, sentAt: m.sentAt.toISOString(), preview } }) }
   }
   // What changed since the author submitted (the Secretary's edits, for the approver and for the author afterwards), and the record of the snapshots.

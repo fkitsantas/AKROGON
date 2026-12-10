@@ -270,6 +270,9 @@ jobs:
       # Drafts of outgoing mail: who writes, approves and withdraws, exactly the approved text, the 15-second Undo, the claim of the sending job and what it holds back.
       - if: ${{ !cancelled() }}
         run: timeout 900 node tests/mailbox-drafts-database.test.mjs
+      # Deleting mail: level 3, hidden at once, one job, nothing brought back by a later read of the server, given-up deletions and trying again.
+      - if: ${{ !cancelled() }}
+        run: timeout 900 node tests/mailbox-delete-database.test.mjs
 
   # Builds the Docker package from the release and runs it with the pinned images. Apart from the others: it takes minutes and pulls images.
   docker:

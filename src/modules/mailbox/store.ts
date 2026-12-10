@@ -15,7 +15,8 @@ import { refuse, uuid } from './schemas'
 // office or a grant, checked here on every call (access.ts); a person with no level is told NOT_FOUND, as for a mailbox that does not exist. The Administrator office has none.
 // A thread marked private is seen only at level 4 (the owner office's manage right): `visibleThreads` is the one place that says so, and every read below goes through it.
 // Nothing returned is a password, a credential or a server's words; a preview is opened here and goes to the screen only.
-const visibleThreads = (access: Access) => ({ mailboxId: access.mailbox.id, ...(access.level >= MANAGE ? {} : { visibility: 'shared' }) })
+// A conversation whose messages were all deleted by a person (messageCount 0) is not listed.
+const visibleThreads = (access: Access) => ({ mailboxId: access.mailbox.id, messageCount: { $gt: 0 }, ...(access.level >= MANAGE ? {} : { visibility: 'shared' }) })
 
 export const PAGE = 50
 export type ThreadRow = { id: string; subject: string; lastMessageAt: string; messageCount: number; status: string; fromName: string; fromAddress: string; unread: boolean }
@@ -33,7 +34,7 @@ export async function listThreads(mailboxId: unknown, after?: unknown): Promise<
   const page = rows.slice(0, PAGE)
   const latest = new Map<string, MailboxMessage>() // the newest message of each thread says who wrote last and whether anything is unread
   const unread = new Set<string>()
-  if (page.length) for (const m of await em.find(MailboxMessage, { mailboxId: access.mailbox.id, threadId: { $in: page.map((t) => t.id) } }, { orderBy: { sentAt: 'desc', id: 'desc' }, refresh: true })) {
+  if (page.length) for (const m of await em.find(MailboxMessage, { mailboxId: access.mailbox.id, deletedAt: null, threadId: { $in: page.map((t) => t.id) } }, { orderBy: { sentAt: 'desc', id: 'desc' }, refresh: true })) {
     if (!latest.has(m.threadId)) latest.set(m.threadId, m)
     if (!m.seen) unread.add(m.threadId)
   }
@@ -57,7 +58,7 @@ export async function readThread(mailboxId: unknown, threadId: unknown): Promise
   const em = await entityManager()
   const thread = await em.findOne(MailboxThread, { ...visibleThreads(access), id: uuid(threadId) }, { refresh: true })
   if (!thread) throw refuse('NOT_FOUND')
-  const rows = await em.find(MailboxMessage, { mailboxId: access.mailbox.id, threadId: thread.id }, { orderBy: { sentAt: 'asc', id: 'asc' }, limit: 200, refresh: true })
+  const rows = await em.find(MailboxMessage, { mailboxId: access.mailbox.id, deletedAt: null, threadId: thread.id }, { orderBy: { sentAt: 'asc', id: 'asc' }, limit: 200, refresh: true })
   const open = (m: MailboxMessage) => { try { return m.preview ? unseal(`mailbox_messages:${m.id}:preview`, m.preview) : null } catch { return null } } // keys changed: no preview, not an error
   return {
     id: thread.id, subject: thread.subject, level: access.level,

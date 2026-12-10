@@ -131,6 +131,13 @@ const MailboxMessageSchema = defineEntity({
     size: p.integer(),
     hasAttachments: p.boolean(),
     preview: p.text().nullable(), // sealed
+    // A message a person deleted in Akrogon: hidden at once, and the row stays as the record that stops a later read of the server from bringing it back (same Message-ID hash).
+    // `deleteState`: pending (the job `mailbox.delete` has not finished it on the server), done, or failed (given up: the screen says so).
+    deletedAt: p.datetime().length(3).nullable(),
+    deleteState: p.string().length(8).nullable(),
+    deleteTries: p.smallint().default(0),
+    deleteError: p.string().length(32).nullable(),
+    deleteBy: p.uuid().nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
   },
 })

@@ -1,11 +1,12 @@
 import { currentPerson } from '../../../modules/auth/session'
 import { lodgeZone } from '../../../modules/lodge/zone'
+import { deletionState } from '../../../modules/mailbox/delete'
 import { listThreads, syncState } from '../../../modules/mailbox/store'
 import { dateTimeIn } from '../../../platform/zone'
 import { ActionForm } from '../../_ui/ActionForm'
 import { Members } from '../../_ui/Members'
 import { Empty, Notice, PageHeading, Row, Rows, Sheet, SignedOut } from '../../_ui/parts'
-import { checkNowAction } from '../actions'
+import { checkNowAction, retryDeletesAction } from '../actions'
 import { NOT_HERE } from '../words'
 
 export const dynamic = 'force-dynamic'
@@ -19,12 +20,14 @@ export default async function Threads({ params, searchParams }: { params: Promis
   const query = await searchParams
   if (!(await currentPerson().catch(() => null))) return <Members title={TITLE} current="/mail"><PageHeading title={TITLE} /><SignedOut /></Members>
   const cursor = first(query.at) && first(query.after) ? { at: first(query.at), id: first(query.after) } : undefined
-  const [list, state, zone] = await Promise.all([listThreads(id, cursor).catch(() => null), syncState(id).catch(() => null), lodgeZone()])
+  const [list, state, zone, removing] = await Promise.all([listThreads(id, cursor).catch(() => null), syncState(id).catch(() => null), lodgeZone(), deletionState(id).catch(() => null)])
   if (!list || !state) return <Members title={TITLE} current="/mail"><PageHeading title={TITLE} back={<a href="/mail">Back to the mailboxes</a>} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice></Members>
   return <Members title={TITLE} current="/mail">
     <PageHeading title="Inbox" back={<a href="/mail">Back to the mailboxes</a>} lead={state.checkedAt ? `Last checked ${dateTimeIn(new Date(state.checkedAt), zone)}.` : 'Not checked yet. Use Check now.'} />
     {state.failures > 0 && <Notice tone="warn" label="Mail server.">The mail server is not answering, so this list may be out of date. {state.failures >= 3 ? 'Whoever connected the mailbox should check its settings.' : 'It will be tried again.'}</Notice>}
     {state.paused && <Notice label="Paused.">This mailbox is paused, so nothing new is fetched.</Notice>}
+    {removing && removing.pending > 0 && <Notice label="Being deleted.">{removing.pending} deleted {removing.pending === 1 ? 'message is' : 'messages are'} hidden here and will be removed from the mail server at the next checks.</Notice>}
+    {removing && removing.failed > 0 && <Notice tone="bad" label="Not removed from the mail server.">{removing.failed} deleted {removing.failed === 1 ? 'message' : 'messages'} could not be removed from the mail server. {removing.failed === 1 ? 'It stays' : 'They stay'} hidden here, and {removing.failed === 1 ? 'is' : 'are'} still on the server.{state.level >= 3 && <ActionForm action={retryDeletesAction} label="Try again" tone="plain"><input type="hidden" name="mailbox" value={id} /></ActionForm>}</Notice>}
     {state.level >= 2 && <p><a className="btn plain" href={`/mail/${id}/drafts`}>Drafts and new message</a></p>}
     <ActionForm action={checkNowAction} label="Check now" tone="plain" working="Asking…"><input type="hidden" name="mailbox" value={id} /></ActionForm>
     <Sheet title="Conversations" id="threads">
