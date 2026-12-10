@@ -26,6 +26,7 @@ export const NOTICE_KINDS = {
   'installation.meeting.cancelled': { email: false, text: (office: string) => `The Installation meeting was cancelled. Nothing changes, including ${office}, until the Installation is on the calendar again.` },
   'installation.late': { email: false, text: (office: string) => `The Installation has not taken effect. Open the Installation page to see why. (${office})` },
   'installation.done': { email: false, text: (office: string) => `The Installation is complete, and the officers for next year hold their offices. (${office})` },
+  'seat.by-administrator': { email: false, text: (office: string) => `The Administrator seated someone as ${office}, an office with permissions the Administrator does not hold. The history says who.` }, // no name: a notice holds only a kind and an office
 } as const
 export type NoticeKind = keyof typeof NOTICE_KINDS
 // What an email about a notice is called: what it is about, never a code, a token or an address.
@@ -55,6 +56,7 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'installation.meeting.cancelled': () => 'The Installation meeting was cancelled',
   'installation.late': () => 'The Installation has not taken effect',
   'installation.done': () => 'The Installation is complete',
+  'seat.by-administrator': (o) => `The Administrator seated someone as ${o}`,
 }
 export const noticeSubject = (kind: string, office?: string | null): string => (isNoticeKind(kind) ? SUBJECTS[kind](office ?? 'an office') : 'A notice from your lodge')
 export const isNoticeKind = (value: unknown): value is NoticeKind => typeof value === 'string' && Object.hasOwn(NOTICE_KINDS, value)

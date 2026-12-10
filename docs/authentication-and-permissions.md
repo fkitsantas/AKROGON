@@ -180,3 +180,7 @@ Sets are starting points that a lodge can edit.
 ## Invitations
 
 An invitation is a single-use, expiring, hashed token tied to one email and one purpose. Opening the link does nothing by itself, because mail scanners follow links; the person must sign in with that same address and accept.
+
+## Seating by the Administrator (#143)
+
+Seating is not giving permissions (owner's decision, 10 December 2026). Whoever holds the Administrator office may seat OTHER people in any office of a body, even one that carries permissions the Administrator office lacks (the list `NOT_FOR_ADMINISTRATOR`). They may never seat themself in such an office, and nobody may seat anyone into the Administrator office beyond what they hold. Every other officer keeps the full ceiling when seating, and ending a seat and changing what an office carries keep it for everyone. The history entry names the Administrator who seated, and the Master and the Secretary of the body get a notice. Residual risk: an Administrator who controls a second address can seat that address in such an office; the entry and the notice make it visible, they do not prevent it.

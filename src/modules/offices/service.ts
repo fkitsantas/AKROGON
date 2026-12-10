@@ -7,8 +7,10 @@ import { normaliseEmail } from '../auth/service'
 import { bodyOfOffice, officesOfBody, openBodies, scopeOf } from './bodies'
 import { Office, OfficeAssignment, OfficePermission } from './entities'
 import { forbidden, heldHere, holdings, requireForRecord, requirePermission, requireSession } from './guard'
-import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, PERMISSIONS, fixedPermissions, isBody, isPermission, type Body, type Capacity, type Permission, type RecordScope } from './permissions'
+import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, NOT_FOR_ADMINISTRATOR, PERMISSIONS, fixedPermissions, isBody, isPermission, type Body, type Capacity, type Permission, type RecordScope } from './permissions'
 import { sameName } from './starting-set'
+import { addNotices } from '../notices/service'
+import { HEAD, SECRETARY } from '../installation/right'
 
 // The office services (docs/office-and-handover-model.md). Each one checks its permission itself, and does its work in one transaction with its audit entry.
 // Every change to an office or to who holds it starts by locking the office's row (docs/database-strategy.md, rule 8) and decides everything after that:
@@ -32,7 +34,7 @@ import { sameName } from './starting-set'
 // the whole installation's: its scope is 'installation', for which only its own seats, the permissions of the host and what is held in EVERY open body count (permissions.ts, heldIn). Names are unique within a body, and Administrator is no
 // body's to take.
 // Errors are Error objects with a `code` (the screens say what each means): FORBIDDEN, NOT_FOUND, BAD_INPUT, NAME_TAKEN, FIXED, HAS_HOLDERS, SEATS_IN_USE,
-// SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, NOT_FOR_ADMINISTRATOR (seating oneself in an office with permissions one lacks), LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
+// SEAT_TAKEN, ALREADY_HOLDS, NOT_GRANTABLE, NOT_FOR_ADMINISTRATOR (the Administrator seating themself in an office with permissions they lack), LAST_ADMINISTRATOR, ARCHIVED, UNCHANGED (nothing to do) and CHANGED (someone else got there first).
 const refuse = (code: string) => Object.assign(new Error(code), { code })
 export const MAX_SEATS = 20
 
@@ -248,16 +250,30 @@ export async function assignPerson(id: unknown, emailValue: unknown, capacityVal
     if (office.archivedAt) throw refuse('ARCHIVED')
     if (seat > office.seats) throw refuse('BAD_INPUT')
     let user = await em.findOne(User, { email })
-    // Seating is not giving permissions (owner's decision, 10 December 2026, #143): others may be seated in any office of the scope, but nobody seats themself in an office that carries what they do not hold.
-    if (user?.id === actor.id) mustHoldAll(held, await seatPermissions(em, officeId, capacity), 'NOT_FOR_ADMINISTRATOR')
+    // Seating is not giving permissions (owner's decision, 10 December 2026, #143), but only for the Administrator and only for what is not for the Administrator office (NOT_FOR_ADMINISTRATOR): they may seat
+    // OTHERS in any office of a body, never themself, and never in the Administrator office. Every other officer keeps the ceiling in full. Those who lead the body are told (below).
+    const missing = [...(await seatPermissions(em, officeId, capacity))].filter((permission) => !held.has(permission))
+    let byAdministrator = false
+    if (missing.length) {
+      const admin = (await holdings(em, actor.id, LockMode.PESSIMISTIC_READ)).some((h) => h.officeId === ADMIN_OFFICE_ID && h.capacity === 'holder')
+      if (!admin || office.id === ADMIN_OFFICE_ID || !missing.every((permission) => NOT_FOR_ADMINISTRATOR.includes(permission))) throw refuse('NOT_GRANTABLE')
+      if (user?.id === actor.id) throw refuse('NOT_FOR_ADMINISTRATOR')
+      byAdministrator = true
+    }
     if (user && (await em.count(OfficeAssignment, { officeId, userId: user.id, activeMarker: 1 }))) throw refuse('ALREADY_HOLDS')
     if (await em.count(OfficeAssignment, { officeId, capacity, seat, activeMarker: 1 })) throw refuse('SEAT_TAKEN')
     user ??= em.create(User, { email })
     const assignment = em.create(OfficeAssignment, { officeId, userId: user.id, capacity, seat, startedAt: new Date(), endedAt: null, activeMarker: 1 })
     await em.flush() // the seat's unique key is the last word: of two at once, one waits and then fails
+    if (byAdministrator) {
+      const body = scopeOf(office) as Body
+      const leaders = await em.find(Office, { body, role: { $in: [HEAD[body], SECRETARY[body]] }, archivedAt: null }, { fields: ['id'] })
+      const holders = await em.find(OfficeAssignment, { officeId: { $in: leaders.map((o) => o.id) }, capacity: 'holder', activeMarker: 1 }, { fields: ['userId'] })
+      await addNotices(em, holders.map((h) => h.userId), { kind: 'seat.by-administrator', officeId, officeName: office.name }, { email: false })
+    }
     return {
       result: { id: assignment.id },
-      entry: { action: 'office.assignment.started', recordType: 'office_assignment', recordId: assignment.id, officeId, changes: { person: { from: null, to: email }, capacity: { from: null, to: capacity }, seat: { from: null, to: seat }, office: { from: null, to: office.name } } },
+      entry: { action: 'office.assignment.started', recordType: 'office_assignment', recordId: assignment.id, officeId, changes: { person: { from: null, to: email }, capacity: { from: null, to: capacity }, seat: { from: null, to: seat }, office: { from: null, to: office.name }, ...(byAdministrator ? { seatedBy: { from: null, to: `${actor.name} (the Administrator)` } } : {}) } },
     }
   })
 }
@@ -271,9 +287,10 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
   if (!first) throw refuse('NOT_FOUND')
   return change(actor, async (em) => {
     const office = await lock(em, first.officeId)
-    await heldNow(em, actor, scopeOf(office))
+    const held = await heldNow(em, actor, scopeOf(office))
     const assignment = await em.findOne(OfficeAssignment, { id }, { refresh: true })
     if (!assignment || assignment.officeId !== office.id || assignment.activeMarker !== 1 || assignment.endedAt) throw refuse('CHANGED') // someone else ended it first
+    mustHoldAll(held, await seatPermissions(em, office.id, assignment.capacity as Capacity))
     if (office.id === ADMIN_OFFICE_ID && assignment.capacity === 'holder' && (await em.count(OfficeAssignment, { officeId: office.id, capacity: 'holder', activeMarker: 1 })) < 2) throw refuse('LAST_ADMINISTRATOR')
     const who = (await em.findOne(User, { id: assignment.userId }))?.email ?? ''
     assignment.endedAt = new Date()

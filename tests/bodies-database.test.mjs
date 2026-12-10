@@ -148,14 +148,21 @@ for (const server of databases) {
       }
     })
 
-    test('seating is not giving permissions (#143): the Administrator seats others in an office with permissions the Administrator office lacks, never themself; giving permissions keeps its ceiling', async () => {
+    test('seating is not giving permissions (#143): only the Administrator seats others in an office with permissions that are not for the Administrator office, never themself; every other officer and ending a seat keep the ceiling; the leaders are told', async () => {
       const secretary = await w.office(`Secretary ${++n}`, { permissions: ['members.view', 'members.delete'] }), plain = await w.office(`Plain ${++n}`, { permissions: ['settings.view'] })
+      const lead = await w.office(`Lead ${++n}`, { permissions: ['offices.manage'] }), leader = await w.holder(lead)
+      await w.d.q("update offices set role = 'secretary' where id = ?", [lead])
       const id = await w.ok(A.session, 'assignPerson', secretary, w.email(), 'holder', 1)
       assert.ok(id.id, 'another person, in an office the Administrator lacks the permissions of')
+      assert.equal(await w.count("notices where kind = 'seat.by-administrator' and user_id = ? and office_id = ?", [leader.userId, secretary]), 1, 'the Secretary is told')
+      const entry = (await w.d.q("select changes from audit_entries where action = 'office.assignment.started' and record_id = ?", [id.id]))[0]
+      assert.ok(JSON.stringify(entry.changes).includes(`${A.email} (the Administrator)`), 'the history names who seated')
       assert.equal(await w.refused(A.session, 'assignPerson', secretary, A.email, 'deputy', 1), 'NOT_FOR_ADMINISTRATOR')
       assert.equal(await w.count('office_assignments where office_id = ? and user_id = ? and active_marker = 1', [secretary, A.userId]), 0)
       assert.ok((await w.ok(A.session, 'assignPerson', plain, A.email, 'holder', 1)).id, 'themself in an office of permissions they hold')
-      assert.equal(await w.ok(A.session, 'endAssignment', id.id), 'saved', 'ending somebody else\'s seat needs no ceiling either')
+      assert.equal(await w.count("notices where kind = 'seat.by-administrator' and office_id = ?", [plain]), 0, 'nothing exceptional, nobody told')
+      assert.equal(await w.refused(leader.session, 'assignPerson', secretary, w.email(), 'holder', 1), 'NOT_GRANTABLE', 'a Secretary has no such exemption')
+      assert.equal(await w.refused(A.session, 'endAssignment', id.id), 'NOT_GRANTABLE', 'ending a seat keeps the old rule')
       assert.equal(await w.refused(A.session, 'setPermissions', secretary, 'deputy', ['members.status']), 'NOT_GRANTABLE', 'changing what an office carries keeps the ceiling')
     })
 
