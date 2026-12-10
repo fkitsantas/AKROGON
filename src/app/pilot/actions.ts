@@ -1,4 +1,5 @@
 'use server'
+// Server Actions of the host checks page (/pilot). Pilot code, kept until the step that replaces it. All but signIn need the pilot secret's cookie (requirePilot).
 import { cookies } from 'next/headers'
 import { refresh } from 'next/cache'
 // oxlint-disable-next-line no-restricted-imports -- deliberate probe: proves the launcher stops the redirect cookie leaving the process
@@ -9,10 +10,12 @@ import { requirePilot } from '../../modules/offices/guard'
 import { COOKIE, newCookie, same, SESSION_SECONDS } from '../../modules/pilot/access'
 import { record, restart, sendTestEmail } from '../../modules/pilot/service'
 
+/** Sets the pilot cookie when the secret matches (compared in constant time). It answers nothing either way. */
 export async function signIn(form: FormData) {
   if (!same(String(form.get('secret') ?? ''), config().pilotSecret)) return
   ;(await cookies()).set(COOKIE, newCookie(), { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: SESSION_SECONDS })
 }
+/** Applies the waiting database changes through the updates service, which checks its own permission, and records the result. */
 export async function applyMigrations() {
   await record('migrate', { applied: await applyNow() })
   refresh()

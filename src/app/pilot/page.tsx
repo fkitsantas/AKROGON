@@ -13,6 +13,7 @@ const checks = [
   ['4. Redirect probe', redirectProbe], ['5. Restart the app', restartApp],
 ] as const
 
+/** /pilot: the host checks and a report. With no pilot cookie it asks for the pilot secret and shows nothing else. */
 export default async function Pilot() {
   if (!(await pilotPermitted())) {
     return <Solo title="Akrogon pilot"><h1>Akrogon pilot</h1><form action={signIn}>

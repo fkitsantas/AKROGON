@@ -36,6 +36,10 @@ const NEXT: Record<string, string> = { preparing: 'You apply the database change
 const HEAD: Record<string, string> = { preparing: 'Updating: making a backup', prepared: 'Updating: ready for the database changes', migrating: 'Updating: applying the database changes', failed: 'The update stopped and needs the Administrator', restoring: 'Restoring the records' }
 
 // Nothing here needs the database to be healthy, and a stranger sees nothing but the code box.
+/**
+ * /maintenance: the page of a closed site (an update or a restore under way, or failed). A stranger sees only the code box; with the maintenance code's session it shows where things stand and
+ * the next step. Each action checks that session again in its service.
+ */
 export default async function Maintenance({ searchParams }: { searchParams: Promise<{ hold?: string }> }) {
   const zone = await lodgeZone(); const time = (value: string) => dateTimeIn(value, zone)
   const open = <Closed title="The site is open again"><p>Nothing needs doing here.</p><div className="acts"><LinkButton href="/">Go to Home</LinkButton></div></Closed>

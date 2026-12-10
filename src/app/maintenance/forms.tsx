@@ -1,4 +1,5 @@
 'use client'
+// Forms of the maintenance page. These are the page's own, simpler than _ui/ActionForm.tsx, because the site is closed and little of the shared frame exists.
 import { useActionState, useEffect, useRef, type ReactNode } from 'react'
 import { ActionButton } from '../_ui/ActionButton'
 import { Field } from '../_ui/parts'
@@ -6,6 +7,7 @@ import { type Result } from './actions'
 
 type Act = (state: Result, form: FormData) => Promise<Result>
 
+/** The code box that opens the maintenance session. */
 export function SignInForm({ action }: { action: Act }) {
   const [result, run] = useActionState<Result, FormData>(action, {})
   return <form action={run}>

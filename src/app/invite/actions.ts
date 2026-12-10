@@ -19,9 +19,11 @@ async function answer(work: () => Promise<'accepted' | 'declined'>): Promise<Res
     return { error: explain(named) }
   }
 }
+/** Accepts the office offered by the emailed link. The service checks the person, a sign-in from the last 15 minutes, the address and the token. */
 export async function acceptAction(_: Result, form: FormData): Promise<Result> {
   return answer(() => acceptInvitation(form.get('token')))
 }
+/** Declines the office offered by the emailed link. The same checks as acceptAction. */
 export async function declineAction(_: Result, form: FormData): Promise<Result> {
   return answer(() => declineInvitation(form.get('token')))
 }
