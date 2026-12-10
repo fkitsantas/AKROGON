@@ -9,10 +9,11 @@ import { platformHandlers, runDue } from '../../../../platform/jobs'
 import { scheduledUpdate } from '../../../../platform/updates'
 import { linkHandlers } from '../../../../modules/members/link'
 import { DAILY as FILE_JOBS, enqueueDaily as enqueueFileJobs, fileHandlers } from '../../../../modules/files/jobs'
+import { enqueueSyncs, mailboxHandlers } from '../../../../modules/mailbox/sync'
 import { transferHandlers, transfersDue } from '../../../../modules/transfers/jobs'
 
 const BUDGET_MS = 20_000 // docs/deployment-strategy.md: shared hosts stop a request soon after this
-const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers } // a fixed map: nothing is registered at run time
+const handlers = { ...platformHandlers, ...pilotHandlers, ...transferHandlers, ...linkHandlers, ...fileHandlers, ...mailboxHandlers } // a fixed map: nothing is registered at run time
 
 export async function POST(request: Request) {
   if (!same(request.headers.get('x-akrogon-tick') ?? '', config().tickSecret)) return forbidden()
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
     for (const kind of FILE_JOBS) await em.transactional((tx) => enqueueFileJobs(tx, [kind])) // the sweep and the check of the files, once a day each, each in a transaction of its own: two ticks that insert the same two keys in one transaction deadlock
     // Handovers: only when a cheap look finds something to do (an invitation to mark expired, a handover whose date has come), one job a minute at most.
     if (await transfersDue().catch(() => false)) await em.transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
+    await enqueueSyncs().catch(() => {}) // one job a mailbox in each interval; a failure here must not stop the other jobs
     return runDue(handlers, BUDGET_MS)
   })().catch((error) => String(error.code ?? 'FAILED'))
   const update = await scheduledUpdate().catch((error) => String(error.code ?? 'FAILED')) // a failed update must not stop other work

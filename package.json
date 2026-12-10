@@ -19,6 +19,7 @@
     "test:browser": "node tests/browser/focus.browser.mjs && node tests/browser/liquid.browser.mjs",
     "test:docker": "node --test --test-timeout=1200000 tests/docker.mjs",
     "pilot:check": "node scripts/pilot-check.mjs",
+    "imap:speed": "node scripts/imap-speed.mjs",
     "lint": "oxlint --deny-warnings --ignore-pattern .claude"
   },
   "dependencies": {
@@ -27,6 +28,7 @@
     "@mikro-orm/migrations": "7.2.13",
     "@mikro-orm/mysql": "7.2.13",
     "@mikro-orm/postgresql": "7.2.13",
+    "imapflow": "2.12.2",
     "next": "16.5.1",
     "nodemailer": "10.6.4",
     "react": "19.3.1",

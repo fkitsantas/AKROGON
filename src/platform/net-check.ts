@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
 
 // Pure helpers for connecting out on a person's word (a mailbox's server). No import of the app, so a test can use them alone.
@@ -52,4 +53,13 @@ export function classify(error: unknown): ConnectionProblem {
   if (code === 'ETLS' || /certificate|self.signed|\bssl\b|\btls\b|wrong version number|altnames/i.test(`${code ?? ''} ${message ?? ''}`)) return 'TLS_FAILED'
   if (['ECONNECTION', 'ETIMEDOUT', 'ESOCKET', 'EDNS', 'ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EAI_AGAIN', 'DNS_FAILED'].includes(code ?? '')) return 'CONNECT_FAILED'
   return 'FAILED'
+}
+
+// The one public address of a host name, to connect to (the name itself is then kept only for the certificate check, so a name cannot be pointed at the lodge's own network
+// between this check and the connection). Throws an error whose `code` is DNS_FAILED or HOST_PRIVATE: a name with any private address among its answers is refused whole.
+export async function resolvePublic(host: string): Promise<string> {
+  const found = await lookup(host, { all: true }).catch(() => { throw Object.assign(new Error('DNS'), { code: 'DNS_FAILED' }) })
+  const address = found.find((a) => !isPrivateAddress(a.address))
+  if (!address || found.some((a) => isPrivateAddress(a.address))) throw Object.assign(new Error('PRIVATE'), { code: 'HOST_PRIVATE' })
+  return address.address
 }

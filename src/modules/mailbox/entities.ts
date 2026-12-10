@@ -56,3 +56,81 @@ const MailboxGrantSchema = defineEntity({
 })
 export class MailboxGrant extends MailboxGrantSchema.class {}
 MailboxGrantSchema.setClass(MailboxGrant)
+
+// What sync keeps of a mailbox's mail (docs/research/plan-mailboxes.md, step 4). Plain uuid columns, indexes and no foreign keys; only store.ts and sync.ts read or write them.
+// One row per server folder the mailbox follows. `uidValidity` is the server's number for the folder: if it changes the UIDs mean something else (sync.ts rebuilds).
+// `lastUid` is the cursor: everything up to it has been looked at. `syncedAt` is the last finished run and `failures` the runs in a row that failed (backoff, and a banner).
+const MailboxFolderSchema = defineEntity({
+  name: 'MailboxFolder',
+  tableName: 'mailbox_folders',
+  uniques: [{ name: 'mailbox_folders_path', properties: ['mailboxId', 'path'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    path: p.string().length(255),
+    uidValidity: p.bigint('number').nullable(),
+    lastUid: p.bigint('number').default(0),
+    syncedAt: p.datetime().length(3).nullable(),
+    failures: p.integer().default(0),
+  },
+})
+export class MailboxFolder extends MailboxFolderSchema.class {}
+MailboxFolderSchema.setClass(MailboxFolder)
+
+// A conversation. `visibility` private shows only to level 4 (store.ts: visibleThreads). `lastMessageAt` and `id` order the lists (keyset, no offset).
+const MailboxThreadSchema = defineEntity({
+  name: 'MailboxThread',
+  tableName: 'mailbox_threads',
+  indexes: [{ properties: ['mailboxId', 'lastMessageAt', 'id'] }],
+  checks: [
+    { name: 'mailbox_threads_visibility', expression: "visibility is not null and visibility in ('shared', 'private')" },
+    { name: 'mailbox_threads_status', expression: "status is not null and status in ('open', 'waiting', 'done')" },
+  ],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    subject: p.string().length(255),
+    lastMessageAt: p.datetime().length(3),
+    messageCount: p.integer().default(0),
+    visibility: p.string().length(7).default('shared'),
+    status: p.string().length(7).default('open'),
+  },
+})
+export class MailboxThread extends MailboxThreadSchema.class {}
+MailboxThreadSchema.setClass(MailboxThread)
+
+// One message: headers, flags and a sealed 160-character preview, never the body (it is fetched when opened and not saved). `uid` is null while a folder is being rebuilt after
+// its UIDVALIDITY changed. `messageIdHash` (sha-256 of the Message-ID) is the identity that survives that, and what replies are matched on. `seq` grows per mailbox.
+// `fromAddress`, `subject` and the addresses are plain because lists show them; the preview is sealed to "mailbox_messages:<id>:preview".
+const MailboxMessageSchema = defineEntity({
+  name: 'MailboxMessage',
+  tableName: 'mailbox_messages',
+  uniques: [
+    { name: 'mailbox_messages_uid', properties: ['folderId', 'uid'] },
+    { name: 'mailbox_messages_seq', properties: ['mailboxId', 'seq'] },
+  ],
+  indexes: [{ properties: ['mailboxId', 'messageIdHash'] }, { properties: ['threadId', 'sentAt'] }, { properties: ['mailboxId', 'sentAt'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    folderId: p.uuid(),
+    threadId: p.uuid(),
+    uid: p.bigint('number').nullable(),
+    seq: p.bigint('number'),
+    messageIdHash: p.string().length(64),
+    inReplyToHash: p.string().length(64).nullable(),
+    subject: p.string().length(255),
+    fromAddress: p.string().length(254),
+    fromName: p.string().length(255),
+    toAddresses: p.text(), // plain addresses, comma separated, at most 20
+    sentAt: p.datetime().length(3),
+    seen: p.boolean(),
+    flagged: p.boolean(),
+    size: p.integer(),
+    hasAttachments: p.boolean(),
+    preview: p.text().nullable(), // sealed
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+  },
+})
+export class MailboxMessage extends MailboxMessageSchema.class {}
+MailboxMessageSchema.setClass(MailboxMessage)

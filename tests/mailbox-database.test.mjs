@@ -140,22 +140,22 @@ for (const server of databases) {
       const stranger = await w.holder(await w.office(`Treasurer ${++n}`, { permissions: ['tasks.manage'] }))
       assert.equal(await w.refused(stranger.session, 'testMailbox', id), 'FORBIDDEN')
       assert.equal(await w.refused(null, 'testMailbox', id), 'FORBIDDEN')
-      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [id]) // a form never allows it; a row edited by hand must still be refused at connection time
-      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE' })
+      await w.d.q("update mailboxes set smtp_host = 'localhost', imap_host = 'localhost' where id = ?", [id]) // a form never allows it; a row edited by hand must still be refused at connection time
+      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE', imap: 'HOST_PRIVATE' })
       await w.d.q("update mailboxes set credential = 'v1.1.x' where id = ?", [id])
-      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'UNREADABLE' })
+      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'UNREADABLE', imap: 'UNREADABLE' })
     })
 
     test('Test connection is allowed once in 30 seconds for a mailbox, and of two at once only one is let through', async () => {
       await clean()
       const office = await w.office(`Secretary ${++n}`)
       const { id } = await w.ok(A.session, 'connectMailbox', office, form())
-      await w.d.q("update mailboxes set smtp_host = 'localhost' where id = ?", [id]) // answers HOST_PRIVATE at once, with no network
+      await w.d.q("update mailboxes set smtp_host = 'localhost', imap_host = 'localhost' where id = ?", [id]) // answers HOST_PRIVATE at once, with no network
       const answers = await Promise.all([0, 1].map((i) => w.call(i, A.session, 'testMailbox', id)))
       assert.deepEqual(answers.map((a) => a.ok ? a.result.smtp : a.error.code).sort(), ['HOST_PRIVATE', 'WAIT'])
       assert.equal(await w.refused(A.session, 'testMailbox', id), 'WAIT')
       await w.d.q(`update mailboxes set last_tested_at = ${w.d.ago(31)} where id = ?`, [id])
-      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE' }, 'after the wait it is allowed again')
+      assert.deepEqual(await w.ok(A.session, 'testMailbox', id), { smtp: 'HOST_PRIVATE', imap: 'HOST_PRIVATE' }, 'after the wait it is allowed again')
     })
 
     test('an archived office\'s mailbox can still be paused and removed, and nothing else', async () => {

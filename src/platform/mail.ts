@@ -1,8 +1,7 @@
 import 'server-only'
-import { lookup } from 'node:dns/promises'
 import { config } from './config'
 import { mailHtml, type Brand } from './mail-html'
-import { classify, isPrivateAddress } from './net-check'
+import { classify, resolvePublic } from './net-check'
 
 // The one place that sends system email, with the lodge's own SMTP account. TLS is always required and the certificate is always
 // checked: there is no setting that weakens either. The caller has validated `to` as one plain address (no line breaks), and `text`
@@ -33,12 +32,10 @@ function siteHosts(): string[] { try { return config().hosts } catch { return []
 // ConnectionProblem (net-check.ts): never the server's words. TLS is required and the certificate checked, as everywhere.
 export async function verifySmtp(smtp: { host: string; port: number; user: string; password: string }): Promise<void> {
   try {
-    const found = await lookup(smtp.host, { all: true }).catch(() => { throw Object.assign(new Error('DNS'), { code: 'DNS_FAILED' }) })
-    const address = found.find((a) => !isPrivateAddress(a.address))
-    if (!address || found.some((a) => isPrivateAddress(a.address))) throw Object.assign(new Error('PRIVATE'), { code: 'HOST_PRIVATE' })
+    const address = await resolvePublic(smtp.host)
     const { createTransport } = await import('nodemailer')
     await createTransport({
-      host: address.address, port: smtp.port, secure: smtp.port === 465, requireTLS: true, tls: { servername: smtp.host },
+      host: address, port: smtp.port, secure: smtp.port === 465, requireTLS: true, tls: { servername: smtp.host },
       auth: { user: smtp.user, pass: smtp.password }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
     }).verify()
   } catch (error) { throw Object.assign(new Error(classify(error)), { code: classify(error) }) }

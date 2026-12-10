@@ -3,13 +3,14 @@ import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { randomUUID } from 'node:crypto'
 import { changedByOther, entityManager, retrying } from '../../platform/db'
 import { seal, unseal } from '../../platform/credentials'
+import { verifyImap } from '../../platform/imap'
 import { verifySmtp } from '../../platform/mail'
 import { audited, type Entry } from '../audit/service'
 import { bodyOfOffice } from '../offices/bodies'
 import { Office } from '../offices/entities'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
-import { Mailbox, MailboxGrant } from './entities'
+import { Mailbox, MailboxFolder, MailboxGrant, MailboxMessage, MailboxThread } from './entities'
 import { addressOf, hostOf, imapPortOf, passwordOf, refuse, smtpPortOf, usernameOf, uuid } from './schemas'
 import type { Officer } from '../members/shared'
 
@@ -106,24 +107,25 @@ export async function setMailboxPaused(idValue: unknown, paused: boolean): Promi
   }, true)
 }
 
-// Removes the connection and its sealed password. Mail already fetched (later steps) is the office's and goes with the mailbox's own removal rules, not here.
+// Removes the connection, its sealed password, the grants and the headers and previews fetched from it (the mail itself stays on the mail server). Later steps' drafts are not here yet.
 export async function removeMailbox(idValue: unknown): Promise<void> {
   const a = await ofMailbox(idValue)
   await mutate(a, async (em) => {
     const mailbox = await em.findOne(Mailbox, { id: a.id, officeId: a.officeId }, lockWrite)
     if (!mailbox) throw refuse('NOT_FOUND')
     await em.nativeDelete(MailboxGrant, { mailboxId: mailbox.id }) // what was shared goes with the connection
+    await em.nativeDelete(MailboxMessage, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxThread, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxFolder, { mailboxId: mailbox.id }) // and the copy of its mail kept here: the mail itself stays on the server
     em.remove(mailbox)
     return { result: undefined, entry: { action: 'mailbox.removed', recordType: 'mailbox', recordId: mailbox.id, officeId: a.officeId, body: a.body } }
   }, true)
 }
 
-// "Test connection": the sending side's login, nothing sent (the receiving side joins in step 4, with its library). Says only ok, or one fixed code of
+// "Test connection": the sending side's login (nothing sent) and the receiving side's login (nothing read). Says, for each side, only ok, or one fixed code of
 // platform/net-check.ts: CONNECT_FAILED, TLS_FAILED, LOGIN_FAILED, HOST_PRIVATE or FAILED. The password is opened here and goes nowhere else. It changes nothing, so it writes no history.
 // At most one test of a mailbox in TEST_WAIT_MS, for everybody: one conditional UPDATE claims the slot (it locks the row, so of two at once exactly one wins), kept in the database, never in memory.
 // WAIT is the answer to the other. shortcut: no wait per person across mailboxes; that needs a table of its own, and the person needs mailbox.connect and a click for each.
 export const TEST_WAIT_MS = 30_000
-export async function testMailbox(idValue: unknown): Promise<{ smtp: 'ok' | string }> {
+export async function testMailbox(idValue: unknown): Promise<{ smtp: 'ok' | string; imap: 'ok' | string }> {
   const a = await ofMailbox(idValue)
   const mailbox = await (await entityManager()).findOne(Mailbox, { id: a.id, officeId: a.officeId }, { refresh: true })
   if (!mailbox) throw refuse('NOT_FOUND')
@@ -131,6 +133,11 @@ export async function testMailbox(idValue: unknown): Promise<{ smtp: 'ok' | stri
   const claimed = await (await entityManager()).nativeUpdate(Mailbox, { id: mailbox.id, $or: [{ lastTestedAt: null }, { lastTestedAt: { $lt: new Date(now - TEST_WAIT_MS) } }] }, { lastTestedAt: new Date(now) })
   if (!claimed) throw refuse('WAIT')
   let password: string
-  try { password = unseal(where(mailbox.id), mailbox.credential) } catch { return { smtp: 'UNREADABLE' } } // the keys changed: the password must be entered again
-  try { await verifySmtp({ host: mailbox.smtpHost, port: mailbox.smtpPort, user: mailbox.username, password }); return { smtp: 'ok' } } catch (error) { return { smtp: (error as { code?: string }).code ?? 'FAILED' } }
+  try { password = unseal(where(mailbox.id), mailbox.credential) } catch { return { smtp: 'UNREADABLE', imap: 'UNREADABLE' } } // the keys changed: the password must be entered again
+  const side = (check: Promise<void>) => check.then(() => 'ok', (error) => (error as { code?: string }).code ?? 'FAILED')
+  const [smtp, imap] = await Promise.all([
+    side(verifySmtp({ host: mailbox.smtpHost, port: mailbox.smtpPort, user: mailbox.username, password })),
+    side(verifyImap({ host: mailbox.imapHost, port: mailbox.imapPort, user: mailbox.username, password })),
+  ])
+  return { smtp, imap }
 }

@@ -14,11 +14,11 @@ export const MAILBOX_MESSAGES: Record<string, string> = {
 }
 // What Test connection says. Fixed sentences: the server's own words are never shown (they can hold names and banners).
 export const TEST_WORDS: Record<string, string> = {
-  ok: 'The sending login works. (The receiving side is checked once reading mail is added.)',
-  CONNECT_FAILED: 'Could not reach the sending server. Check the server name and the port, and that the host allows the connection.',
-  TLS_FAILED: 'The secure connection failed or its certificate was not accepted. Check the port (465, or 587) and the server name: it must be the name on the host’s certificate.',
+  ok: 'The sending login and the receiving login both work.',
+  CONNECT_FAILED: 'Could not reach the server. Check the server name and the port, and that the host allows the connection.',
+  TLS_FAILED: 'The secure connection failed or its certificate was not accepted. Check the port (465 or 587 for sending, 993 for receiving) and the server name: it must be the name on the host’s certificate.',
   LOGIN_FAILED: 'The server refused the user name or the password. Check them, and replace the saved password if it has changed.',
   HOST_PRIVATE: 'That server name points at this computer or a private network, which is not allowed.',
   UNREADABLE: 'The saved password cannot be read, probably because the website’s keys have changed. Enter the password again.',
-  FAILED: 'The test failed for a reason that cannot be said. Nothing was sent.',
+  FAILED: 'The test failed for a reason that cannot be said. Nothing was sent or read.',
 }

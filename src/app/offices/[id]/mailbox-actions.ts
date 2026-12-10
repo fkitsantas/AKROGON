@@ -22,8 +22,10 @@ export async function removeMailboxAction(_: Answer, form: FormData): Promise<An
 }
 export async function testMailboxAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => {
-    const { smtp } = await testMailbox(form.get('mailbox'))
-    return smtp === 'ok' ? { ok: TEST_WORDS.ok } : { error: TEST_WORDS[smtp] ?? TEST_WORDS.FAILED! }
+    const { smtp, imap } = await testMailbox(form.get('mailbox'))
+    const word = (code: string) => TEST_WORDS[code] ?? TEST_WORDS.FAILED!
+    if (smtp === 'ok' && imap === 'ok') return { ok: TEST_WORDS.ok }
+    return { error: [smtp !== 'ok' && `Sending: ${word(smtp)}`, imap !== 'ok' && `Receiving: ${word(imap)}`].filter(Boolean).join(' ') }
   })
 }
 
