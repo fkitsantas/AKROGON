@@ -15,6 +15,10 @@ const TITLE = 'Your sessions'
 
 // A list, not a table, so that it fits at 320 px. Nothing about a browser is stored, so none is shown: the two times and "this browser" are what tell them apart.
 // This browser is always in the list and has no button: signing out of it is the Sign out button of the menu.
+/**
+ * /account/sessions: the signed-in person's own open sessions, passkeys and online setting. Any signed-in person may see it, about themselves only (a stranger gets
+ * SignedOut); the services read the person from the session. The actions stay thin and call the services.
+ */
 export default async function Sessions() {
   const person = await currentPerson().catch(() => null)
   if (!person) return <Members title={TITLE} current="/account/sessions"><PageHeading title={TITLE} /><SignedOut /></Members>

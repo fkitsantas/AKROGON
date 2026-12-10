@@ -1,3 +1,4 @@
+// One backup file as a download. downloadBackup checks `backups.manage` and writes the audit entry before any byte is sent; FORBIDDEN is answered with 403.
 import { Readable } from 'node:stream'
 import { forbidden } from '../../../../modules/pilot/access'
 import { downloadBackup } from '../../../../modules/pilot/backups'

@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic'
 
 // The first page a lodge's people see: its own name and the way in. The hosting checks are mentioned only to someone who holds the pilot secret.
 // lodgeName() answers null when there is no name yet or the table is not there, so this page never fails.
+/** The start page, `/`. Anybody may see it. It shows the lodge's name and, to a signed-in person, only their own address. */
 export default async function Start() {
   const name = (await lodgeName()) ?? 'Akrogon'
   const checks = await pilotPermitted().catch(() => false)
