@@ -672,6 +672,23 @@
           "enumItems": [],
           "mappedType": "string"
         },
+        "file_id": {
+          "name": "file_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "id": {
           "name": "id",
           "type": "uuid",
@@ -705,6 +722,57 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "boolean"
+        },
+        "issued_at": {
+          "name": "issued_at",
+          "type": "timestamptz(3)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 3,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "datetime"
+        },
+        "issued_by_office": {
+          "name": "issued_by_office",
+          "type": "varchar(120)",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": 120,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "string"
+        },
+        "issued_by_user_id": {
+          "name": "issued_by_user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         },
         "open_marker": {
           "name": "open_marker",
@@ -825,6 +893,23 @@
           "enumItems": [],
           "mappedType": "string"
         },
+        "template_version": {
+          "name": "template_version",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
+        },
         "updated_at": {
           "name": "updated_at",
           "type": "timestamptz(3)",
@@ -896,8 +981,8 @@
         },
         {
           "name": "clearance_requests_status",
-          "expression": "status is not null and status in ('open', 'withdrawn')",
-          "definition": "check (status is not null and status in ('open', 'withdrawn'))"
+          "expression": "status is not null and status in ('open', 'withdrawn', 'issued')",
+          "definition": "check (status is not null and status in ('open', 'withdrawn', 'issued'))"
         }
       ],
       "triggers": [],

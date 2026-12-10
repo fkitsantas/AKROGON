@@ -1,6 +1,6 @@
 # Plan: clearance certificates (issue 155)
 
-Status: planned. Step 1 is built on this branch; the rest is planned. Brought forward from Phase 6 (roadmap, step 3 of the order). The rule text and the longer discussion are in `docs/research/office-sections-plan.md`, section 3; this plan does not copy them.
+Status: steps 1 to 3 are built on this branch (database tests written, not run); steps 4 to 6 are planned. The owner accepted all nine default answers below (recorded on issue 155). Brought forward from Phase 6 (roadmap, step 3 of the order). The rule text and the longer discussion are in `docs/research/office-sections-plan.md`, section 3; this plan does not copy them.
 
 ## Goal
 
@@ -15,7 +15,7 @@ Step 1, `clearance_requests` (plain uuid columns, no foreign keys, UUIDs from th
 - The Treasurer's statement: `indebted` (null until stated), `clear_to` (day, nullable), `discharged_on` (day, nullable, only when indebted), `stated_at`, `stated_by_user_id`, `stated_by_office`. No name or address is kept: the name is read when shown, "Former member #…" once erased.
 - Checks: body, status, marker state.
 
-Step 2 adds (new migration): `issued_at`, `issued_by_*`, `file_id` (the PDF, kept in Files through `files/generated`, as minutes do; the degree is question 5), `facts_hash`, and a snapshot of the facts printed (case, dates, cause, indebted statement) so a later change of the record never alters an issued certificate. Step 3 adds delivery: `delivered_how` (`handed`, `posted`), `delivered_on`, `post_reference`.
+Step 3 (built, in the same migration): `issued_at`, `issued_by_user_id`, `issued_by_office`, `file_id`, `template_version`; the status `issued`. The PDF kept in Files is the record of what was printed (no separate snapshot or hash: a later change of the record never alters it). Planned before: `issued_at`, `issued_by_*`, `file_id` (the PDF, kept in Files through `files/generated`, as minutes do; the degree is question 5), `facts_hash`, and a snapshot of the facts printed (case, dates, cause, indebted statement) so a later change of the record never alters an issued certificate. Step 3 adds delivery: `delivered_how` (`handed`, `posted`), `delivered_on`, `post_reference`.
 
 No template table at first: the wording is code, versioned by a `template_version` number stored on each issued row. A lodge-edited template (the office-sections plan, "documents and templates") is a later step and an owner question.
 
@@ -46,8 +46,8 @@ Every function checks its permission itself, again inside the transaction after 
 ## Steps (small pull requests into `Development`, each with tests)
 
 1. Done here: permissions, `clearance_requests`, both migrations, `case.ts`, open, state, withdraw, list, get; unit tests; database tests written and NOT run. No screen.
-2. Screens `/clearance` and `/clearance/[id]`, the menu item, words for the audit history.
-3. The certificate PDF for the member case and the former-member case (draft wording), `issueCertificate`, the snapshot, the PDF kept in Files, a unit test of the PDF text.
+2. Done: screens `/clearance` and `/clearance/[id]`, the menu item (one link for either right), the audit words, `requestChoices`.
+3. Done: the certificate PDF for the member and former-member cases (`certificate.ts`, draft wording marked on every certificate), `issueCertificate`, the PDF kept in Files at the officer's own degree with no name in its title, unit tests of the words. The officer needs a degree of his own (a Secretary with none cannot make it); the amount owed is never held or printed.
 4. Delivery record, an envelope sheet marked "Private and Confidential" (a second PDF), the note to the Treasurer without arrears.
 5. The "no certificate may be granted" marker (expelled from the Craft, former Rule 277A, Paragraph 6), set by the Secretary and confirmed by the Master; blocks step 3 with the reason in words. Only after the owner answers question 3.
 6. Replace the statement by the Treasurer's records when Phase 6 lands, keeping the statement as the fallback; a lodge-edited template.

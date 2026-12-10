@@ -11,7 +11,7 @@ const ClearanceRequestSchema = defineEntity({
   indexes: [{ properties: ['body', 'status'] }],
   checks: [
     { name: 'clearance_requests_body', expression: "body is not null and body in ('lodge', 'chapter')" },
-    { name: 'clearance_requests_status', expression: "status is not null and status in ('open', 'withdrawn')" },
+    { name: 'clearance_requests_status', expression: "status is not null and status in ('open', 'withdrawn', 'issued')" },
     { name: 'clearance_requests_channel', expression: "channel is not null and channel in ('in_person', 'letter', 'email')" },
     { name: 'clearance_requests_marker_state', expression: "(status = 'open' and open_marker is not null and open_marker = 1) or (status <> 'open' and open_marker is null)" },
   ],
@@ -29,6 +29,11 @@ const ClearanceRequestSchema = defineEntity({
     statedAt: p.datetime().length(3).nullable(),
     statedByUserId: p.uuid().nullable(),
     statedByOffice: p.string().length(120).nullable(),
+    issuedAt: p.datetime().length(3).nullable(), // the certificate: made once, kept as a PDF in Files (file_id); the PDF is the record of what was printed
+    issuedByUserId: p.uuid().nullable(),
+    issuedByOffice: p.string().length(120).nullable(),
+    fileId: p.uuid().nullable(),
+    templateVersion: p.smallint().nullable(),
     createdBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()),

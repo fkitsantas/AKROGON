@@ -107,7 +107,7 @@ for (const server of databases) {
         ['editItem', theirs.meeting, theirs.meetingItem, { title: 'y' }], ['removeItem', theirs.meeting, theirs.meetingItem], ['moveItem', theirs.meeting, theirs.meetingItem, 'down'],
         ['getSummons', theirs.meeting], ['saveSummons', theirs.meeting, { business: 'x' }], ['sendSummons', theirs.meeting], ['myMeetings', other], ['replyInApp', theirs.meeting, { attending: 'no' }], ['repliesOf', theirs.meeting], ['attendanceOf', theirs.meeting], ['recordReplyFor', theirs.meeting, randomUUID(), { attending: 'no' }], ['recordAttendance', theirs.meeting, { present: [] }],
         ['draftMinutes', theirs.meeting, { text: 'x', minRank: 1 }], ['saveMinutes', theirs.minutes, { text: 'y' }], ['confirmMinutes', theirs.minutes, { confirmingMeetingId: theirs.meeting, chairPersonId: randomUUID() }], ['setMinutesDegree', theirs.minutes, 2], ['issueMinutesPdf', theirs.minutes], ['getMinutes', theirs.minutes], ['minutesOfMeeting', theirs.meeting], ['confirmChoices', theirs.minutes], ['listMinutes', other],
-        ['openRequest', other, randomUUID(), { channel: 'letter' }], ['stateStanding', theirs.clearance, { indebted: false }], ['withdrawRequest', theirs.clearance], ['getRequest', theirs.clearance], ['listRequests', other],
+        ['openRequest', other, randomUUID(), { channel: 'letter' }], ['stateStanding', theirs.clearance, { indebted: false }], ['withdrawRequest', theirs.clearance], ['getRequest', theirs.clearance], ['listRequests', other], ['requestChoices', other], ['issueCertificate', theirs.clearance],
         ['listWorkTypes', other], ['addWorkType', other, 'Supper'], ['archiveWorkType', theirs.workType],
         ['electView', other], ['setElect', other, theirs.office, { choice: 'continues' }],
         ['planView', other], ['setItem', theirs.plan, theirs.target, 1, null, { outcome: 'vacant' }], ['keepAllUndecided', theirs.plan], ['confirm', theirs.plan, { meeting: theirs.meeting }], ['linkMeeting', theirs.plan, theirs.meeting], ['resendMail', theirs.welcomed], ['cancelPlan', theirs.plan], ['completeNowByElect', theirs.plan],
@@ -491,9 +491,9 @@ for (const server of databases) {
       const L = await w.holder(await w.office(`Menu lodge ${++n}`, { permissions: full })), C = await w.holder(await w.office(`Menu chapter ${++n}`, { body: 'chapter', permissions: full }))
       const lv = await view(L.session), cv = await view(C.session)
       assert.deepEqual([sections(lv), lv.bodies, lv.who], [[null, 'Lodge', 'You'], ['lodge'], 'lodge'])
-      assert.deepEqual(links(lv, 'Lodge'), ['/settings', '/files', '/minutes', '/offices', '/meetings/mine', '/handovers', '/audit'], 'the lodge\'s addresses are the ones it always had, and Files for a person who belongs to the lodge')
+      assert.deepEqual(links(lv, 'Lodge'), ['/settings', '/files', '/minutes', '/clearance', '/offices', '/meetings/mine', '/handovers', '/audit'], 'the lodge\'s addresses are the ones it always had, and Files for a person who belongs to the lodge')
       assert.deepEqual([sections(cv), cv.bodies, cv.who], [[null, 'Chapter', 'You'], ['chapter'], 'chapter'])
-      assert.deepEqual(links(cv, 'Chapter'), ['/settings?body=chapter', '/files?body=chapter', '/minutes?body=chapter', '/offices?body=chapter', '/meetings/mine?body=chapter', '/handovers?body=chapter', '/audit?body=chapter'])
+      assert.deepEqual(links(cv, 'Chapter'), ['/settings?body=chapter', '/files?body=chapter', '/minutes?body=chapter', '/clearance?body=chapter', '/offices?body=chapter', '/meetings/mine?body=chapter', '/handovers?body=chapter', '/audit?body=chapter'])
       const userId = await w.user(), lodgeSeat = await w.office(`Both lodge ${++n}`, { permissions: ['settings.view'] }), chapterSeat = await w.office(`Both chapter ${++n}`, { body: 'chapter', permissions: ['audit.view'] })
       await w.assign(lodgeSeat, userId); const ended = await w.assign(chapterSeat, userId)
       const both = await view(await w.session(userId))
