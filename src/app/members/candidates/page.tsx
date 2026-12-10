@@ -1,3 +1,7 @@
+// Candidates for membership of one body: who proposed and seconded them, the outcome the body reached, and the step that makes an elected candidate a member.
+// Who may see it: candidates.manage in the body, checked by listCandidates; this page only renders. Akrogon holds no ballot, it records the result.
+// Actions stay thin (../actions.ts); the service checks the permission again.
+
 import { ActionForm } from '../../_ui/ActionForm'
 import { BodyTabs } from '../../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../../_ui/body'
@@ -13,6 +17,7 @@ export const dynamic = 'force-dynamic'
 const TITLE = 'Candidates'
 const OUTCOME = { pending: 'Waiting for the outcome', elected: 'Elected', not_elected: 'Not elected', withdrawn: 'Withdrew' } as const
 
+/** The candidates page (Server Component). */
 export default async function CandidatesPage({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const { body, bodies } = await bodyChoice(searchParams)
   // The service decides who may see this: nothing is shown to anyone it refuses.
