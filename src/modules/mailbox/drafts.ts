@@ -135,19 +135,23 @@ export async function saveDraft(idValue: unknown, input: Record<string, unknown>
 }
 
 // Frozen at the revision the person saw. A person who may send, submitting their own draft, sends it without a queue (still with the Undo); anyone else's goes to approval.
-export async function submitDraft(idValue: unknown, revision: unknown, ack?: unknown): Promise<{ state: 'submitted' | 'approved' }> {
+// `note` is optional: a few words for the approver (sealed in the draft's note, shown beside the draft while it waits; a note sent back by the approver replaces it).
+export async function submitDraft(idValue: unknown, revision: unknown, ack?: unknown, noteValue?: unknown): Promise<{ state: 'submitted' | 'approved' }> {
   const { a, id } = await ofDraft(idValue, DRAFT)
   const seen = revisionOf(revision)
+  const note = typeof noteValue === 'string' && noteValue.trim() ? noteOf(noteValue) : null
   return mutate<{ state: 'submitted' | 'approved' }>(a, DRAFT, async (em, c) => {
     await open(em, c)
     const draft = await load(em, c, id)
     if (!(EDITABLE as readonly string[]).includes(draft.state) || draft.revision !== seen) throw refuse('CHANGED')
     await snapshot(em, c, draft, 'submitted')
+    draft.note = null // an earlier note of the approver's is answered by this submission
     if (c.level >= SEND && draft.authorUserId === c.a.actor.id) {
       await queue(em, c, draft, c.a.actor.id, ack)
       return { result: { state: 'approved' as const }, entry: [entry(c, draft, 'mail.draft.submitted', { state: { from: 'editing', to: 'approved' } }), entry(c, draft, 'mail.draft.approved', { revision: { from: null, to: draft.revision } })] }
     }
     draft.state = 'submitted'; draft.updatedAt = new Date()
+    if (note) draft.note = seal(where(draft.id, 'note'), note)
     return { result: { state: 'submitted' as const }, entry: entry(c, draft, 'mail.draft.submitted', { state: { from: 'editing', to: 'submitted' } }) }
   })
 }

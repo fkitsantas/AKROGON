@@ -15,7 +15,7 @@ export async function saveDraftAction(_: Answer, form: FormData): Promise<Answer
   return run(async () => { await saveDraft(text(form, 'draft'), Object.fromEntries(form)); return { ok: 'Saved.' } })
 }
 export async function submitDraftAction(_: Answer, form: FormData): Promise<Answer> {
-  return run(async () => ({ ok: (await submitDraft(text(form, 'draft'), text(form, 'revision'), text(form, 'ack'))).state === 'approved' ? 'Queued. It is sent at the next check, at least 15 seconds from now, and you can still withdraw it until then.' : 'Sent for approval.' }))
+  return run(async () => ({ ok: (await submitDraft(text(form, 'draft'), text(form, 'revision'), text(form, 'ack'), text(form, 'note'))).state === 'approved' ? 'Queued. It is sent at the next check, at least 15 seconds from now, and you can still withdraw it until then.' : 'Sent for approval.' }))
 }
 export async function recallDraftAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await recallDraft(text(form, 'draft'), text(form, 'revision')); return { ok: 'Taken back. You can edit it again.' } })

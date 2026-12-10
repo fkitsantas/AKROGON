@@ -348,5 +348,20 @@ for (const server of databases) {
       assert.equal(await w.refused(x.AS.session, 'readDraft', id), 'NOT_FOUND'); assert.equal(await w.refused(x.AS.session, 'listDrafts', x.id), 'NOT_FOUND')
       assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).state, 'submitted', 'it stays in the queue')
     })
+
+    test('a note on submit is sealed, shown to the approver, kept out of the history, and gone once the approver answers or it is submitted again without one', async () => {
+      const x = await setup()
+      const id = await create(x)
+      await w.ok(x.AS.session, 'submitDraft', id, 1, null, 'Please check the date of the meeting.')
+      assert.ok(!(await row(id)).note.includes('date of the meeting'), 'sealed')
+      assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).note, 'Please check the date of the meeting.')
+      assert.ok(!JSON.stringify(await history(id)).includes('date of the meeting'), 'no text in the history')
+      await w.ok(x.SEC.session, 'returnDraft', id, 1, 'Add the time.')
+      assert.equal((await w.ok(x.AS.session, 'readDraft', id)).note, 'Add the time.')
+      await w.ok(x.AS.session, 'submitDraft', id, 1)
+      assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).note, null, 'an old note does not follow the draft')
+      const other = await create(x)
+      assert.equal(await w.refused(x.AS.session, 'submitDraft', other, 1, null, 'x'.repeat(1001)), 'BAD_INPUT')
+    })
   })
 }

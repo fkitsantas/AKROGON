@@ -27,6 +27,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   return <Members title={TITLE} current="/mail">
     <PageHeading title={d.subject} back={back} lead={STATE_WORDS[d.state] ?? d.state} />
     {d.note && d.state === 'returned' && <Notice tone="warn" label="Sent back.">{d.note}</Notice>}
+    {d.note && d.state === 'submitted' && <Notice label="Note from the author.">{d.note}</Notice>}
     {d.cautions.map((c) => <Notice key={c} tone="warn" label="Look before approving.">{c}</Notice>)}
     {d.outbox?.status === 'queued' && <Notice label="Waiting to be sent.">It is sent at the first check after {dateTimeIn(new Date(d.outbox.notBefore), zone)}. Until it starts, you can withdraw it below.</Notice>}
     {d.outbox?.status === 'held' && <Notice tone="warn" label="Held.">{HELD_WORDS[d.outbox.error ?? ''] ?? 'It was held.'} {d.maySend ? 'Release it when that is put right, or withdraw it.' : 'Someone who may send must decide.'}</Notice>}
@@ -73,7 +74,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
 
     <Sheet title="What you can do" id="do">
       <div className="acts">
-        {(d.state === 'editing' || d.state === 'returned') && <ActionForm action={submitDraftAction} label={sendLabel}>{hidden}</ActionForm>}
+        {(d.state === 'editing' || d.state === 'returned') && <ActionForm action={submitDraftAction} label={sendLabel}>{hidden}{!(d.maySend && d.own) && <Field label="A note for the approver (optional)"><textarea className="ha-area" name="note" rows={3} maxLength={1000} /></Field>}</ActionForm>}
         {d.state === 'submitted' && !d.maySend && <ActionForm action={recallDraftAction} label="Take it back to edit" tone="plain">{hidden}</ActionForm>}
         {d.state === 'submitted' && d.maySend && <ActionForm action={approveDraftAction} label={d.newer ? 'I have read the new messages, approve and send' : 'Approve this text and send'}>{hidden}</ActionForm>}
         {d.state === 'submitted' && d.maySend && <Confirm summary="Send it back with a note…"><ActionForm action={returnDraftAction} label="Send back" tone="plain">{hidden}<Field label="What should change?"><textarea className="ha-area" name="note" required rows={3} maxLength={1000} /></Field></ActionForm></Confirm>}
