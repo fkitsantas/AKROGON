@@ -41,7 +41,7 @@ for (const server of databases) {
       await w.d.q(`update memberships set linked_at = ${w.d.ago(0)} where person_id = ? and body = ?`, [id, body])
       await w.d.q(`update sessions set contact_at = ${w.d.ago(5)} where user_id = ?`, [P.userId])
       await w.d.q('update users set appear_offline = ? where id = ?', [true, P.userId])
-      await w.d.q(`insert into passkeys (id, user_id, credential_id, public_key, alg, sign_count, name, created_at) values (?, ?, ?, 'AA', -7, 0, 'Her phone', ${w.d.ago(0)})`, [randomUUID(), P.userId, randomUUID().replace(/-/g, '')])
+      await w.d.q(`insert into passkeys (id, user_id, credential_id, public_key, alg, sign_count, backup_eligible, name, created_at) values (?, ?, ?, 'AA', -7, 0, ${w.d.postgres ? 'false' : '0'}, 'Her phone', ${w.d.ago(0)})`, [randomUUID(), P.userId, randomUUID().replace(/-/g, '')])
       await w.d.q(`insert into invitations (id, token_hash, email, purpose, expires_at, created_by, created_at) values (?, ?, ?, 'link_membership', ${w.d.ago(-3600)}, ?, ${w.d.ago(0)})`, [randomUUID(), randomUUID().replaceAll('-', '').padEnd(64, '0'), P.email, s.userId])
       return { id, P }
     }
@@ -107,9 +107,9 @@ for (const server of databases) {
 
     // #146 (security review). NOT RUN when written (no database was allowed).
     test('erasing a member cuts their reply links and removes the guest names they typed, and keeps their reply and where they sat', async () => {
-      const s = await keeper(), a = await linked(s), b = await linked(s, 'chapter')
+      const s = await keeper(), a = await linked(s), b = await linked(await keeper('chapter'), 'chapter')
       const m = [randomUUID(), randomUUID()], hash = () => randomUUID().replaceAll('-', '').padEnd(64, '0')
-      for (const [i, body] of ['lodge', 'chapter'].entries()) await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', 'planned', ${w.d.ago(-86400)}, ${w.d.ago(-80000)}, 'Europe/London', ?, ${w.d.ago(0)}, ${w.d.ago(0)})`, [m[i], body, s.userId])
+      for (const [i, body] of ['lodge', 'chapter'].entries()) await w.d.q(`insert into meetings (id, body, kind, status, starts_at, ends_at, zone, created_by, created_at, updated_at) values (?, ?, 'regular', 'planned', ${w.d.ago(-80000)}, ${w.d.ago(-86400)}, 'Europe/London', ?, ${w.d.ago(0)}, ${w.d.ago(0)})`, [m[i], body, s.userId])
       await w.d.q(`insert into memberships (id, person_id, body, current_status, created_at, linked_at) values (?, ?, 'chapter', 'active', ${w.d.ago(0)}, ${w.d.ago(0)})`, [randomUUID(), a.id])
       for (const meeting of m) {
         await w.d.q(`insert into meeting_recipients (id, meeting_id, person_id, token_hash, expires_at, created_at) values (?, ?, ?, ?, ${w.d.ago(-3600)}, ${w.d.ago(0)})`, [randomUUID(), meeting, a.id, hash()])
