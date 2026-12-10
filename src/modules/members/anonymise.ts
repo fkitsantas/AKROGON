@@ -7,10 +7,11 @@ import { PersonLevel } from '../levels/entities'
 import { Invitation, Notice } from '../offices/entities'
 import type { Body } from '../offices/permissions'
 import { Membership, MembershipStatus, Person } from './entities'
+import { FORMER, formerLast } from './names'
 
 // What erasing a person in one body does to the data, with no permission check: the caller has made every one (eraseMember in personal.ts, and the step that applies the erasures again after a
 // restore, src/platform/db/erasures.ts). The caller holds the person's row (and the memberships') locked in this transaction. See personal.ts for what is erased and what stays.
-export const FORMER = 'Former member'
+export { FORMER }
 
 // Every sign-in this person had, not only the one linked now: a person who was unlinked before the erasure has no user_id on the record, but their linking is in the history
 // (member.linked is written by the person themselves, so its actor is the sign-in). A sign-in that another record uses now is left out. shortcut: a link made after the backup that a
@@ -44,7 +45,7 @@ export async function anonymisePerson(em: EntityManager, person: Person, body: B
   const user = userId ? await em.findOne(User, { id: userId }, { refresh: true }) : null
   const emails = [person.email, user?.email].filter((e): e is string => !!e)
   person.firstName = FORMER
-  person.lastName = `#${id.slice(0, 8)}`
+  person.lastName = formerLast(id)
   person.knownAs = null
   person.email = null
   person.userId = null

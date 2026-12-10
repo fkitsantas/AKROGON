@@ -6,6 +6,8 @@ import { columnExists, tableExists } from '../../platform/db/restore'
 import { lodgeZone } from '../lodge/zone'
 import { asBody, bodyOfOffice, openBodies } from '../offices/bodies'
 import { memberAccess } from '../members/access'
+import { erasedActors } from '../members/erased'
+import { actorShown } from '../members/names'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
 import { heldHere, holdings, requirePermission } from '../offices/guard'
 import type { Body } from '../offices/permissions'
@@ -77,9 +79,10 @@ const ofBody = async (body: Body, actorId: string | null): Promise<FilterQuery<A
 
 export async function recentEntries(body: Body, limit = 100) {
   const actor = await requirePermission('audit.view', body)
-  const rows = await (await entityManager()).find(AuditEntry, await ofBody(body, actor.id), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
+  const em = await entityManager(), erased = await erasedActors(em, body)
+  const rows = await em.find(AuditEntry, await ofBody(body, actor.id), { orderBy: { createdAt: 'desc', id: 'desc' }, limit, fields: ['id', 'createdAt', 'actorId', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   return rows.map((r) => ({
-    id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action,
+    id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), office: r.officeName, action: r.action,
     recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result,
   }))
 }
@@ -99,7 +102,9 @@ function position(cursor: string | undefined): { at: Date; id: string } | null {
 export async function historyPage(body: Body, filter: HistoryFilter, size = 30) {
   const actor = await requirePermission('audit.view', body)
   const and: FilterQuery<AuditEntry>[] = [await ofBody(body, actor.id)]
-  if (filter.person?.trim()) and.push({ actorName: contains(filter.person.trim()) })
+  // An erased person is found by no name: the search must not tell what the page does not show.
+  const em = await entityManager(), erased = await erasedActors(em, body)
+  if (filter.person?.trim()) and.push({ actorName: contains(filter.person.trim()), ...(erased.size ? { $or: [{ actorId: null }, { actorId: { $nin: [...erased.keys()] } }] } : {}) })
   if (filter.office?.trim()) and.push({ officeName: contains(filter.office.trim()) })
   if (isKind(filter.kind)) and.push({ $or: KINDS[filter.kind].prefixes.map((prefix) => ({ action: { $like: `${prefix}%` } })) })
   // The days of the filter are days in the lodge's zone: from the start of the first to the start of the day after the last, across the change of the clocks.
@@ -109,11 +114,11 @@ export async function historyPage(body: Body, filter: HistoryFilter, size = 30) 
   if (to) and.push({ createdAt: { $lt: to } })
   const after = position(filter.cursor)
   if (after) and.push({ $or: [{ createdAt: { $lt: after.at } }, { createdAt: after.at, id: { $lt: after.id } }] })
-  const rows = await (await entityManager()).find(AuditEntry, { $and: and }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
+  const rows = await em.find(AuditEntry, { $and: and }, { orderBy: { createdAt: 'desc', id: 'desc' }, limit: size + 1, fields: ['id', 'createdAt', 'actorId', 'actorName', 'officeName', 'action', 'recordType', 'recordId', 'changes', 'result'] })
   const last = rows[size - 1]
   return {
     zone,
     next: rows.length > size && last ? Buffer.from(JSON.stringify([last.createdAt.getTime(), last.id])).toString('base64url') : null,
-    entries: rows.slice(0, size).map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: r.actorName, office: r.officeName, action: r.action, recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result })),
+    entries: rows.slice(0, size).map((r) => ({ id: r.id, at: r.createdAt.toISOString(), actor: actorShown(erased, r.actorId, r.actorName), office: r.officeName, action: r.action, recordType: r.recordType, recordId: r.recordId, changes: r.changes, result: r.result })),
   }
 }
