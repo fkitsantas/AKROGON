@@ -117,8 +117,8 @@ const NEWEST_COLUMNS = {
   office_assignments: ['capacity', 'seat', 'transfer_id'],
   audit_entries: ['subject_office_id', 'body', 'visible_rank'],
   users: ['appear_offline'],
-  sessions: ['contact_at'],
-  installation_settings: ['files_quota_bytes'],
+  sessions: ['contact_at', 'method'],
+  installation_settings: ['files_quota_bytes', 'contacts_lodge', 'contacts_chapter'],
 }
 const blockEnd = (lines, i) => { const end = lines.findIndex((x, j) => j > i && x[0] === '{'); return end < 0 ? lines.length : end }
 const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
