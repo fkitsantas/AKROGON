@@ -26,7 +26,7 @@ import { refuse, uuid } from './schemas'
 //  - Every change is one transaction with its history entry, after the mailbox row is locked (first statement); the person's level is read again under that lock, and a change
 //    names the revision it saw (CHANGED if someone else got there first). The history has ids, states and counts only: never an address, a subject or any text.
 // Errors have a `code`: FORBIDDEN, NOT_FOUND (also for a mailbox or thread the person may not see), BAD_INPUT, ARCHIVED, CHANGED (revision or state moved on), TOO_LATE (already being sent), NEW_MESSAGE (a message has come into the conversation that the approver has not read), UNCHANGED.
-export const UNDO_SECONDS = 15
+export const UNDO_SECONDS = 15, LEASE_MS = 5 * 60_000
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const where = (id: string, column: 'content' | 'note') => `mail_drafts:${id}:${column}`
 const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1)
@@ -64,6 +64,14 @@ async function load(em: EntityManager, c: Ctx, id: string): Promise<MailDraft> {
   if (draft.threadId && c.level < MANAGE && !(await em.count(MailboxThread, { id: draft.threadId, visibility: 'shared' }))) throw refuse('NOT_FOUND') // a thread made private takes its drafts out of sight
   if (c.level < SEND && draft.authorOfficeId !== c.actingOffice) throw refuse('NOT_FOUND') // an office's drafts are its own
   return draft
+}
+// The editing lease: one editor at a time. `held` is true while another person's lease has not run out (EDITING then); `take` gives the lease to the caller for LEASE_MS, and every save
+// renews it, so a person who stops leaves it to run out in at most five minutes. Read under the mailbox lock, like the rest, so of two at once one wins.
+// shortcut: no "release" button; the lease runs out by itself. Add one if five minutes of waiting is too long in practice.
+const held = (draft: MailDraft, c: Ctx) => !!draft.editorUserId && draft.editorUserId !== c.a.actor.id && !!draft.leaseUntil && draft.leaseUntil.getTime() > Date.now()
+function take(draft: MailDraft, c: Ctx) {
+  if (held(draft, c)) throw refuse('EDITING')
+  draft.editorUserId = c.a.actor.id; draft.editorOfficeId = c.actingOffice; draft.leaseUntil = new Date(Date.now() + LEASE_MS)
 }
 const open = async (em: EntityManager, c: Ctx) => { if (await em.count(Office, { id: c.mailbox.officeId, archivedAt: { $ne: null } })) throw refuse('ARCHIVED') }
 // A copy of what the draft says now, with who did what: when it is submitted, edited by someone else than its author, returned and approved.
@@ -112,6 +120,18 @@ export async function createDraft(mailboxId: unknown, input: Record<string, unkn
   })
 }
 
+// "Start editing": takes the lease so that nobody else edits meanwhile (a save does the same). EDITING if another person's lease is still running.
+export async function startEditing(idValue: unknown): Promise<void> {
+  const { a, id } = await ofDraft(idValue, DRAFT)
+  await mutate(a, DRAFT, async (em, c) => {
+    await open(em, c)
+    const draft = await load(em, c, id)
+    if (!(EDITABLE as readonly string[]).includes(draft.state) && !(draft.state === 'submitted' && c.level >= SEND)) throw refuse('CHANGED')
+    take(draft, c)
+    return { result: undefined, entry: entry(c, draft, 'mail.draft.editing') }
+  })
+}
+
 export async function saveDraft(idValue: unknown, input: Record<string, unknown>): Promise<{ revision: number }> {
   const { a, id } = await ofDraft(idValue, DRAFT)
   const seen = revisionOf(input.revision)
@@ -121,6 +141,7 @@ export async function saveDraft(idValue: unknown, input: Record<string, unknown>
     // The author's office edits an unsent draft; a person who may send may also edit a submitted one before approving it.
     const editable = (EDITABLE as readonly string[]).includes(draft.state) || (draft.state === 'submitted' && c.level >= SEND)
     if (!editable || draft.revision !== seen) throw refuse('CHANGED')
+    take(draft, c)
     const before = read(draft)
     const content = contentOf(input, before.inReplyTo, before.files) // the attached files stay as they are: they change only through addAttachment and removeAttachment
     draft.content = seal(where(draft.id, 'content'), JSON.stringify(content))
@@ -145,6 +166,8 @@ export async function submitDraft(idValue: unknown, revision: unknown, ack?: unk
     const draft = await load(em, c, id)
     if (!(EDITABLE as readonly string[]).includes(draft.state) || draft.revision !== seen) throw refuse('CHANGED')
     await snapshot(em, c, draft, 'submitted')
+    if (held(draft, c)) throw refuse('EDITING') // someone is in the middle of editing it
+    draft.editorUserId = null; draft.editorOfficeId = null; draft.leaseUntil = null
     draft.note = null // an earlier note of the approver's is answered by this submission
     if (c.level >= SEND && draft.authorUserId === c.a.actor.id) {
       await queue(em, c, draft, c.a.actor.id, ack)
@@ -243,7 +266,7 @@ async function requeue(em: EntityManager, draft: MailDraft, outbox: MailOutbox, 
 }
 
 export type DraftSummary = { id: string; state: string; revision: number; subject: string; to: string; updatedAt: string; mine: boolean }
-export type DraftView = DraftSummary & { files: { id: string; name: string; size: number }[]; cc: string; body: string; inReplyTo: boolean; threadId: string | null; note: string | null; cautions: string[]; outbox: { status: string; notBefore: string; error: string | null; copied: boolean } | null; changes: FieldDiff[]; history: { event: string; revision: number; at: string }[]; newer: { newest: number; messages: { fromName: string; fromAddress: string; sentAt: string; preview: string | null }[] } | null; mayEdit: boolean; maySend: boolean; own: boolean }
+export type DraftView = DraftSummary & { lease: { office: string; mine: boolean; until: string } | null; files: { id: string; name: string; size: number }[]; cc: string; body: string; inReplyTo: boolean; threadId: string | null; note: string | null; cautions: string[]; outbox: { status: string; notBefore: string; error: string | null; copied: boolean } | null; changes: FieldDiff[]; history: { event: string; revision: number; at: string }[]; newer: { newest: number; messages: { fromName: string; fromAddress: string; sentAt: string; preview: string | null }[] } | null; mayEdit: boolean; maySend: boolean; own: boolean }
 const summary = (d: MailDraft, c: Content | null, me: string): DraftSummary => ({ id: d.id, state: d.state, revision: d.revision, subject: c?.subject ?? '(cannot be read)', to: c?.to.join(', ') ?? '', updatedAt: d.updatedAt.toISOString(), mine: d.authorUserId === me })
 const safe = (d: MailDraft): Content | null => { try { return read(d) } catch { return null } } // the keys changed: nothing to show, not an error
 
@@ -280,8 +303,12 @@ export async function readDraft(idValue: unknown): Promise<DraftView> {
   if (submitted && c) { try { changes = contentDiff(JSON.parse(unseal(`mail_draft_revisions:${submitted.id}:content`, submitted.content)) as Content, c) } catch { changes = [] } }
   let note: string | null = null
   try { note = d.note ? unseal(where(d.id, 'note'), d.note) : null } catch { note = null }
+  // Who is editing, while the lease runs: the office's name, and whether it is the reader's own.
+  let lease: DraftView['lease'] = null
+  if (d.editorUserId && d.editorOfficeId && d.leaseUntil && d.leaseUntil.getTime() > Date.now()) lease = { office: (await em.findOne(Office, { id: d.editorOfficeId }, { fields: ['name'] }))?.name ?? '', mine: d.editorUserId === a.actor.id, until: d.leaseUntil.toISOString() }
   return {
-    ...summary(d, c, a.actor.id), files: (c?.files ?? []).map((f) => ({ id: f.id, name: f.name, size: f.size })), cc: c?.cc.join(', ') ?? '', body: c?.body ?? '', inReplyTo: !!c?.inReplyTo, threadId: d.threadId ?? null, note,
+    ...summary(d, c, a.actor.id), lease,
+    files: (c?.files ?? []).map((f) => ({ id: f.id, name: f.name, size: f.size })), cc: c?.cc.join(', ') ?? '', body: c?.body ?? '', inReplyTo: !!c?.inReplyTo, threadId: d.threadId ?? null, note,
     changes, history: shots.map((r) => ({ event: r.event, revision: r.revision, at: r.createdAt.toISOString() })).reverse(), newer, cautions: a.level >= SEND && c && box ? cautions(c, box.address, earlier) : [],
     outbox: outbox ? { status: outbox.status === 'sending' && Date.now() - outbox.updatedAt.getTime() > STALE_MS ? 'uncertain' : outbox.status, notBefore: outbox.notBefore.toISOString(), error: outbox.lastError ?? null, copied: !!outbox.copiedAt } : null,
     mayEdit: (EDITABLE as readonly string[]).includes(d.state) || (d.state === 'submitted' && a.level >= SEND), maySend: a.level >= SEND, own: d.authorUserId === a.actor.id,
@@ -307,6 +334,7 @@ export async function addAttachment(idValue: unknown, revisionValue: unknown, ra
       const draft = await load(em, c, id)
       const editable = (EDITABLE as readonly string[]).includes(draft.state) || (draft.state === 'submitted' && c.level >= SEND)
       if (!editable || draft.revision !== seen) throw refuse('CHANGED')
+      take(draft, c)
       const before = read(draft)
       const { name, type } = checkFile(rawName, bytes, before.files)
       const file: Attached = { id: fileId, name, type, size: bytes.length, sha256 }
@@ -323,6 +351,7 @@ export async function removeAttachment(idValue: unknown, fileValue: unknown, rev
     const draft = await load(em, c, id)
     const editable = (EDITABLE as readonly string[]).includes(draft.state) || (draft.state === 'submitted' && c.level >= SEND)
     if (!editable || draft.revision !== seen) throw refuse('CHANGED')
+    take(draft, c)
     const before = read(draft)
     if (!before.files.some((f) => f.id === fileId)) throw refuse('NOT_FOUND')
     await em.nativeDelete(MailAttachment, { id: fileId, draftId: draft.id }) // the bytes go with the next sweep of the file store

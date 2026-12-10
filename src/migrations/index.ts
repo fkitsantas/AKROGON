@@ -85,8 +85,11 @@ import { Migration20261210131122_mail_revisions as postgres30 } from './postgres
 // The attachments migration adds the table of files attached to drafts (the bytes are in the file store).
 import { Migration20261210131632_mail_attachments as mysql31 } from './mysql/Migration20261210131632_mail_attachments'
 import { Migration20261210131632_mail_attachments as postgres31 } from './postgres/Migration20261210131632_mail_attachments'
-// The delete migration adds the columns that record a message deleted in Akrogon and its removal from the mail server; the newest.
+// The delete migration adds the columns that record a message deleted in Akrogon and its removal from the mail server.
 import { Migration20261210131811_mail_delete as mysql32 } from './mysql/Migration20261210131811_mail_delete'
 import { Migration20261210131811_mail_delete as postgres32 } from './postgres/Migration20261210131811_mail_delete'
+// The lease migration adds the editing lease of a draft (one editor at a time); the newest.
+import { Migration20261210134421_mail_lease as mysql33 } from './mysql/Migration20261210134421_mail_lease'
+import { Migration20261210134421_mail_lease as postgres33 } from './postgres/Migration20261210134421_mail_lease'
 
-export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28, mysql29, mysql30, mysql31, mysql32], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28, postgres29, postgres30, postgres31, postgres32] }
+export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql17, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28, mysql29, mysql30, mysql31, mysql32, mysql33], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres17, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28, postgres29, postgres30, postgres31, postgres32, postgres33] }

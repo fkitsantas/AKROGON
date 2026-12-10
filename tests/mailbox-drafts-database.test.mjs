@@ -363,5 +363,26 @@ for (const server of databases) {
       const other = await create(x)
       assert.equal(await w.refused(x.AS.session, 'submitDraft', other, 1, null, 'x'.repeat(1001)), 'BAD_INPUT')
     })
+
+    test('one editor at a time: a lease of five minutes, renewed by a save, shown to others, taken over only after it has run out; submitting waits for it too', async () => {
+      const x = await setup()
+      const id = await create(x)
+      await w.ok(x.AS.session, 'startEditing', id)
+      const view = await w.ok(x.SEC.session, 'readDraft', id)
+      assert.equal(view.lease.mine, false); assert.ok(view.lease.office); assert.equal((await w.ok(x.AS.session, 'readDraft', id)).lease.mine, true)
+      assert.equal(await w.refused(x.SEC.session, 'startEditing', id), 'EDITING')
+      assert.equal(await w.refused(x.SEC.session, 'saveDraft', id, { revision: 1, to: 'a@example.org', subject: 'S', body: 'B' }), 'EDITING')
+      const first = new Date((await row(id)).lease_until).getTime()
+      await w.d.q(`update mail_drafts set lease_until = ${w.d.ago(-4 * 60)} where id = ?`, [id]) // four minutes left
+      await w.ok(x.AS.session, 'saveDraft', id, { revision: 1, to: 'brother@example.org', subject: 'Moved', body: BODY })
+      assert.ok(new Date((await row(id)).lease_until).getTime() > first - 1000, 'a save renews it to five minutes from now')
+      await w.d.q(`update mail_drafts set lease_until = ${w.d.ago(1)} where id = ?`, [id]) // run out
+      assert.equal((await w.ok(x.SEC.session, 'readDraft', id)).lease, null)
+      await w.ok(x.SEC.session, 'startEditing', id)
+      assert.equal(await w.refused(x.AS.session, 'submitDraft', id, 2), 'EDITING', 'it is not sent for approval under the editor\'s hands')
+      await w.d.q('update mail_drafts set lease_until = null where id = ?', [id])
+      await w.ok(x.AS.session, 'submitDraft', id, 2)
+      assert.equal((await row(id)).editor_user_id, null, 'submitting ends the lease')
+    })
   })
 }

@@ -6,7 +6,7 @@ import { ActionForm } from '../../../../_ui/ActionForm'
 import { Members } from '../../../../_ui/Members'
 import { ActionButton } from '../../../../_ui/ActionButton'
 import { Confirm, Empty, Field, Notice, PageHeading, Sheet, SignedOut } from '../../../../_ui/parts'
-import { approveDraftAction, recallDraftAction, removeAttachmentAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
+import { approveDraftAction, recallDraftAction, removeAttachmentAction, releaseDraftAction, resolveDraftAction, returnDraftAction, saveDraftAction, startEditingAction, submitDraftAction, withdrawDraftAction } from '../../../draft-actions'
 import { EVENT_WORDS, HELD_WORDS, MAIL_MESSAGES, NOT_HERE, STATE_WORDS } from '../../../words'
 
 export const dynamic = 'force-dynamic'
@@ -23,6 +23,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   if (!d) return <Members title={TITLE} current="/mail"><PageHeading title={TITLE} back={back} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice></Members>
   const hidden = <><input type="hidden" name="draft" value={d.id} /><input type="hidden" name="revision" value={d.revision} />{d.newer && <input type="hidden" name="ack" value={d.newer.newest} />}</>
   const sendLabel = d.maySend && d.own ? (d.newer ? 'I have read the new messages, send (after 15 seconds)' : 'Send (after 15 seconds)') : 'Send for approval'
+  const canEdit = d.mayEdit && (!d.lease || d.lease.mine) // one editor at a time: someone else's running lease keeps this page read-only
   const waiting = d.outbox && ['queued', 'held', 'sending', 'uncertain'].includes(d.outbox.status)
   return <Members title={TITLE} current="/mail">
     <PageHeading title={d.subject} back={back} lead={STATE_WORDS[d.state] ?? d.state} />
@@ -45,7 +46,10 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
       {d.changes.map((f) => <p key={f.field}><b>{f.field}:</b> {f.parts.map((part, i) => part.op === 'same' ? <span key={i}>{part.text}</span> : part.op === 'add' ? <ins key={i}><span className="sr">[added: </span>{part.text}<span className="sr">]</span></ins> : <del key={i}><span className="sr">[removed: </span>{part.text}<span className="sr">]</span></del>)}</p>)}
     </Sheet>}
 
-    {d.mayEdit ? <Sheet title="The message" id="edit">
+    {d.mayEdit && d.lease && !d.lease.mine && <Notice tone="warn" label="Someone else is editing.">The {d.lease.office} is editing this draft. You can edit it after {dateTimeIn(new Date(d.lease.until), zone)}, or when they have saved and finished.</Notice>}
+    {canEdit && d.lease?.mine && <Notice label="You are editing.">Others cannot edit until {dateTimeIn(new Date(d.lease.until), zone)}. Every save adds five minutes.</Notice>}
+    {canEdit && !d.lease && <ActionForm action={startEditingAction} label="Start editing, so nobody else edits at the same time" tone="plain"><input type="hidden" name="draft" value={d.id} /></ActionForm>}
+    {canEdit ? <Sheet title="The message" id="edit">
       <ActionForm action={saveDraftAction} label="Save changes">
         {hidden}
         <Field label="To"><input name="to" type="text" autoComplete="off" required maxLength={2000} defaultValue={d.to} /></Field>
@@ -63,9 +67,9 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
       {problem && <Notice tone="warn" label="Not attached.">{MAIL_MESSAGES[problem] ?? 'The file could not be attached. Nothing was changed.'}</Notice>}
       {d.files.length === 0 ? <Empty>No files are attached.</Empty> : <ul className="rows">{d.files.map((f) => <li key={f.id}>
         <span><a href={`/mail/${id}/drafts/${d.id}/attachments/${f.id}`}>{f.name}</a><span className="quiet">{Math.max(1, Math.round(f.size / 1024))} KB. It is downloaded, never opened here.</span></span>
-        {d.mayEdit && <ActionForm action={removeAttachmentAction} label={`Remove ${f.name}`} tone="plain">{hidden}<input type="hidden" name="file" value={f.id} /></ActionForm>}
+        {canEdit && <ActionForm action={removeAttachmentAction} label={`Remove ${f.name}`} tone="plain">{hidden}<input type="hidden" name="file" value={f.id} /></ActionForm>}
       </li>)}</ul>}
-      {d.mayEdit && <form method="post" action={`/mail/${id}/drafts/${d.id}/attachments`} encType="multipart/form-data">
+      {canEdit && <form method="post" action={`/mail/${id}/drafts/${d.id}/attachments`} encType="multipart/form-data">
         <input type="hidden" name="revision" value={d.revision} />
         <Field label="Add a file" hint="PDF, Word, Excel, PowerPoint, OpenDocument, text or a picture (PNG, JPEG, GIF). Up to 10 MB in all, at most 10 files. Adding a file changes the draft: it needs approving again."><input name="file" type="file" required accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,.png,.jpg,.jpeg,.gif" /></Field>
         <div className="acts"><ActionButton>Attach</ActionButton></div>

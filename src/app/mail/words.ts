@@ -10,6 +10,7 @@ export const MAIL_MESSAGES: Record<string, string> = {
   ARCHIVED: 'The office of this mailbox is archived, so nothing is fetched for it.',
   BAD_TYPE: 'That file cannot be attached. Only PDF, Word, Excel, PowerPoint, OpenDocument, text and picture (PNG, JPEG, GIF) files are allowed, and the file must really be of the kind its name says.',
   TOO_BIG: 'That file is too big. A draft may carry 10 MB of attachments in all.',
+  EDITING: 'Someone else is editing this draft. You can edit it when they have finished, or when their five minutes have run out.',
   TOO_MANY: 'A draft may have at most 10 attachments.',
 }
 export const STATE_WORDS: Record<string, string> = {

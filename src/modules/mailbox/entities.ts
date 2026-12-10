@@ -167,6 +167,10 @@ const MailDraftSchema = defineEntity({
     baseSeq: p.bigint('number').nullable(), // the newest message of the thread when the draft was started
     approvedBy: p.uuid().nullable(),
     approvedRevision: p.integer().nullable(),
+    // The editing lease: one editor at a time. Taken by starting to edit, renewed by every save, free once `leaseUntil` has passed (the next person may then take over).
+    editorUserId: p.uuid().nullable(),
+    editorOfficeId: p.uuid().nullable(),
+    leaseUntil: p.datetime().length(3).nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()),
   },
