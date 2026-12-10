@@ -1,6 +1,6 @@
 # Mailboxes with drafts to approve: a work plan
 
-**Status: planned.** Written on 10 December 2026 for Phase 5 (issue #86). The design is [mailbox-approval-design.md](mailbox-approval-design.md) and [../mailbox-architecture.md](../mailbox-architecture.md); the office side is [office-sections-plan.md](office-sections-plan.md). This page only orders the work. Where it differs from the design it says so. Nothing here is built except step 1 once its commit exists; status words are in [acceptance-criteria.md](../acceptance-criteria.md).
+**Status: planned.** Written on 10 December 2026 for Phase 5 (issue #86). The design is [mailbox-approval-design.md](mailbox-approval-design.md) and [../mailbox-architecture.md](../mailbox-architecture.md); the office side is [office-sections-plan.md](office-sections-plan.md). This page only orders the work. Where it differs from the design it says so. Built so far: steps 1 and 2 (the sending login only is tested; the IMAP test joins in step 4). The owner accepted the seven defaults below on 10 December 2026. status words are in [acceptance-criteria.md](../acceptance-criteria.md).
 
 ## Goal
 
