@@ -262,7 +262,7 @@ for (const server of databases) {
       assert.equal((await w.d.q("select actor_kind from audit_entries where action = 'meeting.reply' and record_id = ?", [id])).length, 1)
       // a meeting moved earlier than the date needs a new date before any resend
       await w.d.q(`update meeting_summons set reply_by = ${w.d.ago(-86400 * 3000)} where meeting_id = ?`, [id])
-      await w.d.q(`update meetings set starts_at = ${w.d.ago(-86400 * 2000)}, ends_at = ${w.d.ago(-86400 * 2000 + 3600)} where id = ?`, [id])
+      await w.d.q(`update meetings set starts_at = ${w.d.ago(-86400 * 2000)}, ends_at = ${w.d.ago(-86400 * 2000 - 3600)} where id = ?`, [id])
       assert.equal(await w.refused(S.session, 'sendSummons', id), 'NO_REPLY_BY')
     })
 
@@ -281,7 +281,7 @@ for (const server of databases) {
       await w.run()
       assert.equal(sent(), 2); assert.equal(w.smtp.sentTo(b.email), 2)
       const mail = [...w.smtp.messages].reverse().find((x) => x.to.includes(a.email))
-      assert.match(mail.subject, /^Summons changed/); assert.ok(mail.body.includes('The summons has changed') && mail.body.includes('A new item') && mail.body.includes('Your reply so far: you will come and dine, with 2 guests'))
+      assert.match(mail.body, /^Subject: Summons changed/m); assert.ok(mail.body.includes('The summons has changed') && mail.body.includes('A new item') && mail.body.includes('Your reply so far: you will come and dine, with 2 guests'))
       const second = w.linkFor(a.email, 'reply')
       assert.notEqual(second, first)
       assert.equal(await w.refused(null, 'replyLinkFor', first), 'REPLY_LINK', 'the old link is replaced')
