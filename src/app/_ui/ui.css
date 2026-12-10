@@ -405,6 +405,7 @@ html{scroll-padding-top:5rem}
 :root{--spring:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1)}
 .side .wide,.side .narrow{position:relative}
 [data-liquid]{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+[data-liquid] a{-webkit-user-drag:none} /* Safari drags a link after a few pixels; Liquid cancels the drag and Safari then sends no click */
 .side .wide[data-liquid]{touch-action:auto}
 [data-liquid]>*:not(.lens){position:relative;z-index:1}
 .lens{position:absolute;left:0;top:0;z-index:0;pointer-events:none;will-change:transform;transition:opacity .2s}
