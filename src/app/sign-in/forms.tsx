@@ -58,3 +58,9 @@ export function AdministratorForm({ email, children, next }: { email: string; ch
     <form method="dialog" className="of-cancel"><button className="plain" data-first>Cancel</button></form>
   </Dialog>
 }
+
+/** Signed in with nothing to do here: on into the members' area at once. Without script, the Go to Home button below does it. */
+export function GoOn({ href }: { href: string }) {
+  useEffect(() => { window.location.replace(href) }, [href])
+  return null
+}
