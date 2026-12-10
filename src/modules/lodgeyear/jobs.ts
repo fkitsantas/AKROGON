@@ -14,7 +14,7 @@ import { scheduleActor } from '../offices/guard'
 import { BODIES } from '../offices/permissions'
 import { holdersOf } from '../transfers/service'
 import { refuse } from '../transfers/policy'
-import { WHAT, dueNow, type Occurrence } from './dates'
+import { KINDS, WHAT, dueNow, type Occurrence } from './dates'
 import { LodgeYearDate, LodgeYearReminder } from './entities'
 
 // lodgeyear.due: once a day (the tick enqueues it under the key of the day), the offices are reminded of every by-law date whose lead has begun. Nothing is kept in
@@ -48,6 +48,24 @@ async function remind(date: LodgeYearDate, o: Occurrence): Promise<'reminded' | 
   }
 }
 
+// Once a year (the proof row is the body's 'not_set' of 1 January of the year), when a by-law date is not set: one task for the Secretary (the first Principal's Scribe E. in a chapter), in the
+// name of the person who holds that office, and a notice to them. Nothing is written when the office has no holder or does not exist: the next day looks again.
+const NIL = '00000000-0000-4000-8000-000000000000'
+async function remindUnset(body: (typeof BODIES)[number], today: string): Promise<void> {
+  const occursOn = `${today.slice(0, 4)}-01-01`
+  await retrying(() => audited(scheduleActor, async (em) => {
+    const [office] = await em.find(Office, { body, role: WHAT.election.roles[body][0], archivedAt: null }, { lockMode: LockMode.PESSIMISTIC_WRITE, limit: 1 }) // the first statement
+    const holders = office ? await holdersOf(em, office.id) : []
+    if (!office || !holders.length) throw refuse('ALREADY')
+    if (await em.count(LodgeYearReminder, { body, kind: 'not_set', occursOn })) throw refuse('ALREADY')
+    const proof = em.create(LodgeYearReminder, { dateId: NIL, body, kind: 'not_set', occursOn })
+    em.create(OfficeTask, { officeId: office.id, title: 'Set the by-law dates of the lodge year', notes: null, dueAt: null, status: 'open', createdBy: holders[0]!, createdByOffice: office.id })
+    await em.flush()
+    await addNotices(em, holders, { kind: 'lodgeyear.unset', officeId: office.id, officeName: office.name, recordType: 'lodge_year_reminder', recordId: proof.id }, { email: false })
+    return { result: null, entry: { action: 'lodgeyear.unset', recordType: 'lodge_year_reminder', recordId: proof.id, body, changes: { day: { from: null, to: occursOn } } } }
+  })).catch((error) => { if ((error as { code?: string }).code !== 'ALREADY' && (error as { errno?: number }).errno !== 1062 && (error as { code?: string }).code !== '23505') throw error })
+}
+
 const log = (error: unknown) => console.error('A lodge-year reminder failed:', (error as { code?: string }).code ?? (error as Error).name)
 export const lodgeYearHandlers: Handlers = {
   'lodgeyear.due': {
@@ -56,6 +74,7 @@ export const lodgeYearHandlers: Handlers = {
       const em = await entityManager(), today = dayKey(new Date(), await lodgeZone()), open = await openBodies(em)
       for (const body of BODIES.filter((b) => open.includes(b))) {
         const rows = await em.find(LodgeYearDate, { body })
+        if (KINDS.some((k) => !rows.some((r) => r.kind === k))) await remindUnset(body, today).catch(log)
         for (const o of dueNow(rows, today)) {
           const date = rows.find((r) => r.id === o.dateId)
           if (date) await remind(date, o).catch(log) // one failing leaves the others, and tomorrow looks again

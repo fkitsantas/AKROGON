@@ -14,6 +14,7 @@ const LodgeYearDateSchema = defineEntity({
     { name: 'lodge_year_dates_kind', expression: "kind is not null and kind in ('election', 'installation', 'year_end', 'accounts')" },
     { name: 'lodge_year_dates_month', expression: 'month is not null and month >= 1 and month <= 12' },
     { name: 'lodge_year_dates_day', expression: 'day is not null and day >= 1 and day <= 31' },
+    { name: 'lodge_year_dates_return_months', expression: 'return_months is not null and return_months >= 1 and return_months <= 6' },
     { name: 'lodge_year_dates_lead', expression: 'lead_days is not null and lead_days >= 0 and lead_days <= 120' },
   ],
   properties: {
@@ -23,6 +24,7 @@ const LodgeYearDateSchema = defineEntity({
     month: p.smallint(),
     day: p.smallint(),
     leadDays: p.smallint().default(30),
+    returnMonths: p.smallint().default(1), // only the year end uses it: the annual return is due this many months after it [CHECK 146]
     setBy: p.uuid(), // the person who last set it: the reminders' tasks are made in their name, as the office's own
     setByOffice: p.uuid().nullable(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),

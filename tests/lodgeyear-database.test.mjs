@@ -28,7 +28,10 @@ for (const server of databases) {
       outsider = await w.person()
     })
     after(async () => { await w?.close() })
-    const clean = async () => { for (const t of ['lodge_year_reminders', 'lodge_year_dates', 'office_tasks']) await w.d.q(`delete from ${t}`); await w.d.q("delete from notices where kind = 'lodgeyear.reminder'") }
+    const clean = async () => { for (const t of ['lodge_year_reminders', 'lodge_year_dates', 'office_tasks']) await w.d.q(`delete from ${t}`); await w.d.q("delete from notices where kind like 'lodgeyear.%'"); await skipUnset() }
+    // The once-a-year reminder that dates are not set is marked as made, so that the other tests count only what they are about.
+    const NIL = '00000000-0000-4000-8000-000000000000'
+    const skipUnset = async () => { for (const body of ['lodge', 'chapter']) await w.d.q(`insert into lodge_year_reminders (id, date_id, body, kind, occurs_on, created_at) values (?, ?, ?, 'not_set', ?, ${w.d.ago(0)})`, [crypto.randomUUID(), NIL, body, dayIn(0).slice(0, 4) + '-01-01']) }
     const run = async (when) => { await w.ok(null, 'enqueueLodgeYear', when); return w.ok(null, 'runDue', 8000) }
     const tasksOf = (office) => w.count('office_tasks where office_id = ?', [office])
 
@@ -62,7 +65,7 @@ for (const server of databases) {
 
     test('what is not a date is refused, and nothing is written: a month, a day, a day of a month, a lead, a kind, a body', async () => {
       await clean()
-      for (const bad of [{ month: 13, day: 1 }, { month: 0, day: 1 }, { month: 2, day: 30 }, { month: 4, day: 31 }, { month: 1, day: 0 }, { month: 'x', day: 1 }, { month: 3, day: 1, leadDays: 121 }, { month: 3, day: 1, leadDays: -1 }, { month: 3, day: 1, leadDays: 1.5 }, null, [], 'x'])
+      for (const bad of [{ month: 13, day: 1 }, { month: 0, day: 1 }, { month: 2, day: 30 }, { month: 4, day: 31 }, { month: 1, day: 0 }, { month: 'x', day: 1 }, { month: 3, day: 1, leadDays: 121 }, { month: 3, day: 1, leadDays: -1 }, { month: 3, day: 1, leadDays: 1.5 }, { month: 3, day: 1, returnMonths: 7 }, { month: 3, day: 1, returnMonths: 0 }, null, [], 'x'])
         assert.equal(await w.refused(S.session, 'setLodgeYearDate', 'lodge', 'accounts', bad), 'BAD_INPUT', JSON.stringify(bad))
       assert.equal(await w.refused(S.session, 'setLodgeYearDate', 'lodge', 'party', { month: 3, day: 1 }), 'BAD_INPUT')
       assert.equal(await w.refused(S.session, 'setLodgeYearDate', 'club', 'accounts', { month: 3, day: 1 }), 'BAD_INPUT')
@@ -72,6 +75,7 @@ for (const server of databases) {
     test('the tables refuse a month, a lead, a kind or a body that does not exist, and the same kind twice in a body', async () => {
       await clean()
       const put = (over) => { const v = { body: 'lodge', kind: 'year_end', month: 3, day: 31, lead: 30, ...over }; return w.d.q(`insert into lodge_year_dates (id, body, kind, month, day, lead_days, set_by, created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ${w.d.ago(0)}, ${w.d.ago(0)})`, [crypto.randomUUID(), v.body, v.kind, v.month, v.day, v.lead, S.userId]) }
+      await assert.rejects(w.d.q(`insert into lodge_year_dates (id, body, kind, month, day, lead_days, return_months, set_by, created_at, updated_at) values (?, 'lodge', 'accounts', 3, 31, 30, 7, ?, ${w.d.ago(0)}, ${w.d.ago(0)})`, [crypto.randomUUID(), S.userId]), 'a return more than six months after')
       for (const over of [{ month: 13 }, { day: 32 }, { lead: 121 }, { kind: 'party' }, { body: 'club' }]) await assert.rejects(put(over), JSON.stringify(over))
       await put({})
       await assert.rejects(put({}), 'the same kind twice')
@@ -150,6 +154,38 @@ for (const server of databases) {
       assert.equal(await tasksOf(chapterScribe), 1)
       assert.equal(await tasksOf(chapterTreasurer), 1)
       assert.equal(await tasksOf(secretary) + (await tasksOf(treasurer)), 0)
+    })
+
+    test('the months for the return belong to the year end and are shown on the page and used by the job', async () => {
+      await clean()
+      await w.ok(S.session, 'setLodgeYearDate', 'lodge', 'year_end', { ...monthDay(-100), returnMonths: 3 })
+      await w.ok(S.session, 'setLodgeYearDate', 'lodge', 'accounts', { ...monthDay(50), returnMonths: 5 })
+      const page = await w.ok(TR.session, 'listLodgeYear', 'lodge')
+      assert.equal(page.dates.find((d) => d.kind === 'year_end').returnMonths, 3)
+      assert.equal(page.dates.find((d) => d.kind === 'accounts').returnMonths, 1, 'another date has no return of its own')
+      const [row] = await w.d.q("select return_months from lodge_year_dates where kind = 'accounts'")
+      assert.equal(Number(row.return_months), 1)
+      assert.equal(await w.ok(S.session, 'setLodgeYearDate', 'lodge', 'year_end', { ...monthDay(-100), returnMonths: 3 }), 'unchanged')
+      assert.equal(await w.ok(S.session, 'setLodgeYearDate', 'lodge', 'year_end', { ...monthDay(-100), returnMonths: 2 }), 'saved')
+    })
+
+    test('when a date is not set the Secretary gets one task for the year, in the name of the person who holds the office, and a notice; setting all four stops it', async () => {
+      await clean()
+      await w.d.q("delete from lodge_year_reminders where kind = 'not_set'")
+      await run()
+      await run(new Date(Date.now() + 86_400_000).toISOString())
+      assert.equal(await tasksOf(secretary), 1, 'once, however often the job runs')
+      const [task] = await w.d.q('select title, created_by from office_tasks where office_id = ?', [secretary])
+      assert.equal(task.title, 'Set the by-law dates of the lodge year')
+      assert.equal(task.created_by, S.userId)
+      assert.equal(await w.count("notices where kind = 'lodgeyear.unset' and user_id = ?", [S.userId]), 1)
+      assert.equal(await tasksOf(chapterScribe), 1, 'the chapter has its own')
+      assert.equal(await tasksOf(treasurer) + (await tasksOf(master)), 0)
+      await clean()
+      await w.d.q("delete from lodge_year_reminders where kind = 'not_set'")
+      for (const [kind, days] of [['election', 200], ['installation', 210], ['year_end', 220], ['accounts', 230]]) await w.ok(S.session, 'setLodgeYearDate', 'lodge', kind, monthDay(days))
+      await run()
+      assert.equal(await tasksOf(secretary), 0, 'every date is set: nothing to say')
     })
 
     test('a closed body is not reminded', async () => {

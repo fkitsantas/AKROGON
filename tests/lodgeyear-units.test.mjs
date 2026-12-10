@@ -61,3 +61,9 @@ test('the order is by day, and the same inputs give the same answer (nothing is 
   assert.deepEqual(days, [...days].sort())
   assert.deepEqual(occurrences(rows, '2027-01-01'), occurrences(rows, '2027-01-01'))
 })
+
+test('a body that sets three months for its return has it due three months after the year end', () => {
+  const ret = occurrences([{ ...row('year_end', 3, 31), returnMonths: 3 }], '2027-04-01').find((o) => o.kind === 'return_due')
+  assert.equal(ret.occursOn, '2027-06-30')
+  assert.equal(ret.remindFrom, '2027-06-16')
+})

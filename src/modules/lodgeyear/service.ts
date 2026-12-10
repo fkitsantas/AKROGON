@@ -9,7 +9,7 @@ import { asBody, member } from '../meetings/service'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { refuse } from '../transfers/policy'
-import { KINDS, LEAD_MAX, WHAT, isKind, nextOfEach, validDayMonth } from './dates'
+import { KINDS, LEAD_MAX, RETURN_MONTHS_MAX, WHAT, isKind, nextOfEach, validDayMonth } from './dates'
 import { LodgeYearDate } from './entities'
 
 // The lodge year (docs/research/plan-lodge-year.md, issue 160). Reading needs meetings.view and changing needs meetings.edit, in the body, each checked here and again
@@ -22,9 +22,11 @@ const FOR_MEETING: Partial<Record<string, string>> = { election: 'regular', inst
 const kindOf = (value: unknown) => { if (!isKind(value)) throw refuse('BAD_INPUT'); return value }
 const input = (value: unknown) => {
   const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
-  const month = Number(v.month), day = Number(v.day), leadDays = v.leadDays === undefined || v.leadDays === '' ? undefined : Number(v.leadDays)
+  const optional = (x: unknown) => (x === undefined || x === null || x === '' ? undefined : Number(x))
+  const month = Number(v.month), day = Number(v.day), leadDays = optional(v.leadDays), returnMonths = optional(v.returnMonths)
   if (!validDayMonth(month, day) || (leadDays !== undefined && (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > LEAD_MAX))) throw refuse('BAD_INPUT')
-  return { month, day, leadDays }
+  if (returnMonths !== undefined && (!Number.isInteger(returnMonths) || returnMonths < 1 || returnMonths > RETURN_MONTHS_MAX)) throw refuse('BAD_INPUT')
+  return { month, day, leadDays, returnMonths }
 }
 
 export async function listLodgeYear(bodyValue: unknown) {
@@ -37,7 +39,7 @@ export async function listLodgeYear(bodyValue: unknown) {
     const row = rows.find((r) => r.kind === kind), coming = next.find((n) => n.kind === kind)
     const meetingKind = FOR_MEETING[kind], from = coming && startOfDay(coming.occursOn, zone)
     const meeting = meetingKind && from ? await em.findOne(Meeting, { body, kind: meetingKind, status: 'planned', startsAt: { $gte: from } }, { orderBy: { startsAt: 'asc' }, fields: ['id'] }) : null
-    return { kind, label: WHAT[kind].label, rule: WHAT[kind].rule, month: row?.month ?? null, day: row?.day ?? null, leadDays: row?.leadDays ?? WHAT[kind].lead, nextOn: coming?.occursOn ?? null, nextText: coming ? longDay(coming.occursOn) : null, meetingId: meeting?.id ?? null }
+    return { kind, label: WHAT[kind].label, rule: WHAT[kind].rule, month: row?.month ?? null, day: row?.day ?? null, leadDays: row?.leadDays ?? WHAT[kind].lead, returnMonths: row?.returnMonths ?? 1, nextOn: coming?.occursOn ?? null, nextText: coming ? longDay(coming.occursOn) : null, meetingId: meeting?.id ?? null }
   }))
   const returnDue = next.find((n) => n.kind === 'return_due') // derived: shown, never typed
   return { dates, returnDue: returnDue ? { label: WHAT.return_due.label, rule: WHAT.return_due.rule, nextOn: returnDue.occursOn, nextText: longDay(returnDue.occursOn) } : null }
@@ -59,17 +61,17 @@ async function change<T>(body: Body, actor: Officer, work: (em: EntityManager) =
 
 // Sets (makes or changes) one date. The row is locked first when it exists. Nothing different: 'unchanged' and nothing is written.
 export async function setLodgeYearDate(bodyValue: unknown, kindValue: unknown, value: unknown): Promise<'saved' | 'unchanged'> {
-  const body = asBody(bodyValue), kind = kindOf(kindValue), actor = await member('meetings.edit', body), { month, day, leadDays } = input(value)
+  const body = asBody(bodyValue), kind = kindOf(kindValue), actor = await member('meetings.edit', body), { month, day, leadDays, returnMonths } = input(value)
   try {
     return await change(body, actor, async (em) => {
       const row = await em.findOne(LodgeYearDate, { body, kind }, { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true })
-      const lead = leadDays ?? row?.leadDays ?? WHAT[kind].lead
-      if (row && row.month === month && row.day === day && row.leadDays === lead) throw refuse('UNCHANGED')
-      const saved = row ?? em.create(LodgeYearDate, { body, kind, month, day, leadDays: lead, setBy: actor.id, setByOffice: actor.officeId })
+      const lead = leadDays ?? row?.leadDays ?? WHAT[kind].lead, months = kind === 'year_end' ? (returnMonths ?? row?.returnMonths ?? 1) : 1 // only the year end has a return
+      if (row && row.month === month && row.day === day && row.leadDays === lead && row.returnMonths === months) throw refuse('UNCHANGED')
+      const saved = row ?? em.create(LodgeYearDate, { body, kind, month, day, leadDays: lead, returnMonths: months, setBy: actor.id, setByOffice: actor.officeId })
       const was = row ? { date: `${row.month}-${row.day}`, leadDays: row.leadDays } : { date: null, leadDays: null }
-      Object.assign(saved, { month, day, leadDays: lead, setBy: actor.id, setByOffice: actor.officeId })
+      Object.assign(saved, { month, day, leadDays: lead, returnMonths: months, setBy: actor.id, setByOffice: actor.officeId })
       await em.flush()
-      return { result: 'saved' as const, entry: { action: row ? 'lodgeyear.changed' : 'lodgeyear.set', recordType: 'lodge_year_date', recordId: saved.id, body, changes: { kind: { from: null, to: kind }, date: { from: was.date, to: `${month}-${day}` }, leadDays: { from: was.leadDays, to: lead } } } }
+      return { result: 'saved' as const, entry: { action: row ? 'lodgeyear.changed' : 'lodgeyear.set', recordType: 'lodge_year_date', recordId: saved.id, body, changes: { kind: { from: null, to: kind }, date: { from: was.date, to: `${month}-${day}` }, leadDays: { from: was.leadDays, to: lead }, returnMonths: { from: row?.returnMonths ?? null, to: months } } } }
     })
   } catch (error) {
     if ((error as { code?: string }).code === 'UNCHANGED') return 'unchanged'

@@ -3502,6 +3502,23 @@
           "enumItems": [],
           "mappedType": "smallint"
         },
+        "return_months": {
+          "name": "return_months",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
+        },
         "set_by": {
           "name": "set_by",
           "type": "uuid",
@@ -3602,6 +3619,11 @@
           "name": "lodge_year_dates_month",
           "expression": "month is not null and month >= 1 and month <= 12",
           "definition": "check (month is not null and month >= 1 and month <= 12)"
+        },
+        {
+          "name": "lodge_year_dates_return_months",
+          "expression": "return_months is not null and return_months >= 1 and return_months <= 6",
+          "definition": "check (return_months is not null and return_months >= 1 and return_months <= 6)"
         }
       ],
       "triggers": [],

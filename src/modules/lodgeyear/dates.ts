@@ -7,7 +7,7 @@ export const KINDS = ['election', 'installation', 'year_end', 'accounts'] as con
 export type Kind = (typeof KINDS)[number]
 export const RETURN = 'return_due' // derived from year_end, never typed
 export type ReminderKind = Kind | typeof RETURN
-export const RETURN_MONTHS = 1, RETURN_LEAD_DAYS = 14, LEAD_MAX = 120 // [CHECK] one month in London and the Provinces, three elsewhere (146)
+export const RETURN_MONTHS = 1, RETURN_MONTHS_MAX = 6, RETURN_LEAD_DAYS = 14, LEAD_MAX = 120 // [CHECK] RETURN_MONTHS: one month in London and the Provinces, three elsewhere (146); the body sets its own on its year end
 
 type Words = { label: string; rule: string; lead: number; roles: Record<Body, string[]> }
 export const WHAT: Record<ReminderKind, Words> = {
@@ -27,7 +27,7 @@ export const occurrenceOn = (month: number, day: number, year: number): string =
 export const validDayMonth = (month: unknown, day: unknown): boolean => Number.isInteger(month) && Number.isInteger(day) && (month as number) >= 1 && (month as number) <= 12 && (day as number) >= 1 && (day as number) <= (month === 2 ? 29 : lastDayOf(2001, month as number))
 const plusMonths = (day: string, months: number): string => { const t = Number(day.slice(5, 7)) - 1 + months; return occurrenceOn((t % 12) + 1, Number(day.slice(8, 10)), Number(day.slice(0, 4)) + Math.floor(t / 12)) }
 
-export type DateRow = { id: string; kind: string; month: number; day: number; leadDays: number }
+export type DateRow = { id: string; kind: string; month: number; day: number; leadDays: number; returnMonths?: number }
 export type Occurrence = { dateId: string; kind: ReminderKind; occursOn: string; remindFrom: string }
 /** The next occurrences (this year's and next year's, so a January date is seen in December) of every date and of the derived return, from `today` on, soonest first. */
 export function occurrences(rows: readonly DateRow[], today: string): Occurrence[] {
@@ -37,7 +37,7 @@ export function occurrences(rows: readonly DateRow[], today: string): Occurrence
     for (const y of [year - 1, year, year + 1]) {
       const on = occurrenceOn(row.month, row.day, y)
       out.push({ dateId: row.id, kind: row.kind, occursOn: on, remindFrom: addDays(on, -row.leadDays) })
-      if (row.kind === 'year_end') { const due = plusMonths(on, RETURN_MONTHS); out.push({ dateId: row.id, kind: RETURN, occursOn: due, remindFrom: addDays(due, -RETURN_LEAD_DAYS) }) }
+      if (row.kind === 'year_end') { const due = plusMonths(on, row.returnMonths ?? RETURN_MONTHS); out.push({ dateId: row.id, kind: RETURN, occursOn: due, remindFrom: addDays(due, -RETURN_LEAD_DAYS) }) }
     }
   }
   return out.filter((o) => o.occursOn >= today).sort((a, b) => a.occursOn.localeCompare(b.occursOn) || a.kind.localeCompare(b.kind))
