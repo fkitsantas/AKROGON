@@ -5,8 +5,8 @@ import { ActionForm } from '../../_ui/ActionForm'
 import { bodyChoice, hrefIn } from '../../_ui/body'
 import { Members } from '../../_ui/Members'
 import { Confirm, Field, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
-import { issueCertificateAction, stateStandingAction, withdrawRequestAction } from '../actions'
-import { CAUSE_WORDS, CHANNEL_WORDS, STATUS_WORDS } from '../words'
+import { issueCertificateAction, recordDeliveryAction, stateStandingAction, withdrawRequestAction } from '../actions'
+import { CAUSE_WORDS, CHANNEL_WORDS, DELIVERY_WORDS, STATUS_WORDS } from '../words'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +41,7 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
     {r.issued ? <Sheet title="The certificate" id="certificate">
       <p>Made on {longDay(r.issued.at.slice(0, 10))} by {r.issued.by}{r.issued.office ? `, ${r.issued.office}` : ''}. Nothing of it is kept in Files: the PDF is made again each time you download it, from what is recorded here. Hand it to the Brother himself, or send it by registered post in an envelope marked “Private and Confidential”.</p>
       <p><a className="btn" href={hrefIn(`/clearance/${r.id}/certificate`, body)}>Download the certificate</a></p>
+      <p><a href={hrefIn(`/clearance/${r.id}/envelope`, body)}>Download the cover sheet marked “Private and Confidential”</a></p>
       <p className="quiet">The wording is a draft that has not yet been checked by someone with current knowledge of the Book of Constitutions.</p>
     </Sheet> : r.canIssue ? <Sheet title="The certificate" id="certificate">
       <p>Making the certificate records the facts and ends the request. The PDF is not kept anywhere: it is made again from the record each time it is downloaded. The wording is a draft that has not yet been checked by someone with current knowledge of the Book of Constitutions.</p>
@@ -49,6 +50,15 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
         <ActionForm action={issueCertificateAction} label="Make the certificate" working="Making…">{field}</ActionForm>
       </Confirm>
     </Sheet> : r.canManage && <Sheet title="The certificate" id="certificate"><p className="quiet">{r.statement ? 'It cannot be made here: it may be this member’s own request (another officer makes it), or he has no certificate.' : 'It can be made once the Treasurer has stated whether he is indebted.'}</p></Sheet>}
+    {r.issued && <Sheet title="Given to him" id="delivery">
+      <p>{r.delivery ? `${DELIVERY_WORDS[r.delivery.how] ?? r.delivery.how} on ${longDay(r.delivery.on)}${r.delivery.reference ? `, reference ${r.delivery.reference}` : ''}. Recorded by ${r.delivery.by}${r.delivery.office ? `, ${r.delivery.office}` : ''}.` : 'Not yet recorded how it was given to him.'}</p>
+      {r.canDeliver && <ActionForm action={recordDeliveryAction} label={r.delivery ? 'Correct the record' : 'Record it'} working="Saving…">
+        {field}
+        <Field label="How was it given?" id="cl-how"><select id="cl-how" name="how" required defaultValue={r.delivery?.how ?? ''}><option value="" disabled>Choose</option><option value="handed">Handed to him</option><option value="posted">Posted</option></select></Field>
+        <Field label="On what day?" id="cl-on" hint="Leave empty for today."><input id="cl-on" name="on" type="date" defaultValue={r.delivery?.on ?? ''} /></Field>
+        <Field label="Post office reference (optional)" id="cl-ref" hint="Only if it was posted."><input id="cl-ref" name="reference" maxLength={60} defaultValue={r.delivery?.reference ?? ''} /></Field>
+      </ActionForm>}
+    </Sheet>}
     {r.canManage && <Sheet title="Withdraw" id="withdraw">
       <Confirm summary="Withdraw this request…">
         <p>Use this if he no longer wants it, or the request was recorded by mistake. The request stays on the list as withdrawn.</p>

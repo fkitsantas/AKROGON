@@ -15,7 +15,7 @@ import { requirePerson } from '../auth/session'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
 import { isBody, type Body, type BodyPermission } from '../offices/permissions'
 import { caseOf, type Case } from './case'
-import { certificateBlocks, TEMPLATE_VERSION } from './certificate'
+import { certificateBlocks, envelopeBlocks, TEMPLATE_VERSION } from './certificate'
 import { ClearanceRequest } from './entities'
 
 // Requests for a clearance certificate, Rule 175 (docs/research/plan-clearance.md, issue 155). THE RULES EVERY FUNCTION HERE FOLLOWS:
@@ -23,7 +23,7 @@ import { ClearanceRequest } from './entities'
 //    inside the transaction after the locks. A request of another body, or that does not exist, is answered NOT_FOUND to a person who holds the right somewhere.
 //  - Reading needs either permission in the body. Arrears never stop a request: the statement is a fact on the certificate.
 //  - Audit entries name what was done, never the statement itself.
-// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, DECEASED (no certificate for a deceased member), EXISTS (the person has an open request), NOT_OPEN, NOT_STATED (the Treasurer has not yet stated), CHANGED (a lock timed out or another change won).
+// Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, DECEASED (no certificate for a deceased member), EXISTS (the person has an open request), NOT_OPEN, NOT_ISSUED (delivery is recorded only for a certificate that was made), NOT_STATED (the Treasurer has not yet stated), CHANGED (a lock timed out or another change won).
 const CHANNELS = ['in_person', 'letter', 'email'] as const
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
@@ -111,7 +111,8 @@ export type RequestView = {
   id: string; body: Body; personId: string; name: string; number: string | null; requestedOn: string; channel: string; status: string; case: Case
   statement: { indebted: boolean; clearTo: string | null; dischargedOn: string | null; statedAt: string; statedBy: string; statedByOffice: string } | null
   issued: { at: string; by: string; office: string } | null
-  canState: boolean; canManage: boolean; canIssue: boolean // canIssue: stated, a case that has a certificate, and not his own record
+  delivery: { how: string; on: string; reference: string | null; by: string; office: string } | null
+  canState: boolean; canManage: boolean; canIssue: boolean; canDeliver: boolean // canIssue: stated, a case that has a certificate, and not his own record
 }
 
 // Either permission, held in the body, lets a signed-in person read its requests (the pilot secret never does). Neither is FORBIDDEN; for a record that is not there or is another body's, a person who
@@ -142,6 +143,8 @@ async function viewOf(em: EntityManager, r: ClearanceRequest, who: { manage: boo
     requestedOn: r.requestedOn, channel: r.channel, status: r.status, case: caseOf(rows),
     statement: r.indebted === null || r.indebted === undefined || !r.statedAt ? null : { indebted: r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null, statedAt: r.statedAt.toISOString(), statedBy: await officerShown(em, r.body as Body, r.statedByUserId), statedByOffice: r.statedByOffice ?? '' },
     issued: r.status === 'issued' && r.issuedAt ? { at: r.issuedAt.toISOString(), by: await officerShown(em, r.body as Body, r.issuedByUserId), office: r.issuedByOffice ?? '' } : null,
+    delivery: r.status === 'issued' && r.deliveredHow && r.deliveredOn ? { how: r.deliveredHow, on: r.deliveredOn, reference: r.postReference ?? null, by: await officerShown(em, r.body as Body, r.deliveredByUserId), office: r.deliveredByOffice ?? '' } : null,
+    canDeliver: who.manage && r.status === 'issued' && !(person?.userId && person.userId === who.userId),
     canState: who.state && r.status === 'open' && !(person?.userId && person.userId === who.userId), canManage: who.manage && r.status === 'open',
     canIssue: who.manage && r.status === 'open' && r.indebted !== null && r.indebted !== undefined && !!named && caseOf(rows).kind !== 'none' && !(person?.userId && person.userId === who.userId),
   }
@@ -197,9 +200,9 @@ export async function issueCertificate(idValue: unknown): Promise<void> {
   })
 }
 
-// The PDF of an issued request, made now from what the request holds. Either clearance right in the body reads it; another body's request, or one that does not exist, is NOT_FOUND to a person who holds the right somewhere.
+// Either clearance right in the body reads what an issued request makes: the certificate, and the cover sheet. Another body's request, or one that does not exist, is NOT_FOUND to a person who holds the right somewhere.
 // The name is read now ("Former member" once erased). Nothing is written and nothing is kept.
-export async function certificatePdf(idValue: unknown): Promise<{ bytes: Buffer; fileName: string }> {
+async function issuedOf(idValue: unknown) {
   let id = ''
   try { id = uuid(idValue) } catch { /* not an id */ }
   const em = await entityManager()
@@ -207,14 +210,48 @@ export async function certificatePdf(idValue: unknown): Promise<{ bytes: Buffer;
   await reader(r && isBody(r.body) ? (r.body as Body) : 'any', true)
   if (!r || !isBody(r.body)) throw refuse('NOT_FOUND')
   if (r.status !== 'issued' || !r.issuedAt || !r.issuedCase || !r.statedAt || r.indebted === null || r.indebted === undefined) throw refuse('NOT_OPEN')
-  const body = r.body as Body, zone = await lodgeZone()
+  const body = r.body as Body
   const person = await em.findOne(Person, { id: r.personId }), membership = await em.findOne(Membership, { personId: r.personId, body })
   const named = person && !person.anonymisedAt && !membership?.erasedAt ? person : null
   const settings = await em.findOne(LodgeSettings, { slot: slotOf(body) })
+  return { em, r, body, membership, settings, name: named ? `${named.firstName} ${named.lastName}` : 'Former member', number: named ? membership?.membershipNumber ?? null : null, zone: await lodgeZone() }
+}
+
+export async function certificatePdf(idValue: unknown): Promise<{ bytes: Buffer; fileName: string }> {
+  const { em, r, body, settings, name, number, zone } = await issuedOf(idValue)
   const bytes = makePdf({ title: 'Clearance certificate', blocks: certificateBlocks({
-    body, bodyName: settings?.lodgeName ?? '', bodyNumber: settings?.lodgeNumber ?? '', name: named ? `${named.firstName} ${named.lastName}` : 'Former member', number: named ? membership?.membershipNumber ?? null : null,
-    found: JSON.parse(r.issuedCase) as Exclude<Case, { kind: 'none' }>, indebted: !!r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null,
-    statedBy: await officerShown(em, body, r.statedByUserId), statedOn: dayKey(r.statedAt, zone), issuedOn: dayKey(r.issuedAt, zone), signer: await officerShown(em, body, r.issuedByUserId), office: r.issuedByOffice ?? '',
+    body, bodyName: settings?.lodgeName ?? '', bodyNumber: settings?.lodgeNumber ?? '', name, number,
+    found: JSON.parse(r.issuedCase ?? '') as Exclude<Case, { kind: 'none' }>, indebted: !!r.indebted, clearTo: r.clearTo ?? null, dischargedOn: r.dischargedOn ?? null,
+    statedBy: await officerShown(em, body, r.statedByUserId), statedOn: dayKey(r.statedAt as Date, zone), issuedOn: dayKey(r.issuedAt as Date, zone), signer: await officerShown(em, body, r.issuedByUserId), office: r.issuedByOffice ?? '',
   }, longDay) })
   return { bytes: Buffer.from(bytes), fileName: `clearance-certificate-${r.id.slice(0, 8)}.pdf` }
+}
+
+// The cover sheet marked "Private and Confidential", made on demand like the certificate: same readers, only once issued, no name in the file name, nothing kept.
+export async function envelopePdf(idValue: unknown): Promise<{ bytes: Buffer; fileName: string }> {
+  const { r, body, settings, name } = await issuedOf(idValue)
+  const bytes = makePdf({ title: 'Private and Confidential', blocks: envelopeBlocks({ body, bodyName: settings?.lodgeName ?? '', bodyNumber: settings?.lodgeNumber ?? '', name }) })
+  return { bytes: Buffer.from(bytes), fileName: `clearance-envelope-${r.id.slice(0, 8)}.pdf` }
+}
+
+// How and when the issued certificate was given: handed over, or posted (with the post office's reference, if there is one). Recorded facts only; it may be corrected, each time with its own audit entry that names no value.
+// Needs clearance.manage; not for the officer's own record (as issuing); the day is not in the future and not before the certificate was made.
+export async function recordDelivery(idValue: unknown, input: Record<string, unknown>): Promise<void> {
+  const { actor, id, body } = await ofRequest('clearance.manage', idValue)
+  const how = input.how === 'handed' || input.how === 'posted' ? input.how : (() => { throw refuse('BAD_INPUT') })()
+  const today = dayKey(new Date(), await lodgeZone()), on = optionalDay(input.on, today) ?? today
+  const reference = typeof input.reference === 'string' ? input.reference.trim() : ''
+  if (reference && (how !== 'posted' || reference.length > 60 || /\p{C}/u.test(reference))) throw refuse('BAD_INPUT')
+  await mutate(actor, async (tx) => {
+    const r = await tx.findOne(ClearanceRequest, { id }, lockWrite)
+    await still(tx, actor, 'clearance.manage', body)
+    if (!r || r.body !== body) throw refuse('NOT_FOUND')
+    if (r.status !== 'issued' || !r.issuedAt) throw refuse('NOT_ISSUED')
+    const person = await tx.findOne(Person, { id: r.personId })
+    if (person?.userId && person.userId === actor.id) throw forbidden() // his own record: another officer records it
+    if (on < dayKey(r.issuedAt, await lodgeZone())) throw refuse('BAD_INPUT') // not before it was made
+    Object.assign(r, { deliveredHow: how, deliveredOn: on, postReference: reference || null, deliveredAt: new Date(), deliveredByUserId: actor.id, deliveredByOffice: actor.officeName ?? '', updatedAt: new Date() })
+    await tx.flush()
+    return { result: undefined, entry: entry('clearance.delivered', r, 'delivery') }
+  })
 }

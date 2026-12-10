@@ -186,6 +186,65 @@ for (const server of databases) {
       assert.equal(await w.count('files'), 0)
     })
 
+    test('the Secretary records how the certificate was given: only once it is made, only handed or posted, a reference only for posting, a day not in the future or before it was made; correcting it is audited without values', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE), m = await member('lodge')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'letter' })
+      assert.equal(await w.refused(S.session, 'recordDelivery', id, { how: 'handed' }), 'NOT_ISSUED', 'nothing to deliver before it is made')
+      await w.ok(T.session, 'stateStanding', id, { indebted: false })
+      await w.ok(S.session, 'issueCertificate', id)
+      assert.equal(await w.refused(T.session, 'recordDelivery', id, { how: 'handed' }), 'FORBIDDEN', 'the Treasurer does not record it')
+      for (const input of [{}, { how: 'courier' }, { how: 'handed', reference: 'RM123' }, { how: 'posted', reference: 'x'.repeat(61) }, { how: 'posted', on: '2999-01-01' }, { how: 'posted', on: '2000-01-01' }, { how: 'posted', on: 'x' }]) assert.equal(await w.refused(S.session, 'recordDelivery', id, input), 'BAD_INPUT')
+      assert.equal(await w.count('clearance_requests where delivered_how is not null'), 0, 'nothing written by a refusal')
+      await w.ok(S.session, 'recordDelivery', id, { how: 'posted', reference: ' RM123456789GB ' })
+      let [r] = await rows(m.personId)
+      assert.deepEqual([r.delivered_how, r.post_reference, r.delivered_by_user_id, r.status], ['posted', 'RM123456789GB', S.userId, 'issued'])
+      assert.ok(r.delivered_on && r.delivered_at)
+      await w.ok(S.session, 'recordDelivery', id, { how: 'handed' });
+      [r] = await rows(m.personId)
+      assert.deepEqual([r.delivered_how, r.post_reference], ['handed', null], 'corrected: the new record replaces the old')
+      const v = await w.ok(T.session, 'getRequest', id)
+      assert.deepEqual([v.delivery.how, v.canDeliver, (await w.ok(S.session, 'getRequest', id)).canDeliver], ['handed', false, true])
+      const history = await entries(id)
+      assert.deepEqual(history.map((e) => e.action), ['clearance.opened', 'clearance.stated', 'clearance.issued', 'clearance.delivered', 'clearance.delivered'])
+      assert.ok(history.every((e) => !JSON.stringify(e.changes).includes('RM1234') && !JSON.stringify(e.changes).includes('posted')), 'no value in the history')
+      assert.equal(await w.count('files'), 0, 'nothing kept')
+    })
+
+    test('delivery is not recorded for the officer\'s own record, for a withdrawn request or for another body\'s', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE, 'active'), T = await officer('lodge', STATE), Other = await officer('lodge', MANAGE), C = await officer('chapter', [...MANAGE, ...STATE])
+      const mine = (await w.ok(S.session, 'openRequest', 'lodge', S.personId, { channel: 'letter' })).id
+      await w.ok(T.session, 'stateStanding', mine, { indebted: false })
+      await w.ok(Other.session, 'issueCertificate', mine)
+      assert.equal(await w.refused(S.session, 'recordDelivery', mine, { how: 'handed' }), 'FORBIDDEN', 'his own record: another officer records it')
+      assert.equal(await w.refused(C.session, 'recordDelivery', mine, { how: 'handed' }), 'NOT_FOUND')
+      await w.ok(Other.session, 'recordDelivery', mine, { how: 'handed' })
+      const gone = (await w.ok(S.session, 'openRequest', 'lodge', (await member('lodge')).personId, { channel: 'letter' })).id
+      await w.ok(S.session, 'withdrawRequest', gone)
+      assert.equal(await w.refused(S.session, 'recordDelivery', gone, { how: 'handed' }), 'NOT_ISSUED')
+    })
+
+    test('the cover sheet is made on demand for either right and only once the certificate is made; no name in the file name; the other body and a person without the right are refused; nothing is written', async () => {
+      await clean()
+      const S = await officer('lodge', MANAGE), T = await officer('lodge', STATE), nobody = await officer('lodge', ['tasks.manage']), C = await officer('chapter', [...MANAGE, ...STATE])
+      const m = await member('lodge')
+      const { id } = await w.ok(S.session, 'openRequest', 'lodge', m.personId, { channel: 'letter' })
+      assert.equal(await w.refused(S.session, 'envelopePdf', id), 'NOT_OPEN')
+      await w.ok(T.session, 'stateStanding', id, { indebted: true })
+      await w.ok(S.session, 'issueCertificate', id)
+      for (const who of [S, T]) {
+        const pdf = await w.ok(who.session, 'envelopePdf', id)
+        assert.ok(pdf.fileName.startsWith('clearance-envelope-') && !pdf.fileName.includes(m.last), 'no name in the file name')
+        assert.ok(pdf.bytes)
+      }
+      assert.equal(await w.refused(nobody.session, 'envelopePdf', id), 'FORBIDDEN')
+      assert.equal(await w.refused(null, 'envelopePdf', id), 'FORBIDDEN')
+      assert.equal(await w.refused(C.session, 'envelopePdf', id), 'NOT_FOUND')
+      assert.equal(await w.refused(S.session, 'envelopePdf', randomUUID()), 'NOT_FOUND')
+      assert.equal(await w.count('files'), 0)
+    })
+
     test('the certificate is refused for the officer\'s own record, and an officer needs no degree of his own to make one', async () => {
       await clean()
       const S = await officer('lodge', MANAGE, 'active'), T = await officer('lodge', STATE), Other = await officer('lodge', MANAGE)

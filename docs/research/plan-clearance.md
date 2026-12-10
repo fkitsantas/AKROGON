@@ -1,6 +1,6 @@
 # Plan: clearance certificates (issue 155)
 
-Status: steps 1 to 3 are built on this branch (database tests written, not run); steps 4 to 6 are planned. The owner accepted all nine default answers below (recorded on issue 155). Brought forward from Phase 6 (roadmap, step 3 of the order). The rule text and the longer discussion are in `docs/research/office-sections-plan.md`, section 3; this plan does not copy them.
+Status: steps 1 to 4 are built on this branch (database tests written, not run); steps 5 and 6 are planned. The owner accepted all nine default answers below (recorded on issue 155). Brought forward from Phase 6 (roadmap, step 3 of the order). The rule text and the longer discussion are in `docs/research/office-sections-plan.md`, section 3; this plan does not copy them.
 
 ## Goal
 
@@ -15,7 +15,7 @@ Step 1, `clearance_requests` (plain uuid columns, no foreign keys, UUIDs from th
 - The Treasurer's statement: `indebted` (null until stated), `clear_to` (day, nullable), `discharged_on` (day, nullable, only when indebted), `stated_at`, `stated_by_user_id`, `stated_by_office`. No name or address is kept: the name is read when shown, "Former member #…" once erased.
 - Checks: body, status, marker state.
 
-Step 3 (built, in the same migration): `issued_at`, `issued_by_user_id`, `issued_by_office`, `issued_case` (the case as read when it was issued, as JSON, no names), `template_version`; the status `issued`. Nothing of the certificate is kept, in Files or anywhere (owner's decision, overriding the default of question 5): the PDF is made on demand from the request, with the name read at that time, so a later change of the member's record never alters the facts printed and an erased member shows as "Former member". Step 4 adds delivery: `delivered_how` (`handed`, `posted`), `delivered_on`, `post_reference`.
+Step 3 (built, in the same migration): `issued_at`, `issued_by_user_id`, `issued_by_office`, `issued_case` (the case as read when it was issued, as JSON, no names), `template_version`; the status `issued`. Nothing of the certificate is kept, in Files or anywhere (owner's decision, overriding the default of question 5): the PDF is made on demand from the request, with the name read at that time, so a later change of the member's record never alters the facts printed and an erased member shows as "Former member". Step 4 (built, a second migration) adds delivery, recorded facts only: `delivered_how` (`handed`, `posted`), `delivered_on`, `post_reference` (only when posted), `delivered_at`, `delivered_by_user_id`, `delivered_by_office`.
 
 No template table at first: the wording is code, versioned by a `template_version` number stored on each issued row. A lodge-edited template (the office-sections plan, "documents and templates") is a later step and an owner question.
 
@@ -28,7 +28,7 @@ Every function checks its permission itself, again inside the transaction after 
 - `withdrawRequest(requestId)`: `clearance.manage`. Audit `clearance.withdrawn`.
 - `listRequests(body)` and `getRequest(requestId)`: either permission. Show the name (a person erased in this body shows as "Former member"), number, case, status history in words, and the statement. Arrears never block: the screen says so.
 - Step 3: `issueCertificate(requestId)` (records the facts and the template version; no file) and `certificatePdf(requestId)` (either right in the body; only issued requests; the route `/clearance/[id]/certificate` sends it as an attachment, `Cache-Control: no-store`, no name in the file name): `clearance.manage`; the maker is never the subject (the Secretary's own certificate is issued by another holder of the permission, or by the Master if the lodge gives him it); builds the PDF with `src/platform/pdf.ts` (as minutes do), keeps it with `files/generated`, quota check, written first and removed if the transaction fails.
-- Step 4: `recordDelivery(requestId, { how, on, reference? })`.
+- Step 4 (built): `recordDelivery(requestId, { how, on, reference? })`: `clearance.manage`; only an issued request (NOT_ISSUED); not for the officer's own record; the day not in the future and not before issuing; may be corrected, each time audited as `clearance.delivered` without values. `envelopePdf(requestId)`: the same readers and rules as `certificatePdf`, route `/clearance/[id]/envelope`: a cover sheet marked "Private and Confidential" with the name read now and the body, no address (the member's address is not read), no arrears, no name in the file name, nothing kept.
 
 ## Permissions (per body, only from office assignments and membership in that body)
 
@@ -48,8 +48,8 @@ Every function checks its permission itself, again inside the transaction after 
 1. Done here: permissions, `clearance_requests`, both migrations, `case.ts`, open, state, withdraw, list, get; unit tests; database tests written and NOT run. No screen.
 2. Done: screens `/clearance` and `/clearance/[id]`, the menu item (one link for either right), the audit words, `requestChoices`.
 3. Done: the certificate PDF for the member and former-member cases (`certificate.ts`, draft wording marked on every certificate), `issueCertificate` (records the facts; no file), `certificatePdf` and the route `/clearance/[id]/certificate`, unit tests of the words. The amount owed is never held or printed.
-4. Delivery record, an envelope sheet marked "Private and Confidential" (a second PDF), the note to the Treasurer without arrears.
-5. The "no certificate may be granted" marker (expelled from the Craft, former Rule 277A, Paragraph 6), set by the Secretary and confirmed by the Master; blocks step 3 with the reason in words. Only after the owner answers question 3.
+4. Done: the delivery record, the cover sheet marked "Private and Confidential" (a second PDF made on demand), shown on `/clearance/[id]`. The note to the Treasurer is dropped: the Treasurer sees the request on his own screen, and no email carries arrears or the certificate.
+5. The "no certificate may be granted" marker (expelled from the Craft, former Rule 277A, Paragraph 6), set by the Secretary and confirmed by the Master; blocks step 3 with the reason in words. NOT BUILT, and not to be built, until someone with current UGLE knowledge confirms which cases bar a certificate and who may set the marker (owner's decision on issue 155). Until then no marker, no column and no screen exist, and the Secretary declines outside Akrogon.
 6. Replace the statement by the Treasurer's records when Phase 6 lands, keeping the statement as the fallback; a lodge-edited template.
 
 ## Owner questions (recommended default)

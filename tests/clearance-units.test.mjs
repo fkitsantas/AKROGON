@@ -54,7 +54,7 @@ test('clearance.manage is the Secretary\'s and Scribe E.\'s alone; clearance.sta
 
 // The words of the certificate, and that the PDF writer lays them out (the hooks let Node load the source files that import each other without a file ending).
 const printed = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings', '--import', path.join(root, 'tests/support/ts-hooks.mjs'), '--input-type=module', '-e', `
-  import { certificateBlocks, TEMPLATE_DRAFT, TEMPLATE_VERSION } from './src/modules/clearance/certificate.ts'
+  import { certificateBlocks, envelopeBlocks, TEMPLATE_DRAFT, TEMPLATE_VERSION } from './src/modules/clearance/certificate.ts'
   import { makePdf } from './src/platform/pdf.ts'
   const say = (d) => 'on ' + d
   const base = { body: 'lodge', bodyName: 'Test Lodge', bodyNumber: '1234', name: 'John Smith', number: '17', indebted: false, clearTo: null, dischargedOn: null, statedBy: 'Ann Treasurer', statedOn: '2026-01-02', issuedOn: '2026-01-03', signer: 'Bob Secretary', office: 'Secretary' }
@@ -65,6 +65,8 @@ const printed = spawnSync(process.execPath, ['--experimental-strip-types', '--no
     resigned: text({ found: { kind: 'former', cause: 'resigned', leftOn: '2022-05-05', suspensions: [] }, indebted: true, dischargedOn: '2022-09-09' }),
     excluded: text({ found: { kind: 'former', cause: 'excluded', leftOn: '2022-05-05', suspensions: [] }, indebted: true }),
     chapter: text({ body: 'chapter', found: { kind: 'member', suspensions: [] } }),
+    envelope: envelopeBlocks({ ...base, indebted: true }).map((b) => b.paragraph ?? b.heading).join('\\n'),
+    chapterEnvelope: envelopeBlocks({ ...base, body: 'chapter' }).map((b) => b.heading ?? '').join('|'),
     draft: TEMPLATE_DRAFT, version: TEMPLATE_VERSION,
     pdf: makePdf({ title: 'Clearance certificate', blocks: certificateBlocks({ ...base, found: { kind: 'member', suspensions: [] } }, say) }).subarray(0, 5).toString('latin1'),
   }
@@ -101,3 +103,11 @@ test('a former member\'s certificate says how and when he left, and whether and 
 })
 
 test('the PDF writer lays the certificate out as a PDF', () => assert.equal(c.pdf, '%PDF-'))
+
+test('the cover sheet is marked Private and Confidential, names the person and the body, and says nothing of arrears or an address', () => {
+  assert.match(c.envelope, /^Private and Confidential/)
+  assert.match(c.envelope, /Brother John Smith/)
+  assert.match(c.envelope, /Test Lodge, No\. 1234/)
+  assert.doesNotMatch(c.envelope, /indebted|owe|arrears|[£$€]/i)
+  assert.match(c.chapterEnvelope, /Companion John Smith/)
+})

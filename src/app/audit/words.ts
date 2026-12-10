@@ -93,6 +93,7 @@ const SAYINGS: Record<string, Say> = {
   'clearance.opened': () => 'recorded a request for a clearance certificate',
   'clearance.stated': () => 'stated whether a member who asked for a clearance certificate is indebted',
   'clearance.issued': () => 'made the clearance certificate of a member',
+  'clearance.delivered': () => 'recorded how a clearance certificate was given to the member',
   'clearance.withdrawn': () => 'withdrew a request for a clearance certificate',
   'member.added': () => 'added a member',
   'candidate.added': () => 'recorded a candidate',

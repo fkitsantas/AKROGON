@@ -13,6 +13,8 @@ const ClearanceRequestSchema = defineEntity({
     { name: 'clearance_requests_body', expression: "body is not null and body in ('lodge', 'chapter')" },
     { name: 'clearance_requests_status', expression: "status is not null and status in ('open', 'withdrawn', 'issued')" },
     { name: 'clearance_requests_channel', expression: "channel is not null and channel in ('in_person', 'letter', 'email')" },
+    { name: 'clearance_requests_delivered_how', expression: "delivered_how is null or delivered_how in ('handed', 'posted')" },
+    { name: 'clearance_requests_post_reference', expression: "post_reference is null or delivered_how = 'posted'" },
     { name: 'clearance_requests_marker_state', expression: "(status = 'open' and open_marker is not null and open_marker = 1) or (status <> 'open' and open_marker is null)" },
   ],
   properties: {
@@ -34,6 +36,12 @@ const ClearanceRequestSchema = defineEntity({
     issuedByOffice: p.string().length(120).nullable(),
     issuedCase: p.text().nullable(),
     templateVersion: p.smallint().nullable(),
+    deliveredHow: p.string().length(10).nullable(), // how it was given: 'handed' or 'posted'; recorded facts only, no copy of the certificate
+    deliveredOn: p.string().length(10).nullable(),
+    postReference: p.string().length(60).nullable(), // the post office's reference, only when posted
+    deliveredAt: p.datetime().length(3).nullable(),
+    deliveredByUserId: p.uuid().nullable(),
+    deliveredByOffice: p.string().length(120).nullable(),
     createdBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
     updatedAt: p.datetime().length(3).onCreate(() => new Date()),

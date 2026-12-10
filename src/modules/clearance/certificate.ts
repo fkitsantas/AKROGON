@@ -32,3 +32,14 @@ export function certificateBlocks(f: Facts, say: (day: string) => string): Block
   ]
   return blocks
 }
+
+// The cover sheet to hold or post with the certificate. Plain text: the name as read now and the body it comes from. No address is printed (the Secretary writes it), and nothing about arrears.
+export function envelopeBlocks(f: Pick<Facts, 'body' | 'bodyName' | 'bodyNumber' | 'name'>): Block[] {
+  const title = f.body === 'lodge' ? 'Brother' : 'Companion'
+  return [
+    { heading: 'Private and Confidential' },
+    { paragraph: 'To be opened by the person named only.' },
+    { heading: `${title} ${f.name}` },
+    { paragraph: `From the Secretary, ${f.bodyName}, No. ${f.bodyNumber}.` },
+  ]
+}

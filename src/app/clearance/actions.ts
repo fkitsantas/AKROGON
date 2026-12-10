@@ -1,6 +1,6 @@
 'use server'
 import { answering, type Answer } from '../_ui/answer'
-import { issueCertificate, openRequest, stateStanding, withdrawRequest } from '../../modules/clearance/service'
+import { issueCertificate, openRequest, recordDelivery, stateStanding, withdrawRequest } from '../../modules/clearance/service'
 import { MESSAGES } from './words'
 
 // Each action only passes the form on: the service checks the permission and the state itself, so hiding a button decides nothing. No redirect(): the answer says what happened.
@@ -17,4 +17,7 @@ export async function withdrawRequestAction(_: Answer, form: FormData): Promise<
 }
 export async function issueCertificateAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await issueCertificate(form.get('id')); return { ok: 'The certificate is made. Download it below; nothing of it is kept, so download it again whenever you need it.' } })
+}
+export async function recordDeliveryAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await recordDelivery(form.get('id'), Object.fromEntries(form)); return { ok: 'The delivery is recorded.' } })
 }
