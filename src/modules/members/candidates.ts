@@ -3,6 +3,7 @@ import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { changedByOther, entityManager } from '../../platform/db'
 import { dayKey } from '../../platform/zone'
 import { audited, type Entry } from '../audit/service'
+import { recordCandidate, withdrawIfNotErased } from '../../platform/revocations'
 import { PersonLevel } from '../levels/entities'
 import { lodgeZone } from '../lodge/zone'
 import { Meeting } from '../meetings/entities'
@@ -89,6 +90,7 @@ export async function recordOutcome(body: Body, candidateId: unknown, outcome: u
   const id = uuid(candidateId)
   if (typeof outcome !== 'string' || !(OUTCOMES as readonly string[]).includes(outcome)) throw refuse('BAD_INPUT')
   const today = dayKey(new Date(), await lodgeZone())
+  let line: string | undefined
   const decidedOn = input.decidedOn === undefined || input.decidedOn === '' ? today : day(input.decidedOn, today)
   const meetingId = input.meetingId === undefined || input.meetingId === '' ? null : uuid(input.meetingId)
   try {
@@ -101,9 +103,13 @@ export async function recordOutcome(body: Body, candidateId: unknown, outcome: u
       if (outcome === 'elected') c.meetingId = meetingId ?? c.meetingId
       else { c.firstName = null; c.lastName = null; c.email = null; c.proposerId = null; c.seconderId = null; c.meetingId = null }
       await em.flush()
+      if (outcome !== 'elected') line = recordCandidate(id, body, 'clear') // last before the commit: a restore of an older backup must not bring the name back (platform/revocations.ts)
       return { result: undefined, entry: entry('candidate.outcome', id, body, outcome === 'elected' ? 'outcome, day' : 'outcome, day; the name and address were deleted') }
     })
-  } catch (error) { retry(error) }
+  } catch (error) {
+    if (line) await withdrawIfNotErased(line, async () => { const c = await (await entityManager()).findOne(Candidate, { id }, { refresh: true }); return !!c && c.outcome !== 'pending' && c.lastName === null })
+    retry(error)
+  }
 }
 
 // Make an elected candidate a member: the first degree (Entered Apprentice in the lodge, Companion in the chapter, by the rank 1 of the ladder), an active status from the day given (today when empty),
@@ -134,6 +140,7 @@ export async function initiate(body: Body, candidateId: unknown, input: Record<s
 export async function removeCandidate(body: Body, candidateId: unknown): Promise<void> {
   const actor = await officer('candidates.manage', body)
   const id = uuid(candidateId)
+  let line: string | undefined
   try {
     await audited(actor, async (em) => {
       const c = await lockCandidate(em, body, id)
@@ -141,7 +148,11 @@ export async function removeCandidate(body: Body, candidateId: unknown): Promise
       if (c.personId || (c.outcome !== 'pending' && c.outcome !== 'elected')) throw refuse('BAD_STATE')
       em.remove(c)
       await em.flush()
+      line = recordCandidate(id, body, 'delete')
       return { result: undefined, entry: entry('candidate.removed', id, body, 'the row, with the name and address') }
     })
-  } catch (error) { retry(error) }
+  } catch (error) {
+    if (line) await withdrawIfNotErased(line, async () => !(await (await entityManager()).findOne(Candidate, { id }, { refresh: true })))
+    retry(error)
+  }
 }

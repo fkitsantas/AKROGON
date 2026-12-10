@@ -9,14 +9,29 @@ import type { Body } from '../../modules/offices/permissions.ts'
 // oxlint-disable-next-line no-restricted-imports -- same reason
 import { AuditEntry } from '../../modules/audit/entities.ts'
 import { orm, transaction } from '../db'
-import { erasedPeople } from '../revocations'
+import { erasedPeople, revokedCandidates } from '../revocations'
 import { columnExists, tableExists } from './restore'
 import type { HistoryActor } from './history'
+
+// After a restore: every candidate in the registry who was cleared or deleted is cleared or deleted again (#144). Plain statements, each only if the table and the column are there, repeatable, run by
+// both steps below because the first one to run may be on a schema that is not current. A cleared row keeps the body, the outcome and the day; a candidate that is not in the restored data is skipped.
+export async function clearCandidates(): Promise<void> {
+  const listed = revokedCandidates()
+  if (!listed.length || !(await tableExists('candidates'))) return
+  const db = (await orm()).em.getConnection()
+  const columns: string[] = []
+  for (const c of ['first_name', 'last_name', 'email', 'proposer_id', 'seconder_id', 'meeting_id']) if (await columnExists('candidates', c)) columns.push(c)
+  for (const { id, action } of listed) {
+    if (action === 'delete') await db.execute('delete from candidates where id = ?', [id])
+    else if (columns.length) await db.execute(`update candidates set ${columns.map((c) => `${c} = null`).join(', ')} where id = ?`, [id])
+  }
+}
 
 // After a restore: every erasure (a person in a body) in <shared>/revocations.jsonl is made again, with the same code as the first time, one transaction each, and one history entry each.
 // Safe to repeat (a membership that is already erased is skipped, so a repeat writes nothing more) and safe for a person who is not in the restored data. Returns how many were erased now.
 // Call it when the restored data has this release's schema: right after the restore if no migration is pending, otherwise after they are applied. Its errors are not caught.
 export async function reapplyErasures(actor: HistoryActor): Promise<number> {
+  await clearCandidates()
   const erased = erasedPeople()
   if (!erased.length || !(await tableExists('people'))) return 0
   let done = 0
@@ -38,6 +53,7 @@ export async function reapplyErasures(actor: HistoryActor): Promise<number> {
 // since the first release (people.user_id/email, users.email, sessions.user_id, notices.user_id, sign_in_challenges.email, invitations.email, memberships.linked_at), each one only if its table is there, and
 // each repeatable. The person's own name fields on people (first_name, last_name, known_as, the ones anonymisePerson writes) are replaced here too, each only if its column is there, so the record shows "Former member" at once; what stays visible until the update is only the names copied into the history, files, degrees and statuses. people.user_id stays, so that reapplyErasures can still find the sign-in; anonymised_at is not set, so it still runs in full. The person's name and the rest are erased by reapplyErasures once the schema is current; this only closes the door meanwhile. Errors are not caught.
 export async function cutAccess(): Promise<void> {
+  await clearCandidates()
   const erased = erasedPeople()
   if (!erased.length || !(await tableExists('people'))) return
   const db = (await orm()).em.getConnection()

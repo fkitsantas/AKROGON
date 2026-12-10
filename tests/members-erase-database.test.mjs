@@ -294,6 +294,26 @@ for (const server of databases) {
       assert.equal(await command(w.shared, { action: 'reapply' }), 0)
     })
 
+    test('after a restore, a candidate who was not elected comes back with no name, and a removed candidate is gone again (cutAccess alone, then reapply); the registry holds ids only (#144)', async () => {
+      const s = await keeper('lodge', [...KEEPER, 'candidates.manage'])
+      const [x, y] = [(await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Pro', lastName: `Poser${++n}` })).id, (await w.ok(s.session, 'addMember', 'lodge', { firstName: 'Sec', lastName: `Onder${++n}` })).id]
+      const make = async () => (await w.ok(s.session, 'addCandidate', 'lodge', { firstName: 'Cand', lastName: `Idate${++n}`, email: `cand${n}@example.org`, proposerId: x, seconderId: y })).id
+      const [rejected, removed, elected] = [await make(), await make(), await make()]
+      const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
+      await w.ok(s.session, 'recordOutcome', 'lodge', rejected, 'not_elected'); await w.ok(s.session, 'removeCandidate', 'lodge', removed); await w.ok(s.session, 'recordOutcome', 'lodge', elected, 'elected')
+      const text = readFileSync(path.join(w.shared, 'revocations.jsonl'), 'utf8')
+      assert.ok(text.includes(rejected) && text.includes(removed) && !text.includes(elected) && !/Idate|example\.org/.test(text), 'ids only, and an elected candidate is not listed')
+      await command(w.shared, { action: 'restore', file })
+      assert.equal(await w.count('candidates where id = ? and last_name is not null', [rejected]), 1, 'the restore alone brings the name back')
+      await command(w.shared, { action: 'cut' })
+      const [row] = await w.d.q('select * from candidates where id = ?', [rejected])
+      assert.deepEqual([row.first_name, row.last_name, row.email, row.proposer_id, row.seconder_id, row.meeting_id], [null, null, null, null, null, null])
+      assert.equal(await w.count('candidates where id = ?', [removed]), 0)
+      assert.equal(await w.count('candidates where id = ? and last_name is not null', [elected]), 1, 'an elected candidate is not touched')
+      await command(w.shared, { action: 'reapply' })
+      assert.equal(await w.count('candidates where id = ? and last_name is not null', [rejected]), 0, 'repeating changes nothing')
+    })
+
     test('an erasure that did not happen leaves nothing that a restore applies: refused attempts write no line, and a withdrawn line is ignored', async () => {
       const s = await keeper(), a = await linked(s) // still a member: refused
       const file = path.join(w.shared, 'backups', await command(w.shared, { action: 'backup' }))
