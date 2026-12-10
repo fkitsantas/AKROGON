@@ -1,3 +1,4 @@
+// Server only. The file of erasures and candidate clearings that a restore must apply again. Callers (members, candidates, restore) check permission.
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, closeSync, constants, fsyncSync, openSync, readFileSync, readSync, fstatSync } from 'node:fs'
@@ -27,20 +28,24 @@ function append(line: object): void {
 }
 
 // Returns the attempt's id, to be given to withdrawErasure if the erasure does not commit. Throws if the line cannot be written: then the erasure must not go on.
+/** Records that a person's data is being erased in a body. Call it as the last step before the commit; throws if it cannot be written. */
 export function recordErasure(personId: string, body: string): string {
   const n = randomUUID()
   append({ kind: 'anonymised', id: personId, body, at: new Date().toISOString(), n })
   return n
 }
+/** Cancels the line of an erasure that did not commit. */
 export function withdrawErasure(n: string): void { append({ kind: 'withdrawn', n }) }
 
 // For the catch around an erasure: an error at or after COMMIT does not say whether the erasure committed. The line is withdrawn only if `isErased` answers false (asked in a new short
 // transaction). If it answers true, or cannot answer, the line stays: an erasure that happened must survive a restore, and a line for one that did not is the harmless leftover above.
+/** Withdraws the line only if the erasure certainly did not commit. Returns whether it withdrew. */
 export async function withdrawIfNotErased(n: string, isErased: () => Promise<boolean>): Promise<boolean> {
   try { if (await isErased()) return false; withdrawErasure(n); return true } catch { return false }
 }
 
 // A candidate was cleared (the name, address, proposer, seconder and meeting emptied) or deleted. Same rules as recordErasure: written as the last step before the commit, withdrawn if it fails.
+/** Records that a candidate was cleared or deleted. Same order and withdrawal rules as recordErasure. */
 export function recordCandidate(candidateId: string, body: string, action: 'clear' | 'delete'): string {
   const n = randomUUID()
   append({ kind: 'candidate', id: candidateId, body, action, at: new Date().toISOString(), n })
@@ -61,6 +66,7 @@ function readLines(): Line[] {
 }
 
 // The candidates to clear or delete again after a restore, once each (a delete outranks a clear).
+/** Candidates to clear or delete again after a restore. */
 export function revokedCandidates(): { id: string; body: string; action: 'clear' | 'delete' }[] {
   const out = new Map<string, { id: string; body: string; action: 'clear' | 'delete' }>()
   for (const l of readLines()) {
@@ -71,6 +77,7 @@ export function revokedCandidates(): { id: string; body: string; action: 'clear'
 }
 
 // The erasures that committed (or may have): a person and a body, once each.
+/** People and bodies to erase again after a restore. */
 export function erasedPeople(): { id: string; body: string }[] {
   const lines = readLines()
   const kept = lines.filter((l) => l.kind === 'anonymised' && l.id)

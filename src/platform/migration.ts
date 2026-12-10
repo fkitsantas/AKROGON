@@ -1,3 +1,5 @@
+// Server only. Applies database migrations safely: backup first, never twice, only for an accepted update. Called by the setup and update screens,
+// whose callers check permission. It drives the maintenance marker (maintenance.ts) so a failed migration keeps the site closed.
 import 'server-only'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -27,12 +29,14 @@ const pointer = () => { const file = path.join(home(), 'current.txt'); return ex
 const pending = () => updateState()?.state === 'pending' && updateState()?.to === currentVersion()
 
 // Every file is in the backup the update waits on: a link of the right size for each, and none of them known to be damaged, because a link to damaged bytes is no copy (#126).
+/** Throws NO_BACKUP if a file's link is missing or the wrong size, or FILE_DAMAGED if a live file is known to be damaged. */
 export async function checkBackupFiles(entries: Listed[], file: string, rows: Record<string, number>): Promise<void> {
   try { checkLinks(entries, filesFolder(file)) } catch { throw fail('NO_BACKUP') }
   if ('files' in rows && 'audit_entries' in rows && (await snapshot(damagedLiveFiles)) > 0) throw fail('FILE_DAMAGED')
 }
 
 // Callers check permission first.
+/** Applies all pending migrations and returns their names (none: nothing to do). Refuses with BUSY, UNFINISHED, WRONG_VERSION, RESTART_NEEDED, TABLE_EXISTS, NO_BACKUP, CHANGED_SINCE_BACKUP, UPDATE_NOT_ACCEPTED or LOST. */
 export async function applyDatabaseChanges(): Promise<string[]> {
   const version = currentVersion()
   let m = settle()

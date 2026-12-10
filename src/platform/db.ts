@@ -1,3 +1,5 @@
+// Server only. The connection to the lodge's database through MikroORM, and the helpers every module's transactions rest on: the migration lock, snapshots,
+// retry on a lost race. The same code serves MariaDB, MySQL and PostgreSQL; where they differ, the comment says so. Raw SQL belongs in src/platform/db.
 import 'server-only'
 import { config } from './config'
 import { ormOptions } from './orm-options'
@@ -6,6 +8,7 @@ import { UniqueConstraintViolationException } from '@mikro-orm/core'
 import type { EntityManager, MikroORM } from '@mikro-orm/mysql'
 
 // Also used by the setup wizard to try a database that config.json does not name yet (src/platform/db/probe.ts).
+/** Opens an ORM on any server and url. The pool is 3, and a MariaDB or MySQL session never runs with NO_BACKSLASH_ESCAPES. */
 export async function openOrm(server: 'mariadb' | 'mysql' | 'postgres', url: string): Promise<MikroORM> {
   const postgres = server === 'postgres'
   const driver = postgres ? await import('@mikro-orm/postgresql') : server === 'mariadb' ? await import('@mikro-orm/mariadb') : await import('@mikro-orm/mysql')
@@ -31,10 +34,13 @@ async function open(): Promise<MikroORM> {
   return openOrm(server, url)
 }
 // A failed connection is not kept, so a corrected config works without a restart.
+/** This module copy's ORM, opened on first use. */
 export const orm = () => (shared ??= open().catch((error) => { shared = undefined; throw error }))
+/** A fresh entity manager (its own identity map) for one piece of work. */
 export const entityManager = async () => (await orm()).em.fork() as EntityManager
 
 // Everything inside commits or rolls back together. Modules reach it only through audited(): lint forbids importing it elsewhere in src/modules.
+/** Runs `work` in one database transaction. */
 export async function transaction<T>(work: (em: EntityManager) => Promise<T>): Promise<T> {
   return (await orm()).em.fork().transactional((em) => work(em as EntityManager))
 }
@@ -42,6 +48,7 @@ export async function transaction<T>(work: (em: EntityManager) => Promise<T>): P
 // True when a write failed because someone else changed or added the same row first. MariaDB with innodb_snapshot_isolation=ON (the
 // default from 11.8) fails the write with error 1020 (ER_CHECKREAD) instead of matching no rows or a duplicate key, and 40001 is
 // PostgreSQL's serialization failure. MikroORM passes these on with `errno` and `code` unchanged; checked on mariadb:11.4.
+/** True when a write lost a race: a duplicate key, or MariaDB's snapshot-isolation refusal. */
 export const changedByOther = (error: unknown) => {
   const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
   return error instanceof UniqueConstraintViolationException || errno === 1020 || code === 'ER_CHECKREAD' || code === '40001'
@@ -50,7 +57,9 @@ export const changedByOther = (error: unknown) => {
 // Runs one whole operation again, as a new transaction with a new snapshot, when another session got in the way: a refused write
 // (changedByOther) or a deadlock (MySQL and MariaDB errno 1213, PostgreSQL 40P01). Three attempts; then BUSY and nothing was done. `work` must
 // be the whole transaction, never a part of one, and must not catch these errors itself.
+/** True for a deadlock. */
 export const deadlocked = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1213 || code === 'ER_LOCK_DEADLOCK' || code === '40P01' }
+/** Runs `work` again on a lost race or deadlock, up to `attempts` times, then throws BUSY. */
 export async function retrying<T>(work: () => Promise<T>, attempts = 3): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try { return await work() } catch (error) {
@@ -60,16 +69,20 @@ export async function retrying<T>(work: () => Promise<T>, attempts = 3): Promise
   }
 }
 
+/** Runs one SQL text and returns the rows. Use only for SQL written in code. */
 export async function query<T = Record<string, unknown>>(sql: string): Promise<T[]> {
   return (await entityManager()).getConnection().execute(sql)
 }
 
+/** Names of migrations not yet applied. */
 export const pendingMigrations = async () => (await (await orm()).migrator.getPending()).map((m) => m.name)
 
 // MikroORM's migrator takes no lock. This one belongs to the connection held by the outer transaction.
 // MySQL releases it if the process dies. On PostgreSQL it is a transaction lock, so a failed transaction cannot leave it behind.
 // Migrations and backups share it, so they never overlap.
+/** Runs one SQL statement on the connection that holds the lock. */
 export type Run = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>
+/** Runs `work` while this installation holds the one migration-and-backup lock, or throws `busy` as the code if someone else has it. */
 export async function exclusive<T>(busy: string, work: (run: Run) => Promise<T>): Promise<T> {
   const db = await orm()
   const postgres = config().database.server === 'postgres'
@@ -91,6 +104,7 @@ export async function exclusive<T>(busy: string, work: (run: Run) => Promise<T>)
 // A consistent view of the data on a second connection: repeatable read and read only. Call it inside exclusive(), after the
 // lock is taken, so the view cannot be older than a migration that has just finished. The pool of 3 is enough, because a
 // competitor fails its try-lock at once and gives its connection back.
+/** Reads on a second, read-only connection with one consistent view. */
 export async function snapshot<T>(read: (run: Run) => Promise<T>): Promise<T> {
   const db = await orm()
   return db.em.fork().transactional(
@@ -99,10 +113,12 @@ export async function snapshot<T>(read: (run: Run) => Promise<T>): Promise<T> {
   )
 }
 
+/** Names of migrations already applied. */
 export const appliedMigrations = async () => (await (await orm()).migrator.getExecuted()).map((m) => m.name)
 
 // The only place that applies migrations, and only src/platform/migration.ts calls it: it refuses unless the update has been accepted,
 // a checked backup exists and the maintenance file says so. One migration at a time, so the file always names the one that may be half done.
+/** Applies pending migrations one at a time under exclusive(). Throws MIGRATION_IN_PROGRESS if another run holds the lock. Returns the names applied. */
 export async function migrateUnderLock(hooks: {
   start: (pending: string[], run: Run) => Promise<void> // before any SQL of any migration; may refuse
   step: (name: string, apply: () => Promise<unknown>) => Promise<void>

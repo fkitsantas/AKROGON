@@ -1,3 +1,5 @@
+// Server only. Makes, lists and opens backups in shared/backups: a gzip of newline-delimited JSON plus a folder of hard links to the lodge's files. Callers check permission.
+// Making one holds the migration lock (db.ts exclusive), so a backup and a migration never overlap.
 import 'server-only'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
@@ -15,7 +17,9 @@ import { verifyBackup } from './verify-backup'
 
 // The format (docs/deployment-strategy.md, "Backup and recovery"): gzip of newline-delimited JSON. A header line, then per table a
 // line naming it and its columns followed by one line per row, then a trailer with the row counts and the sha256 of every line before it.
+/** Time allowed for a backup made by a request. */
 export const LIMIT_MS = 25_000 // shared hosts stop a request soon after this, and the whole backup, checking included, must fit
+/** Time allowed for the backup that an update waits on. */
 export const UPDATE_LIMIT_MS = 10 * 60_000 // an update may take longer: the site is closed, the work is visible on the maintenance page, and a cut-off ends in a state a person can leave
 const version = () => process.env.AKROGON_VERSION ?? '0.0.0'
 const MIN_FREE_BYTES = 50 * 2 ** 20
@@ -26,6 +30,7 @@ const folder = backupsFolder
 const files = () => { try { return readdirSync(folder()).filter((name) => NAME.test(name)).sort().reverse() } catch { return [] } }
 
 // Only names and sizes: a backup is checked once, when it is made.
+/** The backups that exist, newest first. */
 export function listBackups() {
   return files().map((name) => {
     const [, y, mo, d, h, mi, s, ms, version] = NAME.exec(name)!
@@ -35,6 +40,7 @@ export function listBackups() {
 
 // The file is opened here, before anything is answered, and links are not followed, so a file removed or swapped
 // after the listing gives "not found" and not a broken download.
+/** Opens a backup file for download, or null if the name is not one of ours or the file is not a plain file. */
 export function openBackup(name: string) {
   if (!NAME.test(name)) return null
   try {
@@ -46,6 +52,7 @@ export function openBackup(name: string) {
 
 // What the one-tar download of a backup holds, or null for a backup that is not there (no .gz, or no folder of links). Listed again on every request, so a ranged request
 // whose total changed has another etag and is answered in full.
+/** The one-tar download of a backup (see backup-bundle.ts), or null if it is not complete. */
 export function bundleOf(name: string) {
   if (!NAME.test(name)) return null
   try {
@@ -56,11 +63,13 @@ export function bundleOf(name: string) {
 }
 
 // The file path of a backup that exists, for checking it again. Null for a name that is not one of ours.
+/** The path of a backup, or null for a name that is not one of ours. */
 export const backupPath = (name: string) => NAME.test(name) ? path.join(folder(), name) : null
 
 // A backup exists only if its .gz does: the folder of links is renamed into place first and the .gz last, and the .gz goes first when a backup is removed.
 const drop = (name: string) => { rmSync(path.join(folder(), name), { force: true }); rmSync(path.join(folder(), filesFolder(name)), { recursive: true, force: true }) }
 
+/** Makes a checked backup and returns its name. Takes the lock (BUSY); refuses DISK_FULL, NO_LINKS and the codes of verifyBackup and linkInto. Keeps one backup besides the pinned ones. */
 export async function createBackup(limitMs = LIMIT_MS): Promise<string> {
   const deadline = Date.now() + limitMs
   const name = `akrogon-${new Date().toISOString().replace(/[-:]/g, '').replace('.', '')}-${version()}.ndjson.gz`

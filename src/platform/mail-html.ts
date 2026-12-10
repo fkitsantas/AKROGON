@@ -3,14 +3,17 @@
 // Every colour and size is in `look`: change them here only.
 // A mail is branded for the body it speaks for: blue for the lodge, red for the chapter, and for a mail that speaks for both (a sign-in code) a neutral that keeps blue and red apart.
 // The colours are written inline, since a mail cannot use variables. Only `tones` differs; the rest is the same for every body.
+/** Which body a mail speaks for: lodge (blue), chapter (red), or both (blend). */
 export type Tone = 'blue' | 'red' | 'blend'
 export type Brand = { name?: string; tone?: Tone }
 type ToneColours = { page: string; band: string; codeBg: string; codeText: string; button: string; dark: { page: string; card: string; codeBg: string } }
+/** The colours of each tone, light and dark. */
 export const tones: Record<Tone, ToneColours> = {
   blue: { page: '#e5edf7', band: '#13325e', codeBg: '#e5edf7', codeText: '#13325e', button: '#13325e', dark: { page: '#021631', card: '#0c2444', codeBg: '#071b37' } },
   red: { page: '#f5e6e4', band: '#a02720', codeBg: '#f7e6e4', codeText: '#a02720', button: '#a02720', dark: { page: '#2c0b09', card: '#46120e', codeBg: '#340e0b' } },
   blend: { page: '#ececee', band: '#1b1e25', codeBg: '#ececee', codeText: '#1b1e25', button: '#1b1e25', dark: { page: '#14161b', card: '#22262e', codeBg: '#0d0f13' } },
 }
+/** The colours and sizes shared by every tone. */
 export const look = {
   bandText: '#ffffff', card: '#ffffff', text: '#0b1f3d', muted: '#435570', buttonText: '#ffffff',
   dark: { text: '#eaf1fa', muted: '#aebfd6', codeText: '#ffffff', button: '#eaf1fa', buttonText: '#0b1f3d' },
@@ -25,6 +28,7 @@ function own(line: string, hosts: readonly string[]) {
   try { const u = new URL(line); return u.protocol === 'https:' && !u.username && !u.password && !u.port && hosts.includes(u.hostname) } catch { return false }
 }
 
+/** The HTML twin of a plain-text mail. Only own https links on their own line become buttons, and only a code on its own line is shown large. Everything is escaped. */
 export function mailHtml({ subject, text, brand, hosts = [] }: { subject: string; text: string; brand?: Brand; hosts?: readonly string[] }): string {
   const T = tones[brand?.tone ?? 'blue'], L = { ...look, ...T }, D = { ...look.dark, ...T.dark }
   const given = brand?.name?.trim()
