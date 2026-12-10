@@ -32,22 +32,25 @@ export const ReplyBy = ({ m, body }: { m: MyMeeting; body: string }) => m.replyB
 /** The meeting's title, or the word for its kind. */
 export const nameOfMeeting = (m: MyMeeting) => m.title ?? KIND_WORDS[m.kind] ?? 'Meeting'
 
+// The sentence about the reply already given, for the members' page and the reply link's page.
+export const repliedSentence = (m: MyMeeting) => m.reply ? `You have replied: ${m.reply.attending === 'yes' ? 'coming' : 'not coming'}${m.reply.attending === 'yes' && m.diningOffered && m.reply.dining !== null ? (m.reply.dining ? ', dining' : ', not dining') : ''}.` : 'You have not replied yet.'
+
 // The reply form: plain radio buttons and a number, so that it works without script. `hidden` carries the meeting's id or the link's token.
 /** The reply form. `hidden` carries the meeting id or the link token. Draws nothing once replies are closed. */
 export function ReplyForm({ m, action, hidden }: { m: MyMeeting; action: Act; hidden: ReactNode }) {
   const r = m.reply
   if (m.closed) return null
-  return <ActionForm key={JSON.stringify(r)} action={action} label={r ? 'Change my reply' : 'Send my reply'} working="Saving…">
+  return <ActionForm key={JSON.stringify(r)} action={action} label={`${r ? 'Change my reply' : 'Send my reply'} to ${nameOfMeeting(m)}`} working="Saving…">
     <div className="form">
       {hidden}
-      <fieldset><legend>Will you come?</legend>
+      <fieldset><legend>Will you come?</legend><div className="pick">
         <label><input type="radio" name="attending" value="yes" required defaultChecked={r?.attending === 'yes'} /> Yes, I will be there</label>
         <label><input type="radio" name="attending" value="no" defaultChecked={r?.attending === 'no'} /> No, I cannot come</label>
-      </fieldset>
-      {m.diningOffered && <fieldset><legend>Will you dine? (if you are coming)</legend>
+      </div></fieldset>
+      {m.diningOffered && <fieldset><legend>Will you dine? (if you are coming)</legend><div className="pick">
         <label><input type="radio" name="dining" value="yes" defaultChecked={r?.dining === true} /> Yes, I will dine</label>
         <label><input type="radio" name="dining" value="no" defaultChecked={r?.dining === false} /> No dinner for me</label>
-      </fieldset>}
+      </div></fieldset>}
       <Field label="Guests you bring" hint="0 to 10. They dine if you do."><input name="guests" type="number" inputMode="numeric" min={0} max={10} defaultValue={r?.guests ?? 0} /></Field>
       <Field label="Their names" hint="Optional, for the Tyler’s list. At most 200 characters."><input name="guestNote" maxLength={200} defaultValue={r?.guestNote ?? ''} /></Field>
     </div>

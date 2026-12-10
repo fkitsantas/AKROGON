@@ -6,10 +6,10 @@ import { lodgeZone } from '../../../modules/lodge/zone'
 import { getMeeting, listWorkTypes } from '../../../modules/meetings/service'
 import { isBody } from '../../../modules/offices/permissions'
 import { personMay } from '../../../modules/offices/guard'
-import { clockIn, dayKey, longDay } from '../../../platform/zone'
+import { clockIn, dayKey, longDay, zoneShort } from '../../../platform/zone'
 import { ActionForm } from '../../_ui/ActionForm'
 import { Members } from '../../_ui/Members'
-import { Field, LinkButton, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
+import { Empty, Field, LinkButton, Notice, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { addItemAction, moveItemAction, removeItemAction, statusAction } from '../actions'
 import { MeetingForm, Warnings } from '../parts'
 import { MinutesSection } from '../../minutes/MinutesSection'
@@ -56,13 +56,13 @@ export default async function Meeting({ params, searchParams }: { params: Promis
     </div></Sheet>}
     {canDoor && <Sheet title="At the door" id="door"><div className="acts"><LinkButton plain href={`/meetings/${m.id}/door`}>The door sheet</LinkButton></div></Sheet>}
     <Sheet title="Work to be done" id="work">
-      {!m.items.length && <p className="empty">Nothing is planned for this meeting yet.{canEdit && ' Add the work below, for example a degree ceremony.'}</p>}
+      {!m.items.length && <Empty>Nothing is planned for this meeting yet.{canEdit && ' Add the work below, for example a degree ceremony.'}</Empty>}
       {m.items.length > 0 && <ol className="rows">{m.items.map((it, i) => <li key={it.id}>
         <span><b>{it.title}</b>{it.detail && <span className="quiet">{it.detail}</span>}</span>
         {canEdit && <div className="acts" role="group" aria-label={`Actions for ${it.title}`}>
-          {i > 0 && <ActionForm action={moveItemAction} label="Up" working="Moving…" tone="plain" toastText="Moved up."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /><input type="hidden" name="direction" value="up" /></ActionForm>}
-          {i < m.items.length - 1 && <ActionForm action={moveItemAction} label="Down" working="Moving…" tone="plain" toastText="Moved down."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /><input type="hidden" name="direction" value="down" /></ActionForm>}
-          <ActionForm action={removeItemAction} label="Remove" working="Removing…" tone="danger" toastText="Removed."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /></ActionForm>
+          {i > 0 && <ActionForm action={moveItemAction} label={`Move ${it.title} up`} working="Moving…" tone="plain" toastText="Moved up."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /><input type="hidden" name="direction" value="up" /></ActionForm>}
+          {i < m.items.length - 1 && <ActionForm action={moveItemAction} label={`Move ${it.title} down`} working="Moving…" tone="plain" toastText="Moved down."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /><input type="hidden" name="direction" value="down" /></ActionForm>}
+          <ActionForm action={removeItemAction} label={`Remove ${it.title}`} working="Removing…" tone="danger" toastText="Removed."><input type="hidden" name="id" value={m.id} /><input type="hidden" name="item" value={it.id} /></ActionForm>
         </div>}
       </li>)}</ol>}
     </Sheet>
@@ -77,7 +77,7 @@ export default async function Meeting({ params, searchParams }: { params: Promis
       </ActionForm>
     </Sheet>}
     <MinutesSection meetingId={m.id} body={body} status={m.status} zone={zone} version={Number.isInteger(asked) && asked > 0 ? asked : undefined} />
-    {canEdit && <Sheet title="Change the meeting" id="edit"><MeetingForm body={body} zone={zone} meeting={m} /></Sheet>}
+    {canEdit && <Sheet title="Change the meeting" id="edit"><MeetingForm body={body} zoneName={zoneShort(m.startsAt, m.zone)} meeting={m} /></Sheet>}
     {!canEdit && <p className="quiet">You can see this meeting. Changing it is for the offices that plan meetings.</p>}
   </Members>
 }

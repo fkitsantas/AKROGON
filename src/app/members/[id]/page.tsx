@@ -6,7 +6,7 @@ import { ActionForm } from '../../_ui/ActionForm'
 import { BodyTabs } from '../../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../../_ui/body'
 import { Members } from '../../_ui/Members'
-import { Field, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
+import { Confirm, Field, PageHeading, Sheet, SignedOut } from '../../_ui/parts'
 import { longDay } from '../../../platform/zone'
 import { personMay } from '../../../modules/offices/guard'
 import { LADDER, RANKS, rankName } from '../../../modules/levels/ladder'
@@ -43,7 +43,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
     {degree && <Sheet title="Degree and title">
       <p>{degree.history.length === 0 && <b>{degree.degree}</b>}<span className="quiet">{degree.history.length === 0 ? ' · ' : ''}shown as {degree.style}{degree.chosenStyle ? ' (chosen)' : ''}</span></p>
       {degree.history.length > 0 && <ul className="rows">{degree.history.map((h) => <li key={h.id}><span>{h.voided ? <s>{h.degree}</s> : <b>{h.degree}</b>}<span className="quiet">{h.onDate ? ` ${longDay(h.onDate)}` : ''}{h.source === 'elsewhere' ? ' elsewhere' : ''}, recorded by {h.setBy}{h.setByOffice ? `, ${h.setByOffice}` : ''}{h.voided ? ', withdrawn' : ''}</span></span>
-        {maySet && !h.voided && <ActionForm action={voidLevelAction} label="Withdraw" tone="danger">{field}<input type="hidden" name="rowId" value={h.id} /><input type="hidden" name="reason" value="mistake" /></ActionForm>}</li>)}</ul>}
+        {maySet && !h.voided && <ActionForm action={voidLevelAction} label={`Withdraw ${h.degree}`} tone="danger">{field}<input type="hidden" name="rowId" value={h.id} /><input type="hidden" name="reason" value="mistake" /></ActionForm>}</li>)}</ul>}
       {maySet && <>
         <p className="quiet">{m.own ? 'You cannot set your own degree: another officer must. ' : ''}Needs a sign-in from the last 15 minutes.</p>
         <ActionForm action={setLevelAction} label="Record the degree">
@@ -51,7 +51,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
           <Field label="Degree"><select name="rank" required defaultValue=""><option value="" disabled>Choose a degree</option>{RANKS.map((r) => <option key={r} value={r}>{LADDER[body][r]}</option>)}</select></Field>
           <Field label={`Taken in this ${body} or elsewhere`}><select name="source" defaultValue="here"><option value="here">In this {body}</option><option value="elsewhere">Elsewhere</option></select></Field>
           <Field label="Date (optional)"><input name="onDate" type="date" /></Field>
-          <Field label="The highest degree opens that degree’s files"><label><input name="confirm" type="checkbox" value="yes" /> I mean the {rankName(body, 4)} degree, if I chose it</label></Field>
+          <div className="field"><span className="hint">The highest degree opens that degree’s files.</span><label className="check"><input name="confirm" type="checkbox" value="yes" /> <span>I mean the {rankName(body, 4)} degree, if I chose it</span></label></div>
         </ActionForm>
         <ActionForm action={setTitleAction} label="Save the title">
           {field}<input type="hidden" name="personId" value={m.id} />
@@ -90,7 +90,8 @@ export default async function MemberPageView({ params, searchParams }: { params:
     </Sheet>}
     {mayErase && <Sheet title="Erase personal data">
       <p className="quiet">Replaces the name and removes the email, the sign-in and its sessions, and what shows when the person was online. The membership, its dates, the degrees and the history stay, with no name. It cannot be undone, needs a sign-in from the last 15 minutes, and you cannot do it for yourself. The data stays in the one backup the server keeps until a newer backup replaces it, and in any backup copy somebody has downloaded: Akrogon cannot reach those.</p>
-      <ActionForm action={eraseMemberAction} label="Erase the personal data" tone="danger">{field}<input type="hidden" name="personId" value={m.id} /></ActionForm>
+      <Confirm summary="Erase personal data…"><p>This erases the personal data of {m.name} for good.</p>
+        <ActionForm action={eraseMemberAction} label="Erase the personal data" tone="danger">{field}<input type="hidden" name="personId" value={m.id} /></ActionForm></Confirm>
     </Sheet>}
   </Members>
 }

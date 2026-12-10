@@ -46,7 +46,7 @@ export const ITEMS: readonly Item[] = [
   { section: 'Lodge', scope: 'body', label: 'History', href: '/audit', need: 'audit.view', icon: 'M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5' },
   { section: 'Akrogon', scope: 'installation', label: 'Backups', href: '/backups', need: 'backups.manage', icon: 'M5 5h14v5H5zM5 14h14v5H5zM8 7.5h.01M8 16.5h.01' },
   { section: 'Akrogon', scope: 'installation', label: 'Updates', href: '/updates', need: 'updates.manage', icon: 'M12 4v11M8 11l4 4 4-4M5 20h14' },
-  { section: 'You', scope: 'person', label: 'Your sessions', href: '/account/sessions', need: 'signed-in', icon: 'M8.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M5 20a7 7 0 0 1 14 0' },
+  { section: 'You', scope: 'person', label: 'Where you are signed in', href: '/account/sessions', need: 'signed-in', icon: 'M8.5 8a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0M5 20a7 7 0 0 1 14 0' },
 ]
 
 /** An office the person holds and what its seat grants, for the "Your offices" links. */

@@ -24,6 +24,8 @@ export async function MinutesSection({ meetingId, body, status, zone, version }:
   const m = found ? await getMinutes(found.id, version).catch(() => null) : null
   if (!m) {
     if (!manage) return null
+    // Minutes exist but cannot be read now: never offer to start them again.
+    if (found) return <Sheet title="Minutes" id="minutes"><Empty>The minutes cannot be read now.</Empty></Sheet>
     return <Sheet title="Minutes" id="minutes">
       {status !== 'held' ? <Empty>The minutes can be started once the meeting is marked as held.</Empty> :
         <ActionForm action={draftMinutesAction} label="Start the minutes" working="Saving…">

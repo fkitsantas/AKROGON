@@ -22,7 +22,7 @@ const NEXT_DOWN: Record<string, string> = { master: 'Senior Warden', 'first-prin
 export const meetingWhen = (m: { startsAt: string; endsAt: string; zone: string }) => `${dateTimeIn(m.startsAt, m.zone)} to ${new Date(m.endsAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: m.zone })}`
 
 // A bar of how far the officers are decided: a real <progress>, so a screen reader reads it, drawn by ui.css.
-export const Progress = ({ done, of, label }: { done: number; of: number; label: string }) => <p className="meter"><progress value={done} max={Math.max(of, 1)} aria-label={label} /><span>{done} of {of} decided</span></p>
+export const Progress = ({ done, of, label }: { done: number; of: number; label: string }) => <p className="meter"><progress value={done} max={Math.max(of, 1)} aria-label={`${label}: ${done} of ${of}`} /><span aria-hidden="true">{done} of {of} decided</span></p>
 
 // The Master Elect (or one Principal Elect): who holds the chair, the three choices, how the lodge elected, a note for a dispensation. It records the election; it does not replace it.
 export function ElectForm({ body, chair, empty, lodge }: { body: string; chair: Chair; empty: boolean; lodge: boolean }) {
@@ -72,7 +72,7 @@ export function SeatRow({ planId, seat, edit, confirmed }: { planId: string; sea
         </ActionForm></>)}
     {edit && <details className="how seat-edit" open={seat.undecided}>
       <summary>{seat.outcome ? `Change ${name}` : `Decide ${name}`}</summary>
-      <ActionForm key={`${seat.updatedAt}`} action={setItemAction} label="Save" working="Saving…" toastText={`${seat.office} saved.`}>
+      <ActionForm key={`${seat.updatedAt}`} action={setItemAction} label={`Save ${name}`} working="Saving…" toastText={`${seat.office} saved.`}>
         <div className="form">
           <input type="hidden" name="plan" value={planId} /><input type="hidden" name="office" value={seat.officeId} /><input type="hidden" name="seat" value={seat.seat} /><input type="hidden" name="version" value={seat.updatedAt ?? ''} />
           <ChoiceFields id={id} legend={`Next year’s ${name}`} name="outcome" initial={choice === 'person' || choice === 'kept' || choice === 'vacant' ? choice : 'kept'} emailName="email" emailValue="person" initialEmail={seat.email ?? ''}

@@ -5,7 +5,7 @@ import { replyLinkFor } from '../../../modules/meetings/summons'
 import { Solo } from '../../_ui/Solo'
 import { Notice } from '../../_ui/parts'
 import { replyByLinkAction } from '../../meetings/summons-actions'
-import { Facts, nameOfMeeting, ReplyBy, ReplyForm } from '../../meetings/reply-form'
+import { Facts, nameOfMeeting, repliedSentence, ReplyBy, ReplyForm } from '../../meetings/reply-form'
 import { BODY_WORDS } from '../../meetings/words'
 
 export const dynamic = 'force-dynamic'
@@ -28,6 +28,7 @@ export default async function Reply({ params }: { params: Promise<{ token: strin
     <h1>{BODY_WORDS[m.lodge]}: {nameOfMeeting(m)}</h1>
     <Facts m={m} />
     <ReplyBy m={m} body={m.lodge} />
+    <p><b>{repliedSentence(m)}</b></p>
     <ReplyForm m={m} action={replyByLinkAction} hidden={<input type="hidden" name="token" value={token} />} />
     <p className="quiet">This link is for you alone. It lets you answer this summons and nothing else, and it does not sign you in.</p>
   </Solo>

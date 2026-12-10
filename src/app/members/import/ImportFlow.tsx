@@ -5,6 +5,7 @@
 'use client'
 import { useActionState } from 'react'
 import { ActionButton } from '../../_ui/ActionButton'
+import { DataTable } from '../../_ui/parts'
 import { importAction, type ImportState } from '../actions'
 
 /** The columns a file can map to: [form name, label, required]. Phone and address are offered only when the body keeps contact details. */
@@ -20,8 +21,8 @@ export function ImportFlow({ body }: { body: string }) {
   if (state.step === 'done') return <section className="sheet">{message}</section>
   if (!preview || !csv) return <form action={run} className="sheet" encType="multipart/form-data">
     <input type="hidden" name="body" value={body} /><input type="hidden" name="step" value="read" />
-    <div className="field"><label htmlFor="i-file">The file (CSV, up to 256 KB)</label><input id="i-file" name="file" type="file" accept=".csv,.txt,text/csv" required /></div>
-    <p className="quiet">Save your spreadsheet as CSV first. The file is read and forgotten: it is not stored. The first row must hold the headings.</p>
+    <div className="field"><label htmlFor="i-file">The file (a CSV file, up to 256 KB)</label><input id="i-file" name="file" type="file" accept=".csv,.txt,text/csv" required /></div>
+    <p className="quiet">A CSV file is a spreadsheet saved as plain text. In Excel, choose File, then Save As, then CSV. In Google Sheets, choose File, then Download, then CSV. The file is read and forgotten: it is not stored. The first row must hold the headings.</p>
     <div className="acts"><ActionButton>Read the file</ActionButton></div>
     {message}
   </form>
@@ -32,12 +33,12 @@ export function ImportFlow({ body }: { body: string }) {
         <select id={`i-${name}`} name={`map_${name}`} defaultValue={String(preview.mapping[name as keyof typeof preview.mapping] ?? '')} required={required}>
           <option value="">{required ? 'Choose a column' : 'Not in the file'}</option>{preview.headers.map((h, i) => <option key={i} value={i}>{h.trim() || `Column ${i + 1}`}</option>)}</select></div>)}
     </fieldset>
-    <p>{preview.rows} rows in the file.{state.step === 'check' && <> {preview.good} are ready{preview.errors.length + preview.moreErrors ? ` and ${preview.errors.length + preview.moreErrors} have a fault` : ''}.</>}</p>
-    {preview.sample.length > 0 && <table><caption>The first rows, as they are in the file</caption><thead><tr>{preview.headers.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead><tbody>{preview.sample.map((r, n) => <tr key={n}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</tbody></table>}
-    {state.step === 'check' && preview.errors.length > 0 && <div role="status"><p><b>Nothing is imported until every row is right.</b></p><ul>{preview.errors.map((e, i) => <li key={i}>Row {e.row}: {e.message}</li>)}</ul>{preview.moreErrors > 0 && <p className="quiet">And {preview.moreErrors} more faults.</p>}</div>}
+    <p>{preview.rows} {preview.rows === 1 ? 'row' : 'rows'} in the file.{state.step === 'check' && <> {preview.good} are ready{preview.errors.length + preview.moreErrors ? ` and ${preview.errors.length + preview.moreErrors} have a fault` : ''}.</>}</p>
+    {preview.sample.length > 0 && <DataTable id="import-sample" caption="The first rows, as they are in the file" head={preview.headers.map((h, i) => h.trim() || `Column ${i + 1}`)}>{preview.sample.map((r, n) => <tr key={n}>{r.map((c, i) => <td key={i}>{c}</td>)}</tr>)}</DataTable>}
+    {state.step === 'check' && preview.errors.length > 0 && <div role="alert"><h3>Rows with a fault</h3><p><b>Nothing is imported until every row is right.</b></p><ul>{preview.errors.map((e, i) => <li key={i}>Row {e.row}: {e.message}</li>)}</ul>{preview.moreErrors > 0 && <p className="quiet">And {preview.moreErrors} more faults.</p>}</div>}
     <div className="acts">
-      <button type="submit" name="step" value="preview" className="plain">Check the file</button>
-      {state.step === 'check' && preview.errors.length === 0 && preview.moreErrors === 0 && preview.good > 0 && <button type="submit" name="step" value="import">Import {preview.good} members</button>}
+      <ActionButton name="step" value="preview" className="plain" working="Checking…">Check the file</ActionButton>
+      {state.step === 'check' && preview.errors.length === 0 && preview.moreErrors === 0 && preview.good > 0 && <ActionButton name="step" value="import" working="Importing…">Import {preview.good} {preview.good === 1 ? 'member' : 'members'}</ActionButton>}
     </div>
     {message}
   </form>

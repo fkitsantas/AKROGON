@@ -5,7 +5,7 @@
 import { BodyTabs } from '../_ui/BodyTabs'
 import { bodyChoice, hrefIn } from '../_ui/body'
 import { Members } from '../_ui/Members'
-import { Empty, LinkButton, PageHeading, SignedOut } from '../_ui/parts'
+import { Empty, LinkButton, PageHeading, Sheet, SignedOut } from '../_ui/parts'
 import { personMay } from '../../modules/offices/guard'
 import { ActionForm } from '../_ui/ActionForm'
 import { contactSetting } from '../../modules/members/contacts'
@@ -36,15 +36,14 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         <select id="m-s" name="status" defaultValue={status}><option value="">Any status</option>{STATUSES.map((s) => <option key={s} value={s}>{STATUS_WORDS[s]}</option>)}</select></div>
       <div className="acts"><button type="submit">Show the list</button>{(q || status) && <a className="btn plain" href={hrefIn('/members', body)}>Clear the filters</a>}</div>
     </form>
-    <section className="sheet" aria-label="The members">
+    <Sheet title="The members" id="members-list">
       {list.rows.length === 0 ? <Empty>{q || status ? 'No member matches. Clear the filters.' : `There are no members of the ${body} yet.`}</Empty>
         : <ul className="rows">{list.rows.map((m) => <li key={m.id}><span><a href={hrefIn(`/members/${m.id}`, body)}><b>{m.name}</b></a><span className="quiet">{[m.knownAs && `known as ${m.knownAs}`, m.number && `number ${m.number}`].filter(Boolean).join(', ')}</span></span><span className="state">{STATUS_WORDS[m.status] ?? m.status}</span></li>)}</ul>}
       {list.more && <p className="quiet">Only the first {list.rows.length} are shown. Search by name to find the others.</p>}
-    </section>
-    {contactsOn !== null && <section className="sheet" aria-label="Contact details">
-      <h2>Phone and address</h2>
+    </Sheet>
+    {contactsOn !== null && <Sheet title="Phone and address" id="contacts">
       <p className="quiet">{contactsOn ? 'The members’ phone and address can be kept. Only officers who hold the right to see contact details can see them.' : 'Phone and address are not kept. Switch them on only if the officers need them: they are personal data.'}</p>
-      <ActionForm action={setContactSettingAction} label={contactsOn ? 'Switch off' : 'Switch on'} tone="plain"><input type="hidden" name="body" value={body} /><input type="hidden" name="on" value={contactsOn ? 'no' : 'yes'} /></ActionForm>
-    </section>}
+      <ActionForm action={setContactSettingAction} label={contactsOn ? 'Stop keeping phone and address' : 'Keep phone and address'} tone="plain"><input type="hidden" name="body" value={body} /><input type="hidden" name="on" value={contactsOn ? 'no' : 'yes'} /></ActionForm>
+    </Sheet>}
   </Members>
 }
