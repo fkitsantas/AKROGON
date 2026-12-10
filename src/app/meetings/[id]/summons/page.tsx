@@ -13,10 +13,10 @@ import { Members } from '../../../_ui/Members'
 import { Field, Notice, PageHeading, Sheet, SignedOut } from '../../../_ui/parts'
 import { saveSummonsAction, sendSummonsAction } from '../../summons-actions'
 import { BODY_WORDS, KIND_WORDS } from '../../words'
+import { UUID } from '../../../_ui/ids'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Summons'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // The Secretary's page: the business, the dinner, the date to reply by, and the button that sends the summons. Display only: the services check meetings.summon again, in the body of the meeting.
 /** The summons page (Server Component). */

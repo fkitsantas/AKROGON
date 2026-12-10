@@ -1,6 +1,6 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
-import { changedByOther, entityManager, retrying } from '../../platform/db'
+import { changedByOther, entityManager, lockTimeout, retrying } from '../../platform/db'
 import { enqueue, jobStateByKey } from '../../platform/db/jobs'
 import { AuditEntry } from '../audit/entities'
 import { audited, type Actor, type Entry } from '../audit/service'
@@ -79,7 +79,6 @@ export async function mayOrNotFound(em: EntityManager, userId: string, permissio
 export async function mayNow(em: EntityManager, userId: string, permission: BodyPermission, scope: RecordScope): Promise<void> {
   if (!(await heldHere(em, await holdings(em, userId, LockMode.PESSIMISTIC_READ), scope)).has(permission)) throw forbidden()
 }
-const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 /**
  * The one door: a new transaction per attempt (three at most), and "someone else is changing this" is CHANGED, never a failure.
  */

@@ -1,6 +1,6 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
-import { entityManager, retrying } from '../../platform/db'
+import { entityManager, lockTimeout, retrying } from '../../platform/db'
 import { dayKey, nextDay, zonedInstant } from '../../platform/zone'
 import { audited, changed, type Actor, type Entry } from '../audit/service'
 import { lodgeZone } from '../lodge/zone'
@@ -60,7 +60,6 @@ export const ofMeeting = (permission: BodyPermission, value: unknown) => memberO
 const ofWorkType = (permission: BodyPermission, value: unknown) => memberOfRecord(permission, value, (id, em) => em.findOne(MeetingWorkType, { id }, { fields: ['id', 'body'] }))
 
 // A lock wait that timed out (MariaDB/MySQL 1205, PostgreSQL 55P03) means someone else holds the row: reported as CHANGED.
-const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 // The one door: a new transaction per attempt (three at most). `meetingId` is locked first; the person's right is looked at again after it.
 export async function mutate<T>(actor: Officer, permission: BodyPermission, body: Body, meetingId: string | null, work: (em: EntityManager, meeting: Meeting | null) => Promise<{ result: T; entry: Entry | Entry[] }>): Promise<T> {
   try {

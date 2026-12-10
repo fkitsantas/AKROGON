@@ -16,10 +16,10 @@ import { approveAction, cancelAction, completeAction, continueAction, refuseActi
 import { whoAmI } from '../me'
 import { SignInAgain, stale } from '../SignInAgain'
 import { STEPS, day, dayTime, deciding, isClosed, mayDecide, mayReplace, nextRun, outcome, stepOf, waits, whoApproves, type View } from '../words'
+import { UUID } from '../../_ui/ids'
 
 export const dynamic = 'force-dynamic'
 const TITLE = 'Handover'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const MAIL: Record<string, string> = {
   queued: 'The invitation goes out with the next scheduled run, about {time}.', running: 'The invitation is being sent now.',

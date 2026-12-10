@@ -1,6 +1,6 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
-import { entityManager, retrying } from '../../platform/db'
+import { entityManager, lockTimeout, retrying } from '../../platform/db'
 import { nextDay, startOfDay } from '../../platform/zone'
 import { enqueue, jobStateByKey } from '../../platform/db/jobs'
 import { audited, type Actor, type Entry } from '../audit/service'
@@ -162,7 +162,6 @@ export async function myMeetings(bodyValue: unknown): Promise<MyMeeting[]> {
 
 // The actor recorded in history for a reply made through an emailed link: it is not a signed-in person.
 const linkActor: Actor = { kind: 'reply-link', id: null, name: 'Reply link', officeId: null, officeName: null }
-const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 // Writes one person's reply to one meeting, under the meeting's lock. The caller has proved who the person is; this checks that the meeting still takes replies and the person is still a member.
 async function writeReply(actor: Actor, meetingId: string, personId: string, via: 'link' | 'app' | 'office', value: unknown, proof: (em: EntityManager) => Promise<void>): Promise<'saved'> {
   try {

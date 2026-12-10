@@ -11,7 +11,7 @@ import { openBodies } from '../offices/bodies'
 import { forbidden, heldHere, holdings } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { Candidate, Membership, MembershipStatus, Person } from './entities'
-import { day, officer, refuse, uuid, type Officer } from './shared'
+import { day, officer, refuse, text, uuid, type Officer } from './shared'
 
 // Candidates for membership of a body (#144; owner's decision of 10 December 2026). Akrogon has no ballot, no vote and no count: the body decides among itself, and the person with candidates.manage records
 // the OUTCOME it reached (elected, not elected, withdrawn). A candidate who is not elected or withdraws loses the name, the address, the proposer, the seconder and the meeting when the outcome is recorded:
@@ -23,15 +23,8 @@ import { day, officer, refuse, uuid, type Officer } from './shared'
  */
 export type CandidateRow = { id: string; name: string | null; email: string | null; proposer: string | null; seconder: string | null; meetingDay: string | null; outcome: string; decidedOn: string | null; initiated: boolean }
 const OUTCOMES = ['elected', 'not_elected', 'withdrawn'] as const
-const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
-const checkText = (value: unknown, max: number, required: boolean): string | null => {
-  if (value === undefined || value === null || value === '') { if (required) throw refuse('BAD_INPUT'); return null }
-  const clean = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
-  if (!clean || clean.length > max || !TEXT.test(clean)) throw refuse('BAD_INPUT')
-  return clean
-}
 const checkEmail = (value: unknown): string | null => {
-  const v = checkText(value, 254, false)?.toLowerCase() ?? null
+  const v = text(value, 254, false)?.toLowerCase() ?? null
   if (v && !/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/.test(v)) throw refuse('BAD_INPUT')
   return v
 }
@@ -74,7 +67,7 @@ export async function listCandidates(body: Body): Promise<CandidateRow[]> {
 // Record a candidate. The proposer and the seconder are two different members of the body; the meeting, when given, is one of the body's own.
 export async function addCandidate(body: Body, input: Record<string, unknown>): Promise<{ id: string }> {
   const actor = await officer('candidates.manage', body)
-  const firstName = checkText(input.firstName, 100, true), lastName = checkText(input.lastName, 100, true), email = checkEmail(input.email)
+  const firstName = text(input.firstName, 100, true), lastName = text(input.lastName, 100, true), email = checkEmail(input.email)
   const proposer = uuid(input.proposerId), seconder = uuid(input.seconderId)
   if (proposer === seconder) throw refuse('BAD_INPUT')
   const meetingId = input.meetingId === undefined || input.meetingId === '' ? null : uuid(input.meetingId)

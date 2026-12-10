@@ -14,9 +14,9 @@ import { addItemAction, moveItemAction, removeItemAction, statusAction } from '.
 import { MeetingForm, Warnings } from '../parts'
 import { MinutesSection } from '../../minutes/MinutesSection'
 import { BODY_WORDS, KIND_WORDS, STATUS_WORDS } from '../words'
+import { UUID } from '../../_ui/ids'
 
 export const dynamic = 'force-dynamic'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MOVES: Record<string, [string, string, boolean?][]> = { planned: [['held', 'Mark as held'], ['cancelled', 'Cancel the meeting', true]], held: [['planned', 'Mark as planned again']], cancelled: [['planned', 'Plan it again']] }
 
 /** The meeting page (Server Component). `?version=` asks for an older version of the minutes. */
