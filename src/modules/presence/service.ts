@@ -2,7 +2,7 @@ import 'server-only'
 import { entityManager } from '../../platform/db'
 import { audited } from '../audit/service'
 import { Presence } from '../auth/entities'
-import { requirePerson, type Person } from '../auth/session'
+import { currentPerson, requirePerson, type Person } from '../auth/session'
 import { forbidden, personActor } from '../offices/guard'
 import { Office, OfficeAssignment } from '../offices/entities'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
@@ -21,16 +21,17 @@ const held = async (userIds: string[]) => {
   return by
 }
 
-// A person with an ordinary office, or FORBIDDEN.
-async function viewer(): Promise<Person> {
-  const person = await requirePerson()
+// A person with an ordinary office, or FORBIDDEN. `touch`: false for the poll, which is not the person's activity, so an open tab with only the poll still goes idle (#191).
+async function viewer(touch = true): Promise<Person> {
+  const person = touch ? await requirePerson() : await currentPerson(false)
+  if (!person) throw forbidden()
   if (!(await held([person.id])).has(person.id)) throw forbidden()
   return person
 }
 
 /** Everyone else online now, by office, never the caller and never a person who chose to appear offline. */
-export async function listOnline(): Promise<Online[]> {
-  const person = await viewer()
+export async function listOnline(touch = true): Promise<Online[]> {
+  const person = await viewer(touch)
   const em = await entityManager()
   const rows = await em.find(Presence, { seenAt: { $gt: new Date(Date.now() - ONLINE_MS) }, appearOffline: false, userId: { $ne: person.id } }, { limit: 200 })
   const offices = await held(rows.map((r) => r.userId))
@@ -39,19 +40,20 @@ export async function listOnline(): Promise<Online[]> {
 
 /** The poll: writes the caller's last contact (at most once every 10 seconds, skipped for a person who appears offline), then lists. */
 export async function beat(): Promise<Online[]> {
-  const person = await viewer()
+  const person = await viewer(false)
   const em = await entityManager()
   const now = Date.now()
   const changed = await em.nativeUpdate(Presence, { userId: person.id, appearOffline: false, $or: [{ seenAt: null }, { seenAt: { $lt: new Date(now - WRITE_MS) } }] }, { seenAt: new Date(now) })
   if (!changed && !(await em.count(Presence, { userId: person.id }))) {
     try { em.create(Presence, { userId: person.id, seenAt: new Date(now), appearOffline: false }); await em.flush() } catch { /* two first beats at once: the other made the row */ }
   }
-  return listOnline()
+  return listOnline(false)
 }
 
 /** The person closed the page or signed out: they drop from the list at once instead of after a minute. */
 export async function leave(): Promise<void> {
-  const person = await requirePerson()
+  const person = await currentPerson(false) // closing a page is not activity: it does not revive an idle session
+  if (!person) throw forbidden()
   await (await entityManager()).nativeUpdate(Presence, { userId: person.id }, { seenAt: null })
 }
 
