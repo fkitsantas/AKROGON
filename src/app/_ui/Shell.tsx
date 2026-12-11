@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { WithLodge } from './Arrive'
 import { Liquid } from './Liquid'
 import { BarItems, Sections } from './Menu'
+import { LiveNotices } from './LiveNotices'
 import { MoreMenu } from './MoreMenu'
 import { Presence } from './Presence'
 import { Toasts } from './Toasts'
@@ -58,6 +59,7 @@ export function Shell({ view, online, children }: { view: ShellView; online?: On
         {children}
         {online && <Presence initial={online} />}
         <Toasts />
+        {view.person && <LiveNotices />}
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
     </div>

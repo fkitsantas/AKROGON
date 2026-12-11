@@ -114,6 +114,18 @@ There is no worker. The `jobs` table is the queue.
 - **Email cannot be guaranteed exactly once.** A message is marked `sending` before SMTP. If the process dies there, it becomes `uncertain` and waits for a person, so a summons is never sent twice automatically.
 - Automation runs have a unique key of rule, record and occurrence, so overlapping ticks cannot repeat one.
 
+## Events and live notices
+
+**Status.** *Written, not yet run* (#190). Code: `src/modules/notices/` (`service.ts`, `wake.ts`), `src/app/api/notices/` (the poll) and `api/notices/stream/` (the stream), `src/app/_ui/LiveNotices.tsx`.
+
+A hybrid, event-driven design inside the hosting limits (no permanent worker, nothing important in memory):
+
+- **An event is a row written in the change's own transaction** (`addNotice`, and the `jobs` table), so it exists if and only if the change does. Recipients are resolved inside that transaction from what people hold now (`noticeHolders`: the active holders of an office, or of the seats that grant a permission), never from an email address.
+- **Work that follows an event** (emails, later automations) is a job, run by the tick and right after the request.
+- **Live delivery is Server-Sent Events.** The truth is the `notices` table: an open stream asks for the person's notices newer than its cursor every second (one query on the `(user_id, read_at, created_at)` index). `addNotice` also gives an in-process hint (`wake.ts`) so a stream in the same process checks at once; the hint holds no data and nothing depends on it, because Next loads modules twice and there may be several processes. A stream lasts at most 45 s and ends with a `retry:` hint; the browser comes back with `Last-Event-ID` (the cursor), so nothing is missed and the connection stays inside Cloudflare's 100 s and a shared host's entry-process limits. At most 25 streams a process, then 503.
+- **Fallback is polling** (`GET /api/notices?since=`, every 15 s while the tab is visible) where the host buffers responses (Apache with Passenger), where the stream is refused or full, or where `EventSource` is missing. Without JavaScript the Notices page is the way.
+- Both routes: signed-in person only, same origin, never cached, **the session's idle time is not moved**, and only kind, words and a link are sent (the linked page checks permission itself). A late-committed notice is caught by a 2-second look-back and the client's list of ids it has shown.
+
 ## Documents and certificates
 
 Templates are data with a fixed set of placeholders. An issued document is a stored snapshot: the PDF, its template version and the facts used. Editing a member later never changes it.

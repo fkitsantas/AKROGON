@@ -4,7 +4,7 @@
 // The call runs with the real guards: `session` is the token of a row in `sessions` (see transfers-hooks.mjs). Calls run side by side in this one process,
 // as requests do in the app. AKROGON_SHARED names a folder with config.json. Started by the test with
 //   node --experimental-strip-types --no-warnings --import ./transfers-hooks.mjs transfers-worker.mjs
-// Special calls: "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do.
+// Special calls: "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do; "holders" (args [{ permission } or { officeId }]) is noticeHolders.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import readline from 'node:readline'
 
@@ -25,6 +25,7 @@ async function serve({ id, session, call, args = [] }) {
       if (due) await (await entityManager()).transactional((tx) => enqueue(tx, { kind: 'transfers.due', key: `transfers.due:${new Date().toISOString().slice(0, 16)}` }))
       return say({ id, ok: true, result: due })
     }
+    if (call === 'holders') return say({ id, ok: true, result: await functions.noticeHolders(await entityManager(), args[0]) }) // who a notice would go to, by permission or office
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)
     const result = await als.run(session ?? undefined, () => functions[call](...args))
     say({ id, ok: true, result: result ?? null })
