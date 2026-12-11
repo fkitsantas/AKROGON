@@ -355,13 +355,15 @@ for (const server of databases) {
       assert.ok((await entries(x.id)).some((e) => e.action === 'mailbox.client.ended'))
     })
 
-    test('a person appointed again to the same office by a handover keeps the leave; removing the mailbox removes its grants', async () => {
+    test('a person appointed again to the same office by a handover is a new holder: the leave ends and must be given again; removing the mailbox removes its grants', async () => {
       const master = await w.office(`Master ${++n}`, { permissions: ['transfers.manage'], role: 'master' })
       await w.holder(master)
       const x = await own()
       await w.ok(A.session, 'grantClientAccess', x.id, { user: x.S.userId })
       const transfer = await w.seed({ office: x.office, outgoing: x.S, incoming: { email: x.S.email, userId: x.S.userId }, createdBy: A.userId, status: 'accepted', approvals: [x.office, master] })
       await w.ok(A.session, 'completeNow', transfer)
+      assert.equal(await live(x.id, x.S.userId), 0)
+      await w.ok(A.session, 'grantClientAccess', x.id, { user: x.S.userId })
       assert.equal(await live(x.id, x.S.userId), 1)
       await w.ok(A.session, 'removeMailbox', x.id)
       assert.equal(await w.count('mailbox_client_grants where mailbox_id = ?', [x.id]), 0)

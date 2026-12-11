@@ -81,10 +81,14 @@ export type After = (em: EntityManager, ctx: { members: OfficeTransfer[]; group:
 type Options = { ignoreDate: boolean; after?: After }
 
 /**
- * The one way an assignment ends (a handover, and later a vacant seat at an Installation): the conditional update says which row it expects, and false means somebody else changed it.
+ * The one way an assignment ends (a handover, a vacant seat at an Installation, ending a seat): the conditional update says which row it expects, and null means somebody else changed it.
+ * It also ends the person's leave to use the office's mailbox in their own mail client (#192), so no path can skip that. The entries it returns (history of the ended leaves) go with the caller's own.
+ * A person put in the same office again by the same change has no leave either: a new holder is a new grant.
  */
-export async function endAssignmentRow(em: EntityManager, assignmentId: string, now: Date): Promise<boolean> {
-  return (await em.nativeUpdate(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { endedAt: now, activeMarker: null })) === 1
+export async function endAssignmentRow(em: EntityManager, assignmentId: string, now: Date, by: string): Promise<Entry[] | null> {
+  const row = await em.findOne(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { fields: ['userId'], refresh: true })
+  if (!row || (await em.nativeUpdate(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== 1) return null
+  return endClientGrantsOfLeavers(em, [row.userId], by)
 }
 
 // The plan of the Master Elect, locked right after its group (offices, group, plan, transfers): completion needs it confirmed and tied to this group.
@@ -204,7 +208,9 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
     // 5. The last Administrator is never lost: the successor is made in this same transaction, so the office is never empty at a commit.
     // 6. End the outgoing assignment (all of them, then one flush).
     if (outgoing) {
-      if (!(await endAssignmentRow(em, outgoing.id, now))) throw refuse('HOLDER_CHANGED')
+      const ended = await endAssignmentRow(em, outgoing.id, now, by.userId ?? outgoing.userId)
+      if (!ended) throw refuse('HOLDER_CHANGED')
+      entries.push(...ended)
       left.add(outgoing.userId)
       leaving.set(t.id, outgoing.userId)
     }
@@ -240,7 +246,6 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
     if ((await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true })).length) continue
     await em.nativeDelete(Session, { userId, ...(by.sessionId ? { id: { $ne: by.sessionId } } : {}) })
   }
-  entries.push(...(await endClientGrantsOfLeavers(em, left, by.userId ?? [...left][0]!))) // a person who no longer holds the office loses the leave to use its mailbox in their own mail client (#192)
   // 10. The Installation.
   if (group) {
     if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'completed' })) !== 1) throw refuse('CHANGED')

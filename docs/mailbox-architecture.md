@@ -60,7 +60,7 @@ The standard way to use an office's mailbox is inside the members' area (notices
 - **Confirmed:** the page `/mail/<id>/client` only asks. The settings come from a POST to `/mail/<id>/client/reveal` from this site; a link cannot show them.
 - **Shown once:** the answer is a page with server, port, security, user name and password, sent `no-store`, with no script. The password is never in an address, a log, an error, an email, a notice, a history entry or a task, and nothing is kept of it.
 - **Audited:** each reveal writes `mailbox.client.revealed` (who, which mailbox, when; no value) and a notice to every Administrator, in one transaction with the reveal: if either fails, nothing is shown.
-- **Ended:** the grant ends when the Administrator withdraws it, or when the person stops holding the office (a handover, ending the seat, closing the body; `endClientGrantsOfLeavers`), and the reveal refuses without it even if a hook were missed. Both are audited (`mailbox.client.ended`).
+- **Ended:** the grant ends when the Administrator withdraws it, or when the person stops holding the office (a handover, ending the seat, closing the body; `endAssignmentRow`, which every path that ends a seat uses), and the reveal refuses without it even if a hook were missed. Both are audited (`mailbox.client.ended`).
 - **Task:** whenever a grant ends, the Administrator office gets one open task, "Change the mailbox password at the host and enter the new one in Akrogon", because the old holder's mail client keeps working until the password is changed.
 
 ## Reading and sending

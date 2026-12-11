@@ -46,7 +46,7 @@ async function endGrants(em: EntityManager, grants: MailboxClientGrant[], reason
 
 /**
  * For the places where a seat ends (a handover, ending an assignment, closing a body): ends the live grants of these people for the mailboxes of offices they no longer hold. Call after
- * the seats have ended, in the same transaction; the entries go with the change's own. No permission check: the change has made it. A person appointed again keeps the grant.
+ * the seats have ended, in the same transaction; the entries go with the change's own. No permission check: the change has made it.
  */
 export async function endClientGrantsOfLeavers(em: EntityManager, userIds: Iterable<string>, by: string): Promise<Entry[]> {
   const ids = [...new Set(userIds)]
