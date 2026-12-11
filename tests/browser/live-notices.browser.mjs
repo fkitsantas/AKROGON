@@ -21,7 +21,7 @@ try {
   check(await js('document.querySelector("#said")?.getAttribute("role") === "status" && document.querySelector("#said").getAttribute("aria-live") === "polite"'), 'the live region is a polite status')
   check(!(await js('!!document.querySelector(".live li")')), 'the notice that was already there is not announced')
   const badge = () => js('document.querySelector(".side .wide a[href=\\"/notices\\"] .count")?.textContent ?? ""')
-  const name = () => js('document.querySelector(".side .wide a[href=\\"/notices\\"]")?.textContent.replace(/\\s+/g, " ").trim() ?? ""')
+  const name = () => js('(() => { const a = document.querySelector(".side .wide a[href=\\"/notices\\"]")?.cloneNode(true); a?.querySelectorAll("[aria-hidden]").forEach((e) => e.remove()); return a?.textContent.replace(/\\s+/g, " ").trim() ?? "" })()') // what a screen reader reads: the hidden number is left out
   check((await badge()) === '1' && /Notices, 1 unread/.test(await name()), `the Notices link shows 1 and is named with the count (${await badge()} / ${await name()})`)
   await js('document.querySelector("#main").focus()')
   const id = randomUUID()
