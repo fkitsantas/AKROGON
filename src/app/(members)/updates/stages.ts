@@ -13,6 +13,7 @@ export function stageView(changesDatabase: boolean, version: string, phase: Phas
   return { now: '', next: '' }
 }
 
+// A download size for people: KB below a megabyte, else MB.
 export const formatSize = (bytes: number) => bytes < 1048576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 
 // Release notes as a list when they are written as lines (a leading dash or star is dropped); blank lines vanish.

@@ -12,7 +12,9 @@ export const CHALLENGE_COOKIE = '__Host-akrogon_challenge' // the browser's half
 export const ABSOLUTE_MS = 12 * 3600_000
 export const IDLE_MS = 3600_000
 const TOUCH_MS = 60_000
+// The hex SHA-256 of a value; the only form in which a cookie token is stored.
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex')
+// True for a 64-character hex string, the shape of every token here.
 export const isToken = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
 
 /**

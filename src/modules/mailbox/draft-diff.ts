@@ -6,6 +6,7 @@ export type Part = { op: 'same' | 'add' | 'del'; text: string }
 export type FieldDiff = { field: 'To' | 'Copy to' | 'Subject' | 'Message' | 'Attachments'; parts: Part[] }
 const TOO_BIG = 4_000_000 // words in one text times words in the other: past this the texts are shown as wholly replaced (shortcut: a longest-common-subsequence table is quadratic; upgrade to a linear-space diff if long mails matter)
 
+// What changed between two texts, word by word, as same, added and removed parts.
 export function wordDiff(before: string, after: string): Part[] {
   if (before === after) return before ? [{ op: 'same', text: before }] : []
   const a = before.match(/\s+|\S+/g) ?? [], b = after.match(/\s+|\S+/g) ?? []

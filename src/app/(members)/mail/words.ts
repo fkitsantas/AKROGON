@@ -13,14 +13,18 @@ export const MAIL_MESSAGES: Record<string, string> = {
   EDITING: 'Someone else is editing this draft. You can edit it when they have finished, or when their five minutes have run out.',
   TOO_MANY: 'A draft may have at most 10 attachments.',
 }
+// What each state of a draft is called on the screen.
 export const STATE_WORDS: Record<string, string> = {
   editing: 'Being written', submitted: 'Waiting for approval', returned: 'Sent back', approved: 'Approved, waiting to be sent', held: 'Held', sending: 'Being sent', sent: 'Sent', uncertain: 'Not known whether it was sent', failed: 'Could not be sent', withdrawn: 'Withdrawn',
 }
+// The entries of a draft's history.
 export const EVENT_WORDS: Record<string, string> = { submitted: 'Submitted', edited: 'Changed by someone else', returned: 'Sent back', approved: 'Approved' }
+// Why a mail was held back instead of sent, by the code the sending job recorded.
 export const HELD_WORDS: Record<string, string> = {
   HASH_MISMATCH: 'The text is not what was approved.', UNREADABLE: 'The saved text or password cannot be read; the website’s keys may have changed.', PAUSED: 'The mailbox is paused.', ARCHIVED: 'The office is archived.',
   NEW_MESSAGE: 'A new message came into the conversation after this was approved. Read it, then release the mail or withdraw it.',
   ATTACHMENT_MISSING: 'An attached file is missing or is not the file that was approved. Write the message again with the file attached.',
   APPROVER_LEFT: 'The person who approved it may no longer send from this mailbox.', NO_BODY: 'The office has no lodge or chapter.',
 }
+// The answer for a mailbox that does not exist or that the person may not read: the same words for both.
 export const NOT_HERE = 'This mailbox cannot be found, or you may not read it.'

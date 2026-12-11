@@ -9,6 +9,7 @@ export function shiftMonth(month: string, by: number): string {
   const n = +month.slice(0, 4) * 12 + +month.slice(5) - 1 + by
   return `${String(Math.floor(n / 12)).padStart(4, '0')}-${String((n % 12) + 1).padStart(2, '0')}`
 }
+// "March 2026", from a month key.
 export const monthName = (month: string): string => new Date(`${month}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 // Rows of seven: the day, or null outside the month.
 export function weeksOf(month: string): (string | null)[][] {
@@ -17,4 +18,5 @@ export function weeksOf(month: string): (string | null)[][] {
   while (cells.length % 7) cells.push(null)
   return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7))
 }
+// The first day of the month after, as a date key; the end of the range for one month.
 export const nextMonthStart = (month: string): string => `${shiftMonth(month, 1)}-01`

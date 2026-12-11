@@ -42,6 +42,7 @@ export async function resetFolder(mailboxId: string, folderId: string, uidValidi
     folder.lastUid = 0
   })
 }
+// After a folder is read in full, removes the stored messages the server no longer has (no UID).
 export async function dropUnmatched(mailboxId: string, folderId: string): Promise<void> {
   await (await entityManager()).transactional(async (tx) => {
     if (!(await lockedFolder(tx, mailboxId, folderId))) return

@@ -20,16 +20,19 @@ export async function applyMigrations() {
   await record('migrate', { applied: await applyNow() })
   refresh()
 }
+// Pilot check: writes a row with Greek text, to prove the database keeps it intact.
 export async function writeRow() {
   await requirePilot()
   await record('write', { text: 'Ακρογωνιαίος λίθος' })
   refresh()
 }
+// Pilot check: sends a test email and records the result.
 export async function sendEmail() {
   await requirePilot()
   await record('email', await sendTestEmail().catch((error) => ({ failed: error.code ?? 'unknown error' })))
   refresh()
 }
+// Pilot check: records a restart request, which the host carries out.
 export async function restartApp() {
   await requirePilot()
   await record('restart-requested')

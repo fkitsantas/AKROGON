@@ -28,6 +28,7 @@ function Who({ view }: { view: ShellView }) {
   </div>
 }
 
+// The frame of every members' page: lodge name, menu, who is signed in and the online line.
 export function Shell({ view, scope, online, children }: { view: ShellView; scope: 'lodge' | 'both' | 'chapter'; online?: Online[] | null; children: ReactNode }) {
   const lodge = view.lodge ?? 'Akrogon'
   const bar = view.menu.links.slice(0, 4) // Home and the first links this person has; the rest are under "More"

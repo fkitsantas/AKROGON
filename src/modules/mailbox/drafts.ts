@@ -100,6 +100,7 @@ async function queue(em: EntityManager, c: Ctx, draft: MailDraft, approver: stri
   await enqueue(em, { kind: 'mailbox.send', key: `mailbox.send:${outbox}:0`, payload: { outboxId: outbox }, runAt: notBefore })
 }
 
+// Starts a draft, new or as a reply to a conversation the person may see. Needs the draft level.
 export async function createDraft(mailboxId: unknown, input: Record<string, unknown>): Promise<{ id: string }> {
   const a = await requireMailbox(mailboxId, DRAFT)
   const threadId = input.thread ? uuid(input.thread) : null
@@ -141,6 +142,7 @@ export async function finishEditing(idValue: unknown): Promise<void> {
   })
 }
 
+// Saves new content as the next revision. Refused (CHANGED) if the draft moved on since the person opened it.
 export async function saveDraft(idValue: unknown, input: Record<string, unknown>): Promise<{ revision: number }> {
   const { a, id } = await ofDraft(idValue, DRAFT)
   const seen = revisionOf(input.revision)
@@ -188,6 +190,7 @@ export async function submitDraft(idValue: unknown, revision: unknown, ack?: unk
   })
 }
 
+// The author takes a submitted draft back to edit it.
 export async function recallDraft(idValue: unknown, revision: unknown): Promise<void> {
   const { a, id } = await ofDraft(idValue, DRAFT)
   const seen = revisionOf(revision)
@@ -199,6 +202,7 @@ export async function recallDraft(idValue: unknown, revision: unknown): Promise<
   })
 }
 
+// An approver sends a submitted draft back to the author, with a note. Needs the send level.
 export async function returnDraft(idValue: unknown, revision: unknown, noteValue: unknown): Promise<void> {
   const { a, id } = await ofDraft(idValue, SEND)
   const seen = revisionOf(revision), note = noteOf(noteValue)
@@ -288,6 +292,7 @@ export async function listDrafts(mailboxId: unknown): Promise<DraftSummary[]> {
   return rows.filter((d) => !d.threadId || !priv.has(d.threadId)).map((d) => summary(d, safe(d), a.actor.id))
 }
 
+// One draft for its screen: the content, its history and the mail that arrived in the conversation since.
 export async function readDraft(idValue: unknown): Promise<DraftView> {
   const { a, id } = await ofDraft(idValue, DRAFT)
   const em = await entityManager()
@@ -352,6 +357,7 @@ export async function addAttachment(idValue: unknown, revisionValue: unknown, ra
     })
   } catch (error) { unlink(fileId); throw error }
 }
+// Takes one attachment off the draft and saves that as a new revision.
 export async function removeAttachment(idValue: unknown, fileValue: unknown, revisionValue: unknown): Promise<{ revision: number }> {
   const { a, id } = await ofDraft(idValue, DRAFT)
   const fileId = uuid(fileValue), seen = revisionOf(revisionValue)

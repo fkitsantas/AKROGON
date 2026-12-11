@@ -44,6 +44,7 @@ async function tell(tx: EntityManager, kind: NoticeKind, mailbox: { id: string; 
 }
 type Claim = { attachments: { filename: string; content: Buffer; contentType: string }[]; content: Content; messageId: string; date: Date; from: string; smtp: { host: string; port: number; user: string; password: string }; draftId: string; mailboxId: string; officeId: string; body: 'lodge' | 'chapter' }
 
+// Sends one queued message. Takes the outbox row under lock first, so two runs never send the same mail; a message that may have been sent is never sent again by itself.
 export async function sendOutbox(outboxId: string): Promise<void> {
   const em = await entityManager()
   const peek = await em.findOne(MailOutbox, { id: outboxId }, { refresh: true })

@@ -63,6 +63,7 @@ export async function grantMailbox(idValue: unknown, input: Record<string, unkno
   })
 }
 
+// Ends the level an office was given in the mailbox. Needs manage; the change is audited.
 export async function endGrant(idValue: unknown, officeValue: unknown): Promise<void> {
   const a = await manager(idValue)
   const officeId = uuid(officeValue)

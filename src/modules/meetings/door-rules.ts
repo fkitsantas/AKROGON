@@ -9,6 +9,7 @@ export type DoorInput = {
 export type DoorSheet = ReturnType<typeof doorSheet>
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
 
+// The sheet for the door: who is expected, with guests and dining, who sent apologies and who has not replied.
 export function doorSheet(input: DoorInput) {
   const yes = input.replies.filter((r) => r.attending === 'yes').sort(byName)
   const dining = yes.filter((r) => r.dining === true)

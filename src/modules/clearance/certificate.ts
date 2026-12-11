@@ -12,6 +12,7 @@ export type Facts = {
 }
 const LEFT: Record<string, string> = { resigned: 'resignation', excluded: 'exclusion', ceased: 'ceasing to be a member', transferred_out: 'transferring out' }
 
+// The text blocks of a certificate for a member or former member, for the PDF. `say` formats a day in the lodge's own style.
 export function certificateBlocks(f: Facts, say: (day: string) => string): Block[] {
   const noun = f.body, title = f.body === 'lodge' ? 'Brother' : 'Companion', who = `${title} ${f.name}${f.number ? ` (membership number ${f.number})` : ''}`
   const place = `${f.bodyName}, No. ${f.bodyNumber}`

@@ -9,6 +9,7 @@ const EVERY_MS = 15_000
 const URL_ = '/api/presence'
 const Dots = ({ people }: { people: Online[] }) => <span className="dots" aria-hidden="true">{people.slice(0, 3).map((p, i) => <span key={i}>{p.initials}</span>)}</span>
 
+// The "N online" line and its list; a link without script, a button with it.
 export function Presence({ initial }: { initial: Online[] }) {
   const [people, setPeople] = useState(initial)
   const ready = useSyncExternalStore(() => () => {}, () => true, () => false) // false in the first HTML and until script runs: the link; then the button

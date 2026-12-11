@@ -29,6 +29,7 @@ const input = (value: unknown) => {
   return { month, day, leadDays, returnMonths }
 }
 
+// The dates of one body with the next occurrence of each and the meeting that falls on it, if one is planned. Needs meetings.view in the body.
 export async function listLodgeYear(bodyValue: unknown) {
   const body = asBody(bodyValue)
   await member('meetings.view', body)
@@ -79,6 +80,7 @@ export async function setLodgeYearDate(bodyValue: unknown, kindValue: unknown, v
   }
 }
 
+// Removes one date and its reminders. Needs meetings.edit in the body; the change is audited.
 export async function clearLodgeYearDate(bodyValue: unknown, kindValue: unknown): Promise<'saved'> {
   const body = asBody(bodyValue), kind = kindOf(kindValue), actor = await member('meetings.edit', body)
   return change(body, actor, async (em) => {

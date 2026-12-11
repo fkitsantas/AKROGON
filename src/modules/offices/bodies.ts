@@ -33,6 +33,7 @@ export async function bodyOfOffice(em: EntityManager, officeId: string): Promise
   const office = await em.findOne(Office, { id: officeId }, { fields: ['id', 'body'] })
   return office ? scopeOf(office) : null
 }
+// The scope of an office, with the installation as the answer when it cannot be found.
 export const scopeOfOffice = async (officeId: string, em?: EntityManager): Promise<Scope> => (await bodyOfOffice(em ?? (await entityManager()), officeId)) ?? 'installation'
 
 /**

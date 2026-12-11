@@ -22,6 +22,7 @@ export function addressesOf(value: unknown): string[] {
   return out
 }
 
+// Checks what the form sent and returns the draft's content: recipients, subject, text and the reply link.
 export function contentOf(input: Record<string, unknown>, inReplyTo: string | null, files: Attached[] = []): Content {
   const to = addressesOf(input.to), cc = addressesOf(input.cc).filter((a) => !to.includes(a))
   if (!to.length || to.length + cc.length > MAX_RECIPIENTS) throw refuse('BAD_INPUT')
@@ -32,6 +33,7 @@ export function contentOf(input: Record<string, unknown>, inReplyTo: string | nu
   if (inReplyTo !== null && !/^<[^<>\s]{1,998}>$/.test(inReplyTo)) throw refuse('BAD_INPUT')
   return { to, cc, subject, body, inReplyTo, files }
 }
+// A note to the author or the approver: non-empty, short, with no control characters.
 export function noteOf(value: unknown): string {
   const note = typeof value === 'string' ? value.trim() : ''
   if (!note || note.length > NOTE_MAX || BODY_CONTROL.test(note)) throw refuse('BAD_INPUT')
