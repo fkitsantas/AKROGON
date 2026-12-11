@@ -2,7 +2,8 @@ import 'server-only'
 import type { EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import { enqueue } from '../../platform/db/jobs'
-import { currentPerson } from '../auth/session'
+import { Session, User } from '../auth/entities'
+import { currentPerson, IDLE_MS } from '../auth/session'
 import { requireSession } from '../offices/guard'
 import { Notice, OfficeAssignment, OfficePermission } from '../offices/entities'
 import { ADMIN_OFFICE_ID, fixedPermissions, type Permission } from '../offices/permissions'
@@ -68,6 +69,13 @@ export async function liveReader() {
   if (!person) return null
   const em = await entityManager()
   return {
+    // Still the same signed-in person: the session row exists and is inside its absolute and idle limits, and the person exists. Read only, never moves the idle time.
+    // A stream calls it on every check, so a sign-out, an ended session or an expiry stops the delivery within a second.
+    alive: async () => {
+      const now = Date.now()
+      const session = await em.findOne(Session, { id: person.sessionId }, { fields: ['expiresAt', 'lastSeenAt', 'userId'] })
+      return !!session && session.userId === person.id && session.expiresAt.getTime() > now && session.lastSeenAt.getTime() > now - IDLE_MS && !!(await em.count(User, { id: person.id }))
+    },
     unread: () => em.count(Notice, { userId: person.id, readAt: null }),
     after: async (cursor: Date, limit = 20): Promise<LiveItem[]> => (await em.find(Notice, { userId: person.id, readAt: null, createdAt: { $gt: cursor } }, { orderBy: { createdAt: 'asc' }, limit }))
       .map((n) => ({ id: n.id, kind: n.kind, text: noticeText(n.kind, n.officeName), href: `/notices#n-${n.id}`, at: n.createdAt.toISOString() })),

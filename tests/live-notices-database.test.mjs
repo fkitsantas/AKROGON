@@ -162,6 +162,17 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
     await d.q(`update sessions set last_seen_at = ${d.ago(61 * 60)} where user_id = ?`, [ids.sec])
     assert.equal((await poll(sec)).status, 401, 'an idle session is not revived by the poll')
   })
+
+  test('signing out ends an open stream within about 3 s, and nothing is delivered after', async () => {
+    const s = await stream(tre)
+    assert.equal(s.status, 200); assert.ok(await s.has(/event: ready/, 1500))
+    await tre.submit('/home', 'Sign out', {}) // the menu's own button: the normal end of the person's own session
+    const closed = await Promise.race([s.done.then(() => true), new Promise((r) => setTimeout(() => r(false), 3500))])
+    assert.ok(closed, 'the stream is closed by the server')
+    await notice(ids.tre, 'transfer.cancelled')
+    await new Promise((r) => setTimeout(r, 1500))
+    assert.ok(!/event: notice/.test(s.text()), 'nothing arrives after the end')
+  })
 })
 
 for (const server of databases) describe(`who a notice goes to on ${server.server} ${server.url.split(':').at(-1).split('/')[0]}`, { concurrency: 1 }, () => {

@@ -45,6 +45,7 @@ export async function GET(request: Request) {
         if (done || checking) return
         checking = true
         try {
+          if (!(await live.alive())) return finish() // signed out, session ended or expired, person gone: no more delivery
           const fresh = (await live.after(new Date(cursor.getTime() - LOOKBACK_MS))).filter((n) => !sent.has(n.id))
           const unread = fresh.length ? await live.unread() : 0 // every notice event carries the count, for the badge
           for (const n of fresh) {
