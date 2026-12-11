@@ -109,6 +109,8 @@ Members, contacts, candidates, imports and exports; self-service; meeting plan, 
 
 IMAP speed prototype on a real host first. Then configuration, connection test, reading, sending, templates, handover and device instructions.
 
+**Planned** ([#192](https://github.com/fkitsantas/AKROGON/issues/192)): the Administrator may let one person use their own mail client for one mailbox. The grant is a permission for that person, shown once on a confirmed, audited page, and it ends when they leave the office or it is withdrawn. The rules change for this exception is recorded in the mailbox and security documents when they are written (#192).
+
 ## Phase 6 — Documents and finance
 
 Ledger design reviewed with a Treasurer first. Then documents, dues, cash book, allocation, expenses, bills, reports, year end; clearance certificates with the UGLE preset reviewed.
@@ -128,6 +130,10 @@ Statement import and matching; provider enquiries; the optional bank link, set u
 Threat-model review, external security review, performance on a 1 GB account, restore drill, upgrade drill with non-technical volunteers, accessibility audit, documentation, release process.
 
 **Before a real lodge uses any phase with real data**, the security, backup and restore checks for that phase must pass. Phase 9 is not permission to skip them earlier.
+
+## Later — phone apps
+
+**Planned** (owner's decision, 11 December 2026), after the web app ([#193](https://github.com/fkitsantas/AKROGON/issues/193)). The phone apps are native, with no web view. Push notices reach them through the encrypted relay designed in [security-model.md](security-model.md#push-relay). The owner pays the store fees when the apps are built: Apple Developer Program 99 USD a year, Google Play 25 USD once.
 
 ## Changes from the original brief
 
