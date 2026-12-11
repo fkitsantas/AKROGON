@@ -11,15 +11,19 @@ const run = (work: () => Promise<Answer>) => answering('Mailboxes', MAILBOX_MESS
 export async function connectMailboxAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => ({ ok: 'The mailbox is connected. Use Test connection to check the login.', id: (await connectMailbox(form.get('office'), Object.fromEntries(form))).id }))
 }
+// Saves a new password for the mailbox; it is sealed and never shown again.
 export async function replacePasswordAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await replaceMailboxPassword(form.get('mailbox'), Object.fromEntries(form)); return { ok: 'The new password is saved. It is not shown again.' } })
 }
+// Pauses or resumes sending and fetching for the mailbox.
 export async function pauseMailboxAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await setMailboxPaused(form.get('mailbox'), form.get('pause') === 'yes'); return { ok: form.get('pause') === 'yes' ? 'The mailbox is paused.' : 'The mailbox is active again.' } })
 }
+// Removes the connection and its saved password.
 export async function removeMailboxAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await removeMailbox(form.get('mailbox')); return { ok: 'The connection is removed, with its saved password.' } })
 }
+// Tries the login to the mail servers and reports each with a fixed word, never the server's own.
 export async function testMailboxAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => {
     const { smtp, imap } = await testMailbox(form.get('mailbox'))
@@ -33,6 +37,7 @@ export async function testMailboxAction(_: Answer, form: FormData): Promise<Answ
 export async function grantMailboxAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await grantMailbox(form.get('mailbox'), Object.fromEntries(form)); return { ok: 'Saved. The office now has that level in the mailbox.' } })
 }
+// Ends the level another office was given in the mailbox.
 export async function endGrantAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await endGrant(form.get('mailbox'), form.get('office')); return { ok: 'The office no longer has a level in the mailbox.' } })
 }

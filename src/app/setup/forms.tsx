@@ -147,6 +147,7 @@ const fill = (form: HTMLFormElement | null) => {
   }
 }
 
+// The setup step that tests the lodge's email: fills in the usual server names from the address, sends one message.
 export function EmailForm({ action }: { action: Run }) {
   const { result, run, field, submit, button, status } = useStep(action, 'Sending the test email. This can take up to a minute…')
   const v = result.values ?? {}

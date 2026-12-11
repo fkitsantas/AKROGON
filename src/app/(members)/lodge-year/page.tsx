@@ -10,6 +10,7 @@ import { HELP, MONTH_NAMES } from './words'
 export const dynamic = 'force-dynamic'
 const TITLE = 'Lodge year'
 
+// The yearly dates of one body (election, installation, year end, accounts) and the next time each falls. The service checks the right to see meetings; this page only shows what it gives.
 export default async function LodgeYear({ searchParams }: { searchParams: Promise<{ body?: string }> }) {
   const person = await currentPerson().catch(() => null)
   if (!person) return <><PageHeading title={TITLE} /><SignedOut /></>
