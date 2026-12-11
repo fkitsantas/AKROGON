@@ -71,10 +71,10 @@ export async function liveReader() {
   return {
     // Still the same signed-in person: the session row exists and is inside its absolute and idle limits, and the person exists. Read only, never moves the idle time.
     // A stream calls it on every check, so a sign-out, an ended session or an expiry stops the delivery within a second.
+    // Two counts, never findOne: a long-lived EntityManager may answer a find from its identity map, which would call a deleted session alive.
     alive: async () => {
       const now = Date.now()
-      const session = await em.findOne(Session, { id: person.sessionId }, { fields: ['expiresAt', 'lastSeenAt', 'userId'] })
-      return !!session && session.userId === person.id && session.expiresAt.getTime() > now && session.lastSeenAt.getTime() > now - IDLE_MS && !!(await em.count(User, { id: person.id }))
+      return (await em.count(Session, { id: person.sessionId, userId: person.id, expiresAt: { $gt: new Date(now) }, lastSeenAt: { $gt: new Date(now - IDLE_MS) } })) === 1 && (await em.count(User, { id: person.id })) === 1
     },
     unread: () => em.count(Notice, { userId: person.id, readAt: null }),
     after: async (cursor: Date, limit = 20): Promise<LiveItem[]> => (await em.find(Notice, { userId: person.id, readAt: null, createdAt: { $gt: cursor } }, { orderBy: { createdAt: 'asc' }, limit }))
