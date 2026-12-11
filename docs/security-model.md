@@ -90,7 +90,7 @@ Structured logs with a request id. Codes, tokens, credentials, message content a
 3. **A handle is bound to one lodge.** The relay seals into each handle a fingerprint of the registering installation's signing key, and every send must be signed with that key. Another lodge, or anyone holding a leaked handle, is refused.
 4. **End-to-end encryption, then a check on the device.** The notice is encrypted for that device's key for that lodge, so other devices cannot read it. Inside the encryption are the lodge's id and the person's id. The app shows the notice only if both match an account signed in on that device; anything else is dropped unseen.
 
-**The relay sees** the handles, the encrypted bodies, the signed sends, and the network address of the sender, as any web server does. **It cannot see** content, names, recipients or the lodge.
+**The relay sees** the handles, the encrypted bodies, the signed sends, and the network address of the sender, as any web server does. **It cannot see** content, names or recipients. The sender's network address can point to the lodge's host, so the relay keeps no log of it.
 
 **Tests must prove each layer on its own:** a stale office holder, a signed-out device, a handle used by another installation, a ciphertext for another device, and a lodge or person mismatch on the device.
 
