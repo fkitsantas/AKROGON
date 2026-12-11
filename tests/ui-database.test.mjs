@@ -13,7 +13,7 @@ import { ADMIN_OFFICE, SESSION, browser, mailSettings, makeAdministrator, ownDat
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('shell tests', { skip: 'TEST_DATABASES is not set' }, () => {})
 const unique = (who) => `${who}-${Math.random().toString(36).slice(2, 7)}@example.org`
-const PAGES = ['/home', '/settings', '/handovers', '/audit', '/backups', '/updates', '/account/sessions', '/offices']
+const PAGES = ['/home', '/notices', '/settings', '/handovers', '/audit', '/backups', '/updates', '/account/sessions', '/offices']
 // The menu for a wide screen: the first nav of the page. Its links, in order.
 const menu = (html) => [...(html.match(/<nav class="wide"[^>]*>([^]*?)<\/nav>/)?.[1] ?? '').matchAll(/href="([^"]+)"/g)].map((m) => m[1])
 
@@ -150,13 +150,13 @@ for (const server of databases) {
       const third = await makeOffice('Third Test Office', ['audit.view'])
       await seat(user, first, 'holder', 1, 30); await seat(user, second, 'holder', 1, 20); await seat(user, third, 'holder', 1, 10)
       const b = await signInAs(email)
-      for (const url of ['/home', '/settings', '/audit']) assert.deepEqual(menu((await b.get(url)).text), ['/home', '/settings', '/handovers', '/audit', `/offices/${first}`, `/offices/${second}`, '/account/sessions'], url)
+      for (const url of ['/home', '/settings', '/audit']) assert.deepEqual(menu((await b.get(url)).text), ['/home', '/notices', '/settings', '/handovers', '/audit', `/offices/${first}`, `/offices/${second}`, '/account/sessions'], url)
       const home = (await b.get('/home')).text
       for (const name of ['First Test Office', 'Second Test Office', 'Third Test Office']) assert.match(home, new RegExp(name))
       assert.match((await b.get('/offices')).text, /Sign in first/, 'no office may see the offices: the link is not shown and the page refuses')
       assert.equal((await b.get(`/offices/${first}`)).status, 200)
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, second])
-      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/settings', '/handovers', '/audit', `/offices/${first}`, '/account/sessions'], 'when one office ends only what it alone gave goes')
+      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/notices', '/settings', '/handovers', '/audit', `/offices/${first}`, '/account/sessions'], 'when one office ends only what it alone gave goes')
     })
 
     test('the switch for automatic updates needs updates.manage and database.apply: a holder of the first alone is not shown it and is refused', async () => {

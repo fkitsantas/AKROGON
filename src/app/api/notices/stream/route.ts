@@ -25,7 +25,9 @@ export async function GET(request: Request) {
   if (open >= CAP) return refuse(503, { 'retry-after': '30', 'x-live': 'busy' })
   open++
   const live = reader
-  let cursor = parseCursor(h.get('last-event-id')) ?? parseCursor(new URL(request.url).searchParams.get('since')) ?? new Date()
+  const resume = parseCursor(h.get('last-event-id')) ?? parseCursor(new URL(request.url).searchParams.get('since'))
+  let cursor = resume ?? new Date()
+  const floor = resume ? 0 : cursor.getTime() // a fresh connection starts at now: the look-back must not reach back before it, or it would repeat what the person has seen
   const sent = new Set<string>()
   const text = new TextEncoder()
   let finish = () => {}
@@ -46,7 +48,7 @@ export async function GET(request: Request) {
         checking = true
         try {
           if (!(await live.alive())) return finish() // signed out, session ended or expired, person gone: no more delivery
-          const fresh = (await live.after(new Date(cursor.getTime() - LOOKBACK_MS))).filter((n) => !sent.has(n.id))
+          const fresh = (await live.after(new Date(Math.max(cursor.getTime() - LOOKBACK_MS, floor)))).filter((n) => !sent.has(n.id))
           const unread = fresh.length ? await live.unread() : 0 // every notice event carries the count, for the badge
           for (const n of fresh) {
             sent.add(n.id)

@@ -22,6 +22,8 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
   const same = { 'sec-fetch-site': 'same-origin' }
   const poll = (b, query = '', extra = same) => app.request('GET', `/api/notices${query}`, b.headers(extra))
   const json = async (b, query) => JSON.parse((await poll(b, query)).text)
+  // The test writes created_at with the database's clock and the server compares with its own: wait out a few ms of difference after a cursor is taken.
+  const settle = () => new Promise((r) => setTimeout(r, 1200))
   const notice = async (user, kind, minutesAgo = 0, { read = false } = {}) => {
     const id = randomUUID()
     await d.q(`insert into notices (id, user_id, kind, office_id, office_name, record_type, record_id, created_at, read_at) values (?, ?, ?, null, 'Treasurer', 'office_transfer', ?, ${d.ago(minutesAgo * 60)}, ${read ? d.ago(0) : 'null'})`, [id, user, kind, randomUUID()])
@@ -55,6 +57,7 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
 
   test('only the own, unread notices newer than the cursor come back, as words and a link, with no record content', async () => {
     const since = (await json(sec)).cursor
+    await settle()
     const mine = await notice(ids.sec, 'transfer.completed.self')
     await notice(ids.sec, 'transfer.accepted', 0, { read: true })
     await notice(ids.sec, 'transfer.cancelled', 60) // older than the cursor
@@ -71,8 +74,9 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
   })
 
   test('a bad cursor is the same as none; no more than five at a time, and none is skipped', async () => {
-    for (const bad of ['?since=yesterday', '?since=2026-01-01', `?since=${'9'.repeat(40)}`, "?since=' or 1=1 --"]) assert.deepEqual((await json(sec, bad)).latest, [], bad)
+    for (const bad of ['?since=yesterday', '?since=2026-01-01', `?since=${'9'.repeat(40)}`, "?since=' or 1=1 --"]) assert.deepEqual((await json(sec, `?since=${encodeURIComponent(bad.slice(7))}`)).latest, [], bad)
     const since = (await json(sec)).cursor
+    await settle()
     for (let i = 0; i < 7; i++) { await notice(ids.sec, 'handover.started'); await new Promise((r) => setTimeout(r, 5)) }
     const one = await json(sec, `?since=${encodeURIComponent(since)}`)
     assert.equal(one.latest.length, 5)
@@ -109,6 +113,7 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
     const s = await stream(sec)
     try {
       assert.ok(await s.has(/event: ready/, 1500))
+      await settle()
       const mine = await notice(ids.sec, 'transfer.completed.self'); await notice(ids.tre, 'transfer.cancelled')
       assert.ok(await s.has(new RegExp(`event: notice\\ndata: .*${mine}`)), 'delivered')
       assert.equal((s.text().match(/event: notice/g) ?? []).length, 1, 'only the own, and once')
@@ -118,7 +123,8 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
   })
 
   test('Last-Event-ID resumes: what came after it is sent, what came before is not', async () => {
-    const early = await notice(ids.sec, 'handover.started', 1)
+    const old = await notice(ids.sec, 'handover.started', 5)
+    const early = await notice(ids.sec, 'handover.started')
     const late = await notice(ids.sec, 'transfer.accepted')
     const cursor = new Date(Date.now() - 20_000).toISOString()
     const s = await stream(sec, { extra: { ...same, 'last-event-id': cursor } })
@@ -126,6 +132,7 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
       assert.ok(await s.has(new RegExp(late)))
       assert.ok(await s.has(new RegExp(early)), 'the early one is after the cursor too: both are sent, in order')
       assert.ok(s.text().indexOf(late) > s.text().indexOf(early))
+      assert.ok(!s.text().includes(old), 'one from before the cursor is not sent')
     } finally { s.close() }
     const fresh = await stream(sec, { extra: { ...same, 'last-event-id': new Date(Date.now() + 60_000).toISOString() } })
     try { await fresh.has(/event: ready/); await new Promise((r) => setTimeout(r, 1500)); assert.ok(!/event: notice/.test(fresh.text()), 'nothing is older than a cursor in the future') } finally { fresh.close() }
