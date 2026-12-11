@@ -7,7 +7,8 @@ import { onWake } from '../../../../modules/notices/wake'
 // retry hint, so the browser reconnects with Last-Event-ID (the cursor): that keeps it inside Cloudflare's 100 s limit and a shared host's entry-process limit.
 // At most CAP streams a process; over that, 503 and the page falls back to polling /api/notices. Same rules as the poll: signed in, same origin, never cached,
 // the session's idle time is not moved. A host that buffers responses never delivers `ready`, and the page falls back to polling too.
-const MAX_MS = 45_000, BEAT_MS = 15_000, CHECK_MS = 1_000, CAP = 25, LOOKBACK_MS = 2_000 // lookback: a notice committed late carries an earlier time than one already sent
+const MAX_MS = 45_000, BEAT_MS = 15_000, CHECK_MS = 1_000, CAP = 25, LOOKBACK_MS = 10_000 // a notice committed late carries an earlier time than one already sent; the ids sent on this stream stop a repeat
+// shortcut: a notice whose transaction stays open longer than LOOKBACK_MS can still be missed by the stream; the Notices page and the next ready's unread count show it. Upgrade only if a change ever holds a transaction that long.
 const HEADERS = { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store, no-transform', 'x-accel-buffering': 'no' }
 const NO_STORE = { 'cache-control': 'no-store' }
 let open = 0 // a plain counter for this process: a limit, not data anything depends on
@@ -44,11 +45,12 @@ export async function GET(request: Request) {
         if (done || checking) return
         checking = true
         try {
-          for (const n of await live.after(new Date(cursor.getTime() - LOOKBACK_MS))) {
-            if (sent.has(n.id)) continue
+          const fresh = (await live.after(new Date(cursor.getTime() - LOOKBACK_MS))).filter((n) => !sent.has(n.id))
+          const unread = fresh.length ? await live.unread() : 0 // every notice event carries the count, for the badge
+          for (const n of fresh) {
             sent.add(n.id)
             if (new Date(n.at) > cursor) cursor = new Date(n.at)
-            write(`id: ${n.at}\nevent: notice\ndata: ${JSON.stringify(n)}\n\n`)
+            write(`id: ${n.at}\nevent: notice\ndata: ${JSON.stringify({ ...n, unread })}\n\n`)
           }
         } catch { /* the database is away for a moment: the next check tries again */ } finally { checking = false }
       }

@@ -19,6 +19,7 @@ export const SECTIONS: readonly (string | null)[] = [null, 'Lodge', 'Your office
 // Icons are the path of a 24 x 24 outline drawing (stroke, no fill); the shell draws them.
 export const ITEMS: readonly Item[] = [
   { section: null, label: 'Home', href: '/home', need: 'signed-in', icon: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z' },
+  { section: null, label: 'Notices', href: '/notices', need: 'signed-in', icon: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4' }, // the badge with the unread count is drawn by Menu.tsx
   { section: 'Lodge', label: 'Settings', href: '/settings', need: 'settings.view', icon: 'M4 8h9M19 8h1M4 16h1M11 16h9M16 6a2 2 0 1 0 .01 0M8 14a2 2 0 1 0 .01 0' },
   { section: 'Lodge', label: 'Offices', href: '/offices', need: 'offices.view', icon: 'M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 20h16' },
   { section: 'Lodge', label: 'Handovers', href: '/handovers', need: 'holds-office', icon: 'M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4' }, // for everyone signed in: approvers and outgoing holders need not manage handovers; the page answers each person for itself

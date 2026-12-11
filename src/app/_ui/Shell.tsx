@@ -37,15 +37,15 @@ export function Shell({ view, online, children }: { view: ShellView; online?: On
     <div className="app">
       <div className="side glass">
         <p className="lodge">{lodge}</p>
-        {view.menu.links.length > 0 && <nav className="wide" aria-label="Main"><Sections groups={view.menu.groups} id="m" /></nav>}
+        {view.menu.links.length > 0 && <nav className="wide" aria-label="Main"><Sections groups={view.menu.groups} id="m" unread={view.unread} /></nav>}
         <Who view={view} />
         <nav className="narrow" aria-label="Main">
           <ul className="bar">
-            <BarItems links={bar} all={view.menu.links.map((l) => l.href)} />
+            <BarItems links={bar} all={view.menu.links.map((l) => l.href)} unread={view.unread} />
             {!view.person && !view.pilot ? <li><a href="/sign-in"><Icon d="M5 12h12M13 7l5 5-5 5" />Sign in</a></li> : <li><MoreMenu>
               <summary><Icon d="M5 12h.01M12 12h.01M19 12h.01" />More</summary>
               <div className="more-box sheet">
-                {view.menu.links.length > 0 && <nav aria-label="Everything"><Sections groups={view.menu.groups} id="n" /></nav>}
+                {view.menu.links.length > 0 && <nav aria-label="Everything"><Sections groups={view.menu.groups} id="n" unread={view.unread} /></nav>}
                 <Who view={view} />
               </div>
             </MoreMenu></li>}

@@ -3,7 +3,7 @@ import { cache } from 'react'
 import { currentPerson } from '../auth/session'
 import { lodgeName } from '../lodge/identity'
 import { entityManager } from '../../platform/db'
-import { Office, OfficeAssignment } from './entities'
+import { Notice, Office, OfficeAssignment } from './entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
 import { ITEMS, menuFor, type Menu } from './menu'
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, PERMISSIONS, type Capacity, type Permission } from './permissions'
@@ -17,8 +17,9 @@ export type ShellView = {
   person: { email: string; offices: string[] } | null
   pilot: boolean // only the pilot secret: nobody holds the Administrator office yet
   menu: Menu
+  unread: number // the badge on the Notices link, drawn on the server so it is there without script
 }
-const nobody: ShellView = { lodge: null, person: null, pilot: false, menu: { groups: [], links: [] } }
+const nobody: ShellView = { lodge: null, person: null, pilot: false, menu: { groups: [], links: [] }, unread: 0 }
 
 // Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
 // guard makes). Several are allowed: the menu is the sum of them. Once per request (the menu and the page both ask), which is safe because it only
@@ -42,8 +43,9 @@ export const shellView = cache(async (): Promise<ShellView> => {
   try {
     const person = await currentPerson().catch(() => null)
     if (person) {
-      const [held, lodge] = await Promise.all([officesHeld(person.id), lodgeName()])
-      return { lodge, person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held) }
+      const em = await entityManager()
+      const [held, lodge, unread] = await Promise.all([officesHeld(person.id), lodgeName(), em.fork().count(Notice, { userId: person.id, readAt: null }).catch(() => 0)])
+      return { lodge, person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false, menu: menuFor(held.map((h) => h.permissions), true, ITEMS, held), unread }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }
   } catch (error) { console.error('The menu could not be built:', (error as { code?: string }).code ?? (error as Error).name) }

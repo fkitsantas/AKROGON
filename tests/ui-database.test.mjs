@@ -80,11 +80,11 @@ for (const server of databases) {
       }
     })
 
-    test('a person with no office sees Home and Your sessions only (Handovers needs a seat), and every other page still refuses them', async () => {
+    test('a person with no office sees Home, Notices and Your sessions only (Handovers needs a seat), and every other page still refuses them', async () => {
       const email = unique('nobody')
       const b = await signInAs(email)
       const home = (await b.get('/home')).text
-      assert.deepEqual(menu(home), ['/home', '/account/sessions'])
+      assert.deepEqual(menu(home), ['/home', '/notices', '/account/sessions'])
       assert.match(home, /No office yet/)
       assert.ok(home.includes(`<strong>${email}</strong>`) || home.includes(email))
       for (const url of ['/settings', '/audit', '/backups', '/updates']) assert.match((await b.get(url)).text, /Sign in first/, `${url}: hiding the link is not the refusal`)
@@ -96,7 +96,7 @@ for (const server of databases) {
       await noOffices()
       await makeAdministrator(d, email)
       const b = await signInAs(email)
-      const wanted = ['/home', '/settings', '/offices', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions']
+      const wanted = ['/home', '/notices', '/settings', '/offices', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions']
       for (const url of PAGES) {
         const { status, text } = await b.get(url)
         assert.equal(status, 200, url)
@@ -121,11 +121,11 @@ for (const server of databases) {
       const home = (await b.get('/home')).text
       assert.match(home, /Administrator and Membership Officer/, 'every office is named, the first is not all')
       assert.equal((home.slice(home.indexOf('id="your-offices"')).match(/<li><span><b>(Administrator|Membership Officer)<\/b>/g) ?? []).length, 2, 'one row for each office in Your offices on Home')
-      assert.deepEqual(menu(home), ['/home', '/settings', '/offices', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions'])
+      assert.deepEqual(menu(home), ['/home', '/notices', '/settings', '/offices', '/handovers', '/audit', `/offices/${ADMIN_OFFICE}`, '/backups', '/updates', '/account/sessions'])
       // The Administrator's assignment ends: its links go, the other office's name stays, the services refuse.
       await d.q(`update office_assignments set active_marker = null, ended_at = ${d.ago(0)} where user_id = ? and office_id = ?`, [user, ADMIN_OFFICE])
       const after = (await b.get('/home')).text
-      assert.deepEqual(menu(after), ['/home', '/handovers', '/account/sessions'], 'still holds an office, so Handovers stays')
+      assert.deepEqual(menu(after), ['/home', '/notices', '/handovers', '/account/sessions'], 'still holds an office, so Handovers stays')
       assert.match(after, /Membership Officer/)
       assert.doesNotMatch(after, /Administrator/)
       assert.match((await b.get('/settings')).text, /Sign in first/)
@@ -183,11 +183,11 @@ for (const server of databases) {
       const tasks = await makeOffice('Tasks Test Office', ['audit.view'], ['tasks.manage'])
       await seat(user, wide, 'deputy', 1, 30)
       const b = await signInAs(email)
-      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/handovers', '/audit', '/account/sessions'], 'the deputy seat gives history and nothing the holder alone has')
+      assert.deepEqual(menu((await b.get('/home')).text), ['/home', '/notices', '/handovers', '/audit', '/account/sessions'], 'the deputy seat gives history and nothing the holder alone has')
       assert.match((await b.get('/settings')).text, /Sign in first/)
       await seat(user, tasks, 'deputy', 1, 20); await seat(user, tasks, 'deputy', 2, 10)
       const links = menu((await b.get('/home')).text)
-      assert.deepEqual(links, ['/home', '/handovers', '/audit', `/offices/${tasks}`, '/account/sessions'], 'two seats in one office, one link')
+      assert.deepEqual(links, ['/home', '/notices', '/handovers', '/audit', `/offices/${tasks}`, '/account/sessions'], 'two seats in one office, one link')
     })
   })
 }

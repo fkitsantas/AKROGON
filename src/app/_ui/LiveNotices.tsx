@@ -1,13 +1,14 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { say } from './say'
+import { sendUnread } from './unread'
 
 // New notices shown the moment they are written, while a members' page is open (#190). One EventSource to /api/notices/stream while the tab is visible (closed when
 // hidden, opened again when shown). If the host buffers (no `ready` within 5 s), the server says it is busy or refuses, or EventSource is missing, it asks
 // /api/notices every 15 s instead. Each new notice is said in the page's polite live region (#said) and shown in a small dismissible message that links to it.
 // It never moves the focus. Without script nothing changes: the Notices page is the way. The answers carry kind, words and link only.
 const POLL_MS = 15_000, READY_MS = 5_000
-type Item = { id: string; text: string; href: string; at: string }
+type Item = { id: string; text: string; href: string; at: string; unread?: number }
 
 export function LiveNotices() {
   const [items, setItems] = useState<Item[]>([])
@@ -28,7 +29,7 @@ export function LiveNotices() {
       try {
         const response = await fetch('/api/notices' + (cursor.current ? `?since=${encodeURIComponent(cursor.current)}` : ''), { credentials: 'same-origin', cache: 'no-store' })
         if (response.status === 401 || response.status === 403) { stop = true; return } // signed out or idle: no more asking
-        if (response.ok) { const answer = (await response.json()) as { latest: Item[]; cursor: string }; cursor.current = answer.cursor; deliver(answer.latest) }
+        if (response.ok) { const answer = (await response.json()) as { latest: Item[]; cursor: string; unread: number }; cursor.current = answer.cursor; sendUnread(answer.unread); deliver(answer.latest) }
       } catch { /* offline for a moment: ask again later */ }
       if (!stop) timer = setTimeout(poll, POLL_MS)
     }
@@ -39,8 +40,8 @@ export function LiveNotices() {
       if (polling || typeof EventSource === 'undefined') return fallBack()
       source = new EventSource('/api/notices/stream' + (cursor.current ? `?since=${encodeURIComponent(cursor.current)}` : ''))
       wait = setTimeout(fallBack, READY_MS) // a host that buffers never delivers the first event
-      source.addEventListener('ready', (event) => { clearTimeout(wait); cursor.current ??= (JSON.parse((event as MessageEvent<string>).data) as { now: string }).now }) // the server's clock: a notice written while the tab is hidden is found when it shows again
-      source.addEventListener('notice', (event) => { const n = JSON.parse((event as MessageEvent<string>).data) as Item; cursor.current = n.at; deliver([n]) })
+      source.addEventListener('ready', (event) => { clearTimeout(wait); const ready = JSON.parse((event as MessageEvent<string>).data) as { now: string; unread: number }; cursor.current ??= ready.now; sendUnread(ready.unread) }) // the server's clock: a notice written while the tab is hidden is found when it shows again
+      source.addEventListener('notice', (event) => { const n = JSON.parse((event as MessageEvent<string>).data) as Item; cursor.current = n.at; if (typeof n.unread === 'number') sendUnread(n.unread); deliver([n]) })
       // An ended stream reconnects by itself (readyState CONNECTING). A refusal (signed out, busy, wrong answer) closes it for good: poll, which also notices a sign-out.
       source.onerror = () => { if (source?.readyState === EventSource.CLOSED) fallBack() }
     }
