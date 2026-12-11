@@ -1,4 +1,5 @@
 import 'server-only'
+import { endClientGrantsOfLeavers } from '../mailbox/client-grants'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import type { Actor, Entry } from '../audit/service'
@@ -117,6 +118,7 @@ export async function closeBody(body: Body): Promise<'closed'> {
     const who = new Map((await em.find(User, { id: { $in: former } })).map((u) => [u.id, u.email]))
     const named = new Map(offices.map((o) => [o.id, o.name]))
     const entries: Entry[] = seats.map((a) => ({ action: 'office.assignment.ended', recordType: 'office_assignment', recordId: a.id, officeId: a.officeId, changes: { person: { from: who.get(a.userId) ?? '', to: null }, office: { from: named.get(a.officeId) ?? '', to: null }, capacity: { from: a.capacity, to: null }, seat: { from: a.seat, to: null } } }))
+    entries.push(...(await endClientGrantsOfLeavers(em, former, actor.id))) // the leave to use a mailbox in their own mail client ends with the seat (#192)
     entries.push(entryOf('body.closed', slot, { closed: { from: null, to: now.toISOString() }, seats: { from: seats.length, to: 0 }, offices: { from: ids.length, to: 0 } })) // the last write: if it fails, none of the rest stays
     return { result: 'closed' as const, entry: entries }
   })

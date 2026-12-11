@@ -10,6 +10,7 @@ import { forbidden, heldHere, holdings, requireForRecord, requirePermission, req
 import { ADMIN_OFFICE_ID, ADMIN_OFFICE_NAME, CAPACITIES, NOT_FOR_ADMINISTRATOR, PERMISSIONS, fixedPermissions, isBody, isPermission, type Body, type Capacity, type Permission, type RecordScope } from './permissions'
 import { sameName } from './starting-set'
 import { addNotices } from '../notices/service'
+import { endClientGrantsOfLeavers } from '../mailbox/client-grants'
 import { HEAD, SECRETARY } from '../installation/right'
 
 // The office services (docs/office-and-handover-model.md). Each one checks its permission itself, and does its work in one transaction with its audit entry.
@@ -321,9 +322,10 @@ export async function endAssignment(assignmentId: unknown): Promise<'saved'> {
     assignment.endedAt = new Date()
     assignment.activeMarker = null
     await em.flush()
+    const ended = await endClientGrantsOfLeavers(em, [assignment.userId], actor.id) // the leave to use the office's mailbox in their own mail client ends with the seat (#192)
     return {
       result: 'saved' as const,
-      entry: { action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, officeId: office.id, changes: { person: { from: who, to: null }, office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } },
+      entry: [{ action: 'office.assignment.ended', recordType: 'office_assignment', recordId: id, officeId: office.id, changes: { person: { from: who, to: null }, office: { from: office.name, to: null }, capacity: { from: assignment.capacity, to: null }, seat: { from: assignment.seat, to: null } } }, ...ended],
     }
   })
 }

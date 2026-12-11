@@ -16,6 +16,7 @@ import { NOT_COVERED, standsBehind } from './cover'
 import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
 import { dateCame, notReady, refuse, uuid } from './policy'
 import { inviteHandlers } from './invite'
+import { endClientGrantsOfLeavers } from '../mailbox/client-grants'
 import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow, notify, scopeOfTransfer, transferEntry } from './service'
 
 // COMPLETION (docs/office-and-handover-model.md, "Completion is one transaction"; specification section 4). One office, or every open member of an
@@ -239,6 +240,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
     if ((await em.find(OfficeAssignment, { userId, activeMarker: 1 }, { lockMode: LockMode.PESSIMISTIC_READ, refresh: true })).length) continue
     await em.nativeDelete(Session, { userId, ...(by.sessionId ? { id: { $ne: by.sessionId } } : {}) })
   }
+  entries.push(...(await endClientGrantsOfLeavers(em, left, by.userId ?? [...left][0]!))) // a person who no longer holds the office loses the leave to use its mailbox in their own mail client (#192)
   // 10. The Installation.
   if (group) {
     if ((await em.nativeUpdate(TransferGroup, { id: group.id, status: 'open' }, { status: 'completed' })) !== 1) throw refuse('CHANGED')

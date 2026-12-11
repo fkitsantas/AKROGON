@@ -1,12 +1,13 @@
 import { Dialog } from '../../../_ui/Dialog'
-import { Confirm, Empty, Field } from '../../../_ui/parts'
+import { Confirm, Empty, Field, Sheet } from '../../../_ui/parts'
+import type { ClientGrantsView } from '../../../../modules/mailbox/client-grants'
 import type { MailboxView } from '../../../../modules/mailbox/service'
 import { ActionForm, CancelForm } from '../forms'
-import { connectMailboxAction, pauseMailboxAction, removeMailboxAction, replacePasswordAction, testMailboxAction } from './mailbox-actions'
+import { connectMailboxAction, grantClientAction, withdrawClientAction, pauseMailboxAction, removeMailboxAction, replacePasswordAction, testMailboxAction } from './mailbox-actions'
 
 // The mailboxes of one office, for a person who may connect them. Display only: the service checks again, and it never gives the password, so there is none to show.
 // An archived office can still have a mailbox paused or removed, and nothing else. Reading the mail is not here yet. Without script every button is a plain form.
-export function Mailboxes({ officeId, list, archived, dialog, here }: { officeId: string; list: MailboxView[]; archived: boolean; dialog?: string; here: (dialog: string) => string }) {
+export function Mailboxes({ officeId, list, clients, archived, dialog, here }: { officeId: string; list: MailboxView[]; clients: Record<string, ClientGrantsView>; archived: boolean; dialog?: string; here: (dialog: string) => string }) {
   return <section aria-labelledby="of-mailboxes" className="of-stack">
     <h2 id="of-mailboxes">Mailboxes</h2>
     <p className="quiet">The mailbox is made first in your hosting (cPanel) or with your email provider. Here you tell Akrogon where it is. The password is kept encrypted and is never shown again, to anyone. Being allowed to connect a mailbox does not let a person read its mail.</p>
@@ -28,6 +29,20 @@ export function Mailboxes({ officeId, list, archived, dialog, here }: { officeId
         </Confirm>
       </span>
     </li>)}</ul>}
+    {list.length > 0 && <Sheet title="Own mail client" id="mail-client">
+      <p className="quiet">The usual way to use a mailbox is here, in Akrogon. As an exception you may let one person who holds this office set the mailbox up in their own mail client. They are then shown the server, port, security, user name and password once each time they ask, after confirming, and every time is written in the history and told to the Administrators. The leave ends when you withdraw it or the person stops holding the office. Their mail client keeps working until the password is changed at the host, so a task to change it is then added for the Administrator.</p>
+      {list.map((m) => { const c = clients[m.id]; return c && <div key={m.id} className="of-stack">
+        <h3>{m.address}</h3>
+        {c.grants.length === 0 ? <Empty>Nobody may use this mailbox in their own mail client.</Empty> : <ul className="rows">{c.grants.map((g) => <li key={g.userId}>
+          <span><b>{g.email}</b></span><span className="state">May ask to see the login</span>
+          <span className="actions"><ActionForm action={withdrawClientAction} label={`Withdraw: ${g.email}, ${m.address}`} tone="danger"><input type="hidden" name="mailbox" value={m.id} /><input type="hidden" name="user" value={g.userId} /></ActionForm></span>
+        </li>)}</ul>}
+        {!archived && c.holders.length > 0 && <ActionForm action={grantClientAction} label={`Let this person use their own mail client: ${m.address}`}>
+          <input type="hidden" name="mailbox" value={m.id} />
+          <Field label={`Person for ${m.address}`} hint="Only someone who holds this office. You will be asked to have signed in within the last 15 minutes."><select name="user" required>{c.holders.map((h) => <option key={h.userId} value={h.userId}>{h.email}</option>)}</select></Field>
+        </ActionForm>}
+      </div> })}
+    </Sheet>}
     {!archived && <Dialog id="mailbox-new" title="Connect a mailbox" opener="Connect a mailbox" open={dialog === 'mailbox-new'} href={here('mailbox-new')}>
       <ActionForm action={connectMailboxAction} label="Connect the mailbox" closes>
         <input type="hidden" name="office" value={officeId} />

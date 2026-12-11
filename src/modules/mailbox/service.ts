@@ -1,18 +1,12 @@
 import 'server-only'
-import { LockMode, type EntityManager } from '@mikro-orm/core'
 import { randomUUID } from 'node:crypto'
-import { changedByOther, entityManager, retrying } from '../../platform/db'
+import { entityManager } from '../../platform/db'
 import { seal, unseal } from '../../platform/credentials'
 import { verifyImap } from '../../platform/imap'
 import { verifySmtp } from '../../platform/mail'
-import { audited, type Entry } from '../audit/service'
-import { bodyOfOffice } from '../offices/bodies'
-import { Office } from '../offices/entities'
-import { forbidden, heldHere, holdings, requireForRecord, requireSession } from '../offices/guard'
-import { isBody, type Body } from '../offices/permissions'
-import { Mailbox, MailAttachment, MailboxFolder, MailboxGrant, MailDraft, MailDraftRevision, MailOutbox, MailboxMessage, MailboxThread } from './entities'
-import { addressOf, hostOf, imapPortOf, passwordOf, refuse, smtpPortOf, usernameOf, uuid } from './schemas'
-import type { Officer } from '../members/shared'
+import { Mailbox, MailAttachment, MailboxClientGrant, MailboxFolder, MailboxGrant, MailDraft, MailDraftRevision, MailOutbox, MailboxMessage, MailboxThread } from './entities'
+import { addressOf, hostOf, imapPortOf, passwordOf, refuse, smtpPortOf, usernameOf } from './schemas'
+import { lockWrite, mutate, ofMailbox, ofOffice } from './officer'
 
 // The connection of an office's mailbox (docs/research/plan-mailboxes.md, step 1). Everything needs mailbox.connect in the BODY of the office, checked first and again inside the
 // transaction after the office's row is locked (a person replaced a moment ago is refused). The right gives no way to read mail: nothing here fetches, shows or returns a password.
@@ -21,45 +15,10 @@ import type { Officer } from '../members/shared'
 //  - A mailbox of another body, or of an office that does not exist, is NOT_FOUND to a person who holds the right somewhere.
 // Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, ARCHIVED, EXISTS (the office already has that address), TOO_MANY, CHANGED.
 export const PER_OFFICE_MAX = 5
-const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
 const where = (id: string) => `mailboxes:${id}:credential`
 
 export type MailboxView = { id: string; officeId: string; address: string; imapHost: string; imapPort: number; smtpHost: string; smtpPort: number; username: string; status: string; passwordSaved: true; updatedAt: string }
 const view = (m: Mailbox): MailboxView => ({ id: m.id, officeId: m.officeId, address: m.address, imapHost: m.imapHost, imapPort: m.imapPort, smtpHost: m.smtpHost, smtpPort: m.smtpPort, username: m.username, status: m.status, passwordSaved: true, updatedAt: m.updatedAt.toISOString() })
-
-async function ofOffice(officeIdValue: unknown): Promise<{ actor: Officer; officeId: string; body: Body }> {
-  await requireSession()
-  const officeId = uuid(officeIdValue)
-  const scope = await bodyOfOffice(await entityManager(), officeId)
-  const actor = await requireForRecord('mailbox.connect', scope && isBody(scope) ? scope : 'any')
-  if (!actor.id) throw forbidden()
-  if (!scope || !isBody(scope)) throw refuse('NOT_FOUND') // the Administrator's own office keeps no mailbox here
-  return { actor: actor as Officer, officeId, body: scope }
-}
-async function ofMailbox(idValue: unknown): Promise<{ actor: Officer; officeId: string; body: Body; id: string }> {
-  await requireSession()
-  const id = uuid(idValue)
-  const found = await (await entityManager()).findOne(Mailbox, { id }, { fields: ['id', 'officeId'] })
-  if (!found) { await requireForRecord('mailbox.connect', 'any'); throw refuse('NOT_FOUND') }
-  return { ...(await ofOffice(found.officeId)), id }
-}
-
-// `archivedOk`: pausing and removing stay possible for an archived office (a mailbox must be able to be switched off); connecting and changing a password are not.
-async function mutate<T>(a: { actor: Officer; officeId: string; body: Body }, work: (em: EntityManager, office: Office) => Promise<{ result: T; entry: Entry }>, archivedOk = false): Promise<T> {
-  try {
-    return await retrying(() => audited(a.actor, async (em) => {
-      const office = await em.findOne(Office, { id: a.officeId }, lockWrite) // the first statement: changes of one office's mailboxes go one after the other
-      if (!office) throw refuse('NOT_FOUND')
-      if (!(await heldHere(em, await holdings(em, a.actor.id, LockMode.PESSIMISTIC_READ), a.body)).has('mailbox.connect')) throw forbidden()
-      if (office.archivedAt && !archivedOk) throw refuse('ARCHIVED')
-      return work(em, office)
-    }))
-  } catch (error) {
-    const { errno, code } = (error ?? {}) as { errno?: number; code?: string }
-    if (changedByOther(error) || errno === 1213 || errno === 1205 || code === '40P01' || code === '55P03') throw refuse('CHANGED')
-    throw error
-  }
-}
 
 // The mailboxes of an office, without any password or credential.
 export async function listMailboxes(officeIdValue: unknown): Promise<MailboxView[]> {
@@ -115,7 +74,7 @@ export async function removeMailbox(idValue: unknown): Promise<void> {
   await mutate(a, async (em) => {
     const mailbox = await em.findOne(Mailbox, { id: a.id, officeId: a.officeId }, lockWrite)
     if (!mailbox) throw refuse('NOT_FOUND')
-    await em.nativeDelete(MailboxGrant, { mailboxId: mailbox.id }) // what was shared goes with the connection
+    await em.nativeDelete(MailboxGrant, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxClientGrant, { mailboxId: mailbox.id }) // what was shared goes with the connection
     await em.nativeDelete(MailboxMessage, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxThread, { mailboxId: mailbox.id }); await em.nativeDelete(MailboxFolder, { mailboxId: mailbox.id }) // and the copy of its mail kept here: the mail itself stays on the server
     // Drafts, what was approved to send, their copies and the attached files go with it, in the same transaction (the bytes of files go with the next sweep of the file store).
     const drafts = (await em.find(MailDraft, { mailboxId: mailbox.id }, { fields: ['id'] })).map((x) => x.id)

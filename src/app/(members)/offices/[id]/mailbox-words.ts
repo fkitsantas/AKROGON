@@ -2,7 +2,7 @@
 export const MAILBOX_MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You may not do this. Only an office that may connect mailboxes can, and you may have been signed out.',
   NOT_FOUND: 'That office or mailbox cannot be found.',
-  BAD_INPUT: 'Please check what you entered. The address must be a full email address; the servers must be names such as mail.example.org (not a web address, not this computer or a private network); the receiving port is 993 and the sending port 465 or 587; the user name and password are needed.',
+  BAD_INPUT: 'Please check what you entered. The address must be a full email address; the servers must be names such as mail.example.org (not a web address, not this computer or a private network); the receiving port is 993 and the sending port 465 or 587; the user name and password are needed. A person given the leave to use their own mail client must hold this office.',
   ARCHIVED: 'This office is archived, so this cannot be done for it.',
   EXISTS: 'This office already has a mailbox with that address.',
   TOO_MANY: 'An office may have at most 5 mailboxes.',

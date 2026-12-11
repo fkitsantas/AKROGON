@@ -88,3 +88,16 @@ test('a level is the best of the owner office\'s own permissions and the grants 
   assert.equal(levelOf([seat('owner', ['mailbox.manage'], { body: 'chapter' })], box, []).level, 0, 'the other body\'s seat gives nothing')
   assert.equal(levelOf([seat('assistant', [], { body: 'installation' })], box, [{ officeId: 'assistant', level: 3 }]).level, 0, 'the Administrator\'s seat gives nothing')
 })
+
+// #192: the one answer that holds a mailbox password. Read from the source because the route needs a running site; the headers and the method are what must never drift.
+test('the reveal route answers only a POST, from this site, with no-store, and never redirects or logs the settings', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../src/app/(members)/mail/[id]/client/reveal/route.ts', import.meta.url), 'utf8')
+  assert.match(source, /export async function POST/)
+  assert.ok(!/export (async )?function (GET|PUT|PATCH|DELETE|HEAD)/.test(source), 'no way to ask by a link')
+  assert.match(source, /'cache-control': 'no-store, private, max-age=0'/)
+  assert.match(source, /sameOrigin\(request\.headers, true\)/)
+  assert.ok(!/redirect|location:/i.test(source.replace(/\/\/.*$/gm, '')), 'no redirect: the answer is the page itself')
+  assert.deepEqual([...source.matchAll(/console\.\w+\(([^)]*)\)/g)].map((m) => m[1]), ["'Client settings failed:', code"], 'the only log line holds the error code')
+  assert.ok(!/href="[^"]*password/i.test(source), 'the password is never in an address')
+})

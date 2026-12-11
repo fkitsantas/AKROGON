@@ -6,6 +6,7 @@ import { MoreMenu } from '../../../_ui/MoreMenu'
 import { Dialog } from '../../../_ui/Dialog'
 import { lodgeZone } from '../../../../modules/lodge/zone'
 import { sharingOf } from '../../../../modules/mailbox/grants'
+import { clientGrantsOf } from '../../../../modules/mailbox/client-grants'
 import { listMailboxes } from '../../../../modules/mailbox/service'
 import { personMay } from '../../../../modules/offices/guard'
 import { officeAdmin, workspace } from '../../../../modules/workspace/service'
@@ -50,6 +51,8 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
   const fixed = !!admin?.office.fixed
   // Only a person who may connect mailboxes in this office's body sees the tab; the service checks again on every call.
   const mailboxes = (office.scope === 'lodge' || office.scope === 'chapter') && await personMay('mailbox.connect', office.scope).catch(() => false) ? await listMailboxes(office.id).catch(() => null) : null
+  const clients: Record<string, Awaited<ReturnType<typeof clientGrantsOf>>> = {}
+  for (const m of mailboxes ?? []) { const c = await clientGrantsOf(m.id).catch(() => null); if (c) clients[m.id] = c }
   const sharing = (office.scope === 'lodge' || office.scope === 'chapter') && !office.archived ? await sharingOf(office.id).catch(() => null) : null // null: the person manages no mailbox of this office
   const openTasks = view.tasks?.filter((t) => !t.done).length ?? 0
   const tabs = [
@@ -101,7 +104,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
     {tab === 'people' && <People view={view} admin={admin} manage={manage} dialog={dialog} here={here} zone={zone} />}
     {tab === 'tasks' && view.tasks && <Tasks officeId={office.id} tasks={view.tasks} archived={office.archived} dialog={dialog} here={here} now={new Date()} zone={zone} />}
     {tab === 'permissions' && admin && <Permissions admin={admin} manage={manage} officeId={office.id} />}
-    {tab === 'mailboxes' && mailboxes && <Mailboxes officeId={office.id} list={mailboxes} archived={office.archived} dialog={dialog} here={here} />}
+    {tab === 'mailboxes' && mailboxes && <Mailboxes officeId={office.id} list={mailboxes} clients={clients} archived={office.archived} dialog={dialog} here={here} />}
     {tab === 'sharing' && sharing && <Sharing view={sharing} />}
     {tab === 'history' && view.history && <History history={view.history} officeId={office.id} cursor={cursor} now={new Date()} zone={zone} />}
   </div></>
