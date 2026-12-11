@@ -33,6 +33,7 @@ function bytes6(address: string): number[] | null {
   return all.flatMap((g) => [parseInt(g, 16) >> 8, parseInt(g, 16) & 255])
 }
 
+// True for an address that is not on the public internet (loopback, private, link-local and the like), IPv4 or IPv6.
 export function isPrivateAddress(address: string): boolean {
   const kind = isIP(address)
   if (kind === 4) return blocked4.check(address, 'ipv4')
