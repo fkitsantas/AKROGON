@@ -67,6 +67,7 @@ export async function deleteMessage(mailboxId: unknown, messageId: unknown): Pro
   })
 }
 
+// Deletes every message of a conversation the same way; needs the send level.
 export async function deleteThread(mailboxId: unknown, threadId: unknown): Promise<void> {
   const a = await requireMailbox(mailboxId, SEND)
   const id = uuid(threadId)

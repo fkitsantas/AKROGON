@@ -17,6 +17,7 @@ export const WHAT: Record<ReminderKind, Words> = {
   accounts: { label: 'Accounts date', rule: 'Rule 153', lead: 30, roles: { lodge: ['treasurer', 'secretary'], chapter: ['treasurer', 'scribe-e'] } },
   return_due: { label: 'Annual return due', rule: 'Rules 146 and 147', lead: RETURN_LEAD_DAYS, roles: { lodge: ['secretary', 'treasurer', 'master'], chapter: ['scribe-e', 'treasurer', 'first-principal'] } },
 }
+// True when the value is one of the known kinds of date.
 export const isKind = (value: unknown): value is Kind => (KINDS as readonly unknown[]).includes(value)
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0')

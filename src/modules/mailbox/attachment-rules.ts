@@ -34,6 +34,7 @@ export function cleanName(raw: string): { name: string; ext: string } {
   return { name, ext }
 }
 
+// Checks one file for a draft (name, type, bytes and the limits together with `already`); returns the cleaned name and type or refuses.
 export function checkFile(rawName: unknown, bytes: Uint8Array, already: readonly Pick<Attached, 'size'>[]): { name: string; type: string } {
   if (typeof rawName !== 'string') throw refuse('BAD_INPUT')
   const { name, ext } = cleanName(rawName)

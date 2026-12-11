@@ -42,6 +42,7 @@ const portIn = (allowed: readonly number[]) => (value: unknown): number => {
 export const smtpPortOf = portIn(SMTP_PORTS)
 export const imapPortOf = portIn(IMAP_PORTS)
 
+// A login name for a mail server: non-empty, not long, no control characters.
 export function usernameOf(value: unknown): string {
   const name = typeof value === 'string' ? value.trim() : ''
   if (!name || name.length > 254 || CONTROL.test(name)) throw refuse('BAD_INPUT')

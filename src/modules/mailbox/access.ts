@@ -29,6 +29,7 @@ export async function levelFor(em: EntityManager, userId: string, mailbox: { id:
   return levelOf(await holdings(em, userId, lock), mailbox, await liveGrants(em, mailbox.id))
 }
 
+// The person's level in a mailbox, or an error. A person with no level is told NOT_FOUND, as for a mailbox that does not exist; one with too little is FORBIDDEN.
 export async function requireMailbox(idValue: unknown, minimum: number): Promise<Access> {
   const person = await requireSession()
   const id = uuid(idValue)
@@ -43,4 +44,5 @@ export async function requireMailbox(idValue: unknown, minimum: number): Promise
   const office = await em.findOne(Office, { id: officeId }, { fields: ['name'] })
   return { actor: personActor(person, officeId, office?.name ?? '') as Access['actor'], level, mailbox }
 }
+// requireMailbox at the manage level.
 export const requireManage = (id: unknown) => requireMailbox(id, MANAGE)

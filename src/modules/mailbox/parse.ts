@@ -16,6 +16,7 @@ export type Incoming = {
 
 export const KEEP_DAYS = 730, MAX_MESSAGES = 50_000, PREVIEW_CHARS = 160
 const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+// Text from a mail server made safe to store: control characters out, spaces folded, cut to `max`.
 export const clean = (value: unknown, max: number): string => (typeof value === 'string' ? value : '').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 // Message-IDs are compared lower-cased without the angle brackets; only the hash is stored.
 export const idHash = (id: string) => createHash('sha256').update(id.trim().replace(/^<|>$/g, '').toLowerCase()).digest('hex')
@@ -26,6 +27,7 @@ export function textPartOf(node: Node | undefined): string | null {
   if (node.childNodes?.length) { for (const child of node.childNodes) { const found = textPartOf(child); if (found) return found } return null }
   return node.type?.toLowerCase() === 'text/plain' && node.disposition?.toLowerCase() !== 'attachment' ? (node.part ?? '1') : null
 }
+// True when any part of the message is an attachment.
 export function hasAttachment(node: Node | undefined): boolean {
   if (!node) return false
   return node.disposition?.toLowerCase() === 'attachment' || !!node.childNodes?.some(hasAttachment)
@@ -46,6 +48,7 @@ export function automaticOf(headers: Buffer | undefined, fromAddress: string): b
 }
 
 const day = 86_400_000
+// A fetched message as the row to store. A sent date far in the future is replaced by the arrival time.
 export function incoming(m: Fetched, now = new Date()): Incoming {
   const e = m.envelope ?? {}
   const internal = m.internalDate ? new Date(m.internalDate) : now

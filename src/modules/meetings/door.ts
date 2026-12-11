@@ -24,6 +24,7 @@ async function ofDoor(idValue: unknown) {
   throw first
 }
 
+// The door sheet of one meeting, for someone who holds one of the door rights (RIGHTS) in its body. A cancelled meeting has none.
 export async function doorSheetOf(idValue: unknown): Promise<DoorSheet> {
   const { id, body } = await ofDoor(idValue)
   const em = await entityManager()

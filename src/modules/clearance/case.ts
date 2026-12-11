@@ -8,6 +8,7 @@ export type Case =
 
 const ENDED = ['resigned', 'excluded', 'ceased', 'transferred_out'] as const
 
+// Reads a member's status history as a case: never a member, a member (with any suspensions), or a former member and why they left.
 export function caseOf(rows: readonly StatusRow[]): Case {
   const current = rows.find((r) => !r.endsOn)
   if (!current) return { kind: 'none', reason: 'unknown' }

@@ -217,6 +217,7 @@ async function issuedOf(idValue: unknown) {
   return { em, r, body, membership, settings, name: named ? `${named.firstName} ${named.lastName}` : 'Former member', number: named ? membership?.membershipNumber ?? null : null, zone: await lodgeZone() }
 }
 
+// Makes the PDF of an issued certificate. Nothing of it is stored: it is made again on each download.
 export async function certificatePdf(idValue: unknown): Promise<{ bytes: Buffer; fileName: string }> {
   const { em, r, body, settings, name, number, zone } = await issuedOf(idValue)
   const bytes = makePdf({ title: 'Clearance certificate', blocks: certificateBlocks({

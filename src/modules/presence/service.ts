@@ -84,6 +84,7 @@ export async function leave(): Promise<void> {
   await (await entityManager()).nativeUpdate(Presence, { userId: person.id }, { seenAt: null })
 }
 
+// Whether the signed-in person chose to appear offline.
 export async function appearsOffline(): Promise<boolean> {
   const person = await requirePerson()
   return !!(await (await entityManager()).findOne(Presence, { userId: person.id }))?.appearOffline

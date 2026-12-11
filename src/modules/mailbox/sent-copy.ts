@@ -53,6 +53,7 @@ export const COPY_DAYS = 3
 export const sentCopyHandlers: Handlers = {
   'mailbox.append': { repeatable: true, run: async (job) => { await saveSentCopy(String(job.payload.outboxId)) } },
 }
+// Queues another try for the sent copies that failed, at most once an hour each. Returns how many are still open.
 export async function retrySentCopies(now = new Date()): Promise<number> {
   const { enqueue } = await import('../../platform/db/jobs')
   const em = await entityManager()

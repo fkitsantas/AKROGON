@@ -61,11 +61,13 @@ async function mutate<T>(a: { actor: Officer; officeId: string; body: Body }, wo
   }
 }
 
+// The mailboxes of an office, without any password or credential.
 export async function listMailboxes(officeIdValue: unknown): Promise<MailboxView[]> {
   const { officeId } = await ofOffice(officeIdValue)
   return (await (await entityManager()).find(Mailbox, { officeId }, { orderBy: { address: 'asc' } })).map(view)
 }
 
+// Connects a mailbox to an office. The password is sealed before it is stored; nothing is tested until someone asks.
 export async function connectMailbox(officeIdValue: unknown, input: Record<string, unknown>): Promise<{ id: string }> {
   const a = await ofOffice(officeIdValue)
   const fields = { address: addressOf(input.address), imapHost: hostOf(input.imapHost), imapPort: imapPortOf(input.imapPort), smtpHost: hostOf(input.smtpHost), smtpPort: smtpPortOf(input.smtpPort), username: usernameOf(input.username) }
