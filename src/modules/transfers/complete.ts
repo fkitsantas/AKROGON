@@ -200,7 +200,7 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
       }
     } else if ((await em.find(OfficeAssignment, { officeId: t.officeId, capacity: t.capacity, seat: t.seat, activeMarker: 1 }, write)).length) throw refuse('HOLDER_CHANGED')
     outgoingOf.set(t.id, outgoing)
-    // 5. The last Administrator is never lost: the successor is made in this same transaction, so the office is never empty at a commit.
+    // 5. No separate last-Administrator check: the successor is made in the same transaction (second pass), so the office is never empty at a commit.
     // 6. End the outgoing assignment (all of them, then one flush).
     if (outgoing) {
       if (!(await endAssignmentRow(em, outgoing.id, now))) throw refuse('HOLDER_CHANGED')
