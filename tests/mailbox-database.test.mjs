@@ -389,9 +389,10 @@ for (const server of databases) {
       assert.equal(await w.refused(A.session, 'grantClientAccess', x.id, { user: x.S.userId }), 'BAD_INPUT')
     })
 
+    let masterId = null
+    const theMaster = async () => { if (!masterId) { masterId = await w.office(`Master ${++n}`, { permissions: ['transfers.manage'], role: 'master' }); await w.holder(masterId) } return masterId }
     test('the leave ends when the office is handed over, the password task is added once for the mailbox, and the new holder has none', async () => {
-      const master = await w.office(`Master ${++n}`, { permissions: ['transfers.manage'], role: 'master' })
-      await w.holder(master)
+      const master = await theMaster() // a lodge has one Master: the second test uses the same office
       const x = await own()
       const N = await w.person()
       await w.ok(A.session, 'grantClientAccess', x.id, { user: x.S.userId })
@@ -401,14 +402,13 @@ for (const server of databases) {
       assert.equal(await live(x.id, x.S.userId), 0)
       assert.equal(await live(x.id, N.userId), 0)
       assert.equal(await tasks(), before_ + 1)
-      assert.equal(await w.refused(x.S.session, 'revealClientSettings', x.id), 'NOT_FOUND', 'the old holder sees nothing more')
+      assert.equal(await w.refused(x.S.session, 'revealClientSettings', x.id), 'FORBIDDEN', 'the old holder sees nothing more: holding nothing, their sessions are ended with the handover')
       assert.equal(await w.refused(N.session ?? await w.session(N.userId), 'revealClientSettings', x.id), 'NOT_FOUND', 'the new holder has no grant of their own')
       assert.ok((await entries(x.id)).some((e) => e.action === 'mailbox.client.ended'))
     })
 
     test('a person appointed again to the same office by a handover is a new holder: the leave ends and must be given again; removing the mailbox removes its grants', async () => {
-      const master = await w.office(`Master ${++n}`, { permissions: ['transfers.manage'], role: 'master' })
-      await w.holder(master)
+      const master = await theMaster() // a lodge has one Master: the second test uses the same office
       const x = await own()
       await w.ok(A.session, 'grantClientAccess', x.id, { user: x.S.userId })
       const transfer = await w.seed({ office: x.office, outgoing: x.S, incoming: { email: x.S.email, userId: x.S.userId }, createdBy: A.userId, status: 'accepted', approvals: [x.office, master] })

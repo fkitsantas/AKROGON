@@ -1,5 +1,6 @@
 import { sameOrigin } from '../../../../../../modules/auth/same-origin'
 import { revealClientSettings } from '../../../../../../modules/mailbox/client-grants'
+import { stylesheetLinks } from '../../../../../../platform/stylesheet'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,11 +10,10 @@ export const dynamic = 'force-dynamic'
 // for a missing mailbox, a missing grant and another person's. Every page has a way back.
 const HEADERS = {
   'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store, private, max-age=0', pragma: 'no-cache', vary: 'cookie', 'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
 const esc = (value: string | number) => String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const CSS = 'body{font:1.125rem/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem}dt{font-weight:700;margin-top:1rem}dd{margin:0;font:1.25rem/1.6 ui-monospace,monospace;font-variant-ligatures:none;user-select:all;overflow-wrap:anywhere}a{display:inline-block;min-height:24px;padding:.25rem 0}a:focus-visible{outline:3px solid currentColor;outline-offset:2px}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}a{color:#9cf}}'
-const page = (title: string, body: string, status = 200) => new Response(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>${esc(title)}</title><style>${CSS}</style></head><body><main><h1>${esc(title)}</h1>${body}</main></body></html>`, { status, headers: HEADERS })
+const page = (title: string, body: string, status = 200) => new Response(`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="robots" content="noindex"><title>${esc(title)}</title>${stylesheetLinks()}</head><body><div class="floor" aria-hidden="true"></div><div class="solo"><main class="panel glass"><h1>${esc(title)}</h1>${body}</main></div></body></html>`, { status, headers: HEADERS })
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
