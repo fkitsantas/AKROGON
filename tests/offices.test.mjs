@@ -207,11 +207,13 @@ for (const server of databases) {
       assert.equal(await activeHolders(ADMIN_OFFICE), 2)
       for (let round = 0; round < 6; round++) {
         const emails = [A, B]
-        const ask = () => [send(people.get(A), `/offices/${ADMIN_OFFICE}`, `End the assignment of ${B}`), send(b, `/offices/${ADMIN_OFFICE}`, `End the assignment of ${A}`)]
+        // A side whose page loads after the other has already won finds no button: it lost the race, like a refusal.
+        const lost = (e) => (/^no form/.test(e.message) ? 'no form: already not an Administrator' : Promise.reject(e))
+        const ask = () => [send(people.get(A), `/offices/${ADMIN_OFFICE}`, `End the assignment of ${B}`).catch(lost), send(b, `/offices/${ADMIN_OFFICE}`, `End the assignment of ${A}`).catch(lost)]
         // The first round is certain: both are waiting for the lock before either goes on. The others are plain races.
         const answers = round === 0 ? await holding(ADMIN_OFFICE, async (started) => { started.push(...ask()); await waitFor(2) }) : await Promise.all(ask())
         assert.equal(answers.filter((t) => ENDED.test(t)).length, 1, `round ${round}: exactly one wins: ${answers.map((t) => t.slice(-300)).join(' | ')}`)
-        assert.match(answers.find((t) => !ENDED.test(t)), /may not do this|last Administrator|Someone else changed/)
+        assert.match(answers.find((t) => !ENDED.test(t)), /may not do this|last Administrator|Someone else changed|already not an Administrator/)
         assert.equal(await activeHolders(ADMIN_OFFICE), 1, `round ${round}: one Administrator is left`)
         const left = (await d.q("select u.email from office_assignments a join users u on u.id = a.user_id where a.office_id = ? and a.active_marker = 1", [ADMIN_OFFICE]))[0].email
         const gone = emails.find((e) => e !== left)
