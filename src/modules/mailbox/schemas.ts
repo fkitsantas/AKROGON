@@ -1,8 +1,8 @@
 // What a mailbox form may contain. Everything is checked here, before anything is sealed or stored. Errors are Error objects with a `code`: BAD_INPUT.
+import { UUID } from '../../platform/ids'
 export const refuse = (code: string) => Object.assign(new Error(code), { code })
 
 // An id that is not a uuid is "no such mailbox": the same answer as an id of another body's.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const uuid = (value: unknown): string => { if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND'); return value }
 
 const CONTROL = /[\p{Cc}\p{Cf}]/u
