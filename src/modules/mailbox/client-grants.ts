@@ -4,7 +4,7 @@ import { entityManager, retrying } from '../../platform/db'
 import { unseal } from '../../platform/credentials'
 import { audited, type Entry } from '../audit/service'
 import { User } from '../auth/entities'
-import { addNotices } from '../notices/service'
+import { addNotices, noticeHolders } from '../notices/service'
 import { Office, OfficeAssignment, OfficeTask } from '../offices/entities'
 import { forbidden, holdings, personActor, requireSession } from '../offices/guard'
 import { ADMIN_OFFICE_ID } from '../offices/permissions'
@@ -159,7 +159,7 @@ export async function revealClientSettings(idValue: unknown): Promise<ClientSett
     let password: string
     try { password = unseal(`mailboxes:${row.id}:credential`, row.credential) } catch { throw refuse('UNREADABLE') } // the keys changed: the password must be entered again
     found.grant.revealedAt = new Date() // in this transaction: if the history or the notices fail, nothing was shown and nothing is marked
-    const admins = (await em.find(OfficeAssignment, { officeId: ADMIN_OFFICE_ID, capacity: 'holder', activeMarker: 1 }, { fields: ['userId'] })).map((x) => x.userId)
+    const admins = await noticeHolders(em, { officeId: ADMIN_OFFICE_ID })
     await addNotices(em, admins, { kind: 'mail.client.revealed', officeId: row.officeId, officeName: found.officeName, recordType: 'mailbox', recordId: row.id }, { email: false })
     return {
       result: { address: row.address, imapHost: row.imapHost, imapPort: row.imapPort, imapSecurity: security(row.imapPort), smtpHost: row.smtpHost, smtpPort: row.smtpPort, smtpSecurity: security(row.smtpPort), username: row.username, password },
