@@ -17,6 +17,7 @@ import { History } from './history'
 import { People } from './people'
 import { Mailboxes } from './mailboxes'
 import { Permissions } from './permissions'
+import { signInOld } from '../../handovers/SignInAgain'
 import { Sharing } from './sharing'
 import { Tasks } from './tasks'
 
@@ -105,7 +106,7 @@ export default async function OfficePage({ params, searchParams }: { params: Pro
     {tab === 'tasks' && view.tasks && <Tasks officeId={office.id} tasks={view.tasks} archived={office.archived} dialog={dialog} here={here} now={new Date()} zone={zone} />}
     {tab === 'permissions' && admin && <Permissions admin={admin} manage={manage} officeId={office.id} />}
     {tab === 'mailboxes' && mailboxes && <Mailboxes officeId={office.id} list={mailboxes} clients={clients} archived={office.archived} dialog={dialog} here={here} />}
-    {tab === 'sharing' && sharing && <Sharing view={sharing} />}
+    {tab === 'sharing' && sharing && <Sharing view={sharing} old={await signInOld()} />}
     {tab === 'history' && view.history && <History history={view.history} officeId={office.id} cursor={cursor} now={new Date()} zone={zone} />}
   </div></>
 }

@@ -58,3 +58,9 @@ test('the numbers the sign-in page states are the numbers the server enforces, a
   assert.match(service, /CODE_MS = 10 \* 60_000/); assert.match(words, /10 minutes/)
   for (const file of ['steps.tsx', 'words.ts', 'actions.ts']) assert.doesNotMatch(readFileSync(path.join(root, 'src/app/sign-in', file), 'utf8'), /has been sent|was sent|is sent to/i, file)
 })
+
+test('help for a problem shows only when there is a problem (#212): the passkey hint needs an error, the sign-in limit needs an old sign-in', () => {
+  assert.match(readFileSync(path.join(root, 'src/app/sign-in/passkey.tsx'), 'utf8'), /\{error && <p className="quiet">No passkey yet/)
+  assert.match(readFileSync(path.join(root, 'src/app/(members)/account/sessions/page.tsx'), 'utf8'), /\{stale\(person\) && <p>You need to have signed in with a code/)
+  assert.doesNotMatch(readFileSync(path.join(root, 'src/app/(members)/mail/page.tsx'), 'utf8'), /come later/)
+})

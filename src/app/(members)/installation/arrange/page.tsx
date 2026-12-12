@@ -79,7 +79,7 @@ export default async function Arrange({ searchParams }: { searchParams: Promise<
         </ActionForm>
         {view.meetings.length === 0 && <Empty>No Installation meeting is on the calendar. Ask the Secretary to add one, of the kind “Installation”, then reload this page.</Empty>}
       </>}
-      {confirmed && <p className="quiet">If an email could not be sent, it says so beside the name above, and you can send it again. It does not stop the Installation.</p>}
+      {confirmed && seats.some((s) => s.welcome === 'failed' || s.welcome === 'uncertain') && <p className="quiet">If an email could not be sent, it says so beside the name above, and you can send it again. It does not stop the Installation.</p>}
     </Sheet>
   </>
 }

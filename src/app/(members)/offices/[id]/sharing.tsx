@@ -7,10 +7,10 @@ const LEVELS = [[1, 'Read: see the shared mail'], [2, 'Draft: also write replies
 
 // Which other offices of the body may use this office's mailboxes, and how far. Display only: the service checks that the person manages the mailbox, again on every action.
 // Private threads and the levels of others stay with the owning office. Without script every button is a plain form.
-export function Sharing({ view }: { view: SharingView }) {
+export function Sharing({ view, old }: { view: SharingView; old: boolean }) {
   return <section aria-labelledby="of-sharing" className="of-stack">
     <h2 id="of-sharing">Sharing the mailbox</h2>
-    <p className="quiet">An office of the same body can be given a level in a mailbox: read, draft or send. The Assistant Secretary, for example, can draft replies that the Secretary approves. A level lasts only while the office is held, and you can end it at any time. Giving or ending one needs a sign-in from the last 15 minutes.</p>
+    <p className="quiet">An office of the same body can be given a level in a mailbox: read, draft or send. The Assistant Secretary, for example, can draft replies that the Secretary approves. A level lasts only while the office is held, and you can end it at any time.{old && ' Giving or ending one needs a sign-in from the last 15 minutes.'}</p>
     {view.mailboxes.map((m) => <div key={m.id} className="of-stack">
       <h3>{m.address}</h3>
       {m.grants.length === 0 ? <Empty>This mailbox is not shared with any other office.</Empty> : <ul className="rows">{m.grants.map((g) => <li key={g.officeId}>

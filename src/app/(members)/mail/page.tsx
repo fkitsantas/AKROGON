@@ -14,7 +14,7 @@ export default async function MailPage({ searchParams }: { searchParams: Promise
   if (!(await currentPerson().catch(() => null))) return <><PageHeading title={TITLE} /><SignedOut /></>
   const list = (await readableMailboxes().catch(() => [])).filter((m) => m.body === body)
   return <>
-    <PageHeading title={TITLE} lead="The mailboxes you may read. You can read only; drafting and sending come later." />
+    <PageHeading title={TITLE} lead="The mailboxes you may read." />
     <BodyTabs bodies={bodies} body={body} path="/mail" label="Which mail" />
     <Sheet title="Mailboxes" id="mailboxes">
       {list.length === 0 ? <Empty>There is no mailbox for you to read.</Empty> : <Rows>{list.map((m) => <Row key={m.id} name={<a href={`/mail/${m.id}`}>{m.address}</a>} detail={m.office} state={m.paused ? 'Paused' : undefined} tone={m.paused ? 'warn' : undefined} />)}</Rows>}

@@ -14,6 +14,7 @@ import { memberDegree } from '../../../../modules/levels/service'
 import { getContacts } from '../../../../modules/members/contacts'
 import { memberPage } from '../../../../modules/members/service'
 import { ENDS_ACCESS, MOVES, REASONS } from '../../../../modules/members/shared'
+import { signInOld } from '../../handovers/SignInAgain'
 import { eraseMemberAction, inviteAction, setContactsAction, changeStatusAction, setLevelAction, setTitleAction, unlinkAction, voidLevelAction } from '../actions'
 import { REASON_WORDS, REASON_WORDS_CHAPTER, STATUS_WORDS } from '../messages'
 
@@ -35,6 +36,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
   const mayLink = await personMay('members.invite', body)
   const contacts = await getContacts(body, id).catch(() => null) // only with members.contact.view, and only when the body keeps them
   const degree = await memberDegree(body, id).catch(() => null)
+  const old = await signInOld()
   const maySet = !!degree?.mayVoid // display only: setLevel() and setTitle() check levels.set again
   return <>
     <PageHeading title={m.name} back={back} lead={`${STATUS_WORDS[m.status] ?? m.status}${m.number ? `, number ${m.number}` : ''}${m.knownAs ? `, known as ${m.knownAs}` : ''}`} />
@@ -44,7 +46,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
       {degree.history.length > 0 && <ul className="rows">{degree.history.map((h) => <li key={h.id}><span>{h.voided ? <s>{h.degree}</s> : <b>{h.degree}</b>}<span className="quiet">{h.onDate ? ` ${longDay(h.onDate)}` : ''}{h.source === 'elsewhere' ? ' elsewhere' : ''}, recorded by {h.setBy}{h.setByOffice ? `, ${h.setByOffice}` : ''}{h.voided ? ', withdrawn' : ''}</span></span>
         {maySet && !h.voided && <ActionForm action={voidLevelAction} label={`Withdraw ${h.degree}`} tone="danger">{field}<input type="hidden" name="rowId" value={h.id} /><input type="hidden" name="reason" value="mistake" /></ActionForm>}</li>)}</ul>}
       {maySet && <>
-        <p className="quiet">{m.own ? 'You cannot set your own degree: another officer must. ' : ''}Needs a sign-in from the last 15 minutes.</p>
+        {(m.own || old) && <p className="quiet">{m.own ? 'You cannot set your own degree: another officer must. ' : ''}{old && 'Needs a sign-in from the last 15 minutes.'}</p>}
         <ActionForm action={setLevelAction} label="Record the degree">
           {field}<input type="hidden" name="personId" value={m.id} />
           <Field label="Degree"><select name="rank" required defaultValue=""><option value="" disabled>Choose a degree</option>{RANKS.map((r) => <option key={r} value={r}>{LADDER[body][r]}</option>)}</select></Field>
@@ -64,7 +66,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
       {m.linked
         ? <><p className="quiet">This record is linked to a sign-in.</p>
           <ActionForm action={unlinkAction} label="Unlink the sign-in" tone="danger">{field}<input type="hidden" name="personId" value={m.id} /></ActionForm></>
-        : ['active', 'honorary'].includes(m.status) ? <><p className="quiet">Send the member a link, to the address they sign in with. They sign in with that address and press Accept, and the record is then theirs to open. You cannot link yourself: another officer must. Needs a sign-in from the last 15 minutes.</p>
+        : ['active', 'honorary'].includes(m.status) ? <><p className="quiet">Send the member a link, to the address they sign in with. They sign in with that address and press Accept, and the record is then theirs to open.{m.own && ' You cannot link yourself: another officer must.'}{old && ' Needs a sign-in from the last 15 minutes.'}</p>
           <ActionForm action={inviteAction} label="Send the link">
             {field}<input type="hidden" name="personId" value={m.id} />
             <Field label="Their email address"><input name="email" type="email" autoComplete="off" required /></Field>
@@ -72,7 +74,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
         : <p className="quiet">Only a member in good standing can be invited.</p>}
     </Sheet>}
     {moves.length > 0 && <Sheet title="Change the status">
-      <p className="quiet">Suspending or excluding needs a sign-in from the last 15 minutes. {m.inChapter && ' A Craft suspension or exclusion also suspends the member in the chapter, unless you say its authority has declared otherwise.'}</p>
+      {(old || m.inChapter) && <p className="quiet">{old && 'Suspending or excluding needs a sign-in from the last 15 minutes. '}{m.inChapter && 'A Craft suspension or exclusion also suspends the member in the chapter, unless you say its authority has declared otherwise.'}</p>}
       <ActionForm action={changeStatusAction} label="Change the status">
         {field}<input type="hidden" name="personId" value={m.id} />
         <Field label="New status"><select name="status" required defaultValue=""><option value="" disabled>Choose the new status</option>{moves.map((s) => <option key={s} value={s}>{STATUS_WORDS[s] ?? s}</option>)}</select></Field>
@@ -88,7 +90,7 @@ export default async function MemberPageView({ params, searchParams }: { params:
       </ActionForm>
     </Sheet>}
     {mayErase && <Sheet title="Erase personal data">
-      <p className="quiet">Replaces the name and removes the email, the sign-in and its sessions, and what shows when the person was online. The membership, its dates, the degrees and the history stay, with no name. It cannot be undone, needs a sign-in from the last 15 minutes, and you cannot do it for yourself. The data stays in the one backup the server keeps until a newer backup replaces it, and in any backup copy somebody has downloaded: Akrogon cannot reach those.</p>
+      <p className="quiet">Replaces the name and removes the email, the sign-in and its sessions, and what shows when the person was online. The membership, its dates, the degrees and the history stay, with no name. It cannot be undone{old && ' and needs a sign-in from the last 15 minutes'}{m.own && ', and you cannot do it for yourself'}. The data stays in the one backup the server keeps until a newer backup replaces it, and in any backup copy somebody has downloaded: Akrogon cannot reach those.</p>
       <Confirm summary="Erase personal data…"><p>This erases the personal data of {m.name} for good.</p>
         <ActionForm action={eraseMemberAction} label="Erase the personal data" tone="danger">{field}<input type="hidden" name="personId" value={m.id} /></ActionForm></Confirm>
     </Sheet>}

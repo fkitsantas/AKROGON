@@ -98,7 +98,7 @@ export function AddFile({ body, degrees }: { body: string; degrees: { value: num
   const busy = state !== 'idle'
   const percent = total ? Math.round((done / total) * 100) : 0, sent = Math.min(bytes.size, done * bytes.part)
   return <form ref={form} onSubmit={start} aria-describedby="add-note">
-    <p id="add-note" className="quiet">A file can be a PDF, an eBook (EPUB or MOBI) or a photograph (JPEG, PNG, WebP or HEIC), up to 150 MB. It is sent in parts, so adding a file needs JavaScript. If you close this page, choose the same file again to go on.</p>
+    <p id="add-note" className="quiet">A file can be a PDF, an eBook (EPUB or MOBI) or a photograph (JPEG, PNG, WebP or HEIC), up to 150 MB. It is sent in parts, so adding a file needs JavaScript.{(state === 'paused' || error) && ' If you close this page, choose the same file again to go on.'}</p>
     <div className="field"><label htmlFor="add-file">File</label><input id="add-file" name="file" type="file" required disabled={busy} accept=".pdf,.epub,.mobi,.jpg,.jpeg,.png,.webp,.heic,application/pdf,application/epub+zip,image/jpeg,image/png,image/webp,image/heic"
       onChange={(e) => { const t = form.current?.elements.namedItem('title') as HTMLInputElement | null, f = e.currentTarget.files?.[0]; if (t && f && !t.value) t.value = f.name.replace(/\.[^.]+$/, '').slice(0, 150) }} /></div>
     <div className="field"><label htmlFor="add-title">Title</label><input id="add-title" name="title" required maxLength={150} disabled={busy} /></div>

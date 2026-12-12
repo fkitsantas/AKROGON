@@ -45,7 +45,7 @@ export default async function InstallationPage({ searchParams }: { searchParams:
     <div className="sheet"><Stepper line names={STEPS} at={stepAt(state)} label="Where the Installation stands" /></div>
     {!fresh && <SignInAgain next={here} why="Changes to the Installation need a sign-in from the last 15 minutes, and yours is older." />}
     {asElect && open && <Notice tone="info" label={`You are ${lodge ? 'the Master Elect' : 'the First Principal Elect'}.`} action={<LinkButton href={`/installation/arrange?body=${body}`}>{state === 'confirmed' ? 'See the officers' : 'Arrange the officers'}</LinkButton>}>
-      You arrange each officer after speaking to them. Nothing changes before the Installation, and until then you can change anything.</Notice>}
+      {state === 'elect' && 'You arrange each officer after speaking to them. Nothing changes before the Installation, and until then you can change anything.'}</Notice>}
     {view.meeting?.status === 'cancelled' && <Notice tone="warn" label="The Installation meeting was cancelled.">Nothing changes until an Installation meeting is on the calendar again. {asElect && view.meetings.length > 0 ? 'Link another one below.' : 'Ask the Secretary to put it back on the calendar.'}</Notice>}
 
     <Sheet title={title} id="elect">
@@ -66,7 +66,7 @@ export default async function InstallationPage({ searchParams }: { searchParams:
       {view.meeting
         ? <p><b>{view.meeting.title ?? 'Installation'}</b>: {meetingWhen(view.meeting)}. {view.meeting.status === 'planned' ? 'The officers take effect when it is due to end.' : view.meeting.status === 'held' ? 'It was held.' : 'It was cancelled.'}</p>
         : <p>No meeting is linked yet. You choose one when you confirm the list of officers.</p>}
-      <p className="quiet">The officers change within about 15 minutes after the meeting ends. The outgoing officers keep their access until then. If the Secretary marks the meeting as held, it takes effect at once.</p>
+      {open && <p className="quiet">The officers change within about 15 minutes after the meeting ends. The outgoing officers keep their access until then. If the Secretary marks the meeting as held, it takes effect at once.</p>}
       {fresh && asElect && open && view.meetings.length > 0 && <LinkMeeting planId={view.plan.id} meetings={view.meetings} linked={view.meeting?.status === 'planned' ? view.meeting.id : null} label={view.meeting ? 'Link another meeting' : 'Link the meeting'} />}
       {open && view.meetings.length === 0 && !view.meeting && <Empty>No Installation meeting is on the calendar. Ask the Secretary to add one: a meeting of the kind “Installation”.</Empty>}
       {fresh && asElect && state === 'confirmed' && view.plan.dateCame && <><p>The time has come but the officers have not changed yet.</p><Confirm summary="Make it take effect now…"><p>The new officers take office at once and the outgoing officers lose their access. This cannot be undone.</p><CompleteNow planId={view.plan.id} /></Confirm></>}

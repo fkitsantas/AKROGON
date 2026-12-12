@@ -150,7 +150,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
     </Sheet>}
 
     {v.items.length > 0 && <Sheet title="Handover checklist" id="checklist">
-      <p>{v.handoverFinished ? 'Finished: every required item is done, or its risk was accepted by name.' : `${v.openRequired} required ${v.openRequired === 1 ? 'item is' : 'items are'} still open.`} The checklist never delays the change of access.</p>
+      <p>{v.handoverFinished ? 'Finished: every required item is done, or its risk was accepted by name.' : `${v.openRequired} required ${v.openRequired === 1 ? 'item is' : 'items are'} still open.`}{!closed && ' The checklist never delays the change of access.'}</p>
       <ul className="rows">{v.items.map((i) => <li key={i.id}>
         <span><b>{i.title}</b>
           <span className="quiet">{i.required ? 'Required' : 'Optional'}{i.done && i.doneBy ? `. Done by ${i.doneBy}${i.doneAt ? ` on ${day(i.doneAt, v.zone)}` : ''}` : ''}{i.riskAcceptedBy ? `. Risk accepted by ${i.riskAcceptedBy}` : ''}.</span>

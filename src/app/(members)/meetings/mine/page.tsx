@@ -22,7 +22,7 @@ export default async function MyMeetings({ searchParams }: { searchParams: Promi
   let list: MyMeeting[] | null = null, broken = false
   try { list = await myMeetings(body) } catch (error) { if ((error as Error).message !== 'FORBIDDEN') { broken = true; console.error('Meetings failed:', (error as { code?: string }).code ?? (error as Error).name) } }
   return <>
-    <PageHeading title={`${BODY_WORDS[body]}: my meetings`} lead="The meetings you have been summoned to. Tell the Secretary whether you will come, and whether you will dine." />
+    <PageHeading title={`${BODY_WORDS[body]}: my meetings`} lead={`The meetings you have been summoned to.${list?.some((m) => !m.reply) ? ' Tell the Secretary whether you will come, and whether you will dine.' : ''}`} />
     <BodyTabs bodies={bodies} body={body} path="/meetings/mine" label="Which body’s meetings" />
     {broken && <Notice tone="warn" label="Not available now.">Your meetings cannot be read at the moment. Try again in a minute.</Notice>}
     {list === null && !broken && <Notice label="Members only.">This page is for members of the {(BODY_WORDS[body] ?? '').toLowerCase()} whose sign-in is linked to their record. Ask the Secretary to invite you if you think you should see it.</Notice>}
