@@ -1,3 +1,5 @@
+import { UUID } from '../../platform/ids'
+
 // What a task may contain. Text only, and limited: the database column is the last word, but nobody should get that far.
 export const TITLE_MAX = 200
 export const NOTES_MAX = 2000
@@ -8,7 +10,7 @@ export const refuse = (code: string) => Object.assign(new Error(code), { code })
 
 // An id that is not a uuid is "no such task", the same answer as an id of another office's task.
 export const uuid = (value: unknown): string => {
-  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw refuse('NOT_FOUND')
+  if (typeof value !== 'string' || !UUID.test(value)) throw refuse('NOT_FOUND')
   return value
 }
 

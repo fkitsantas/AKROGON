@@ -1,5 +1,6 @@
 import 'server-only'
 import { entityManager } from '../../platform/db'
+import { UUID } from '../../platform/ids'
 import { audited } from '../audit/service'
 import { personActor } from '../offices/guard'
 import { Session } from './entities'
@@ -7,7 +8,6 @@ import { IDLE_MS, requirePerson } from './session'
 
 // A person's own sessions (docs/authentication-and-permissions.md, Sessions). Every function takes the person from the session cookie itself and
 // touches only rows of that person: the id on the page is the row's id, never the token or its hash, and another person's id changes nothing.
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /**
  * One of the person's own sessions, as the Sessions page shows it. `id` is the row id, never the token.
  */

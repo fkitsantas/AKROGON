@@ -9,6 +9,7 @@ import { personActor } from '../offices/guard'
 import { Passkey, PasskeyChallenge, SignInGate, User } from './entities'
 import { isToken, requirePerson, requireRecentCode, sha256, startSession } from './session'
 import { MAX_CREDENTIAL_ID, bytes, counterGoesBack, hashOf, verifyAssertion, verifyRegistration, type Check } from './webauthn'
+import { UUID } from '../../platform/ids'
 
 // Passkeys (docs/authentication-and-permissions.md, Passkeys). A passkey identifies a user, as an emailed code does, and gives no access: permissions come only from offices and membership.
 // Services take the host and the browser's JSON, never cookies or headers, so that a phone app's API (#132) can call the same functions. Numbers marked provisional wait for the owner.
@@ -19,7 +20,6 @@ export const SIGN_IN_PER_BROWSER = 20 // provisional: sign-in attempts one brows
 export const SIGN_IN_PER_HOUR = 120 // provisional: sign-in attempts for the installation in an hour; the code is the way in if a stranger uses them up
 const HOUR_MS = 3600_000
 const KEEP_MS = 24 * HOUR_MS
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const fail = (code: string): never => { throw Object.assign(new Error(code), { code }) }
 const none = () => Object.assign(new Error('NONE'), { code: 'NONE' })
 const unlessNone = (error: unknown) => { if ((error as { code?: string }).code !== 'NONE') throw error }
