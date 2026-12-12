@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { WithLodge } from './Arrive'
 import { Liquid } from './Liquid'
 import { BarItems, Sections } from './Menu'
+import { LiveNotices } from './LiveNotices'
 import { Presence } from './Presence'
 import { Scope } from './Scope'
 import { MoreMenu } from './MoreMenu'
@@ -39,15 +40,15 @@ export function Shell({ view, scope, online, children }: { view: ShellView; scop
       <div className="side glass">
         <p className="lodge">{lodge}</p>
         {view.person && view.who === 'both' && <Scope scope={scope} />}
-        {view.menu.links.length > 0 && <nav className="wide" aria-label="Main"><Sections groups={view.menu.groups} id="m" /></nav>}
+        {view.menu.links.length > 0 && <nav className="wide" aria-label="Main"><Sections groups={view.menu.groups} id="m" unread={view.unread} /></nav>}
         <Who view={view} />
         <nav className="narrow" aria-label="Main">
           <ul className="bar">
-            <BarItems links={bar} all={view.menu.links.map((l) => l.href)} />
+            <BarItems links={bar} all={view.menu.links.map((l) => l.href)} unread={view.unread} />
             {!view.person && !view.pilot ? <li><a href="/sign-in"><Icon d="M5 12h12M13 7l5 5-5 5" />Sign in</a></li> : <li><MoreMenu>
               <summary><Icon d="M5 12h.01M12 12h.01M19 12h.01" />More</summary>
               <div className="more-box sheet">
-                {view.menu.links.length > 0 && <nav aria-label="Everything"><Sections groups={view.menu.groups} id="n" /></nav>}
+                {view.menu.links.length > 0 && <nav aria-label="Everything"><Sections groups={view.menu.groups} id="n" unread={view.unread} /></nav>}
                 <Who view={view} />
               </div>
             </MoreMenu></li>}
@@ -61,6 +62,7 @@ export function Shell({ view, scope, online, children }: { view: ShellView; scop
         {children}
         {online && <Presence initial={online} />}
         <Toasts />
+        {view.person && <LiveNotices />}
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
     </div>

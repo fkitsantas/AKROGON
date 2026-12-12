@@ -8,11 +8,11 @@ import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
 import type { Person } from '../auth/session'
 import { createItems } from '../handover/template'
-import { addNotices } from '../notices/service'
+import { addNotices, noticeHolders } from '../notices/service'
 import type { NoticeKind } from '../notices/words'
 import { erasedActors } from '../members/erased'
 import { actorShown } from '../members/names'
-import { HandoverItem, Invitation, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
+import { HandoverItem, Invitation, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { officeByHead, officesOfBody, scopeOf, scopeOfOffice } from '../offices/bodies'
 import { forbidden, heldHere, holdings, requireForRecord, requireSession, requirePermission } from '../offices/guard'
 import { ADMIN_OFFICE_ID, type Body, type BodyPermission, type RecordScope } from '../offices/permissions'
@@ -126,16 +126,14 @@ export { entry as transferEntry }
 /** The name of an office, or null. */
 export const nameOf = async (em: EntityManager, officeId: string) => (await em.findOne(Office, { id: officeId }, { fields: ['name'] }))?.name ?? null
 /** The ids of the people who hold an office now (holders, not deputies). */
-export const holdersOf = async (em: EntityManager, officeId: string): Promise<string[]> => (await em.find(OfficeAssignment, { officeId, capacity: 'holder', activeMarker: 1 })).map((a) => a.userId)
+export const holdersOf = (em: EntityManager, officeId: string): Promise<string[]> => noticeHolders(em, { officeId })
 /**
  * Everybody who manages handovers of this scope now: holders of the Administrator office and of any office and capacity of that body that has been given transfers.manage.
  */
 export async function managersOf(em: EntityManager, scope: RecordScope): Promise<string[]> {
-  const seats = (await em.find(OfficePermission, { permission: 'transfers.manage' })).map((r) => ({ officeId: r.officeId, capacity: r.capacity }))
-  const rows = await em.find(OfficeAssignment, { activeMarker: 1, $or: [{ officeId: ADMIN_OFFICE_ID, capacity: 'holder' }, ...seats] })
   const managers: string[] = []
   // Each candidate is asked by the one rule (heldIn), so a lodge's alone is not told of a handover of the Administrator office when the chapter is open too.
-  for (const userId of new Set(rows.map((a) => a.userId))) if ((await heldHere(em, await holdings(em, userId), scope)).has('transfers.manage')) managers.push(userId)
+  for (const userId of await noticeHolders(em, { permission: 'transfers.manage' })) if ((await heldHere(em, await holdings(em, userId), scope)).has('transfers.manage')) managers.push(userId)
   return managers
 }
 /** The person who holds the seat a handover replaces, or null for a vacant seat. */

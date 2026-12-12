@@ -82,6 +82,19 @@ Structured logs with a request id. Codes, tokens, credentials, message content a
 - **Documentation:** a privacy notice template and a risk-assessment template, both marked as starting points and not legal advice. Each lodge should check its own ICO registration.
 - **No telemetry.** The update check can be switched off and sends no lodge data: a copy only downloads public files from akrogon.org. The website's own program keeps no log and sets no cookie, but its host and Cloudflare see the address of each request, as with any download, and akrogon.org keeps no list of lodges. It never connects to a lodge's installation.
 
+## Push relay
+
+**Status: planned** ([#193](https://github.com/fkitsantas/AKROGON/issues/193)). Phone apps ([roadmap](development-roadmap.md#later--phone-apps)) will get push notices through a relay on akrogon.org. Installed copies send to it; it never connects to an installation. Four layers, each enough alone:
+
+1. **The lodge chooses recipients** at the moment it sends, from current office holders, permissions and memberships, inside its own installation (`noticeHolders`, [#190](https://github.com/fkitsantas/AKROGON/issues/190)). The relay never chooses. Someone who has left an office, lost a right or signed the device out gets nothing.
+2. **A handle belongs to one person, one device, one lodge.** A device is registered to the signed-in person's own session and appears under Your sessions. Signing out, ending that session, removing the device or leaving the lodge deletes the registration at once. A lodge holds only handles its own members' devices gave it.
+3. **A handle is bound to one lodge.** The relay seals into each handle a fingerprint of the registering installation's signing key, and every send must be signed with that key. Another lodge, or anyone holding a leaked handle, is refused.
+4. **End-to-end encryption, then a check on the device.** The notice is encrypted for that device's key for that lodge, so other devices cannot read it. Inside the encryption are the lodge's id and the person's id. The app shows the notice only if both match an account signed in on that device; anything else is dropped unseen.
+
+**The relay sees** the handles, the encrypted bodies, the signed sends, and the network address of the sender, as any web server does. **It cannot see** content, names or recipients. The sender's network address can point to the lodge's host, so the relay keeps no log of it.
+
+**Tests must prove each layer on its own:** a stale office holder, a signed-out device, a handle used by another installation, a ciphertext for another device, and a lodge or person mismatch on the device.
+
 ## Open legal questions
 
 Special category status; which UK GDPR conditions suit a lodge; whether an email counts as direct marketing. These need qualified advice and are tracked in [technical-risks.md](technical-risks.md).

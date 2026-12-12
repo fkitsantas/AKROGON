@@ -67,7 +67,7 @@ export function browser(app, { pilotHeader = false } = {}) {
       // `shown`: the page is fetched as it is for a browser that holds a challenge, because only then does it show the code box (the post itself is sent as this browser is)
       const html = (await (from ?? self).get(url, shown && !jar.has(CHALLENGE) ? { cookie: [...jar, [CHALLENGE, 'a'.repeat(64)]].map(([k, v]) => `${k}=${v}`).join('; ') } : bare ? { cookie: [...jar].filter(([k]) => k !== CHALLENGE).map(([k, v]) => `${k}=${v}`).join('; ') } : undefined)).text
       const form = html.split('<form').find((part) => part.includes(needle))
-      if (!form) throw new Error(`no form with ${needle} on ${url}: ${html.slice(0, 300)}`)
+      if (!form) throw new Error(`no form with ${needle} on ${url}: ${html.replace(/<(script|style)\b[^]*?<\/\1>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1200)}`) // the visible text says why
       const hidden = [...form.matchAll(/<input type="hidden" name="([^"]*)"(?: value="([^"]*)")?/g)].map((m) => [unescape(m[1]), unescape(m[2] ?? '')])
       const body = [...hidden.filter(([name]) => !(name in fields)), ...Object.entries(fields).flatMap(([name, value]) => [].concat(value).map((each) => [name, each]))].map(([name, value]) => `--akrogon-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`).join('') + '--akrogon-boundary--\r\n'
       const response = absorb(await app.request('POST', url, { ...headers(extra), origin, 'content-type': 'multipart/form-data; boundary=akrogon-boundary' }, body))

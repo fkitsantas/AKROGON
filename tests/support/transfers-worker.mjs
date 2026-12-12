@@ -4,7 +4,7 @@
 // The call runs with the real guards: `session` is the token of a row in `sessions` (see transfers-hooks.mjs). Calls run side by side in this one process,
 // as requests do in the app. AKROGON_SHARED names a folder with config.json. Started by the test with
 //   node --experimental-strip-types --no-warnings --import ./transfers-hooks.mjs transfers-worker.mjs
-// Special calls: "putPart" (a part of an upload, bytes as base64); "exports" lists the functions each module of this file exports; "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do.
+// Special calls: "putPart" (a part of an upload, bytes as base64); "exports" lists the functions each module of this file exports; "runDue" (args [budgetMs]) runs the handover and notice jobs that are due; "enqueueDue" queues the due job if there is something to do; "holders" (args [{ permission } or { officeId }]) is noticeHolders.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import readline from 'node:readline'
 
@@ -36,6 +36,7 @@ async function serve({ id, session, call, args = [] }) {
       return say({ id, ok: true, result })
     }
     if (call === 'exports') return say({ id, ok: true, result: Object.fromEntries(files.map((file, i) => [file, Object.keys(modules[i]).filter((name) => typeof modules[i][name] === 'function')])) }) // for the test that every service function has a case of its own
+    if (call === 'holders') return say({ id, ok: true, result: await functions.noticeHolders(await entityManager(), args[0]) }) // who a notice would go to, by permission or office
     if (typeof functions[call] !== 'function') throw new Error(`no such call: ${call}`)
     const given = args.map((a) => (a && typeof a === 'object' && typeof a.$base64 === 'string' ? Buffer.from(a.$base64, 'base64') : a)) // file bytes come as { $base64 }
     const result = await als.run(session ?? undefined, () => functions[call](...given))
