@@ -8,9 +8,10 @@ import { allowAnotherViewAction, connectMailboxAction, grantClientAction, withdr
 // The mailboxes of one office, for a person who may connect them. Display only: the service checks again, and it never gives the password, so there is none to show.
 // An archived office can still have a mailbox paused or removed, and nothing else. Reading the mail is not here yet. Without script every button is a plain form.
 export function Mailboxes({ officeId, list, clients, archived, dialog, here }: { officeId: string; list: MailboxView[]; clients: Record<string, ClientGrantsView>; archived: boolean; dialog?: string; here: (dialog: string) => string }) {
+  const granted = list.some((m) => clients[m.id]?.grants.length), shown = list.some((m) => clients[m.id]?.grants.some((g) => g.shown))
   return <section aria-labelledby="of-mailboxes" className="of-stack">
     <h2 id="of-mailboxes">Mailboxes</h2>
-    <p className="quiet">The mailbox is made first in your hosting (cPanel) or with your email provider. Here you tell Akrogon where it is. The password is kept encrypted and is never shown again, to anyone. Being allowed to connect a mailbox does not let a person read its mail.</p>
+    {list.length === 0 && <p className="quiet">The mailbox is made first in your hosting (cPanel) or with your email provider. Here you tell Akrogon where it is. The password is kept encrypted and is never shown again, to anyone. Being allowed to connect a mailbox does not let a person read its mail.</p>}
     {list.length === 0 ? <Empty>No mailbox is connected to this office.</Empty> : <ul className="rows">{list.map((m) => <li key={m.id}>
       <span><b>{m.address}</b><span className="quiet">Receives from {m.imapHost}:{m.imapPort}, sends through {m.smtpHost}:{m.smtpPort}, user {m.username}. A password is saved.</span></span>
       <span className="state">{m.status === 'paused' ? 'Paused' : 'Active'}</span>
@@ -30,12 +31,13 @@ export function Mailboxes({ officeId, list, clients, archived, dialog, here }: {
       </span>
     </li>)}</ul>}
     {list.length > 0 && <Sheet title="Own mail client" id="mail-client">
-      <p className="quiet">The usual way to use a mailbox is here in Akrogon. As an exception, you may allow one person who holds this office to set it up in their own mail client.</p>
-      <ul>
-        <li>They are shown the server, port, security, user name and password once, after confirming. Each view is written in the history, and the Administrators are told.</li>
-        <li>The permission ends when you withdraw it or when they stop holding the office. Their mail client keeps working until the password is changed at the host, so a task to change it is added for the Administrator.</li>
-        <li>To let them see it again, choose Allow one more view.</li>
-      </ul>
+      {!granted && <>
+        <p className="quiet">The usual way to use a mailbox is here in Akrogon. As an exception, you may allow one person who holds this office to set it up in their own mail client.</p>
+        <ul>
+          <li>They are shown the server, port, security, user name and password once, after confirming. Each view is written in the history, and the Administrators are told.</li>
+          <li>The permission ends when you withdraw it or when they stop holding the office. Their mail client keeps working until the password is changed at the host, so a task to change it is added for the Administrator.</li>
+        </ul></>}
+      {shown && <p className="quiet">To let a person see the login again, choose Allow one more view.</p>}
       {list.map((m) => { const c = clients[m.id]; return c && <div key={m.id} className="of-stack">
         <h3>{m.address}</h3>
         {c.grants.length === 0 ? <Empty>Nobody may use this mailbox in their own mail client.</Empty> : <ul className="rows">{c.grants.map((g) => <li key={g.userId}>

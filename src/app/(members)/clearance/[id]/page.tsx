@@ -38,9 +38,9 @@ export default async function RequestPage({ params, searchParams }: { params: Pr
       </ActionForm>
     </Sheet>}
     {r.issued ? <Sheet title="The certificate" id="certificate">
-      <p>Made on {longDay(r.issued.at.slice(0, 10))} by {r.issued.by}{r.issued.office ? `, ${r.issued.office}` : ''}. Nothing of it is kept in Files: the PDF is made again each time you download it, from what is recorded here. Hand it to the Brother himself, or send it by registered post in an envelope marked “Private and Confidential”.</p>
+      <p>Made on {longDay(r.issued.at.slice(0, 10))} by {r.issued.by}{r.issued.office ? `, ${r.issued.office}` : ''}. Nothing of it is kept in Files: the PDF is made again each time you download it, from what is recorded here.{!r.delivery && ' Hand it to the Brother himself, or send it by registered post in an envelope marked “Private and Confidential”.'}</p>
       <p><a className="btn" href={hrefIn(`/clearance/${r.id}/certificate`, body)}>Download the certificate</a></p>
-      <p><a href={hrefIn(`/clearance/${r.id}/envelope`, body)}>Download the cover sheet marked “Private and Confidential”</a></p>
+      {!r.delivery && <p><a href={hrefIn(`/clearance/${r.id}/envelope`, body)}>Download the cover sheet marked “Private and Confidential”</a></p>}
       <p className="quiet">The wording is a draft that has not yet been checked by someone with current knowledge of the Book of Constitutions.</p>
     </Sheet> : r.canIssue ? <Sheet title="The certificate" id="certificate">
       <p>Making the certificate records the facts and ends the request. The PDF is not kept anywhere: it is made again from the record each time it is downloaded. The wording is a draft that has not yet been checked by someone with current knowledge of the Book of Constitutions.</p>

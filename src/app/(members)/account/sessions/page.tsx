@@ -1,3 +1,4 @@
+import { stale } from '../../handovers/SignInAgain'
 import { currentPerson } from '../../../../modules/auth/session'
 import { listOwnSessions } from '../../../../modules/auth/sessions'
 import { Confirm, Field, Notice, PageHeading, SignedOut } from '../../../_ui/parts'
@@ -68,7 +69,7 @@ export default async function Sessions() {
         <ActionForm action={removePasskeyAction} label={`Remove ${k.name}`} working="Removing…" tone="danger" asleep={false}><input type="hidden" name="id" value={k.id} /></ActionForm>
       </li>)}</ul> : <p className="quiet">You have no passkey yet.</p>}
       <h3>Add a passkey</h3>
-      <p>You need to have signed in with a code in the last 15 minutes.</p>
+      {stale(person) && <p>You need to have signed in with a code in the last 15 minutes.</p>}
       <AddPasskey />
     </section>}
   </>

@@ -56,7 +56,7 @@ export default async function Replies({ params }: { params: Promise<{ id: string
           <Field label="Their names" hint="Optional."><input name="guestNote" maxLength={200} /></Field>
         </div>
       </ActionForm>
-      <p className="quiet">You may record a reply after the date for replies has passed. The history says that you did.</p>
+      {r.closed && <p className="quiet">You may record a reply after the date for replies has passed. The history says that you did.</p>}
     </Sheet>}
   </>
 }
