@@ -61,7 +61,7 @@ export default async function Updates({ searchParams }: { searchParams: Promise<
       </section>}
     {channel !== 'off' && (automatic || mayApply) && <section className="sheet" aria-labelledby="auto">
       <h2 id="auto">Install updates automatically</h2>
-      <p className="quiet">{automatic ? 'On.' : 'Off.'} When on, Akrogon installs each new version by itself, checked once a day. A version that changes the database closes the site for a short time: Akrogon makes a checked backup first, then applies the changes. If anything goes wrong the site stays closed, the backup is kept, and the Administrators are emailed.</p>
+      <p className="quiet">{automatic ? 'On.' : 'Off. When on, Akrogon installs each new version by itself, checked once a day. A version that changes the database closes the site for a short time: Akrogon makes a checked backup first, then applies the changes. If anything goes wrong the site stays closed, the backup is kept, and the Administrators are emailed.'}</p>
       <form action={switchAutomatic}>
         <input type="hidden" name="automatic" value={automatic ? 'off' : 'on'} />
         <div className="acts"><ActionButton className={automatic ? 'plain' : undefined} working="Saving…" asleep={false}>{automatic ? 'Switch off' : 'Switch on'}</ActionButton></div>
