@@ -98,7 +98,7 @@ Many users are not confident with computers. Plain words, large targets and forg
 
 ## Not in scope
 
-Hosting lodges centrally; provincial roll-up; taking card payments; submitting returns to Hermes or Portal; legally valid electronic signatures; native mobile apps; SMS; claims of legal compliance.
+Hosting lodges centrally; provincial roll-up; taking card payments; submitting returns to Hermes or Portal; legally valid electronic signatures; SMS; claims of legal compliance. Native phone apps come later, after the web app ([#132](https://github.com/fkitsantas/AKROGON/issues/132), [#193](https://github.com/fkitsantas/AKROGON/issues/193)).
 
 ## Assumptions
 

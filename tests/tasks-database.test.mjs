@@ -8,6 +8,7 @@ import { after, before, describe, test } from 'node:test'
 import { startApp } from './support/app.mjs'
 import { connect, sleep } from './support/backups.mjs'
 import { ADMIN_OFFICE, browser, makeAdministrator, ownDatabase, recover } from './support/sign-in.mjs'
+import { alone } from './support/one-poller.mjs'
 
 const databases = JSON.parse(process.env.TEST_DATABASES ?? '[]')
 if (!databases.length) test('tasks tests', { skip: 'TEST_DATABASES is not set' }, () => {})
@@ -46,7 +47,7 @@ for (const server of databases) {
       ? Number((await d.q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
       : Number((await d.q("select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT'"))[0].n)
     // 150 ms, not less: see waitFor in offices.test.mjs.
-    const waitFor = async (n) => { for (let i = 0; i < 130; i++) { if ((await waiting()) >= n) return; await sleep(150) } throw new Error(`fewer than ${n} requests are waiting for the lock`) }
+    const waitFor = async (n) => { if (await alone(async () => { for (let i = 0; i < 130; i++) { if ((await waiting()) >= n) return true; await sleep(150) } return false })) return; throw new Error(`fewer than ${n} requests are waiting for the lock`) }
     async function holding(office, during) {
       const c = await connect(d.database)
       let n = 0

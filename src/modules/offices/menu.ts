@@ -32,6 +32,7 @@ const BODY_SECTION: Record<Body, string> = { lodge: 'Lodge', chapter: 'Chapter' 
  */
 export const ITEMS: readonly Item[] = [
   { section: null, scope: 'person', label: 'Home', href: '/home', need: 'signed-in', icon: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z' },
+  { section: null, scope: 'person', label: 'Notices', href: '/notices', need: 'signed-in', icon: 'M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4' }, // the badge with the unread count is drawn by Menu.tsx
   { section: 'Lodge', scope: 'body', label: 'Settings', href: '/settings', need: 'settings.view', icon: 'M4 8h9M19 8h1M4 16h1M11 16h9M16 6a2 2 0 1 0 .01 0M8 14a2 2 0 1 0 .01 0' },
   { section: 'Lodge', scope: 'body', label: 'Members', href: '/members', need: 'members.view', icon: 'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.5M18 20a6 6 0 0 0-2.5-4.9' },
   { section: 'Lodge', scope: 'body', label: 'Files', href: '/files', need: 'signed-in', icon: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' }, // for everyone signed in: the page answers a person who is no member, or has no degree, in the same words as one with no files

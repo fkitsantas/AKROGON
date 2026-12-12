@@ -68,6 +68,7 @@ Each step can reach a test site through the updater.
 
 10. Automatic updates, also for a release that changes the database ([#169](https://github.com/fkitsantas/AKROGON/issues/169), owner's decision 10 December 2026): the switch on Updates, the tick installs and then applies through the same path as the Apply button, a failure leaves the site on `/maintenance` and emails the Administrators. **Implemented**, unit-tested; database tests written, not yet run.
 11. A failed database change rolls back by itself ([#171](https://github.com/fkitsantas/AKROGON/issues/171), owner's decision 10 December 2026, like a code-first Entity Framework app), for the schedule and the Apply button: the checked backup is put back through the restore engine, the previous release returns, the site opens, the Administrators are emailed (schedule). On PostgreSQL each migration is its own transaction. **Implemented**, unit-tested; database tests written, not yet run.
+12. Live notices: the people concerned see a notice as it is written, over Server-Sent Events with a polling fallback; recipients by office or permission ([#190](https://github.com/fkitsantas/AKROGON/issues/190), owner's decision 11 December 2026). **Written, not yet run.** A payment notice to the Treasurer is wired when the ledger is built ([#162](https://github.com/fkitsantas/AKROGON/issues/162)).
 
 The Administrator also chooses one of two looks, *Lodge room* or *Daylight* ([#97](https://github.com/fkitsantas/AKROGON/issues/97)); the Royal Arch red comes with #93. *Tested* on all five database versions and in 64 browser pictures, not on a real host. Code that only served copies of 0.0.6 and older was removed ([#100](https://github.com/fkitsantas/AKROGON/issues/100)).
 
@@ -112,6 +113,8 @@ Members, contacts, candidates, imports and exports; self-service; meeting plan, 
 
 IMAP speed prototype on a real host first. Then configuration, connection test, reading, sending, templates, handover and device instructions.
 
+**Planned** ([#192](https://github.com/fkitsantas/AKROGON/issues/192)): the Administrator may let one person use their own mail client for one mailbox. The grant is a permission for that person, shown once on a confirmed, audited page, and it ends when they leave the office or it is withdrawn. The rules change for this exception is recorded in the mailbox and security documents when they are written (#192).
+
 ## Phase 6 — Documents and finance
 
 Ledger design reviewed with a Treasurer first. Then documents, dues, cash book, allocation, expenses, bills, reports, year end; clearance certificates with the UGLE preset reviewed.
@@ -131,6 +134,10 @@ Statement import and matching; provider enquiries; the optional bank link, set u
 Threat-model review, external security review, performance on a 1 GB account, restore drill, upgrade drill with non-technical volunteers, accessibility audit, documentation, release process.
 
 **Before a real lodge uses any phase with real data**, the security, backup and restore checks for that phase must pass. Phase 9 is not permission to skip them earlier.
+
+## Later — phone apps
+
+**Planned** (owner's decision, 11 December 2026), after the web app ([#193](https://github.com/fkitsantas/AKROGON/issues/193)). The phone apps are native, with no web view. Push notices reach them through the encrypted relay designed in [security-model.md](security-model.md#push-relay). The owner pays the store fees when the apps are built: Apple Developer Program 99 USD a year, Google Play 25 USD once.
 
 ## Changes from the original brief
 

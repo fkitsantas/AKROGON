@@ -3,7 +3,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { entityManager } from '../../platform/db'
 import { audited } from '../audit/service'
 import { Presence } from '../auth/entities'
-import { requirePerson, type Person } from '../auth/session'
+import { currentPerson, requirePerson, type Person } from '../auth/session'
 import { styleInputs } from '../levels/rank'
 import { erasedActors } from '../members/erased'
 import { memberBodies } from '../members/access'
@@ -37,17 +37,18 @@ async function knownBy(em: EntityManager, userIds: string[]): Promise<Map<string
   return out
 }
 
-// A person in at least one body, or FORBIDDEN. Returns the person and their bodies.
-async function viewer(): Promise<{ person: Person; mine: Set<Body> }> {
-  const person = await requirePerson()
+// A person in at least one body, or FORBIDDEN. Returns the person and their bodies. `touch`: false for the poll, which is not the person's activity, so an open tab with only the poll still goes idle (#191).
+async function viewer(touch = true): Promise<{ person: Person; mine: Set<Body> }> {
+  const person = touch ? await requirePerson() : await currentPerson(false)
+  if (!person) throw forbidden()
   const mine = (await knownBy(await entityManager(), [person.id])).get(person.id)!.bodies
   if (!mine.size) throw forbidden()
   return { person, mine }
 }
 
 /** Everyone else online now who shares a body with the caller, each once, never the caller and never a person who chose to appear offline. */
-export async function listOnline(): Promise<Online[]> {
-  const { person, mine } = await viewer()
+export async function listOnline(touch = true): Promise<Online[]> {
+  const { person, mine } = await viewer(touch)
   const em = await entityManager()
   const rows = await em.find(Presence, { seenAt: { $gt: new Date(Date.now() - ONLINE_MS) }, appearOffline: false, userId: { $ne: person.id } }, { limit: 200 })
   if (!rows.length) return []
@@ -68,19 +69,20 @@ export async function listOnline(): Promise<Online[]> {
 
 /** The poll: writes the caller's last contact (at most once every 10 seconds, skipped for a person who appears offline), then lists. */
 export async function beat(): Promise<Online[]> {
-  const { person } = await viewer()
+  const { person } = await viewer(false)
   const em = await entityManager()
   const now = Date.now()
   const changed = await em.nativeUpdate(Presence, { userId: person.id, appearOffline: false, $or: [{ seenAt: null }, { seenAt: { $lt: new Date(now - WRITE_MS) } }] }, { seenAt: new Date(now) })
   if (!changed && !(await em.count(Presence, { userId: person.id }))) {
     try { em.create(Presence, { userId: person.id, seenAt: new Date(now), appearOffline: false }); await em.flush() } catch { /* two first beats at once: the other made the row */ }
   }
-  return listOnline()
+  return listOnline(false)
 }
 
 /** The person closed the page or signed out: they drop from the list at once instead of after a minute. */
 export async function leave(): Promise<void> {
-  const person = await requirePerson()
+  const person = await currentPerson(false) // closing a page is not activity: it does not revive an idle session
+  if (!person) throw forbidden()
   await (await entityManager()).nativeUpdate(Presence, { userId: person.id }, { seenAt: null })
 }
 

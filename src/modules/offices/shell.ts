@@ -6,7 +6,7 @@ import { sharedSettings } from '../lodge/shared'
 import { entityManager } from '../../platform/db'
 import { openBodies } from './bodies'
 import { memberBodies } from '../members/access'
-import { Office, OfficeAssignment } from './entities'
+import { Notice, Office, OfficeAssignment } from './entities'
 import { MailboxGrant } from '../mailbox/entities'
 import { holdings, pilotMayAdminister, pilotPermitted } from './guard'
 import { electWork } from '../installation/mine'
@@ -28,18 +28,21 @@ export type ShellView = {
   person: { email: string; offices: string[] } | null
   pilot: boolean // only the pilot secret: nobody holds the Administrator office yet
   menu: Menu
+  unread: number // the badge on the Notices link, drawn on the server so it is there without script
 }
-const nobody: ShellView = { lodge: null, bodies: [], names: { lodge: 'the lodge', chapter: 'the chapter' }, who: 'lodge', person: null, pilot: false, menu: { groups: [], links: [] } }
+const nobody: ShellView = { lodge: null, bodies: [], names: { lodge: 'the lodge', chapter: 'the chapter' }, who: 'lodge', person: null, pilot: false, menu: { groups: [], links: [] }, unread: 0 }
 
 // Every active office the person holds (one assignment each, as holder or deputy), oldest first, with what that seat grants (the same read that the
 // guard makes). Several are allowed: the menu is the sum of them. Once per request (the menu and the page both ask), which is safe because it only
 // decides what is shown.
 export const officesHeld = cache(async (userId: string): Promise<Held[]> => {
   const em = await entityManager()
-  const assignments = (await em.find(OfficeAssignment, { userId, activeMarker: 1 })).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
+  const assignments = await em.find(OfficeAssignment, { userId, activeMarker: 1 })
   if (!assignments.length) return []
   const [offices, grants] = await Promise.all([em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } }), holdings(em.fork(), userId)]) // two reads at once: the wait is one round trip, not two
   const names = new Map(offices.map((o) => [o.id, o.name]))
+  // The office held longest first; two taken in the same second by name, so the order never changes between pages.
+  assignments.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime() || (names.get(a.officeId) ?? '').localeCompare(names.get(b.officeId) ?? '') || a.officeId.localeCompare(b.officeId))
   return assignments.map((a) => ({
     id: a.officeId,
     office: names.get(a.officeId) ?? (a.officeId === ADMIN_OFFICE_ID ? ADMIN_OFFICE_NAME : 'Office'),
@@ -76,6 +79,7 @@ export const shellView = cache(async (): Promise<ShellView> => {
       const bodies = await visibleBodies(person.id).catch(() => ['lodge' as Body]) // a copy not yet updated has no bodies: it is the one lodge it was, and the menu is still drawn
       const [lodge, chapter, shared] = await Promise.all([bodyName('lodge').catch(() => null), bodyName('chapter').catch(() => null), sharedSettings().catch(() => null)]) // never an error: before an update's migration is applied the table is not there, and the menu is how the Administrator reaches it
       const em = await entityManager()
+      const unread = await em.fork().count(Notice, { userId: person.id, readAt: null }).catch(() => 0)
       const members = (await memberBodies(em, [person.id], await openBodies(em)).catch(() => null))?.get(person.id)?.bodies ?? [] // before the members' migration is applied there are no tables: the menu must still be drawn, as it is how the Administrator reaches Updates
       const seated = (await bodiesOf(person.id).catch(() => ({ bodies: bodies }))).bodies, belongs = BODIES.filter((b) => seated.includes(b) || members.includes(b))
       const who = bodies.length > 1 ? 'both' : (bodies[0] ?? 'lodge')
@@ -86,7 +90,7 @@ export const shellView = cache(async (): Promise<ShellView> => {
         lodge: who === 'chapter' ? chapter : who === 'both' ? (shared?.sharedName ?? lodge) : lodge, bodies, who,
         names: { lodge: lodge ?? 'the lodge', chapter: chapter ?? 'the chapter' },
         person: { email: person.email, offices: [...new Set(held.map((h) => h.office))] }, pilot: false,
-        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { mail: mailBodies, scopes: live.map((h) => h.body), open: BODIES.filter((b) => bodies.includes(b) || belongs.includes(b)), belongs }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)),
+        menu: menuFor(live.map((h) => h.permissions), true, ITEMS, live, { mail: mailBodies, scopes: live.map((h) => h.body), open: BODIES.filter((b) => bodies.includes(b) || belongs.includes(b)), belongs }, (await electWork(person.id).catch(() => [])).filter((p) => p.elect).map((p) => p.body)), unread,
       }
     }
     if ((await pilotPermitted()) && (await pilotMayAdminister().catch(() => false))) return { ...nobody, pilot: true, menu: menuFor([PERMISSIONS], false) }

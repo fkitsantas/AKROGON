@@ -10,6 +10,7 @@ import { secret, tickSecret } from './app.mjs'
 import { sleep } from './backups.mjs'
 import { ADMIN_OFFICE, mailSettings, ownDatabase, smtpServer } from './sign-in.mjs'
 import { tmpFolder } from './tmp.mjs'
+import { alone } from './one-poller.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
 const flags = ['-r', path.join(root, 'tests/support/die-with-parent.cjs'), '--experimental-strip-types', '--no-warnings', '--import']
@@ -177,7 +178,7 @@ export async function world(server, { mail = true } = {}) {
     ? "select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
     : "select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT'"))[0].n)
   // The 150 ms is deliberate: MariaDB serves innodb_trx from a cache that is renewed only when nobody has read it for 100 ms, so a faster poll never sees a new wait.
-  w.waitFor = async (n, what = w.waiting, label = 'lock waits') => { for (let i = 0; i < 120; i++) { if ((await what()) >= n) return; await sleep(150) } throw new Error(`fewer than ${n} ${label}; database: ${JSON.stringify(await d.q(d.postgres ? "select state, wait_event_type, left(query, 120) as query from pg_stat_activity where datname = current_database()" : 'select id, state, left(info, 120) as info from information_schema.processlist'))}; worker logs: ${workers.map((x) => x?.log().slice(-600)).join(' | ')}`) }
+  w.waitFor = async (n, what = w.waiting, label = 'lock waits') => { if (await alone(async () => { for (let i = 0; i < 120; i++) { if ((await what()) >= n) return true; await sleep(150) } return false })) return; throw new Error(`fewer than ${n} ${label}; database: ${JSON.stringify(await d.q(d.postgres ? "select state, wait_event_type, left(query, 120) as query from pg_stat_activity where datname = current_database()" : 'select id, state, left(info, 120) as info from information_schema.processlist'))}; worker logs: ${workers.map((x) => x?.log().slice(-600)).join(' | ')}`) }
   w.sleeping = async () => Number((await d.q(d.postgres
     ? "select count(*) as n from pg_stat_activity where datname = current_database() and wait_event = 'PgSleep'"
     : "select count(*) as n from information_schema.processlist where state like 'User sleep%'"))[0].n)

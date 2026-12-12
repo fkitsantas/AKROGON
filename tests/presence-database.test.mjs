@@ -117,6 +117,19 @@ for (const server of databases) describe(`who is online on ${server.server} ${se
     assert.equal(await before(), start + 2)
   })
 
+  test('the poll is not the person\'s activity: it does not move the session\'s last-used time, so an open tab with only the poll goes idle (#191)', async () => {
+    const lastSeen = async () => String((await d.q('select last_seen_at as t from sessions where user_id = ?', [ids.sec]))[0].t)
+    await d.q(`update sessions set last_seen_at = ${d.ago(600)} where user_id = ?`, [ids.sec])
+    const start = await lastSeen()
+    await online(sec); await online(sec)
+    assert.equal(await lastSeen(), start, 'two polls leave the last-used time as it was')
+    assert.equal((await poll(sec, same, '?leave')).status, 204)
+    assert.equal(await lastSeen(), start, 'and so does leaving')
+    await d.q(`update sessions set last_seen_at = ${d.ago(61 * 60)} where user_id = ?`, [ids.sec])
+    assert.equal((await poll(sec)).status, 403, 'past the idle limit the poll does not bring the session back')
+    await d.q(`update sessions set last_seen_at = ${d.ago(0)} where user_id = ?`, [ids.sec])
+  })
+
   test('signing out drops the person from the list at once', async () => {
     await online(tre)
     assert.equal((await online(sec)).length, 1)

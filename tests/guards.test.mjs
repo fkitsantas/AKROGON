@@ -18,6 +18,7 @@ const GUARDS = {
   requireSetup: 'modules/setup/access',
   requireMemberOf: 'modules/members/access', // a member of the body
   requirePerson: 'modules/auth/session', // a person's own pages: a valid session, no office
+  liveReader: 'modules/notices/service', liveNotices: 'modules/notices/service', // the live notices: gives nothing (null, and the route answers 401) unless a person is signed in; reads only their own
 }
 // Deliberate exceptions, each with its own check: health answers anyone, the scope switch keeps a display preference in a cookie, the tick needs its secret, sign-in is how a person gets a session
 // (the pilot's and the maintenance page's own sign-in too). Nothing else may be here.
