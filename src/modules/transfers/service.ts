@@ -8,9 +8,9 @@ import { User } from '../auth/entities'
 import { normaliseEmail } from '../auth/service'
 import type { Person } from '../auth/session'
 import { createItems } from '../handover/template'
-import { addNotices } from '../notices/service'
+import { addNotices, noticeHolders } from '../notices/service'
 import type { NoticeKind } from '../notices/words'
-import { HandoverItem, Invitation, Office, OfficeAssignment, OfficePermission, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
+import { HandoverItem, Invitation, Office, OfficeAssignment, OfficeTransfer, TransferApproval, TransferGroup } from '../offices/entities'
 import { forbidden, holdings, requireSession, requirePermission } from '../offices/guard'
 import { ADMIN_OFFICE_ID, type Permission } from '../offices/permissions'
 import { lodgeZone } from '../lodge/zone'
@@ -79,13 +79,9 @@ export async function officeOfTransfer(id: string): Promise<string> {
 const entry = (action: string, t: { id: string; officeId: string }, changes?: Entry['changes']): Entry => ({ action, recordType: 'office_transfer', recordId: t.id, officeId: t.officeId, ...(changes ? { changes } : {}) })
 export { entry as transferEntry }
 export const nameOf = async (em: EntityManager, officeId: string) => (await em.findOne(Office, { id: officeId }, { fields: ['name'] }))?.name ?? null
-export const holdersOf = async (em: EntityManager, officeId: string): Promise<string[]> => (await em.find(OfficeAssignment, { officeId, capacity: 'holder', activeMarker: 1 })).map((a) => a.userId)
+export const holdersOf = (em: EntityManager, officeId: string): Promise<string[]> => noticeHolders(em, { officeId })
 // Everybody who manages handovers now: holders of the Administrator office and of any office and capacity that has been given transfers.manage.
-export async function managersOf(em: EntityManager): Promise<string[]> {
-  const seats = (await em.find(OfficePermission, { permission: 'transfers.manage' })).map((r) => ({ officeId: r.officeId, capacity: r.capacity }))
-  const rows = await em.find(OfficeAssignment, { activeMarker: 1, $or: [{ officeId: ADMIN_OFFICE_ID, capacity: 'holder' }, ...seats] })
-  return [...new Set(rows.map((a) => a.userId))]
-}
+export const managersOf = (em: EntityManager): Promise<string[]> => noticeHolders(em, { permission: 'transfers.manage' })
 export const outgoingUser = async (em: EntityManager, t: OfficeTransfer): Promise<string | null> => (t.outgoingAssignmentId ? ((await em.findOne(OfficeAssignment, { id: t.outgoingAssignmentId }, { fields: ['userId'] }))?.userId ?? null) : null)
 export const incomingUser = async (em: EntityManager, t: OfficeTransfer): Promise<string | null> => t.incomingUserId ?? (await em.findOne(User, { email: t.incomingEmail }, { fields: ['id'] }))?.id ?? null
 
