@@ -56,10 +56,10 @@ export function Shell({ view, online, children }: { view: ShellView; online?: On
         <div id="said" role="status" aria-live="polite" aria-atomic="true" className="sr" />
         <div id="alerted" role="alert" className="sr" />
         <p className="phone">{lodge}</p>
+        {view.person && <LiveNotices />}
         {children}
         {online && <Presence initial={online} />}
         <Toasts />
-        {view.person && <LiveNotices />}
         <footer className="quiet">Akrogon, the Digital Cornerstone of the Lodge. Help: <a href="mailto:support@akrogon.org">support@akrogon.org</a></footer>
       </main>
     </div>

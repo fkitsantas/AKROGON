@@ -6,8 +6,8 @@ import { sendUnread } from './unread'
 // New notices shown the moment they are written, while a members' page is open (#190). One EventSource to /api/notices/stream while the tab is visible (closed when
 // hidden, opened again when shown). If the host buffers (no `ready` within 5 s), the server says it is busy or refuses, or EventSource is missing, it asks
 // /api/notices every 15 s instead. Each new notice is said in the page's polite live region (#said) and shown in a small dismissible message that links to it.
-// It never moves the focus. Without script nothing changes: the Notices page is the way. The answers carry kind, words and link only.
-const POLL_MS = 15_000, READY_MS = 5_000
+// It never moves the focus (except when a message is dismissed: then to the next message or the main part). Escape on a message dismisses it. Several at once are said as one summary. Without script nothing changes: the Notices page is the way. The answers carry kind, words and link only.
+const POLL_MS = 15_000, READY_MS = 5_000, BURST_MS = 400
 type Item = { id: string; text: string; href: string; at: string; unread?: number }
 
 export function LiveNotices() {
@@ -16,11 +16,17 @@ export function LiveNotices() {
   const seen = useRef(new Set<string>())
   useEffect(() => {
     let stop = false, source: EventSource | undefined, timer: ReturnType<typeof setTimeout> | undefined, wait: ReturnType<typeof setTimeout> | undefined
+    const burst: Item[] = []
+    let flush: ReturnType<typeof setTimeout> | undefined
     let polling = false // once the stream has failed on this page, the rest of its life is polling
     const deliver = (list: Item[]) => {
       const fresh = list.filter((n) => !seen.current.has(n.id))
-      fresh.forEach((n) => { seen.current.add(n.id); say(n.text) })
-      if (fresh.length) setItems((now) => [...now, ...fresh].slice(-3))
+      fresh.forEach((n) => seen.current.add(n.id))
+      if (!fresh.length) return
+      setItems((now) => [...now, ...fresh].slice(-3))
+      burst.push(...fresh) // notices that arrive together (one answer, or a few stream events) are said once
+      clearTimeout(flush)
+      flush = setTimeout(() => { say(burst.length === 1 ? (burst[0]?.text ?? "") : `${burst.length} new notices`); burst.length = 0 }, BURST_MS)
     }
     const close = () => { source?.close(); source = undefined; clearTimeout(wait); clearTimeout(timer) }
     const poll = async () => {
@@ -48,11 +54,17 @@ export function LiveNotices() {
     const shown = () => { if (document.hidden) close(); else open() }
     open()
     document.addEventListener('visibilitychange', shown)
-    return () => { stop = true; close(); document.removeEventListener('visibilitychange', shown) }
+    return () => { stop = true; close(); clearTimeout(flush); document.removeEventListener('visibilitychange', shown) }
   }, [])
   const drop = (id: string) => setItems((list) => list.filter((n) => n.id !== id))
-  return <ul className="live" aria-label="New notices">{items.map((n) => <li key={n.id} className="toast">
+  // Dismissing removes the focused button: the focus goes to the next message's link, else to the page's main part.
+  const dismiss = (li: HTMLElement) => {
+    const next = li.nextElementSibling?.querySelector('a')
+    drop(li.dataset.id ?? '')
+    requestAnimationFrame(() => (next?.isConnected ? next : document.getElementById('main'))?.focus())
+  }
+  return <ul className="live" aria-label="New notices" onKeyDown={(e) => { const li = (e.target as HTMLElement).closest('li'); if (e.key === 'Escape' && li) dismiss(li) }}>{items.map((n) => <li key={n.id} data-id={n.id} className="toast">
     <a href={n.href} onClick={() => drop(n.id)}>{n.text}</a>
-    <button type="button" className="link" onClick={() => drop(n.id)}>Dismiss<span className="sr">: {n.text.slice(0, 30)}</span></button>
+    <button type="button" className="link" onClick={(e) => dismiss(e.currentTarget.closest('li')!)}>Dismiss<span className="sr">: {n.text}</span></button>
   </li>)}</ul>
 }
