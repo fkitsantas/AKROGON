@@ -40,7 +40,7 @@ function Item({ link, current, path, unread }: { link: Link; current: string; pa
     window.addEventListener('pageshow', back)
     return () => window.removeEventListener('pageshow', back)
   }, [here, path])
-  return <li><NextLink ref={ref} href={link.href} prefetch={false} aria-current={here ? 'page' : undefined}><Icon d={link.icon} />{link.label}{link.href === '/notices' && <Count initial={unread} />}</NextLink></li>
+  return <li><NextLink ref={ref} href={link.href} prefetch={false} aria-current={here ? 'page' : undefined}><Icon d={link.icon} />{link.label}{link.href === '/notices' && <Count key={unread} initial={unread} />}</NextLink></li>
 }
 
 /** The grouped list; `id` keeps the ids of the group names apart, for the narrow and the wide menu. */
