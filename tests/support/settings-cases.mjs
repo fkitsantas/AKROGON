@@ -65,6 +65,17 @@ export function settingsTests(databases) {
         assert.match(checks.text, /Email is not set up|Send a test email/)
       })
 
+      test('the cPanel steps for the scheduled call show only while it is not running (Refs #207)', async () => {
+        const how = /How to add the scheduled call in cPanel/
+        const before = (await app.request('GET', '/settings', auth)).text
+        if (!/>Running</.test(before)) assert.match(before, how, 'no call yet: the steps are there')
+        assert.equal((await app.request('POST', '/api/internal/tick', { 'x-akrogon-tick': tickSecret })).status, 200)
+        const after = (await app.request('GET', '/settings', auth)).text
+        assert.match(after, />Running</)
+        assert.doesNotMatch(after, how, 'running: no steps')
+        assert.doesNotMatch((await app.request('GET', '/settings/checks', auth)).text, /How to add it/, 'running: no link to the steps')
+      })
+
       test('values that make no sense are refused, with the fault on its field and what was typed kept', async () => {
         const bad = {
           lodgeName: [{ lodgeName: '' }, { lodgeName: ' '.repeat(5) }, { lodgeName: 'x'.repeat(121) }, { lodgeName: 'a\u0000b' }, { lodgeName: 'a​b' }],
