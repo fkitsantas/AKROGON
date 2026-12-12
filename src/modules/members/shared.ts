@@ -4,6 +4,7 @@ import { InstallationSettings } from '../lodge/installation'
 import type { Actor } from '../audit/service'
 import { forbidden, requirePermission } from '../offices/guard'
 import { isBody, type Body } from '../offices/permissions'
+import { UUID } from '../../platform/ids'
 
 // What the members services share (docs/research/plan-members-and-files.md, sections 4 and 5). Kept out of service.ts and status.ts so that no helper is a service function.
 // Builds the error every service throws: the message is the code, and `code` is what pages read.
@@ -20,8 +21,7 @@ export const MOVES: Record<string, readonly string[]> = {
 }
 // The statuses that end a member's access (every ended status).
 export const ENDS_ACCESS = ENDED
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
+export const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
 // One line of free text: trimmed, inner spaces folded, no control or format characters, at most `max` long; null when empty and not `required`, else BAD_INPUT.
 export const text = (value: unknown, max: number, required: boolean): string | null => {
   if (value === undefined || value === null || value === '') { if (required) throw refuse('BAD_INPUT'); return null }

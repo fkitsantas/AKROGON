@@ -1,9 +1,9 @@
 import { addAttachment } from '../../../../../../../modules/mailbox/drafts'
 import { MAX_TOTAL } from '../../../../../../../modules/mailbox/attachment-rules'
 import { sameOrigin } from '../../../../../../../modules/auth/same-origin'
+import { UUID } from '../../../../../../../platform/ids'
 
 export const dynamic = 'force-dynamic'
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 // Attaching one file from the draft page's own form (it works without JavaScript: a plain multipart form, answered by sending the browser back to the draft). Same origin only; the
 // service checks the person, the level, the revision the page showed, and the kind and size of the file; this reads only the request. Whatever goes wrong, the answer is a fixed

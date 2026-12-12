@@ -1,6 +1,6 @@
 import 'server-only'
 import { LockMode, type EntityManager } from '@mikro-orm/core'
-import { changedByOther, entityManager, retrying } from '../../platform/db'
+import { changedByOther, entityManager, lockTimeout, retrying } from '../../platform/db'
 import { makePdf } from '../../platform/pdf'
 import { dayKey, longDay } from '../../platform/zone'
 import { audited, type Entry } from '../audit/service'
@@ -26,7 +26,6 @@ import { ClearanceRequest } from './entities'
 // Errors have a `code`: FORBIDDEN, NOT_FOUND, BAD_INPUT, DECEASED (no certificate for a deceased member), EXISTS (the person has an open request), NOT_OPEN, NOT_ISSUED (delivery is recorded only for a certificate that was made), NOT_STATED (the Treasurer has not yet stated), CHANGED (a lock timed out or another change won).
 const CHANNELS = ['in_person', 'letter', 'email'] as const
 const lockWrite = { lockMode: LockMode.PESSIMISTIC_WRITE, refresh: true } as const
-const lockTimeout = (error: unknown) => { const { errno, code } = (error ?? {}) as { errno?: number; code?: string }; return errno === 1205 || code === 'ER_LOCK_WAIT_TIMEOUT' || code === '55P03' }
 const asBody = (value: unknown): Body => { if (!isBody(value)) throw refuse('BAD_INPUT'); return value }
 const entry = (action: string, r: ClearanceRequest, fields?: string): Entry => ({ action, recordType: 'clearance_request', recordId: r.id, body: r.body as Body, ...(fields ? { changes: { details: { from: null, to: fields } } } : {}) })
 const optionalDay = (value: unknown, today: string): string | null => (value === undefined || value === null || value === '' ? null : day(value, today))

@@ -7,7 +7,7 @@ import { openBodies } from '../offices/bodies'
 import { forbidden, heldHere, holdings, requirePermission } from '../offices/guard'
 import type { Body } from '../offices/permissions'
 import { Membership, Person } from './entities'
-import { contactsOn, officer, refuse, uuid } from './shared'
+import { contactsOn, officer, refuse, TEXT, uuid } from './shared'
 
 // A member's phone and address (#144; owner's decision of 10 December 2026): optional, off until the body switches them on, seen and changed only with members.contact.view in that body (never by the
 // Administrator office), never written into the history (an entry names the boxes, not what is in them), erased with the person (anonymise.ts) and part of the person's own data (personal.ts).
@@ -16,7 +16,6 @@ import { contactsOn, officer, refuse, uuid } from './shared'
  * A person's phone and address as held for one body.
  */
 export type Contacts = { phone: string | null; address: string | null }
-const TEXT = /^[^\p{Cc}\p{Cf}]+$/u
 // Trims the text and joins runs of spaces; an empty value is null. (A 400-character box is the address: its line breaks become spaces.) Anything too long, or with control characters, is BAD_INPUT.
 const clean = (value: unknown, max: number): string | null => {
   if (value === undefined || value === null || value === '') return null
