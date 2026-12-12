@@ -174,6 +174,24 @@ for (const server of databases) {
       assert.ok(!JSON.stringify(await w.ok(S.session, 'repliesOf', id)).includes('Zorbin'), 'no real name of the erased person')
     })
 
+    test('a member who changes an answer already given tells the holders of meetings.attend of this body, once, with no name or text; a first answer, the same answer again, an officer\'s record and a Steward say nothing', async () => {
+      const id = await meeting(S, '2031-07-08')
+      await w.ok(S.session, 'saveSummons', id, dinner)
+      const a = await member('lodge', { linked: true })
+      await w.ok(S.session, 'sendSummons', id)
+      const told = async () => (await w.d.q("select user_id, office_name, record_id from notices where kind = 'meeting.reply.changed' and record_id = ?", [id]))
+      await w.ok(a.person.session, 'replyInApp', id, reply(id))
+      await w.ok(a.person.session, 'replyInApp', id, reply(id))
+      await w.ok(S.session, 'recordReplyFor', id, a.id, reply(id, { guests: 0 }))
+      assert.equal((await told()).length, 0)
+      await w.ok(a.person.session, 'replyInApp', id, reply(id, { guests: 3 }))
+      const rows = await told()
+      assert.deepEqual(rows.map((r) => r.user_id).sort(), [S.userId, D.userId].sort(), 'the Secretary and the Director of Ceremonies, not the Steward nor the chapter')
+      assert.ok(rows.every((r) => r.office_name === null))
+      const entry = await w.d.q("select changes from audit_entries where record_id = ? and action = 'meeting.reply' order by created_at desc", [id])
+      assert.ok(JSON.stringify(entry[0].changes).includes('"from":"yes"'), 'the history keeps what the answer was before')
+    })
+
     test('attendance: only after the meeting begins, only by the Secretary or the Director of Ceremonies, members of this body and named visitors, replaced as a whole, counts only in the history', async () => {
       const id = await meeting(S, '2031-08-01')
       const a = await member('lodge'), b = await member('lodge'), other = await member('chapter')

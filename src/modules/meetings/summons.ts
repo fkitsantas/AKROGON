@@ -11,6 +11,8 @@ import { lodgeZone } from '../lodge/zone'
 import { styleInputs } from '../levels/rank'
 import { memberAccess, requireMemberOf } from '../members/access'
 import { Membership, Person } from '../members/entities'
+import { addNotices } from '../notices/service'
+import { OfficeAssignment, OfficePermission } from '../offices/entities'
 import { FORMER, formerLast, styledName } from '../members/names'
 import { forbidden, heldHere, holdings, personActor } from '../offices/guard'
 import type { Body } from '../offices/permissions'
@@ -176,16 +178,29 @@ async function writeReply(actor: Actor, meetingId: string, personId: string, via
       const stillMember = (await membersOf(em, meeting.body as Body)).some((m) => m.person.id === personId) && (via !== 'app' || !!asked)
       if (!stillMember) throw refuse('NOT_FOUND')
       const reply = parseReply(value, summons.diningOffered)
-      const before = await em.findOne(MeetingReply, { meetingId, personId }, lockWrite)
-      if (before) Object.assign(before, { ...reply, via })
+      const row = await em.findOne(MeetingReply, { meetingId, personId }, lockWrite)
+      const before = row && { attending: row.attending, dining: row.dining ?? null, guests: row.guests } // read before the row is changed
+      if (row) Object.assign(row, { ...reply, via })
       else em.create(MeetingReply, { meetingId, personId, ...reply, via })
       await em.flush()
+      // A member changing an answer already given (not the first answer, not a reply recorded by an officer) changes the numbers: the officers who keep them are told, in the same transaction.
+      if (before && via !== 'office' && (before.attending !== reply.attending || before.dining !== (reply.dining ?? null) || before.guests !== reply.guests)) await addNotices(em, await attendersOf(em, meeting.body as Body), { kind: 'meeting.reply.changed', officeId: null, officeName: null, recordType: 'meeting', recordId: meetingId })
       return { result: 'saved' as const, entry: { action: 'meeting.reply', recordType: 'meeting_reply', recordId: meetingId, body: meeting.body as Body, changes: { person: { from: null, to: personId }, attending: { from: before?.attending ?? null, to: reply.attending }, via: { from: null, to: via } } } satisfies Entry }
     }))
   } catch (error) {
     if (lockTimeout(error)) throw refuse('CHANGED')
     throw error
   }
+}
+
+// Everybody who holds meetings.attend in the body now (the Secretary and the Director of Ceremonies by default), each asked by the one rule (heldHere), so another body's holders are not told.
+async function attendersOf(em: EntityManager, body: Body): Promise<string[]> {
+  const seats = (await em.find(OfficePermission, { permission: 'meetings.attend' })).map((r) => ({ officeId: r.officeId, capacity: r.capacity }))
+  if (!seats.length) return []
+  const rows = await em.find(OfficeAssignment, { activeMarker: 1, $or: seats })
+  const found: string[] = []
+  for (const userId of new Set(rows.map((a) => a.userId))) if ((await heldHere(em, await holdings(em, userId), body)).has('meetings.attend')) found.push(userId)
+  return found
 }
 
 // A member's reply from the members' area. The signed-in person must be a linked member of the meeting's body now.
