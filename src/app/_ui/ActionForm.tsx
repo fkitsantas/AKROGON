@@ -6,6 +6,7 @@ import { ActionButton } from './ActionButton'
 import { keepFocus, watchFocus } from './focus'
 import { say } from './say'
 import { toast } from './toast'
+import { sendUnread } from './unread'
 
 type Act = (previous: Answer, form: FormData) => Promise<Answer>
 
@@ -39,6 +40,7 @@ export function ActionForm({ action, label, working, tone, asleep, id, closes, t
       message.current?.focus()
       return
     }
+    if (typeof state.unread === 'number') sendUnread(state.unread)
     if (!state.ok) return
     if (closes) { form.current?.closest('dialog')?.close(); if (message.current) message.current.hidden = true } // not shown again when the window is opened later
     if (closes || toastText) {

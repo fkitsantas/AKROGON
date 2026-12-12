@@ -524,6 +524,7 @@ form:has([name=run][value=chapter]:checked) .for-lodge,form:has([name=run][value
 @media (forced-colors:active){.pill,.presence-list{border:1px solid}}
 .live{list-style:none;padding:0;margin:0;position:fixed;z-index:9;right:1rem;top:1rem;display:grid;gap:.5rem;max-width:min(26rem,calc(100% - 2rem))}.live:empty{display:none}
 .live .toast>a,.live .toast .link{display:inline-flex;align-items:center;min-height:2.75rem}.live .toast>a{flex:1 1 14rem}
-@container (max-width:48rem){.live{right:.6rem;left:.6rem;max-width:none}}
+@container (max-width:48rem){.live{position:static;max-width:none;margin:0 0 1rem}} /* on a phone in the flow at the top of the page: never over a focused control */
 .side .count{margin-left:auto;min-width:1.5rem;padding:0 .45rem;border-radius:1rem;text-align:center;font-size:.85rem;font-weight:700;line-height:1.5rem;background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 1px var(--line-strong)}.side a[aria-current] .count{background:var(--on-accent);color:var(--accent)}
+@container (max-width:48rem){.side .bar>li:has(>a>.count){position:relative}.side .bar>li>a>.count{position:absolute;top:.1rem;right:.35rem;margin:0;min-width:1.25rem;font-size:.75rem;line-height:1.25rem}}
 @media (forced-colors:active){.side .count{border:1px solid}}
