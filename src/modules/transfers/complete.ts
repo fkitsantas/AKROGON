@@ -16,6 +16,7 @@ import { NOT_COVERED, standsBehind } from './cover'
 import { ADMIN_OFFICE_ID, type Body } from '../offices/permissions'
 import { dateCame, notReady, refuse, uuid } from './policy'
 import { inviteHandlers } from './invite'
+import { endClientGrantsOfLeavers } from '../mailbox/client-grants'
 import { change, holdersOf, lockGroup, lockOffice, lockTransfer, manager, mayNow, notify, scopeOfTransfer, transferEntry } from './service'
 
 // COMPLETION (docs/office-and-handover-model.md, "Completion is one transaction"; specification section 4). One office, or every open member of an
@@ -80,10 +81,14 @@ export type After = (em: EntityManager, ctx: { members: OfficeTransfer[]; group:
 type Options = { ignoreDate: boolean; after?: After }
 
 /**
- * The one way an assignment ends (a handover, and later a vacant seat at an Installation): the conditional update says which row it expects, and false means somebody else changed it.
+ * The one way an assignment ends (a handover, a vacant seat at an Installation, ending a seat): the conditional update says which row it expects, and null means somebody else changed it.
+ * It also ends the person's leave to use the office's mailbox in their own mail client (#192), so no path can skip that. The entries it returns (history of the ended leaves) go with the caller's own.
+ * A person put in the same office again by the same change has no leave either: a new holder is a new grant.
  */
-export async function endAssignmentRow(em: EntityManager, assignmentId: string, now: Date): Promise<boolean> {
-  return (await em.nativeUpdate(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { endedAt: now, activeMarker: null })) === 1
+export async function endAssignmentRow(em: EntityManager, assignmentId: string, now: Date, by: string): Promise<Entry[] | null> {
+  const row = await em.findOne(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { fields: ['userId'], refresh: true })
+  if (!row || (await em.nativeUpdate(OfficeAssignment, { id: assignmentId, activeMarker: 1 }, { endedAt: now, activeMarker: null })) !== 1) return null
+  return endClientGrantsOfLeavers(em, [row.userId], by)
 }
 
 // The plan of the Master Elect, locked right after its group (offices, group, plan, transfers): completion needs it confirmed and tied to this group.
@@ -203,7 +208,9 @@ async function run(em: EntityManager, known: Plan, by: By, opts: Options): Promi
     // 5. No separate last-Administrator check: the successor is made in the same transaction (second pass), so the office is never empty at a commit.
     // 6. End the outgoing assignment (all of them, then one flush).
     if (outgoing) {
-      if (!(await endAssignmentRow(em, outgoing.id, now))) throw refuse('HOLDER_CHANGED')
+      const ended = await endAssignmentRow(em, outgoing.id, now, by.userId ?? outgoing.userId)
+      if (!ended) throw refuse('HOLDER_CHANGED')
+      entries.push(...ended)
       left.add(outgoing.userId)
       leaving.set(t.id, outgoing.userId)
     }

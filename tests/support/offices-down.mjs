@@ -69,6 +69,8 @@ export async function downgradeBodies(run, postgres) {
 }
 // The presence migration (the newest of all) out, then every migration newer than the bodies one in turn: their columns, tables and rows. Call it before downgradeBodies.
 export async function downgradePresence(run) {
+  await run('drop table mailbox_client_grants') // the mail client migration is the newest of all, out before presence
+  await run(`delete from mikro_orm_migrations where name like '%\\_mail\\_client\\_grants'`)
   await run('drop table presence')
   await run(`delete from mikro_orm_migrations where name like '%\\_presence'`)
   await run(`delete from mikro_orm_migrations where name like '%\\_mail\\_lease'`) // the newest of all; its columns go with mail_drafts below

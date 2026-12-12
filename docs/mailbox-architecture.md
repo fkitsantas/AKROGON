@@ -48,9 +48,21 @@ New mail therefore appears when someone looks or at the next cron run, not insta
 
 ## Credentials
 
-Encrypted as described in [security-model.md](security-model.md#keys). The form accepts a new password and never shows the saved one. **Test connection** checks DNS, TLS, IMAP login, folders and SMTP login separately and gives a plain reason for each failure, without server banners or secrets.
+Encrypted as described in [security-model.md](security-model.md#keys). The form accepts a new password and never shows the saved one, with one exception (next section). **Test connection** checks DNS, TLS, IMAP login, folders and SMTP login separately and gives a plain reason for each failure, without server banners or secrets.
 
 Hosts and ports are restricted to prevent network probing. Many cPanel servers deliver mail on the same machine, so the server configuration can explicitly allow that one host.
+
+### The one exception: a person's own mail client
+
+The standard way to use an office's mailbox is inside the members' area (notices in the browser, phones later). As an exception the Administrator may let **one person who holds the office that owns the mailbox** set it up in their own mail client ([#192](https://github.com/fkitsantas/AKROGON/issues/192)). This is the only place a mailbox password is sent to a browser, and only with all of these:
+
+- **Permitted:** a live row in `mailbox_client_grants` for this mailbox and this person, given by a holder of the Administrator office (not by anyone who merely holds the assignable `mailbox.connect`, which a Secretary may have), signed in within the last 15 minutes. It is for one mailbox and one person, never an office. Every reveal checks again that the person still holds the office, that it is not archived, and that they signed in within the last 15 minutes.
+- **Confirmed:** the page `/mail/<id>/client` only asks. The settings come from a POST to `/mail/<id>/client/reveal` from this site; a link cannot show them.
+- **Shown once:** the answer is a page with server, port, security, user name and password, sent `no-store`, with no script. The first reveal sets `revealed_at` in the same transaction; a second one (a reload, a resubmitted form) is refused (`ALREADY_SHOWN`) until the Administrator chooses "Allow one more view" (audited as `mailbox.client.reallowed`). The grant stays live after a reveal. The password is never in an address, a log, an error, an email, a notice, a history entry or a task, and nothing is kept of it.
+- **Audited:** each reveal writes `mailbox.client.revealed` (who, which mailbox, when; no value) and a notice to every Administrator, in one transaction with the reveal: if either fails, nothing is shown.
+- **Ended:** the grant ends when the Administrator withdraws it, or when the person stops holding the office (a handover, ending the seat, closing the body; `endAssignmentRow`, which every path that ends a seat uses), and the reveal refuses without it even if a hook were missed. Both are audited (`mailbox.client.ended`).
+- **Membership is not the seat:** a membership ending (resigned, excluded, erased) does not end a grant while the person still holds the office, because no member path ends seats; the Administrator withdraws the grant. Every path that does end a seat (a handover, an Installation, ending a seat) goes through `endAssignmentRow`, and closing a body calls the same helper.
+- **Task:** whenever a grant ends, the Administrator office gets one open task, "Change the mailbox password at the host and enter the new one in Akrogon", because the old holder's mail client keeps working until the password is changed.
 
 ## Reading and sending
 
@@ -67,12 +79,13 @@ At completion of the office transfer:
 1. The former holder loses access in Akrogon immediately.
 2. The new holder gains it, with the full history.
 3. The checklist requires changing the mailbox password in cPanel, updating it in Akrogon and testing it.
+4. A leave to use the mailbox in their own mail client ends with the seat, and the Administrator gets a task to change the password (see the exception above).
 
 **Akrogon cannot remove mail already on someone's phone.** A holder who set up a device knows the password, and changing it may not end an open IMAP session at once on every server. The interface says both.
 
 ## Set up on my device
 
-Shows the real server names, ports, encryption and username with steps for iPhone, Android, Apple Mail, Outlook for Windows and Mac, and other clients. The password is not displayed; the Administrator passes it on separately. The page warns that messages will be stored on the device and that the lodge should agree a policy first. Lodges can turn this page off.
+Shows the real server names, ports, encryption and username with steps for iPhone, Android, Apple Mail, Outlook for Windows and Mac, and other clients. The password is not displayed here: a person the Administrator has allowed (see the exception above) is shown it once on a page of its own; otherwise the Administrator passes it on separately. The page warns that messages will be stored on the device and that the lodge should agree a policy first. Lodges can turn this page off.
 
 ## Guided workflows
 

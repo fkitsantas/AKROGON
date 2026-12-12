@@ -48,6 +48,25 @@ for (const server of databases) {
     }
     const planState = async (id) => (await w.d.q('select state, open_marker, done_at from installation_plans where id = ?', [id]))[0]
 
+    test('an Installation that leaves a granted person\'s seat vacant ends their leave to use the mailbox in their own mail client, and the Administrator gets the password task (#192)', async () => {
+      const x = await installation()
+      const office = await w.office(`Vacated Secretary ${++n}`, { permissions: ['tasks.manage'] }), G = await w.holder(office)
+      const { id } = await w.ok(A.session, 'connectMailbox', office, { address: `vacated${n}@lodge.example.org`, imapHost: 'mail.example.org', imapPort: '993', smtpHost: 'mail.example.org', smtpPort: '465', username: 'secretary', password: 'Correct-Horse-9 battery' })
+      await w.ok(A.session, 'grantClientAccess', id, { user: G.userId })
+      await w.d.q(`insert into installation_items (id, plan_id, office_id, seat, outcome, revision, record_only, updated_by, updated_at) values (?, ?, ?, 1, 'vacant', 0, ${w.d.postgres ? 'false' : '0'}, ?, ${w.d.ago(60)})`, [randomUUID(), x.planId, office, A.userId])
+      const tasks = () => w.count("office_tasks where title like 'Change the mailbox password%' and notes like ? and status = 'open'", [`%vacated${n}@%`])
+      assert.equal(await tasks(), 0)
+      assert.equal(await w.enqueueDue(), true)
+      await w.run()
+      assert.equal(await w.status(x.transfer), 'completed')
+      assert.deepEqual(await holders(office), [], 'the seat is vacant')
+      assert.equal(await w.count('mailbox_client_grants where mailbox_id = ? and active_marker = 1', [id]), 0, 'the leave ended')
+      assert.equal((await w.d.q('select ended_reason from mailbox_client_grants where mailbox_id = ?', [id]))[0].ended_reason, 'left_office')
+      assert.equal(await tasks(), 1, 'the Administrator is asked to change the password')
+      assert.equal(await w.count("audit_entries where action = 'mailbox.client.ended' and record_id = ?", [id]), 1)
+      assert.equal(await w.refused(G.session, 'revealClientSettings', id), 'NOT_FOUND')
+    })
+
     test('by the date, with no invitation, approval, acceptance or manager: the schedule completes it, the new person has an account and the seat, the plan is done', async () => {
       const x = await installation()
       assert.equal(await userOf(x.email), null, 'no account before')

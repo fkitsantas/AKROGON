@@ -30,7 +30,9 @@ export const afterInstallation: After = async (em, ctx) => {
       await em.nativeUpdate(InstallationItem, { id: item.id }, { appliedAssignmentId: holder.id, updatedAt: ctx.now })
       entries.push({ action: 'office.assignment.renewed', recordType: 'office_assignment', recordId: holder.id, officeId: item.officeId, changes: { year: { from: earlier + 1, to: earlier + 2 }, office: { from: office.name, to: office.name } } })
     } else {
-      if (!(await endAssignmentRow(em, holder.id, ctx.now))) throw refuse('HOLDER_CHANGED')
+      const ended = await endAssignmentRow(em, holder.id, ctx.now, holder.userId)
+      if (!ended) throw refuse('HOLDER_CHANGED')
+      entries.push(...ended)
       entries.push({ action: 'office.assignment.ended', recordType: 'office_assignment', recordId: holder.id, officeId: item.officeId, changes: { person: { from: holder.userId, to: null }, office: { from: office.name, to: null }, reason: { from: null, to: 'installation' } } })
     }
   }

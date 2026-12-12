@@ -57,6 +57,28 @@ const MailboxGrantSchema = defineEntity({
 export class MailboxGrant extends MailboxGrantSchema.class {}
 MailboxGrantSchema.setClass(MailboxGrant)
 
+// Leave to use one mailbox in the person's own mail client (#192): the one case where the password is shown, once, after a confirmation (client-grants.ts). Given by the Administrator to one
+// person for one mailbox. `active_marker` is 1 while it stands and NULL once it has ended, so a person has one live grant per mailbox and any amount of history. endedReason: withdrawn, left_office.
+const MailboxClientGrantSchema = defineEntity({
+  name: 'MailboxClientGrant',
+  tableName: 'mailbox_client_grants',
+  uniques: [{ name: 'mailbox_client_grants_live', properties: ['mailboxId', 'userId', 'activeMarker'] }],
+  indexes: [{ properties: ['userId'] }],
+  properties: {
+    id: p.uuid().primary().onCreate(() => randomUUID()),
+    mailboxId: p.uuid(),
+    userId: p.uuid(),
+    activeMarker: p.smallint().nullable(),
+    grantedBy: p.uuid(),
+    createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    revealedAt: p.datetime().length(3).nullable(), // set by the first reveal; later ones are refused until the Administrator allows one more (null again)
+    endedAt: p.datetime().length(3).nullable(),
+    endedReason: p.string().length(16).nullable(),
+  },
+})
+export class MailboxClientGrant extends MailboxClientGrantSchema.class {}
+MailboxClientGrantSchema.setClass(MailboxClientGrant)
+
 // What sync keeps of a mailbox's mail (docs/research/plan-mailboxes.md, step 4). Plain uuid columns, indexes and no foreign keys; only store.ts and sync.ts read or write them.
 // One row per server folder the mailbox follows. `uidValidity` is the server's number for the folder: if it changes the UIDs mean something else (sync.ts rebuilds).
 // `lastUid` is the cursor: everything up to it has been looked at. `syncedAt` is the last finished run and `failures` the runs in a row that failed (backoff, and a banner).

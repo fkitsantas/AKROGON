@@ -20,6 +20,8 @@ export const NOTICE_KINDS = {
   'mail.uncertain': { email: true, text: (office: string) => `An email from the ${office} mailbox was being sent when the connection failed, and it is not known whether it arrived. Open Mail, then Drafts, and say what happened.` },
   'mail.held': { email: false, text: (office: string) => `An approved email from the ${office} mailbox was held back before sending. Open Mail, then Drafts, to release or withdraw it.` },
   'mail.deletefailed': { email: false, text: (office: string) => `A message deleted in Akrogon could not be removed from the ${office} mailbox on the mail server. It stays hidden here. Open Mail to try again.` },
+  'mail.client.granted': { email: false, text: (office: string) => `The Administrator has let you use the ${office} mailbox in your own mail client. Open Mail, then the mailbox, to see how.` },
+  'mail.client.revealed': { email: false, text: (office: string) => `A person was shown the login of the ${office} mailbox, to use in their own mail client. The history says who.` },
   'file.damaged': { email: false, text: (office: string) => `A file kept by the lodge is missing or no longer matches what was stored. The ${office} should restore it from a backup.` }, // no name: the Administrator may not open the degree
   'restore.held': { email: false, text: (office: string) => `A handover of ${office} was paused because the installation was restored from a backup.` },
   'installation.elect.set': { email: true, text: (office: string) => `You have been chosen as the next ${office}. Nothing changes until the Installation; you will be asked to arrange the officers.` }, // the welcome: the one email of the Master Elect's route
@@ -60,6 +62,8 @@ const SUBJECTS: Record<NoticeKind, (office: string) => string> = {
   'mail.uncertain': (o) => `Not known whether an email from the ${o} mailbox arrived`,
   'mail.held': (o) => `An email from the ${o} mailbox was held back`,
   'mail.deletefailed': (o) => `A deleted message could not be removed from the ${o} mailbox on the server`,
+  'mail.client.granted': (o) => `You may use the ${o} mailbox in your own mail client`,
+  'mail.client.revealed': (o) => `The login of the ${o} mailbox was shown to a person`,
   'file.damaged': (o) => `A file kept by the lodge needs attention from the ${o}`,
   'restore.held': (o) => `The handover of ${o} was paused`,
   'lodgeyear.unset': () => 'Some by-law dates of the lodge year are not set',

@@ -38,7 +38,7 @@ export const WORDS: Record<Permission, Words> = {
   'mailbox.draft': { label: 'Draft replies', does: 'Also write replies in the office’s mailboxes and submit them for approval. Nothing is sent until someone with the right to send approves it.' },
   'mailbox.send': { label: 'Approve and send mail', does: 'Also approve a draft and send it from the office’s mailbox.' },
   'mailbox.manage': { label: 'Share the mailbox', does: 'Also give another office of the same body a level in this office’s mailboxes (read, draft or send), and take it away.' },
-  'mailbox.connect': { label: 'Connect a mailbox', does: 'Connect the mailbox of an office, replace its saved password and pause it. This does not let the person read the mail.' },
+  'mailbox.connect': { label: 'Connect a mailbox', does: 'Connect the mailbox of an office, replace its saved password and pause it. This does not let the person read the mail or see the password.' },
   'meetings.edit': { label: 'Plan the meetings', does: 'Add, change and cancel meetings, and say what work is to be done at each.' },
 }
 /** The groups the permissions are shown in on the Permissions tab. */
