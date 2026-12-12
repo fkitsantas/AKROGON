@@ -25,10 +25,12 @@ const nobody: ShellView = { lodge: null, person: null, pilot: false, menu: { gro
 // decides what is shown.
 export const officesHeld = cache(async (userId: string): Promise<Held[]> => {
   const em = await entityManager()
-  const assignments = (await em.find(OfficeAssignment, { userId, activeMarker: 1 })).sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
+  const assignments = await em.find(OfficeAssignment, { userId, activeMarker: 1 })
   if (!assignments.length) return []
   const [offices, grants] = await Promise.all([em.find(Office, { id: { $in: assignments.map((a) => a.officeId) } }), holdings(em.fork(), userId)]) // two reads at once: the wait is one round trip, not two
   const names = new Map(offices.map((o) => [o.id, o.name]))
+  // The office held longest first; two taken in the same second by name, so the order never changes between pages.
+  assignments.sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime() || (names.get(a.officeId) ?? '').localeCompare(names.get(b.officeId) ?? '') || a.officeId.localeCompare(b.officeId))
   return assignments.map((a) => ({
     id: a.officeId,
     office: names.get(a.officeId) ?? (a.officeId === ADMIN_OFFICE_ID ? ADMIN_OFFICE_NAME : 'Office'),
