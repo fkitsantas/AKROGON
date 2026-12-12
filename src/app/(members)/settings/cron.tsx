@@ -18,6 +18,8 @@ export function schedule(last: string | null | undefined): Schedule {
   if (last === null) return 'never'
   return scheduledWorkRunning(last) ? 'running' : 'late'
 }
+/** True when the person needs the steps: no call has arrived yet, or the calls have stopped. */
+export const needsHelp = (last: string | null | undefined) => ['never', 'late'].includes(schedule(last))
 /** A short, plain 'how long ago' for a time string, for the scheduled-call status. */
 export function ago(last: string): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(last).getTime()) / 60_000))
@@ -40,20 +42,20 @@ export function ScheduleStatus({ last, zone }: { last: string | null | undefined
 }
 
 // The scheduled call, for this installation. The secret is shown only to a person who may apply database changes (the Administrator), on this
-// page only, and is never logged. If the last call cannot be read the page says so instead of failing. The instructions are open until a call has arrived.
+// page only, and is never logged. If the last call cannot be read the page says so instead of failing. The instructions show only while no call has arrived or the calls have stopped: help is for when it does not work.
 export async function Cron({ last }: { last: string | null | undefined }) {
   const secret = await personMay('database.apply')
   const header = `${shared()}/tick-header`
   return <Sheet title="Scheduled work" id="cron">
     <p className="quiet">Some of Akrogon&rsquo;s work (sending queued messages, checking for updates) happens only when something calls it every 15 minutes. Your hosting account has to be told to do that.</p>
     <ScheduleStatus last={last} zone={await lodgeZone()} />
-    <details className="how" open={schedule(last) !== 'running'}>
-      <summary>How to add the scheduled call in cPanel</summary>
+    {needsHelp(last) && <div className="how">
+      <h3>How to add the scheduled call in cPanel</h3>
       <p>In cPanel, open <strong>Cron Jobs</strong> and add a job that runs every 15 minutes with this command:</p>
       <pre>{`curl -fsS -X POST -H @${header} https://${config().hosts[0]}/api/internal/tick >/dev/null`}</pre>
       {secret
         ? <><p>First make the file <code>{header}</code> in File Manager, with this one line in it, and set its permissions to 600:</p><pre>{`x-akrogon-tick: ${config().tickSecret}`}</pre></>
         : <p>The file <code>{header}</code> holds the secret line. Only the Administrator is shown it here.</p>}
-    </details>
+    </div>}
   </Sheet>
 }

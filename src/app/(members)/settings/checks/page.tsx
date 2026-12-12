@@ -3,7 +3,7 @@ import { getSettings } from '../../../../modules/lodge/service'
 import { allowed as may } from '../../../../modules/offices/guard'
 import { config } from '../../../../platform/config'
 import { Notice, PageHeading, SignedOut, Sheet } from '../../../_ui/parts'
-import { ScheduleStatus, lastTick } from '../cron'
+import { ScheduleStatus, lastTick, needsHelp } from '../cron'
 import { TestEmail } from './test-email'
 
 export const dynamic = 'force-dynamic'
@@ -28,7 +28,7 @@ export default async function Checks() {
     </Sheet>
     <Sheet title="Scheduled work" id="schedule">
       <ScheduleStatus last={last} zone={await lodgeZone()} />
-      <div className="acts"><a className="btn plain" href={`/settings/checks?checked=${Date.now()}#schedule`}>Check again</a><a href="/settings#cron">How to add it</a></div>
+      <div className="acts"><a className="btn plain" href={`/settings/checks?checked=${Date.now()}#schedule`}>Check again</a>{needsHelp(last) && <a href="/settings#cron">How to add it</a>}</div>
     </Sheet>
   </>
 }
