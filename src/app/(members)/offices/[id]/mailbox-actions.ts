@@ -2,7 +2,7 @@
 import { answering, type Answer } from '../../../_ui/answer'
 import { connectMailbox, removeMailbox, replaceMailboxPassword, setMailboxPaused, testMailbox } from '../../../../modules/mailbox/service'
 import { endGrant, grantMailbox } from '../../../../modules/mailbox/grants'
-import { grantClientAccess, withdrawClientAccess } from '../../../../modules/mailbox/client-grants'
+import { allowAnotherView, grantClientAccess, withdrawClientAccess } from '../../../../modules/mailbox/client-grants'
 import { MAILBOX_MESSAGES, TEST_WORDS } from './mailbox-words'
 
 // The mailboxes of one office. Each action only passes the form on: the service checks mailbox.connect in the office's body itself. No redirect(), and nothing is closed over:
@@ -45,8 +45,11 @@ export async function endGrantAction(_: Answer, form: FormData): Promise<Answer>
 
 // Own mail client: the Administrator lets one person who holds the office see the mailbox's login once, or takes the leave back. The service checks mailbox.connect and a recent sign-in.
 export async function grantClientAction(_: Answer, form: FormData): Promise<Answer> {
-  return run(async () => { await grantClientAccess(form.get('mailbox'), Object.fromEntries(form)); return { ok: 'Saved. The person may now ask to see the login, once at a time, from the mailbox page. Nothing has been shown yet.' } })
+  return run(async () => { await grantClientAccess(form.get('mailbox'), Object.fromEntries(form)); return { ok: 'Saved. The person may now ask to see the login once, from the mailbox page. Nothing has been shown yet.' } })
 }
 export async function withdrawClientAction(_: Answer, form: FormData): Promise<Answer> {
   return run(async () => { await withdrawClientAccess(form.get('mailbox'), form.get('user')); return { ok: 'Withdrawn. Change the mailbox password at the host and enter the new one here: a task has been added for the Administrator.' } })
+}
+export async function allowAnotherViewAction(_: Answer, form: FormData): Promise<Answer> {
+  return run(async () => { await allowAnotherView(form.get('mailbox'), form.get('user')); return { ok: 'Done. The person may be shown the login once more.' } })
 }

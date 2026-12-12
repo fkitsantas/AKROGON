@@ -14,11 +14,19 @@ export default async function ClientPage({ params }: { params: Promise<{ id: str
   const access = await clientAccessOf(id).catch(() => null)
   if (!access) return <><PageHeading title={TITLE} back={<a href="/mail">Back to the mailboxes</a>} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice></>
   return <>
-    <PageHeading title={TITLE} back={<a href={`/mail/${id}`}>Back to the mailbox</a>} lead={`The ${access.office} mailbox, ${access.address}.`} />
-    <Notice label="Before you continue.">The Administrator has allowed you to set this mailbox up in your own mail client. The next page shows its password once. It is not sent by email and is not shown again unless you ask again. Each time you ask is written in the history, and the Administrators are told. Make sure nobody can see your screen, and do not copy it anywhere that others can read. If you stop holding this office, the Administrator will change the password.</Notice>
-    <form method="post" action={`/mail/${id}/client/reveal`}>
-      <button type="submit" className="btn">Show me the login settings</button>
-    </form>
-    <p><a href={`/mail/${id}`}>No, go back</a></p>
+    <PageHeading title={TITLE} back={<a href={`/mail/${id}`}>Back to the mailbox</a>} lead={`The Administrator has allowed you to set up the ${access.office} mailbox, ${access.address}, in your own mail client.`} />
+    {access.shown
+      ? <Notice tone="warn" label="Already shown.">The login was shown once. To see it again, ask the Administrator to allow one more view.</Notice>
+      : <>
+        <ul>
+          <li>The password is shown once. It is not emailed.</li>
+          <li>Each view is written in the history, and the Administrators are told.</li>
+          <li>Make sure nobody can see your screen.</li>
+        </ul>
+        <form method="post" action={`/mail/${id}/client/reveal`}>
+          <button type="submit" className="btn">Show the password once</button>
+        </form>
+      </>}
+    <p><a href={`/mail/${id}`}>Go back</a></p>
   </>
 }

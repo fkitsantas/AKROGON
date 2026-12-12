@@ -107,6 +107,7 @@ const SAYINGS: Record<string, Say> = {
   'mailbox.granted': () => 'gave an office a level in a mailbox, or changed it',
   'mailbox.grant.ended': () => 'ended the level an office had in a mailbox',
   'mailbox.client.granted': () => 'let a person use a mailbox in their own mail client',
+  'mailbox.client.reallowed': () => 'allowed a person to be shown the login of a mailbox once more',
   'mailbox.client.ended': () => 'ended a person’s leave to use a mailbox in their own mail client',
   'mailbox.client.revealed': () => 'was shown the login of a mailbox, for their own mail client',
   'mailbox.removed': () => 'removed the connection of a mailbox',

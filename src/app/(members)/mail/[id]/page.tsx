@@ -21,7 +21,7 @@ export default async function Threads({ params, searchParams }: { params: Promis
   if (!(await currentPerson().catch(() => null))) return <><PageHeading title={TITLE} /><SignedOut /></>
   const cursor = first(query.at) && first(query.after) ? { at: first(query.at), id: first(query.after) } : undefined
   const [list, state, zone, removing, ownClient] = await Promise.all([listThreads(id, cursor).catch(() => null), syncState(id).catch(() => null), lodgeZone(), deletionState(id).catch(() => null), clientAccessOf(id).catch(() => null)])
-  if (!list || !state) return <><PageHeading title={TITLE} back={<a href="/mail">Back to the mailboxes</a>} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice></>
+  if (!list || !state) return <><PageHeading title={TITLE} back={<a href="/mail">Back to the mailboxes</a>} /><Notice tone="warn" label="Not available.">{NOT_HERE}</Notice>{ownClient && <p><a className="btn plain" href={`/mail/${id}/client`}>Use your own mail client</a></p>}</>
   return <>
     <PageHeading title="Inbox" back={<a href="/mail">Back to the mailboxes</a>} lead={state.checkedAt ? `Last checked ${dateTimeIn(new Date(state.checkedAt), zone)}.` : 'Not checked yet. Use Check now.'} />
     {state.failures > 0 && <Notice tone="warn" label="Mail server.">The mail server is not answering, so this list may be out of date. {state.failures >= 3 ? 'Whoever connected the mailbox should check its settings.' : 'It will be tried again.'}</Notice>}

@@ -56,7 +56,7 @@ export const BODY_PERMISSIONS = [
   'mailbox.draft', // level 2: also write and submit drafts
   'mailbox.send', // level 3: also approve and send
   'mailbox.manage', // level 4: also grant and end other offices' levels in the mailbox
-  'mailbox.connect', // connect an office's mailbox, replace its password, pause it; gives no right to read any message (the Administrator holds it and reads nothing)
+  'mailbox.connect', // connect an office's mailbox, replace its password, pause it; gives no right to read any message or to see its password (the Administrator holds it and reads nothing; only the Administrator office may allow a person to use the mailbox in their own mail client, #192)
   'minutes.manage', // draft, correct and confirm the minutes of the body's meetings, set the degree that may read them, and make their PDF
   'clearance.manage', // record and withdraw a member's request for a clearance certificate (Rule 175), and see the requests of the body
   'clearance.state', // state whether a member who asked for a certificate is indebted, to what date, and when a debt was discharged (the Treasurer's)
@@ -149,7 +149,7 @@ export const LABELS: Record<Permission, string> = {
   'mailbox.draft': 'Also write drafts of replies in the office’s mailboxes, for approval',
   'mailbox.send': 'Also approve and send mail from the office’s mailboxes',
   'mailbox.manage': 'Also give other offices of the body a level in the office’s mailboxes, and end it',
-  'mailbox.connect': 'Connect an office’s mailbox, replace its password and pause it (this gives no right to read its mail)',
+  'mailbox.connect': 'Connect an office’s mailbox, replace its password and pause it (this gives no right to read its mail or to see its password)',
   'minutes.manage': 'Write, correct and confirm the minutes, and say which degree may read them',
   'clearance.manage': 'Record and withdraw requests for clearance certificates',
   'clearance.state': 'State whether a member asking for a clearance certificate is indebted',

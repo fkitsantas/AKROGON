@@ -57,7 +57,7 @@ const MailboxGrantSchema = defineEntity({
 export class MailboxGrant extends MailboxGrantSchema.class {}
 MailboxGrantSchema.setClass(MailboxGrant)
 
-// Leave to use one mailbox in the person's own mail client (#192): the one case where the password is shown, once a time, after a confirmation (client-grants.ts). Given by the Administrator to one
+// Leave to use one mailbox in the person's own mail client (#192): the one case where the password is shown, once, after a confirmation (client-grants.ts). Given by the Administrator to one
 // person for one mailbox. `active_marker` is 1 while it stands and NULL once it has ended, so a person has one live grant per mailbox and any amount of history. endedReason: withdrawn, left_office.
 const MailboxClientGrantSchema = defineEntity({
   name: 'MailboxClientGrant',
@@ -71,6 +71,7 @@ const MailboxClientGrantSchema = defineEntity({
     activeMarker: p.smallint().nullable(),
     grantedBy: p.uuid(),
     createdAt: p.datetime().length(3).onCreate(() => new Date()),
+    revealedAt: p.datetime().length(3).nullable(), // set by the first reveal; later ones are refused until the Administrator allows one more (null again)
     endedAt: p.datetime().length(3).nullable(),
     endedReason: p.string().length(16).nullable(),
   },

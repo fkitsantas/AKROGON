@@ -3,7 +3,7 @@ import { Confirm, Empty, Field, Sheet } from '../../../_ui/parts'
 import type { ClientGrantsView } from '../../../../modules/mailbox/client-grants'
 import type { MailboxView } from '../../../../modules/mailbox/service'
 import { ActionForm, CancelForm } from '../forms'
-import { connectMailboxAction, grantClientAction, withdrawClientAction, pauseMailboxAction, removeMailboxAction, replacePasswordAction, testMailboxAction } from './mailbox-actions'
+import { allowAnotherViewAction, connectMailboxAction, grantClientAction, withdrawClientAction, pauseMailboxAction, removeMailboxAction, replacePasswordAction, testMailboxAction } from './mailbox-actions'
 
 // The mailboxes of one office, for a person who may connect them. Display only: the service checks again, and it never gives the password, so there is none to show.
 // An archived office can still have a mailbox paused or removed, and nothing else. Reading the mail is not here yet. Without script every button is a plain form.
@@ -30,14 +30,24 @@ export function Mailboxes({ officeId, list, clients, archived, dialog, here }: {
       </span>
     </li>)}</ul>}
     {list.length > 0 && <Sheet title="Own mail client" id="mail-client">
-      <p className="quiet">The usual way to use a mailbox is here, in Akrogon. As an exception you may let one person who holds this office set the mailbox up in their own mail client. They are then shown the server, port, security, user name and password once each time they ask, after confirming, and every time is written in the history and told to the Administrators. The leave ends when you withdraw it or the person stops holding the office. Their mail client keeps working until the password is changed at the host, so a task to change it is then added for the Administrator.</p>
+      <p className="quiet">The usual way to use a mailbox is here in Akrogon. As an exception, you may allow one person who holds this office to set it up in their own mail client.</p>
+      <ul>
+        <li>They are shown the server, port, security, user name and password once, after confirming. Each view is written in the history, and the Administrators are told.</li>
+        <li>The permission ends when you withdraw it or when they stop holding the office. Their mail client keeps working until the password is changed at the host, so a task to change it is added for the Administrator.</li>
+        <li>To let them see it again, choose Allow one more view.</li>
+      </ul>
       {list.map((m) => { const c = clients[m.id]; return c && <div key={m.id} className="of-stack">
         <h3>{m.address}</h3>
         {c.grants.length === 0 ? <Empty>Nobody may use this mailbox in their own mail client.</Empty> : <ul className="rows">{c.grants.map((g) => <li key={g.userId}>
-          <span><b>{g.email}</b></span><span className="state">May ask to see the login</span>
-          <span className="actions"><ActionForm action={withdrawClientAction} label={`Withdraw: ${g.email}, ${m.address}`} tone="danger"><input type="hidden" name="mailbox" value={m.id} /><input type="hidden" name="user" value={g.userId} /></ActionForm></span>
+          <span><b>{g.email}</b></span><span className="state">{g.shown ? 'Login shown' : 'Not yet shown'}</span>
+          <span className="actions">
+            {g.shown && <ActionForm action={allowAnotherViewAction} label={`Allow one more view: ${g.email}, ${m.address}`} tone="plain"><input type="hidden" name="mailbox" value={m.id} /><input type="hidden" name="user" value={g.userId} /></ActionForm>}
+            <Confirm summary={`Withdraw: ${g.email}, ${m.address}…`}>
+              <ActionForm action={withdrawClientAction} label={`Withdraw the permission: ${g.email}, ${m.address}`} tone="danger"><input type="hidden" name="mailbox" value={m.id} /><input type="hidden" name="user" value={g.userId} /></ActionForm>
+            </Confirm>
+          </span>
         </li>)}</ul>}
-        {!archived && c.holders.length > 0 && <ActionForm action={grantClientAction} label={`Let this person use their own mail client: ${m.address}`}>
+        {!archived && c.holders.length > 0 && <ActionForm action={grantClientAction} label={`Allow this person to use their own mail client: ${m.address}`}>
           <input type="hidden" name="mailbox" value={m.id} />
           <Field label={`Person for ${m.address}`} hint="Only someone who holds this office. You will be asked to have signed in within the last 15 minutes."><select name="user" required>{c.holders.map((h) => <option key={h.userId} value={h.userId}>{h.email}</option>)}</select></Field>
         </ActionForm>}

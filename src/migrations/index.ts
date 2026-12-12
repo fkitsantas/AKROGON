@@ -110,7 +110,7 @@ import { Migration20261210163739_presence as mysql38 } from './mysql/Migration20
 import { Migration20261210163739_presence as postgres38 } from './postgres/Migration20261210163739_presence'
 
 // The mail client migration adds the Administrator's leave for one person to use a mailbox in their own mail client (#192).
-import { Migration20261211234548_mail_client_grants as mysql39 } from './mysql/Migration20261211234548_mail_client_grants'
-import { Migration20261211234548_mail_client_grants as postgres39 } from './postgres/Migration20261211234548_mail_client_grants'
+import { Migration20261212005207_mail_client_grants as mysql39 } from './mysql/Migration20261212005207_mail_client_grants'
+import { Migration20261212005207_mail_client_grants as postgres39 } from './postgres/Migration20261212005207_mail_client_grants'
 
 export const migrations = { mysql: [mysql1, mysql2, mysql3, mysql4, mysql5, mysql6, mysql7, mysql8, mysql9, mysql10, mysql11, mysql12, mysql13, mysql14, mysql15, mysql16, mysql18, mysql19, mysql20, mysql21, mysql22, mysql23, mysql24, mysql25, mysql26, mysql27, mysql28, mysql29, mysql30, mysql31, mysql32, mysql33, mysql34, mysql35, mysql36, mysql37, mysql38, mysql39], postgres: [postgres1, postgres2, postgres3, postgres4, postgres5, postgres6, postgres7, postgres8, postgres9, postgres10, postgres11, postgres12, postgres13, postgres14, postgres15, postgres16, postgres18, postgres19, postgres20, postgres21, postgres22, postgres23, postgres24, postgres25, postgres26, postgres27, postgres28, postgres29, postgres30, postgres31, postgres32, postgres33, postgres34, postgres35, postgres36, postgres37, postgres38, postgres39] }

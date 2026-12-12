@@ -270,6 +270,8 @@ for (const server of databases) {
       assert.deepEqual(view.grants.map((g) => g.userId), [x.S.userId])
       assert.deepEqual(view.holders, [])
       assert.deepEqual((await entries(x.id)).map((e) => e.action), ['mailbox.connected', 'mailbox.client.granted'])
+      const SEC = await w.holder(await w.office(`Clerk ${++n}`, { permissions: ['mailbox.connect'] }))
+      assert.equal(await w.refused(SEC.session, 'grantClientAccess', x.id, { user: x.S.userId }), 'FORBIDDEN', 'mailbox.connect alone is not enough: the office of the Administrator only')
     })
 
     test('the reveal needs a live grant for this mailbox and this person: no grant, an ended one, another mailbox, another person and a person who left all get NOT_FOUND, and nothing is written', async () => {
@@ -309,8 +311,57 @@ for (const server of databases) {
       assert.equal(history[0].actor_id, x.S.userId, 'the action keeps the person')
       for (const table of ['audit_entries', 'notices', 'jobs', 'office_tasks']) assert.ok(!JSON.stringify(await w.d.q(`select * from ${table}`)).includes(PASSWORD), `no password in ${table}`)
       for (const admin of [A, A2]) assert.equal(await w.count("notices where kind = 'mail.client.revealed' and user_id = ? and record_id = ?", [admin.userId, x.id]), 1, 'every Administrator is told')
+      assert.equal(await live(x.id, x.S.userId), 1, 'the grant stays live after the reveal: leaving the office still ends it')
+      assert.ok((await w.d.q('select revealed_at from mailbox_client_grants where mailbox_id = ?', [x.id]))[0].revealed_at, 'marked as shown')
+    })
+
+    test('shown once: a second reveal (a resubmitted form, a reload) is refused until the Administrator allows one more view, and each view is written', async () => {
+      const x = await own(), S2 = await w.holder(await w.office(`Other ${++n}`, { permissions: ['tasks.manage'] }))
+      await w.ok(A.session, 'grantClientAccess', x.id, { user: x.S.userId })
+      assert.equal((await w.ok(x.S.session, 'clientAccessOf', x.id)).shown, false)
       await w.ok(x.S.session, 'revealClientSettings', x.id)
-      assert.equal(await w.count("audit_entries where action = 'mailbox.client.revealed' and record_id = ?", [x.id]), 2, 'each time is written')
+      assert.equal(await w.refused(x.S.session, 'revealClientSettings', x.id), 'ALREADY_SHOWN', 'the same POST again')
+      assert.equal((await w.ok(x.S.session, 'clientAccessOf', x.id)).shown, true)
+      assert.equal(await w.count("audit_entries where action = 'mailbox.client.revealed' and record_id = ?", [x.id]), 1, 'a refused one writes nothing')
+      assert.equal(await w.refused(x.S.session, 'allowAnotherView', x.id, x.S.userId), 'FORBIDDEN', 'the person cannot allow it themself')
+      assert.equal(await w.refused(S2.session, 'allowAnotherView', x.id, x.S.userId), 'FORBIDDEN')
+      await w.ok(A.session, 'allowAnotherView', x.id, x.S.userId)
+      assert.equal(await w.refused(A.session, 'allowAnotherView', x.id, x.S.userId), 'UNCHANGED', 'not shown since: nothing to allow')
+      assert.equal((await w.ok(x.S.session, 'revealClientSettings', x.id)).password, PASSWORD)
+      assert.equal(await w.refused(x.S.session, 'revealClientSettings', x.id), 'ALREADY_SHOWN')
+      assert.equal(await w.count("audit_entries where action = 'mailbox.client.revealed' and record_id = ?", [x.id]), 2)
+      assert.equal(await w.count("audit_entries where action = 'mailbox.client.reallowed' and record_id = ?", [x.id]), 1)
+      const before_ = await tasks()
+      await w.ok(A.session, 'endAssignment', x.S.assignment)
+      assert.equal(await tasks(), before_ + 1, 'a grant that was shown still ends with the seat, and the task is made')
+    })
+
+    test('only the Administrator office gives, withdraws or allows again: a holder of mailbox.connect (a Secretary) cannot, not even for themself, and cannot see the grants', async () => {
+      const office = await w.office(`Secretary ${++n}`, { permissions: ['mailbox.connect', 'tasks.manage'] }), S = await w.holder(office)
+      const { id } = await w.ok(A.session, 'connectMailbox', office, form())
+      assert.equal(await w.refused(S.session, 'grantClientAccess', id, { user: S.userId }), 'FORBIDDEN', 'not to themself')
+      assert.equal(await w.refused(S.session, 'clientGrantsOf', id), 'FORBIDDEN')
+      assert.equal(await live(id, S.userId), 0)
+      await w.ok(A.session, 'grantClientAccess', id, { user: S.userId })
+      assert.equal(await w.refused(S.session, 'withdrawClientAccess', id, S.userId), 'FORBIDDEN')
+      assert.equal(await w.refused(S.session, 'allowAnotherView', id, S.userId), 'FORBIDDEN')
+      assert.equal(await live(id, S.userId), 1)
+      assert.equal(await w.ok(S.session, 'connectMailbox', office, form()).then((r) => !!r.id), true, 'mailbox.connect itself still works')
+      assert.equal(await w.count('mailbox_client_grants where granted_by = ?', [S.userId]), 0)
+    })
+
+    test('a reveal and a withdrawal at the same moment go one after the other: the grant ends either way, and a reveal that got through is the one that was marked and written', async () => {
+      const x = await own()
+      await w.ok(A.session, 'grantClientAccess', x.id, { user: x.S.userId })
+      const answers = await w.holding('select id from mailbox_client_grants where mailbox_id = ? for update', [x.id], async (started) => {
+        started.push(w.call(0, x.S.session, 'revealClientSettings', x.id), w.call(1, A.session, 'withdrawClientAccess', x.id, x.S.userId))
+        await w.waitFor(2)
+      })
+      const revealed = answers[0].ok
+      assert.equal(answers[1].ok, true, 'the withdrawal always succeeds')
+      assert.equal(await live(x.id, x.S.userId), 0)
+      assert.equal(await w.count("audit_entries where action = 'mailbox.client.revealed' and record_id = ?", [x.id]), revealed ? 1 : 0)
+      assert.equal(await w.count('mailbox_client_grants where mailbox_id = ? and revealed_at is not null', [x.id]), revealed ? 1 : 0)
     })
 
     test('the leave ends when the Administrator withdraws it, and then the Administrator has a task to change the password; both are audited and a second withdrawal finds nothing', async () => {

@@ -10,6 +10,7 @@ export const MAILBOX_MESSAGES: Record<string, string> = {
   OTHER_BODY: 'A mailbox can be shared only with an office of the same body. The lodge and the chapter are separate.',
   SIGN_IN_AGAIN: 'For safety, sharing a mailbox needs a sign-in from the last 15 minutes, and yours is older. Nothing was changed. Sign in again with a new code, and come back to this page.',
   WAIT: 'This mailbox was tested a moment ago. Please wait half a minute before testing it again.',
+  ALREADY_SHOWN: 'The login has already been shown.',
   CHANGED: 'Someone else changed this at the same moment, so nothing was changed. Look at the page as it is now and try again.',
 }
 // What Test connection says. Fixed sentences: the server's own words are never shown (they can hold names and banners).
