@@ -124,7 +124,7 @@ for (const server of databases) describe(`live notices on ${server.server} ${ser
 
   test('Last-Event-ID resumes: what came after it is sent, what came before is not', async () => {
     const old = await notice(ids.sec, 'handover.started', 5)
-    const early = await notice(ids.sec, 'handover.started', 2 / 60) // two seconds before late: made in the same instant their order would be their random ids'
+    const early = await notice(ids.sec, 'handover.started', 2 / 60) // two seconds before late: made in the same instant their order would be their random ids
     const late = await notice(ids.sec, 'transfer.accepted')
     const cursor = new Date(Date.now() - 20_000).toISOString()
     const s = await stream(sec, { extra: { ...same, 'last-event-id': cursor } })
