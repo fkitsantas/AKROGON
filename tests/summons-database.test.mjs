@@ -192,6 +192,48 @@ for (const server of databases) {
       assert.ok(JSON.stringify(entry[0].changes).includes('"from":"yes"'), 'the history keeps what the answer was before')
     })
 
+    test('a changed reply: the history keeps attending, dining, guests and the way it came from and to, never the guest note; nobody is told of their own change, a guest note alone tells nobody, a repeat before reading adds no second notice, the link tells like the app, the other body is not told', async () => {
+      const id = await meeting(S, '2031-07-15'), chapterId = await meeting(CH, '2031-07-16', 'chapter')
+      await w.ok(S.session, 'saveSummons', id, dinner); await w.ok(CH.session, 'saveSummons', chapterId, dinner)
+      const a = await member('lodge', { linked: true }), c = await member('chapter', { linked: true })
+      await w.ok(S.session, 'sendSummons', id); await w.ok(CH.session, 'sendSummons', chapterId); await w.run()
+      const told = async (meetingId) => (await w.d.q("select user_id from notices where kind = 'meeting.reply.changed' and record_id = ?", [meetingId])).map((r) => r.user_id)
+      const entries = async (meetingId) => (await w.d.q("select changes from audit_entries where record_id = ? and action = 'meeting.reply'", [meetingId])).map((r) => (typeof r.changes === 'string' ? JSON.parse(r.changes) : r.changes))
+      await w.ok(a.person.session, 'replyInApp', id, reply(id, { guestNote: 'Bro. Secret Note' }))
+      await w.ok(a.person.session, 'replyInApp', id, reply(id, { guestNote: 'Another Text' }))
+      assert.equal((await told(id)).length, 0, 'a guest note alone changes no number')
+      await w.ok(a.person.session, 'replyInApp', id, reply(id, { attending: 'no', dining: 'no', guests: 0 }))
+      const changed = (await entries(id)).find((e) => e.attending?.from === 'yes' && e.attending?.to === 'no')
+      assert.ok(changed, 'the entry for yes to no')
+      assert.deepEqual([changed.dining, changed.guests, changed.via], [{ from: true, to: null }, { from: 1, to: 0 }, { from: 'app', to: 'app' }])
+      assert.ok(!JSON.stringify(await entries(id)).includes('Secret Note') && !JSON.stringify(await entries(id)).includes('Another Text'), 'no free text in the history')
+      assert.deepEqual((await told(id)).sort(), [S.userId, D.userId].sort())
+      await w.ok(a.person.session, 'replyInApp', id, reply(id, { guests: 2 }))
+      const guests = (await entries(id)).find((e) => e.guests?.from === 0 && e.guests?.to === 2)
+      assert.ok(guests, 'guests from and to')
+      assert.equal((await told(id)).length, 2, 'the holders already have an unread notice for this meeting: no second one')
+      // the link tells like the app
+      const b = await member('lodge', { linked: true }), other = await meeting(S, '2031-07-22')
+      await w.ok(S.session, 'saveSummons', other, dinner); await w.ok(S.session, 'sendSummons', other); await w.run()
+      const token = w.linkFor(b.email, 'reply')
+      await w.ok(null, 'replyByLink', token, reply(other)); await w.ok(null, 'replyByLink', token, reply(other, { guests: 4 }))
+      assert.deepEqual((await told(other)).sort(), [S.userId, D.userId].sort(), 'the link: the holders of this body, once each')
+      // the chapter's change does not tell the lodge
+      await w.ok(c.person.session, 'replyInApp', chapterId, reply(chapterId)); await w.ok(c.person.session, 'replyInApp', chapterId, reply(chapterId, { guests: 3 }))
+      assert.deepEqual(await told(chapterId), [CH.userId], 'only the chapter\'s holder')
+    })
+
+    test('a holder of meetings.attend who is also a member and changes their own reply is not told of it', async () => {
+      const id = await meeting(S, '2031-07-29')
+      await w.ok(S.session, 'saveSummons', id, dinner)
+      const pid = randomUUID()
+      await w.d.q(`insert into people (id, first_name, last_name, email, user_id, created_at) values (?, 'Sec', 'Retary', ?, ?, ${w.d.ago(0)})`, [pid, (await w.d.q('select email from users where id = ?', [S.userId]))[0].email, S.userId])
+      await w.d.q(`insert into memberships (id, person_id, body, current_status, created_at, linked_at) values (?, ?, 'lodge', 'active', ${w.d.ago(0)}, ${w.d.ago(0)})`, [randomUUID(), pid])
+      await w.ok(S.session, 'sendSummons', id)
+      await w.ok(S.session, 'replyInApp', id, reply(id)); await w.ok(S.session, 'replyInApp', id, reply(id, { guests: 5 }))
+      assert.deepEqual((await w.d.q("select user_id from notices where kind = 'meeting.reply.changed' and record_id = ?", [id])).map((r) => r.user_id), [D.userId], 'the Director of Ceremonies, not the person who changed it')
+    })
+
     test('attendance: only after the meeting begins, only by the Secretary or the Director of Ceremonies, members of this body and named visitors, replaced as a whole, counts only in the history', async () => {
       const id = await meeting(S, '2031-08-01')
       const a = await member('lodge'), b = await member('lodge'), other = await member('chapter')
