@@ -159,7 +159,7 @@ export async function world(server, { mail = true } = {}) {
     : ((await d.q("show global status like 'Innodb_deadlocks'"))[0]?.Value ?? null) === null ? null : Number((await d.q("show global status like 'Innodb_deadlocks'"))[0].Value)
   w.waiting = async () => Number((await d.q(d.postgres
     ? "select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"
-    : "select count(*) as n from information_schema.innodb_trx where trx_state = 'LOCK WAIT'"))[0].n)
+    : "select count(*) as n from information_schema.innodb_trx t join information_schema.processlist p on p.id = t.trx_mysql_thread_id where t.trx_state = 'LOCK WAIT' and p.db = database()"))[0].n)
   // The 150 ms is deliberate: MariaDB serves innodb_trx from a cache that is renewed only when nobody has read it for 100 ms, so a faster poll never sees a new wait.
   w.waitFor = async (n, what = w.waiting, label = 'lock waits') => { if (await alone(async () => { for (let i = 0; i < 120; i++) { if ((await what()) >= n) return true; await sleep(150) } return false })) return; throw new Error(`fewer than ${n} ${label}; database: ${JSON.stringify(await d.q(d.postgres ? "select state, wait_event_type, left(query, 120) as query from pg_stat_activity where datname = current_database()" : 'select id, state, left(info, 120) as info from information_schema.processlist'))}; worker logs: ${workers.map((x) => x?.log().slice(-600)).join(' | ')}`) }
   w.sleeping = async () => Number((await d.q(d.postgres
