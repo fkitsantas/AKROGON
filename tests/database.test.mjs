@@ -304,7 +304,8 @@ for (const database of databases) {
 
       test('a backup of about 100 MB of records fits in a small memory limit', async () => {
         // A copy that held the rows in memory would run out of memory here: the backup is about 110 MB before compression.
-        const small = await startApp({ database, env: { NODE_OPTIONS: `--max-old-space-size=${heapMB}` } })
+        // This test is about memory, not speed: the 25 s request limit is raised so a slow machine cannot fail it with TOO_SLOW.
+        const small = await startApp({ database, env: { NODE_OPTIONS: `--max-old-space-size=${heapMB}` }, prepare: (home) => patchServer(home, [['=25e3){let ', '=6e5){let ']]) })
         try {
           const r = await backupAction(small)
           const name = r.text.match(fileName)?.[0]

@@ -47,9 +47,9 @@ export async function Cron({ last }: { last: string | null | undefined }) {
   const secret = await personMay('database.apply')
   const header = `${shared()}/tick-header`
   return <Sheet title="Scheduled work" id="cron">
-    <p className="quiet">Some of Akrogon&rsquo;s work (sending queued messages, checking for updates) happens only when something calls it every 15 minutes. Your hosting account has to be told to do that.</p>
+    {needsHelp(last) && <p className="quiet">Some of Akrogon&rsquo;s work (sending queued messages, checking for updates) happens only when something calls it every 15 minutes. Your hosting account has to be told to do that.</p>}
     <ScheduleStatus last={last} zone={await lodgeZone()} />
-    {needsHelp(last) && <div className="how">
+    {needsHelp(last) && <div className="stack">
       <h3>How to add the scheduled call in cPanel</h3>
       <p>In cPanel, open <strong>Cron Jobs</strong> and add a job that runs every 15 minutes with this command:</p>
       <pre>{`curl -fsS -X POST -H @${header} https://${config().hosts[0]}/api/internal/tick >/dev/null`}</pre>

@@ -75,6 +75,7 @@ export function settingsTests(databases) {
         const after = (await app.request('GET', '/settings', auth)).text
         assert.match(after, />Running</)
         assert.doesNotMatch(after, how, 'running: no steps')
+        assert.doesNotMatch(after, /Your hosting account has to be told/, 'running: no lead either')
         assert.doesNotMatch((await app.request('GET', '/settings/checks', auth)).text, /How to add it/, 'running: no link to the steps')
       })
 

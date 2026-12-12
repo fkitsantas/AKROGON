@@ -53,15 +53,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     <FilesSpace />
     <BodiesAdmin body={body} />
     <Sheet title="Email" id="email">
-      <p className="quiet">Akrogon emails each person a code to sign them in.</p>
+      {!email && <p className="quiet">Akrogon emails each person a code to sign them in.</p>}
       <p className="se-status"><span className={email ? 'state ok' : 'state warn'}><span aria-hidden="true">{email ? '✓' : '!'} </span>{email ? 'OK' : 'To do'}.</span> {email
-        ? 'Akrogon can send sign-in codes. The test is further down.'
+        ? 'Akrogon can send sign-in codes.'
         : 'Email is not set up, so sign-in codes cannot be emailed. Until it is, a person who looks after the hosting account can sign in with the recovery file.'}</p>
       {email || (host ? <details className="how"><summary>How to add email now</summary><p>Setup is closed, and Settings cannot add a mail account yet. Whoever looks after the hosting account adds an <code>smtp</code> block to the file <code>shared/config.json</code>, as in <code>launcher/config.example.json</code>, then Akrogon uses it.</p></details> : <p className="quiet">Ask the person who looks after the hosting account to add it.</p>)}
     </Sheet>
     {host && <Cron last={last} />}
     {host && <Sheet title="Check that it works" id="checks">
-      <p className="quiet">Send a test email and see whether the scheduled call is arriving. It opens in a new tab, so nothing you have typed above is lost.</p>
       <div className="acts"><a className="btn plain" href="/settings/checks" target="_blank" rel="noopener">Test email and scheduled work (opens in a new tab)</a></div>
     </Sheet>}
     </div>
